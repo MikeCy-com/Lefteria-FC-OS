@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace PlayerX.Practice
@@ -49,6 +50,88 @@ namespace PlayerX.Practice
                 for (int i = 0; i < length; i++)
                     items[i] = unchecked((short)(bytes[2 * i] | bytes[2 * i + 1] << 8));
                 return items;
+            }
+
+            private Decoded(Decoded src, List<(int a,int b)> extra, int[] triangles)
+            {
+                int n = src.Surface.Length+extra.Count;
+                if (n>65535) throw new InvalidDataException("Detailed face exceeds mesh index budget");
+                T[] Extend<T>(T[] data,int stride)
+                {
+                    var copy = new T[n*stride];
+                    Array.Copy(data,copy,data.Length);
+                    return copy;
+                }
+                Positions = Extend(src.Positions,3);
+                Normals = Extend(src.Normals,3);
+                UV = Extend(src.UV,2);
+                Surface = Extend(src.Surface,1);
+                Bones = Extend(src.Bones,4);
+                Weights = Extend(src.Weights,4);
+                Triangles = triangles;
+                int vertex = src.Surface.Length;
+                foreach (var (a,b) in extra)
+                {
+                    void Mid(short[] values,int stride)
+                    {
+                        for (int j=0;j<stride;j++)
+                            values[vertex*stride+j] = (short)((values[a*stride+j]+values[b*stride+j])/2);
+                    }
+                    Mid(Positions,3);
+                    Mid(Normals,3);
+                    Mid(UV,2);
+                    Surface[vertex] = 0;
+                    Bones[vertex*4] = 1;
+                    Weights[vertex*4] = 255;
+                    vertex++;
+                }
+            }
+
+            // Refine long edges in the rigid facial skin once per team.
+            // Split both incident triangles, including at the detail boundary.
+            // The original indices and material ranges still drive hair roots.
+            internal Decoded DetailedFace(int scale)
+            {
+                var ids = new Dictionary<(int,int),int>();
+                var extra = new List<(int,int)>();
+                var output = new List<int>(Triangles.Length+8400);
+                bool Eligible(int i) => Surface[i] == 0 && Bones[i*4] == 1 && Weights[i*4] == 255 &&
+                    Positions[i*3+1] > 1.525f*scale && Positions[i*3+1] < 1.70f*scale && Positions[i*3+2] > .072f*scale;
+                int Split(int a,int b)
+                {
+                    if (!Eligible(a) || !Eligible(b)) return -1;
+                    float x=Positions[a*3]-Positions[b*3], y=Positions[a*3+1]-Positions[b*3+1],
+                          z=Positions[a*3+2]-Positions[b*3+2];
+                    if (x*x+y*y+z*z <= .007f*scale*(.007f*scale)) return -1;
+                    var key = (Math.Min(a,b),Math.Max(a,b));
+                    if (ids.TryGetValue(key,out int index)) return index;
+                    index = Surface.Length + extra.Count;
+                    ids.Add(key,index);
+                    extra.Add(key);
+                    return index;
+                }
+                void Add(int a,int b,int c) { output.Add(a); output.Add(b); output.Add(c); }
+                for (int i=0;i<Triangles.Length;i+=3)
+                {
+                    int a=Triangles[i], b=Triangles[i+1], c=Triangles[i+2];
+                    int ab=Split(a,b), bc=Split(b,c), ca=Split(c,a);
+                    if (ab<0 && bc<0 && ca<0) { Add(a,b,c); continue; }
+                    if (ab>=0 && bc>=0 && ca>=0)
+                    {
+                        Add(a,ab,ca); Add(ab,b,bc); Add(bc,c,ca); Add(ab,bc,ca);
+                        continue;
+                    }
+                    // Rotate to put a split edge first and the uncut edge last.
+                    while (ab<0 || ca>=0)
+                    {
+                        (a,b,c) = (b,c,a);
+                        (ab,bc,ca) = (bc,ca,ab);
+                    }
+                    Add(a,ab,c);
+                    if (bc<0) Add(ab,b,c);
+                    else { Add(ab,b,bc); Add(ab,bc,c); }
+                }
+                return new Decoded(this,extra,output.ToArray());
             }
 
             public Decoded(FootballerData data)

@@ -99,6 +99,8 @@ internal static partial class Program
         Check(play.Live.Flying && shotDrift < .002f, $"support leg during standing shot moves {shotDrift:F6} m over 100 ms");
         CheckPortraits();
         CheckBoots();
+        CheckDeliveries();
+        CheckStadiumLight();
     }
 
     static void CheckBoots()
@@ -112,14 +114,22 @@ internal static partial class Program
                          / mesh.positionScale - new Vector3(axis,.08f,0)).ToArray();
         var left = Points(10,-.101f);
         var right = Points(13,.101f);
-        foreach (bool shot in new[] { false, true })
+        foreach (var (action,receiver,running) in new[] {
+            (Kick.None,0,false), (Kick.Shot,0,false),
+            (Kick.Pass,7,false), (Kick.Pass,11,false), (Kick.Cross,7,false), (Kick.Cross,11,false),
+            (Kick.Pass,7,true), (Kick.Pass,11,true), (Kick.Cross,7,true), (Kick.Cross,11,true)
+        })
         {
             var pose = new PlayerPose();
             var play = new Session();
-            float nearest = 10, floor = 10;
-            for (int i = 0; i < (shot ? 120 : 330); i++)
+            bool delivery = action == Kick.Pass || action == Kick.Cross;
+            int release = running ? 204 : 48;
+            float nearest = 10, floor = 10, contact = 10;
+            for (int i = 0; i < (action == Kick.None ? 330 : release+72); i++)
             {
-                var input = shot ? new Controls(default, preparing: i < 48, action: i == 48 ? Kick.Shot : Kick.None, aim: 2.25f)
+                var input = delivery ? new Controls(running ? new Point(1,0) : default,running,
+                                         action:i==release?action:Kick.None,receiver:receiver)
+                            : action == Kick.Shot ? new Controls(default, preparing: i < 48, action: i == 48 ? Kick.Shot : Kick.None, aim: 2.25f)
                                  : new Controls(i < 144 ? new Point(1,-1) : new Point(0,-1),true,cut:i==144);
                 play.Advance(Pitch.Step/12, input);
                 float t = play.Blend;
@@ -136,28 +146,44 @@ internal static partial class Program
                     {
                         Vector3 p = Vector3.Transform(vertex,transform);
                         nearest = Math.Min(nearest,Vector3.Distance(ball,p));
+                        if (delivery && hip == 11 && a.Flying && a.Tick == a.EventTick && t < .01f)
+                            contact = Math.Min(contact,Vector3.Distance(ball,p));
                         floor = Math.Min(floor,p.Y);
                     }
                 }
                 Inspect(8,left);
                 Inspect(11,right);
             }
-            Check(floor >= -.001f && nearest >= Pitch.Radius - .002f && nearest <= Pitch.Radius + .016f,
-                  $"240 Hz {(shot ? "finish" : "cut")}, boot vertex closest to ball centre {nearest:F5} m, floor {floor:F5} m");
+            Check(floor >= -.001f && nearest >= Pitch.Radius - .002f && nearest <= Pitch.Radius + .016f &&
+                  (!delivery || contact <= Pitch.Radius+.016f),
+                  $"240 Hz {action} #{receiver} running {running}, closest {nearest:F5} m, floor {floor:F5} m" +
+                  (delivery ? $", launch {contact:F5} m" : ""));
         }
     }
 
     static void CheckPortraits()
     {
         var mesh = ReadMesh("player-mesh");
-        var data = new FootballerData.Decoded(mesh);
+        var source = new FootballerData.Decoded(mesh);
+        var data = source.DetailedFace(mesh.positionScale);
+        Check(data.Surface.Length == 12061 && data.Triangles.Length == 20425*3 &&
+              source.Positions.SequenceEqual(data.Positions.Take(mesh.vertexCount*3)) &&
+              source.UV.SequenceEqual(data.UV.Take(mesh.vertexCount*2)),
+              "only the detailed mesh gains 1359 face vertices, original bind and UV indices retained");
+        var used = new bool[data.Surface.Length];
+        foreach (int i in data.Triangles) used[i] = true;
+        for (int i=mesh.vertexCount; i<data.Surface.Length; i++)
+            if (!used[i] || data.Surface[i]!=0 || data.Bones[i*4]!=1 || data.Weights[i*4]!=255)
+                throw new Exception("Unbound or stray face vertex");
+        Check(data.Triangles.Where(i=>data.Surface[i]!=0).SequenceEqual(
+              source.Triangles.Where(i=>source.Surface[i]!=0)), "non-skin triangle streams stay unchanged");
         Anatomy.SplitSpine(data,mesh.positionScale);
-        var flags = new bool[mesh.vertexCount];
+        var flags = new bool[data.Surface.Length];
         foreach (int index in Enumerable.Range(0, Build.Count))
         {
             Build build = Build.At(index);
             float palm = 0, face = 0, calf = 0;
-            for (int i = 0; i < mesh.vertexCount; i++)
+            for (int i = 0; i < data.Surface.Length; i++)
             {
                 Anatomy.Shape(data, mesh.positionScale, i, build, out var p, out var n);
                 var previous = p;
@@ -174,6 +200,17 @@ internal static partial class Program
                 if (surface == 5) calf = Math.Max(calf,delta);
             }
             Check(face > .002f && palm > .01f && calf > .004f, $"face, hand and calf contours on build {index}");
+            float Depth(float x,float y)
+            {
+                var p = new Vector3(x,y,.144f);
+                var normal = Vector3.UnitZ;
+                Anatomy.Refine(0,build,ref p,ref normal);
+                return p.Z;
+            }
+            Check(Depth(0,1.602f)>Depth(.024f,1.602f)+.003f &&
+                  Depth(.031f,1.645f)>Depth(.031f,1.636f)+.001f &&
+                  Depth(0,1.575f)>Depth(0,1.569f),
+                  $"nose, lid and lip contours in profile on build {index}");
         }
         int faces = 0;
         for (int k = 0; k < data.Triangles.Length; k += 3)

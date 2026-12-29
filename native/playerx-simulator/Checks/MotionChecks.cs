@@ -6,6 +6,30 @@ using PlayerX.Simulation;
 
 internal static partial class Program
 {
+    // Compose the extended bind hierarchy independently of Unity's renderer.
+    static Matrix4x4[] FingerMatrices(FootballerData.Bone[] rig,AthleteDetail detail,bool full)
+    {
+        var bind = new Matrix4x4[rig.Length];
+        var pose = new Matrix4x4[rig.Length];
+        var skin = new Matrix4x4[rig.Length];
+        for (int k=0;k<rig.Length;k++)
+        {
+            int j = Anatomy.Joint(k);
+            int parent = rig[j].parent;
+            var p = rig[j].position;
+            var offset = Matrix4x4.CreateTranslation(p[0],p[1],p[2]);
+            bind[j] = offset*(parent<0 ? Matrix4x4.Identity : bind[parent]);
+            var angles = j<FingerRig.Start ? Vector3.Zero : full ?
+                FingerRig.Angles(j,1,1,0) : FingerRig.Angles(j,detail);
+            angles *= MathF.PI/180;
+            pose[j] = Matrix4x4.CreateRotationX(angles.X)*Matrix4x4.CreateRotationY(angles.Y)*
+                      Matrix4x4.CreateRotationZ(angles.Z)*offset*(parent<0 ? Matrix4x4.Identity : pose[parent]);
+            if (!Matrix4x4.Invert(bind[j],out var inv)) throw new Exception("Invalid finger bind pose");
+            skin[j] = inv*pose[j];
+        }
+        return skin;
+    }
+
     static void VerifyRunAndHands()
     {
         const float turn = 2 * MathF.PI;
@@ -86,6 +110,10 @@ internal static partial class Program
             var build = Build.At(b);
             bool valid = true;
             float palm = 0, thumb = 0, tip = 0;
+            var joints = Anatomy.Skeleton(mesh,build,true);
+            var active = FingerMatrices(joints,lead,false);
+            var closed = FingerMatrices(joints,lead,true);
+            var used = new bool[FingerRig.End];
             var before = new Vector3[mesh.vertexCount];
             var flexed = new Vector3[mesh.vertexCount];
             for (int i=0;i<mesh.vertexCount;i++)
@@ -97,18 +125,39 @@ internal static partial class Program
                 before[i] = flexed[i] = p;
                 for (int j=AthleteDetail.HandStart; j<AthleteDetail.Count; j++)
                 {
-                    var move = AthleteDetail.Delta(j,1,p,n,build,out var dn);
+                    var move = AthleteDetail.Delta(j,1,p,n,build);
                     point += move*lead.Weight(j);
-                    normal += dn*lead.Weight(j);
                     flexed[i] += move;
-                    if (p.Y>=.782f) valid &= move==default && dn==default;
-                    if (j>=10) thumb = Math.Max(thumb,move.Length());
+                    if (p.Y>=.782f) valid &= move==default;
+                }
+                if (p.Y<.782f)
+                {
+                    var weights = FingerRig.Bind(p,build);
+                    valid &= weights.Wa>=weights.Wb && weights.Wb>=weights.Wc && weights.Wc>=weights.Wd &&
+                             weights.Wd>=0 && Math.Abs(weights.Wa+weights.Wb+weights.Wc+weights.Wd-1)<.00001f;
+                    Vector3 Pose(Vector3 v,Matrix4x4[] rig,bool direction=false)
+                    {
+                        Vector3 Link(int j,float w)
+                        {
+                            if (w==0) return default;
+                            used[j] = true;
+                            return w*(direction ? Vector3.TransformNormal(v,rig[j]) : Vector3.Transform(v,rig[j]));
+                        }
+                        return Link(weights.A,weights.Wa)+Link(weights.B,weights.Wb)+
+                               Link(weights.C,weights.Wc)+Link(weights.D,weights.Wd);
+                    }
+                    point = Pose(point,active);
+                    normal = Pose(normal,active,true);
+                    flexed[i] = Pose(flexed[i],closed);
+                    if (p.Z>.030f && p.Y<.740f) thumb = Math.Max(thumb,Vector3.Distance(flexed[i],p));
                 }
                 float d = Vector3.Distance(p,point);
                 if (p.Y < .655f) tip = Math.Max(tip,d);
                 if (p.Y > .744f) palm = Math.Max(palm,d);
                 valid &= normal.Length() > .52f && normal.Length()<1.001f && d<.112f;
             }
+            Check(used.Skip(FingerRig.Start).All(x=>x) && Anatomy.Skeleton(mesh,build).Length==15,
+                  $"build {b} weights every finger link and retains the distant rig");
             Check(valid && thumb>.018f && tip>.05f && palm<.026f,
                   $"build {b} bends fingertips more than the palm, preserves wrist and usable normals");
             // Stress both hands at full curl, including the webs where adjacent

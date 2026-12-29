@@ -38,25 +38,38 @@ float3 fieldColour(float2 pitch)
                       linePaint(spot,.117,footprint));
     float chalk = .85 + .21 * (fibre.r - .5) + .08 * (growth - .5);
     float3 colour = lerp(leaf, float3(chalk, chalk * 1.025, chalk * .957), paint * .97);
-    // Soft daylight falloff at the apron, fixed to the venue.
-    return colour * (.76 + .24 * smoothstep(-2.2,1.1,min(d.x,d.y)));
+    return colour * (.76 + .24 * smoothstep(-2.2,1.1,min(d.x,d.y))) * stadiumTint(pitch);
 }
 
-float3 daySky(float3 viewRay)
+float lampHalo(float3 ray,float3 cameraPos,float x,float z)
+{
+    float3 toBank = normalize(float3(x,12.12,z)-cameraPos);
+    float axis = saturate(dot(ray,toBank));
+    float cone = saturate(1.0-(1.0-axis)*68.0);
+    return cone*cone;
+}
+
+float3 daySky(float3 viewRay,float3 cameraPos)
 {
     float h = saturate(viewRay.y);
-    float2 uv = viewRay.xz / (h + .09);
+    float2 uv = viewRay.xz / (h + .09) - float2(.031,.024)*_MatchAir.x;
     float clouds = tex2D(_FieldTex,uv * .016).g * .63 + tex2D(_FieldTex,uv * .037).g * .37;
     float3 sky = lerp(float3(.866,.907,.926),float3(.257,.52,.766),smoothstep(.0,.63,h));
     float haze = .46 * smoothstep(.44,.8,clouds) * smoothstep(.02,.23,h);
-    float sun = pow(saturate(dot(viewRay,normalize(float3(-.44,.8,-.4)))),12.0);
-    return lerp(sky,float3(1.0,.988,.959),haze) + sun * float3(.28,.225,.151);
+    float3 dusk = lerp(float3(1.0,.596,.334),float3(.248,.304,.535),smoothstep(.0,.54,h));
+    float3 dark = lerp(float3(.128,.182,.266),float3(.016,.029,.083),smoothstep(.0,.62,h));
+    float sun = pow(saturate(dot(viewRay,_MatchKey.xyz)),12.0);
+    sky = lerp(sky,dusk,_MatchAir.y);
+    sky = lerp(sky,float3(1.0,.939,.881),haze) + sun * float3(.28,.225,.151);
+    float banks = lampHalo(viewRay,cameraPos,-3.2,4.25) + lampHalo(viewRay,cameraPos,35.2,4.25) +
+                  lampHalo(viewRay,cameraPos,-3.2,-25.25) + lampHalo(viewRay,cameraPos,35.2,-25.25);
+    return lerp(sky,dark+float3(.57,.71,.88)*banks,_MatchKey.w);
 }
 
 float3 ballColour(float3 tone, float3 radial, float3 eye)
 {
     float3 n = normalize(radial);
-    float3 key = normalize(float3(-.44,.80,-.40));
+    float3 key = _MatchKey.xyz;
     float diffuse = saturate(dot(n,key));
     float glint = pow(saturate(dot(n,normalize(key + eye))),42.0);
     float3 sky = float3(.42,.47,.54) + float3(.06,.046,.047) * n.y;
@@ -70,15 +83,20 @@ float3 venueColour(float3 world, float4 tint, float3 cameraPos, float3 centre)
     float3 ray = normalize(direction);
     float kind = tint.a;
     if (kind < .06) return fieldColour(world.xz);
-    if (kind < .18) return daySky(ray);
+    if (kind < .18) return daySky(ray,cameraPos);
     if (kind < .32)
     {
         // Tinted glass carries a cool sky reflection above a darker apron.
         float band = smoothstep(.6,4.5,world.y);
         float3 pane = lerp(float3(.112,.182,.205),float3(.448,.561,.613),band);
-        return pane * tint.rgb + .078 * smoothstep(.93,.999,abs(ray.z));
+        float3 window = pane * tint.rgb + .078 * smoothstep(.93,.999,abs(ray.z));
+        return lerp(window*stadiumTint(world.xz),float3(.78,.612,.407)*tint.rgb,_MatchKey.w*.76);
     }
-    if (kind < .46) return ballColour(tint.rgb, world - centre, -ray);
+    if (kind < .46) return ballColour(tint.rgb, world - centre, -ray) * stadiumTint(world.xz);
+    if (kind < .58) return lerp(tint.rgb*.81,float3(.963,.992,1.0),_MatchKey.w);
     float fog = smoothstep(9.0,65.0,length(direction));
-    return lerp(tint.rgb, float3(.671,.755,.806), fog * .28);
+    float3 mist = lerp(float3(.671,.755,.806),float3(.069,.108,.174),_MatchKey.w);
+    float apron = smoothstep(0.0,6.0,max(abs(world.x-16.0)-16.0,abs(world.z+10.5)-10.5));
+    float3 surface = tint.rgb * stadiumTint(world.xz)*(1.0-apron*_MatchKey.w*.53);
+    return lerp(surface,mist,fog*(.28+.32*_MatchKey.w));
 }

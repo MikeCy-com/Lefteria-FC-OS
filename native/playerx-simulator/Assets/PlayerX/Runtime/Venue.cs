@@ -60,7 +60,7 @@ namespace PlayerX.Practice
             {
                 Vector3 a = p + Vector3.right * (-1.068f + .36f * i) + Up * (.05f + .32f * j) - Vector3.forward * (.012f * s);
                 Vector3 b = a + Vector3.right * .313f;
-                g.Quad(a,b,b+Up*.261f,a+Up*.261f,0xfff8dd);
+                g.Quad(a,b,b+Up*.261f,a+Up*.261f,0xfff8dd,1,Geometry.Lamp);
             }
         }
 

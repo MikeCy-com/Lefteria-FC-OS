@@ -65,10 +65,24 @@ namespace PlayerX.Practice
             return Ease(Sat(1 - MathF.Abs(time - 26) / 1.65f));
         }
 
+        // The simulation can already be rotating toward the receiver while
+        // the prior touch is still at the striker's feet. At launch only,
+        // align to that touch so opposite pass directions use the same plant.
+        private static Point DeliveryFacing(Frame frame, int slot)
+        {
+            if (frame.Controlled == slot && frame.Tick == frame.EventTick &&
+                (frame.Event == Moment.Pass || frame.Event == Moment.Cross))
+            {
+                var touch = frame.Ball - frame.Position(slot);
+                if (touch.Length > .12f) return touch.Unit;
+            }
+            return frame.Heading(slot);
+        }
+
         public void Outfield(Frame a, Frame b, float t, int slot)
         {
             Bank = 0;
-            Point facing = a.Heading(slot) * (1 - t) + b.Heading(slot) * t;
+            Point facing = DeliveryFacing(a,slot) * (1 - t) + DeliveryFacing(b,slot) * t;
             Yaw = 90 + MathF.Atan2(facing.Y, facing.X) / Rad;
             float speed = Mix(a.Velocity(slot).Length, b.Velocity(slot).Length, t);
             float phase = Mix(a.Phase(slot), b.Phase(slot), t);
@@ -89,10 +103,16 @@ namespace PlayerX.Practice
             float sideways = Point.Dot(impulse, new Point(-facing.Y, facing.X));
             float back = Point.Dot(impulse, facing);
             float plant = MathF.Max(load, stepOut);
-            float age = tick - b.EventTick;
-            bool releasing = b.Controlled == slot && b.Flying && age <= 6;
+            // A short pass can be received before follow-through ends.
+            // Fade out the old owner independently of the receiving player.
+            bool handoff = a.Controlled == slot && a.Flying && !b.Flying;
+            Frame delivery = handoff ? a : b;
+            float age = tick - delivery.EventTick;
+            bool releasing = delivery.Controlled == slot && delivery.Flying && age <= 6;
             bool receiving = b.Event == Moment.Received || b.Event == Moment.Recovered;
-            float receive = receiving && b.Controlled == slot ? Ease(Sat(1 - age / 5f)) : 0;
+            float receiveAge = tick - b.EventTick;
+            float receive = receiving && b.Controlled == slot ?
+                Ease(Sat(1 - receiveAge / 5f))*Ease(Sat(1 + receiveAge)) : 0;
             float preparation = Mix(a.Controlled == slot ? a.Backswing : 0, b.Controlled == slot ? b.Backswing : 0, t);
             float strike = preparation;
             float time = -.2f * preparation;
@@ -105,7 +125,7 @@ namespace PlayerX.Practice
                 // those faster so the last 12 ms don't contain half the kick.
                 float swing = t * (1.93f - t * (1.50f - .57f * t));
                 time = age < 0 ? (swing - 1) * MathF.Max(.05f, .20f * a.Backswing) : age * Pitch.Step;
-                if (b.Event != Moment.Shot) strike *= .78f;
+                if (handoff) strike *= 1-Ease(t);
             }
             var gait = CapturedMotion.Stride(phase, jog, run);
             // Compress the measured transfer into the active cut. Blend out
@@ -120,6 +140,14 @@ namespace PlayerX.Practice
             float takeTime = direction > 0 ? progress*(2-progress) : progress;
             var redirect = transfer > 0 ? CapturedMotion.Sidestep(direction,takeTime) : default;
             var shot = CapturedMotion.Strike(time);
+            bool passing = releasing && delivery.Event != Moment.Shot;
+            if (passing)
+            {
+                // A cancelled shot starts from the exact charged pose, even
+                // if the replacement input is a pass on the next 50 ms tick.
+                var target = CapturedMotion.Strike(time,delivery.Event);
+                shot = age < 0 ? CapturedMotion.Pose.Between(shot,target,Ease(t)) : target;
+            }
             float cadence = Pitch.StrideHz(speed);
             float stature = Build.For(slot).Scale;
             float stride = speed / (cadence * stature);
@@ -163,6 +191,18 @@ namespace PlayerX.Practice
                 float z = Mix(.001f * scale * step.Forward, .001f * kick.Forward, strike);
                 float height = Mix(step.Lift * .001f * motion * (1 - .12f * run), kick.Lift * .001f, strike);
                 float toe = Math.Clamp(Mix(step.Toe * motion, kick.Toe, strike), -32, 63);
+                if (passing && side > 0)
+                {
+                    // Retarget only around the strike. After impact retain
+                    // the measured low drive or raised crossing follow-through.
+                    float hit = Ease(Sat(1-MathF.Abs(age))) * strike;
+                    z = Mix(z,.342f,hit);
+                    height = Mix(height,.035f,hit);
+                    // The running root carries the swing forward too. Take
+                    // that travel out of the ankle until the ball clears it.
+                    float travelTime = Math.Clamp(age,0,1.5f)*Pitch.Step;
+                    z -= travelTime * speed * .58f * (1-Ease(Sat((age-1.5f)/2))) * strike;
+                }
                 // Align the three cycles at the same mid-stance.
                 // Move opposite to the recorded ground travel in metres, not
                 // the actor's original stride. This also survives replay seeks.
@@ -232,7 +272,12 @@ namespace PlayerX.Practice
                     // The contact is on the recorded launch frame. Open the
                     // instep for the swing, then let it follow through.
                     float reach = Ease(Sat(1 - MathF.Abs(age) / (age < 0 ? 1 : 2)));
-                    offset = Mix(offset,contact.InsideEdge,reach);
+                    offset = Mix(offset,contact.InsideEdge,reach * (handoff ? 1-Ease(t) : 1));
+                    if (passing && age > 0)
+                    {
+                        float open = Ease(Sat(age*2)) * (1-Ease(Sat((age-1.25f)/1.5f))) * strike;
+                        offset = Mix(offset,MathF.Max(offset,contact.InsideEdge+.008f),open);
+                    }
                 }
                 float rollAngle = MathF.Atan2(offset, MathF.Max(.18f, .85f - Drop - height)) / Rad;
                 Leg(side < 0 ? 8 : 11, z, height, rollAngle, toe, true);

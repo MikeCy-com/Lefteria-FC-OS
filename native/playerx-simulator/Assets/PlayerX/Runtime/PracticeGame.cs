@@ -18,7 +18,7 @@ namespace PlayerX.Practice
         private bool eye, closeReplay, paused, unfocused;
         private Kick kick;
         private int target;
-        private bool replay, reset, changeView, cut;
+        private bool replay, reset, changeView, cut, changeLight;
 
         private void Awake()
         {
@@ -71,6 +71,7 @@ namespace PlayerX.Practice
             reset = Press(Key.R);
             cut = Press(Key.Z);
             changeView = Press(Key.C);
+            changeLight = Press(Key.L);
             replay = Press(Key.Tab);
             target = 0;
             kick = Press(Key.Space) ? Kick.Pass : Press(Key.X) ? Kick.Cross : Kick.None;
@@ -88,6 +89,9 @@ namespace PlayerX.Practice
                 Pointer(MousePointer, hud.Local(mouse.position.ReadValue()), mouse.delta.x.ReadValue() / hud.Scale,
                         mouse.leftButton.wasPressedThisFrame, mouse.leftButton.wasReleasedThisFrame);
 
+            if (changeLight)
+                view.Conditions = view.Conditions == Lighting.Day ? Lighting.Sunset :
+                                  view.Conditions == Lighting.Sunset ? Lighting.Floodlights : Lighting.Day;
             if (reset || (replay && game.CanWatch) || changeView)
             {
                 if (reset) { game.Reset(); closeReplay = false; }
@@ -129,6 +133,7 @@ namespace PlayerX.Practice
                 if (hud.Reset.Contains(p)) reset = true;
                 else if (hud.Replay.Contains(p)) replay = true;
                 else if (hud.Camera.Contains(p)) changeView = true;
+                else if (hud.Light.Contains(p)) changeLight = true;
                 else if (eye && !closeReplay && view.Display.Controlled >= 0 && hud.FaceGoal.Contains(p)) FaceGoal();
                 else if (hud.Map.Contains(p))
                 {

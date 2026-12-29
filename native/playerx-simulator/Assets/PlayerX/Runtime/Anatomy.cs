@@ -9,11 +9,11 @@ namespace PlayerX.Practice
     internal static class Anatomy
     {
         public const int Spine = 14;
-        public static int Joint(int order) => order == 0 ? 0 : order == 1 ? Spine : order - 1;
+        public static int Joint(int order) => order == 0 || order > Spine ? order : order == 1 ? Spine : order - 1;
 
-        public static FootballerData.Bone[] Skeleton(FootballerData model, Build build)
+        public static FootballerData.Bone[] Skeleton(FootballerData model, Build build, bool fingers = false)
         {
-            var bones = new FootballerData.Bone[Spine + 1];
+            var bones = new FootballerData.Bone[fingers ? FingerRig.End : Spine + 1];
             const float pivot = .19f;
             bones[Spine] = new FootballerData.Bone { name = "chest", parent = 0, position = new[] { 0f, pivot, 0f } };
             for (int j = 0; j < Spine; j++)
@@ -26,6 +26,7 @@ namespace PlayerX.Practice
                     name = old.name, position = p, parent = old.parent == 0 ? Spine : old.parent
                 };
             }
+            if (fingers) FingerRig.Extend(bones);
             return bones;
         }
 
@@ -37,6 +38,22 @@ namespace PlayerX.Practice
 
         private static float Band(float y, float centre, float width) =>
             Smooth(1 - MathF.Abs(y - centre) / width);
+
+        private static float Relief(float x,float y,float shape)
+        {
+            float bridge = Band(x,0,.017f)*Band(y,1.622f,.044f);
+            float nose = Band(x,0,.012f)*Band(y,1.602f,.016f);
+            float nostril = Band(x,.011f,.008f)*Band(y,1.594f,.009f);
+            float socket = Band(x,.030f,.021f)*Band(y,1.636f,.012f);
+            float lid = Band(x,.031f,.019f)*Band(y,1.645f,.006f);
+            float cheek = Band(x,.043f,.025f)*Band(y,1.612f,.026f);
+            float fold = Band(x,.016f+(1.597f-y)*.34f,.006f)*Band(y,1.582f,.020f);
+            float lip = Band(x,0,.027f)*(Band(y,1.575f,.006f)+Band(y,1.563f,.006f));
+            float chin = Band(x,0,.031f)*Band(y,1.542f,.019f);
+            return (.0031f + .0013f*shape)*bridge + (.0037f-.001f*shape)*nose + .0017f*nostril
+                 - .0014f*socket + .0011f*lid + .0027f*cheek - .0011f*fold + .0014f*lip
+                 + (.003f + .0015f*shape)*chin;
+        }
 
         // Close mesh only. The profile deforms the entire head, including
         // eye surfaces, along a shared curve so lids stay over the eyeballs.
@@ -51,6 +68,19 @@ namespace PlayerX.Practice
                 float width = 1 + (build.Muscle - .975f) * jaw + (build.Chest - 1) * .66f * cheek;
                 float brow = .003f * Band(y, 1.656f, .015f) * Band(x, .031f, .033f);
                 float front = Smooth((p.Z - .086f) / .046f);
+                if (front > 0 && y > 1.518f && y < 1.67f && surface != 6)
+                {
+                    // Offset the lids and eyeballs with the same field.
+                    // Transform the normals with the slope of that field,
+                    // so the profile and the moving highlights agree.
+                    const float h = .0008f;
+                    float shape = Math.Clamp((build.Muscle-1.08f)/.04f,-1,1);
+                    float dx = Relief(x+h,y,shape)-Relief(x-h,y,shape);
+                    float dy = Relief(x,y+h,shape)-Relief(x,y-h,shape);
+                    p.Z += front*Relief(x,y,shape);
+                    n.X -= n.Z*front*side*dx/(2*h);
+                    n.Y -= n.Z*front*dy/(2*h);
+                }
                 p.X *= width;
                 p.Z += front * (brow + .003f * cheek * Band(x, .043f, .023f) + .002f * jaw);
                 n.X /= width;

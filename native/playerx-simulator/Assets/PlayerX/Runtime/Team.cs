@@ -19,6 +19,7 @@ namespace PlayerX.Practice
             public readonly Material Kit;
             public readonly Texture2D Number;
             public readonly Transform[] Bones;
+            private readonly Transform[] distantBones;
             public readonly PlayerPose Pose = new PlayerPose();
             private static readonly int Blink = Shader.PropertyToID("_Blink");
             private static readonly int Expression = Shader.PropertyToID("_Expression");
@@ -35,7 +36,7 @@ namespace PlayerX.Practice
                 var build = Build.For(slot);
                 scale = build.Scale;
                 Root.localScale = Vector3.one * scale;
-                var rig = Anatomy.Skeleton(model, build);
+                var rig = Anatomy.Skeleton(model, build, !keeper);
                 Bones = new Transform[rig.Length];
                 for (int order = 0; order < Bones.Length; order++)
                 {
@@ -48,7 +49,8 @@ namespace PlayerX.Practice
                 Skin = Root.gameObject.AddComponent<SkinnedMeshRenderer>();
                 Skin.rootBone = Root;
                 Skin.updateWhenOffscreen = !Application.isPlaying;
-                Skin.bones = Bones;
+                distantBones = new Transform[FingerRig.Start];
+                System.Array.Copy(Bones,distantBones,distantBones.Length);
                 Skin.quality = SkinQuality.Bone4;
                 Skin.shadowCastingMode = ShadowCastingMode.Off;
                 Skin.receiveShadows = false;
@@ -126,6 +128,7 @@ namespace PlayerX.Practice
                 if (Skin.sharedMesh != mesh)
                 {
                     Skin.sharedMesh = mesh;
+                    Skin.bones = close ? Bones : distantBones;
                     if (!close) Kit.SetVector(Drape,Vector4.zero);
                     Skin.localBounds = new Bounds(Vector3.up * .94f, new Vector3(3.2f, 3.4f, 3.2f));
                 }
@@ -143,11 +146,17 @@ namespace PlayerX.Practice
                 Root.localRotation = Quaternion.Euler(0,Pose.Yaw,0) * Quaternion.AngleAxis(Pose.Bank,Vector3.forward);
                 Root.localPosition = position + scale * (Vector3.up*(.925f - Pose.Drop) -
                                                          Root.localRotation * (Vector3.up*.925f));
-                for (int j = 0; j < Bones.Length; j++)
+                for (int j = 0; j < Pose.Local.Length; j++)
                 {
                     var rotation = Pose.Local[j];
                     Bones[j].localRotation = Quaternion.AngleAxis(rotation.Z, Vector3.forward)
                                              * Quaternion.Euler(rotation.X, rotation.Y, 0);
+                }
+                if (!close) return;
+                for (int j = FingerRig.Start; j < Bones.Length; j++)
+                {
+                    var a = FingerRig.Angles(j,detail);
+                    Bones[j].localRotation = Quaternion.AngleAxis(a.Z,Vector3.forward)*Quaternion.Euler(a.X,a.Y,0);
                 }
             }
         }
@@ -173,20 +182,21 @@ namespace PlayerX.Practice
         {
             var data = new FootballerData.Decoded(model);
             Anatomy.SplitSpine(data, model.positionScale);
+            var geometry = close ? data.DetailedFace(model.positionScale) : data;
             for (int i = 0; i < meshes.Length; i++)
-                meshes[i] = MakeMesh(model, data, Build.At(i), assets, close);
+                meshes[i] = MakeMesh(model, geometry, Build.At(i), assets, close, close && i != Build.Profile(Pitch.Count));
             return data;
         }
 
-        private static Mesh MakeMesh(FootballerData model, FootballerData.Decoded data, Build build, ViewAssets assets, bool close)
+        private static Mesh MakeMesh(FootballerData model, FootballerData.Decoded data, Build build, ViewAssets assets, bool close, bool fingers)
         {
-            var vertices = new Vector3[model.vertexCount];
+            var vertices = new Vector3[data.Surface.Length];
             var normals = new Vector3[vertices.Length];
             var uv = new Vector2[vertices.Length];
             var surfaces = new Vector2[vertices.Length];
             var panel = new Vector2[vertices.Length];
             var weights = new BoneWeight[vertices.Length];
-            var rig = Anatomy.Skeleton(model, build);
+            var rig = Anatomy.Skeleton(model, build, fingers);
             var poses = new Matrix4x4[rig.Length];
             for (int order = 0; order < poses.Length; order++)
             {
@@ -219,6 +229,15 @@ namespace PlayerX.Practice
                     surfaces[i] = new Vector2(10, Portrait.Coverage(rest.Y, rest.Z));
                     panel[i] = new Vector2(location.X, location.Y);
                 }
+                if (fingers && data.Surface[i] == 1 && pos.Y < .782f)
+                {
+                    var hand = FingerRig.Bind(pos,build);
+                    weights[i] = new BoneWeight {
+                        boneIndex0=hand.A, boneIndex1=hand.B, boneIndex2=hand.C, boneIndex3=hand.D,
+                        weight0=hand.Wa, weight1=hand.Wb, weight2=hand.Wc, weight3=hand.Wd
+                    };
+                    continue;
+                }
                 weights[i] = new BoneWeight
                 {
                     boneIndex0 = data.Bones[w], boneIndex1 = data.Bones[w + 1],
@@ -240,7 +259,6 @@ namespace PlayerX.Practice
             if (close)
             {
                 var delta = new Vector3[vertices.Length];
-                var normalDelta = new Vector3[vertices.Length];
                 for (int shape = 0; shape < AthleteDetail.Count; shape++)
                 {
                     for (int i = 0; i < vertices.Length; i++)
@@ -248,11 +266,10 @@ namespace PlayerX.Practice
                         Vector3 p = vertices[i];
                         Vector3 n = normals[i];
                         var d = AthleteDetail.Delta(shape,data.Surface[i],new System.Numerics.Vector3(p.x,p.y,p.z),
-                            new System.Numerics.Vector3(n.x,n.y,n.z),build,out var dn);
+                            new System.Numerics.Vector3(n.x,n.y,n.z),build);
                         delta[i] = new Vector3(d.X,d.Y,d.Z);
-                        normalDelta[i] = new Vector3(dn.X,dn.Y,dn.Z);
                     }
-                    mesh.AddBlendShapeFrame("PlayerX " + shape,100,delta,shape >= AthleteDetail.HandStart ? normalDelta : null,null);
+                    mesh.AddBlendShapeFrame("PlayerX " + shape,100,delta,null,null);
                 }
             }
             mesh.UploadMeshData(true);
@@ -297,10 +314,21 @@ namespace PlayerX.Practice
                 return;
             }
             Transform head = athlete.Bones[1];
-            camera.fieldOfView = 23;
+            bool profile = framing == DetailView.Profile;
+            camera.fieldOfView = profile ? 21 : 23;
             float angle = slot % 2 == 0 ? .29f : -.32f;
-            camera.transform.position = head.TransformPoint(angle, .104f, 1.078f);
+            camera.transform.position = profile ? head.TransformPoint(.918f,.104f,.67f)
+                                                : head.TransformPoint(angle,.104f,1.078f);
             camera.transform.LookAt(head.TransformPoint(0, .076f, .085f));
+        }
+
+        public void Illuminate(int keyId,Vector4 key,int airId,Vector4 air)
+        {
+            foreach (var athlete in athletes)
+            {
+                athlete.Kit.SetVector(keyId,key);
+                athlete.Kit.SetVector(airId,air);
+            }
         }
 
         public void Shadows(Geometry g, Transform pitch)

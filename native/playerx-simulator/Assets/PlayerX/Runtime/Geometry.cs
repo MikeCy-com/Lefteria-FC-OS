@@ -10,7 +10,7 @@ namespace PlayerX.Practice
         private readonly List<Vector3> vertices = new List<Vector3>(12288);
         private readonly List<Color32> colours = new List<Color32>(12288);
         private readonly List<int> indices = new List<int>(18432);
-        internal const byte Grass = 0, Sky = 32, Glass = 64, Leather = 96;
+        internal const byte Grass = 0, Sky = 32, Glass = 64, Leather = 96, Lamp = 128;
         private static readonly Vector2[] Ring = Circle(48);
 
         private static Vector2[] Circle(int count)

@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace PlayerX.Practice
 {
-    internal enum DetailView { Head, Hand, Stride }
+    internal enum DetailView { Head, Hand, Stride, Profile }
 
     internal sealed class MatchView : System.IDisposable
     {
@@ -14,6 +14,9 @@ namespace PlayerX.Practice
         private readonly Mesh markers, net, contacts;
         private readonly MeshRenderer nearStand;
         private static readonly int BallCentre = Shader.PropertyToID("_BallCentre");
+        private static readonly int Key = Shader.PropertyToID("_MatchKey");
+        private static readonly int Air = Shader.PropertyToID("_MatchAir");
+        public Lighting Conditions { get; set; }
         internal Camera Lens => lens;
         private readonly GoalMesh cords = new GoalMesh();
         private float lastTime = -1;
@@ -111,6 +114,12 @@ namespace PlayerX.Practice
 
             Frame a = game.From, b = game.To;
             float t = game.Blend;
+            var light = StadiumLight.Sample(Conditions,a,b,t);
+            var key = new Vector4(light.Key.X,light.Key.Y,light.Key.Z,light.Key.W);
+            var air = new Vector4(light.Air.X,light.Air.Y,light.Air.Z,light.Air.W);
+            material.SetVector(Key,key);
+            material.SetVector(Air,air);
+            team.Illuminate(Key,key,Air,air);
             Display = t < .5f ? a : b;
             bool tracking = CloseReplay || (firstPerson && Display.Controlled < 0);
             if (tracking) firstPerson = false;
@@ -160,8 +169,8 @@ namespace PlayerX.Practice
             team.Shadows(shape, pitch);
             float altitude = Mathf.Max(0, Ball.y - Pitch.Radius);
             float radius = .144f + altitude * .076f;
-            Vector3 cast = Ball + new Vector3(.55f,0,.50f) * Ball.y;
-            shape.Contact(cast, radius*1.38f, radius*1.19f, .73f / (1 + altitude*.87f));
+            Vector3 cast = Ball + new Vector3(light.Cast.X,0,light.Cast.Y) * Ball.y;
+            shape.Contact(cast, radius*1.38f, radius*1.19f, .73f * light.Air.W / (1 + altitude*.87f));
             shape.Contact(Ball, .14f, .125f, .66f * Mathf.Clamp01(1 - altitude * 3));
             shape.Write(contacts);
         }

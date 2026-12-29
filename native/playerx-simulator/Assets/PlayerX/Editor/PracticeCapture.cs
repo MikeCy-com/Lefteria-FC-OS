@@ -208,6 +208,17 @@ namespace PlayerX.Editor
             for (int i = 0; i < 2; i++)
                 run.Advance(Pitch.Step,new Controls(new Point(1,0),true));
             Render("16-stride",run,portrait: 0,framing: DetailView.Stride);
+            foreach (var kick in new[] { Kick.Pass, Kick.Cross })
+            {
+                var delivery = new Session();
+                delivery.Advance(Pitch.Step,new Controls(default,action:kick,receiver:11));
+                for (int i = 0; i < 4; i++) delivery.Advance(Pitch.Step,default);
+                Render(kick == Kick.Pass ? "17-pass" : "18-cross",delivery,portrait:0,framing:DetailView.Stride);
+            }
+            view.Conditions = Lighting.Sunset;
+            Render("19-sunset-profile",new Session(),portrait:0,framing:DetailView.Profile);
+            view.Conditions = Lighting.Floodlights;
+            Render("20-floodlights",new Session(),eye:true);
         }
 
         private static void Write(ZipArchive zip, string name, byte[] data)

@@ -22,7 +22,7 @@ float3 hairColour(float2 uv, float pigment, float3 normalDir, float3 viewDir, fl
 {
     float3 n = normalize(normalDir);
     float3 view = normalize(viewDir);
-    float3 key = normalize(float3(-.44,.80,-.40));
+    float3 key = _MatchKey.xyz;
     float strandPhase = uv.x * 32.0 + uv.y * 1.7 + pigment * 19.0;
     float fibre = .14 * sin(strandPhase) * saturate(1.0 - fwidth(strandPhase) * .32);
     float wrap = saturate(dot(n,key) * .75 + .25);
@@ -36,7 +36,7 @@ float3 hairColour(float2 uv, float pigment, float3 normalDir, float3 viewDir, fl
 // are world-space, in the same daylight as the projected pitch shadows.
 float3 skinLight(float3 colour, float3 n, float3 eye, float ao, float oil, float thin)
 {
-    float3 key = normalize(float3(-.44,.80,-.40));
+    float3 key = _MatchKey.xyz;
     float facing = dot(n,key);
     float3 direct = saturate((facing + .16)/1.16) * float3(.493,.465,.434);
     float warmth = saturate((facing + .51)/1.51) - saturate((facing + .16)/1.16);
@@ -58,7 +58,7 @@ float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 
 {
     float3 n = normalize(normalDir);
     float3 eye = normalize(viewDir);
-    float3 key = normalize(float3(-.44,.80,-.40));
+    float3 key = _MatchKey.xyz;
     float socket = abs(abs(location.x) - 1.0);
     float lid = (1.0 - smoothstep(.065,.105,abs(location.y))) *
                 (1.0 - smoothstep(.36,.60,socket));
@@ -135,7 +135,7 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
 {
     float3 n = normalize(normalDir);
     float3 eye = normalize(viewDir);
-    float3 key = normalize(float3(-.44,.80,-.40));
+    float3 key = _MatchKey.xyz;
     float3 base = trim;
     float shine = .042;
     float exponent = 21.0;

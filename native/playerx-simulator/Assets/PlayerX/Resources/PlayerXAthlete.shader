@@ -30,6 +30,7 @@ Shader "PlayerX/Athlete"
             #pragma vertex projectShadow
             #pragma fragment shade
             #include "UnityCG.cginc"
+            #include "../Runtime/StadiumLight.cginc"
             #include "../Runtime/PitchLight.cginc"
             struct Projected
             {
@@ -40,7 +41,7 @@ Shader "PlayerX/Athlete"
             {
                 Projected o;
                 float3 world = mul(unity_ObjectToWorld, vertex).xyz;
-                world.xz += world.y * float2(.55,.50);
+                world.xz -= world.y * _MatchKey.xz / max(.1,_MatchKey.y);
                 world.y = .002;
                 o.pitch = world.xz;
                 o.position = mul(UNITY_MATRIX_VP, float4(world,1));
@@ -48,7 +49,7 @@ Shader "PlayerX/Athlete"
             }
             fixed4 shade(Projected i) : SV_Target
             {
-                float3 colour = fieldColour(i.pitch) * float3(.54,.62,.724);
+                float3 colour = fieldColour(i.pitch) * underPlayer(i.pitch);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 colour = GammaToLinearSpace(colour);
                 #endif
@@ -64,6 +65,7 @@ Shader "PlayerX/Athlete"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../Runtime/StadiumLight.cginc"
             #include "../Runtime/KitLight.cginc"
             sampler2D _Skin, _Hair, _Print, _Faces;
             float4 _Features, _Finish;
@@ -79,6 +81,7 @@ Shader "PlayerX/Athlete"
                 half3 normal : TEXCOORD2;
                 half3 view : TEXCOORD3;
                 float2 panel : TEXCOORD4;
+                float2 field : TEXCOORD5;
             };
             Varyings vert(float4 vertex : POSITION, float3 normal : NORMAL, float2 uv : TEXCOORD0, float2 surface : TEXCOORD1, float2 panel : TEXCOORD2)
             {
@@ -87,6 +90,7 @@ Shader "PlayerX/Athlete"
                 o.uv = uv;
                 o.surface = surface;
                 o.panel = panel;
+                o.field = mul(unity_ObjectToWorld,vertex).xz;
                 o.normal = UnityObjectToWorldNormal(normal);
                 o.view = normalize(WorldSpaceViewDir(vertex));
                 return o;
@@ -101,6 +105,7 @@ Shader "PlayerX/Athlete"
                 if (slot > 10.5)
                 {
                     float3 strand = hairColour(i.uv,i.surface.y,i.normal,i.view,dye);
+                    strand = athleteLight(strand,i.field,i.normal,i.view);
                     #ifndef UNITY_COLORSPACE_GAMMA
                     strand = GammaToLinearSpace(strand);
                     #endif
@@ -117,6 +122,7 @@ Shader "PlayerX/Athlete"
                     #endif
                     float3 face = portraitColour(i.panel, i.surface.y, i.normal, i.view,
                                                  skin.rgb * _Finish.x, detail.rgb, _Blink, _Expression.xyz);
+                    face = athleteLight(face,i.field,i.normal,i.view);
                     #ifndef UNITY_COLORSPACE_GAMMA
                     face = GammaToLinearSpace(face);
                     #endif
@@ -138,6 +144,7 @@ Shader "PlayerX/Athlete"
                 hair.rgb *= _Finish.y;
                 float3 rgb = kitColour(slot, i.uv, i.surface.y, i.panel, i.normal, i.view,
                                        skin, hair, ink, shirt, trim, boot, _Keeper, _Drape.xyz, dye);
+                rgb = athleteLight(rgb,i.field,i.normal,i.view);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 rgb = GammaToLinearSpace(rgb);
                 #endif

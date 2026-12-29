@@ -19,6 +19,7 @@ namespace PlayerX.Practice
         public Rect Reset => new Rect(width - 104, 10, 94, 52);
         public Rect Replay => new Rect(width - 218, 10, 108, 52);
         public Rect Camera => new Rect(width - 355, 10, 131, 52);
+        public Rect Light => new Rect(width - 506, 10, 145, 52);
         public Rect FaceGoal => new Rect(10, 73, 128, 52);
         public Vector2 Stick => new Vector2(90, height - 90);
         public Rect Map => new Rect(width - 186, height - 126, 174, 114);
@@ -116,6 +117,8 @@ namespace PlayerX.Practice
             string normal = eye ? "Πρώτο πρόσωπο" : "Τηλεοπτική";
             string change = eye ? "Τηλεοπτική" : "Πρώτο πρόσωπο";
             Button(Camera, game.Watching ? (view.CloseReplay ? normal : "Κοντινό") : change);
+            Button(Light, view.Conditions == Lighting.Day ? "Φως ημέρας" :
+                   view.Conditions == Lighting.Sunset ? "Ηλιοβασίλεμα" : "Προβολείς");
             if (game.CanWatch) Button(Replay, game.Watching ? "Επιστροφή" : "Επανάληψη", game.Watching);
             else Text(Replay, "4 v 3 + Τ/Φ", 14);
             Button(Reset, "Από αρχή", !game.Watching && game.Live.Finished);

@@ -1,4 +1,4 @@
-"""Offline PlayerX run and sidestep export. See ThirdParty/CMU-Motion.md."""
+"""Offline PlayerX run, sidestep and football export. See ThirdParty/CMU-Motion.md."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -13,6 +13,8 @@ TAKES = [
     ("Run", "127_07", "d5946f78e3f8877e5bd9a1c74c57647d5afe14e9", 33, 112, 32),
     ("LeftCut", "127_13", "e95bad5935fa49976393048641d95ecf4aeb8818", 39, 111, 24),
     ("RightCut", "127_14", "0b80a0d67547dc3f406b5ec597593dc5aa1d5cfb", 48, 120, 24),
+    ("Pass", "10_05", "9bbdf7802f269983db18fe57b1d841988ef3d1a3", 281, 341, 20),
+    ("Cross", "11_01", "33b5e4f725cc674f316f88e5d420453f71ec6116", 386, 446, 20),
 ]
 OUTPUT = Path(__file__).resolve().parents[1] / "Assets/PlayerX/Runtime/CapturedMotion.Runs.cs"
 
@@ -128,6 +130,6 @@ if __name__ == "__main__":
     if args.check:
         if OUTPUT.read_bytes() != baked:
             raise SystemExit("Capture export differs")
-        print("Verified 32 run samples and 25 samples per sidestep")
+        print("Verified 32 run samples, 25 per sidestep and 21 per football delivery")
     else:
         OUTPUT.write_bytes(baked)

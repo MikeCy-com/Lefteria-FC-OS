@@ -16,6 +16,7 @@ Shader "PlayerX/Match"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../Runtime/StadiumLight.cginc"
             #include "../Runtime/PitchLight.cginc"
             float4 _BallCentre;
             struct Pixel
