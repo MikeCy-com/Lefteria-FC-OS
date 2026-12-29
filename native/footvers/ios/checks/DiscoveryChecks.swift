@@ -113,6 +113,12 @@ struct DiscoveryChecks {
             Note(number: id, created_at: "2026-12-25T13:05:00Z", outgoing: outgoing, body: "Γεια",
                  attachment: shared ? .init(kind: "post", available: true) : nil)
         }
+        let full = String(repeating:"😀",count:500)
+        precondition(MessageForm.ready(full) && !MessageForm.ready(full+"α"))
+        precondition(!MessageForm.ready("  \n\u{a0}") && MessageForm.ready("",optional:true))
+        precondition(!MessageForm.ready(full+"x",optional:true))
+        precondition(MessageForm.matches("Αγώνας στην Πάφο",query:"παφο αγωνας"))
+        precondition(!MessageForm.matches("Αγώνας στην Πάφο",query:"παφο Λευκωσία"))
         let attempt = MessageAttempt(text: "Γεια", latest: 7)
         let page = History(items: [note(7, outgoing: false), note(8)], next_before: nil)
         precondition(page.confirms(text: attempt.text, after: attempt.latest))

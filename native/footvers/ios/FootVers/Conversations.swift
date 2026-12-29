@@ -84,6 +84,25 @@ struct Friends: View {
     }
 }
 
+private struct MessageBudget: View {
+    let draft: String
+    var optional = false
+    var body: some View {
+        let used = draft.utf16.count
+        HStack {
+            if used > MessageForm.limit {
+                Text("Το κείμενο ξεπερνά το όριο.").foregroundStyle(gold)
+            } else if !optional && !MessageForm.ready(draft) {
+                Text("Γράψε ένα μήνυμα.")
+            }
+            Spacer()
+            Text("\(used) / \(MessageForm.limit)").monospacedDigit()
+        }
+        .font(.footnote).foregroundStyle(.secondary)
+        .accessibilityElement(children:.combine)
+    }
+}
+
 struct Conversation: View {
     let token: String
     let friend: Friend
@@ -102,7 +121,7 @@ struct Conversation: View {
 
     private var path: String { API.network + "/members/\(friend.id)/messages" }
     private var matches: [Note] {
-        search.trimmed.isEmpty ? messages : messages.filter { $0.body.localizedCaseInsensitiveContains(search.trimmed) }
+        search.trimmed.isEmpty ? messages : messages.filter { MessageForm.matches($0.body,query:search) }
     }
 
     private func live(_ request: UUID) -> Bool {
@@ -135,8 +154,8 @@ struct Conversation: View {
 
     private func send() async {
         let current = generation
-        guard !job.working, !shared, live(current), ready || sharing != nil, draft.utf16.count <= 1000,
-              sharing != nil || !draft.trimmed.isEmpty else { return }
+        guard !job.working, !shared, live(current), ready || sharing != nil,
+              MessageForm.ready(draft,optional:sharing != nil) else { return }
         let pending = attempt ?? MessageAttempt(text: draft.trimmed, latest: messages.last?.number ?? 0)
         attempt = pending
         await job.run {
@@ -218,9 +237,9 @@ struct Conversation: View {
                             .frame(width: 44, height: 44).foregroundStyle(.black).background(gold, in: Circle())
                     }
                     .accessibilityLabel(attempt == nil ? "Αποστολή στον χρήστη @\(friend.handle)" : "Νέα προσπάθεια")
-                    .disabled(draft.utf16.count > 1000 || (sharing == nil && draft.trimmed.isEmpty))
+                    .disabled(!MessageForm.ready(draft,optional:sharing != nil))
                 }
-                if draft.utf16.count > 900 { Text("\(draft.utf16.count) / 1000").font(.footnote) }
+                MessageBudget(draft:draft,optional:sharing != nil)
                 if attempt != nil && !job.working {
                     Button("Ακύρωση προσπάθειας") { attempt = nil; draft = ""; job.notice = nil }
                 }
@@ -233,11 +252,16 @@ struct Conversation: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     if let before { Button("Παλαιότερα μηνύματα") { Task { await load(before) } } }
-                    if !job.working && ready && matches.isEmpty {
+                    let visible = matches
+                    if ready && !search.trimmed.isEmpty {
+                        Text("Αποτελέσματα · \(visible.count) από \(messages.count)").font(.footnote)
+                        Button("Καθαρισμός αναζήτησης") { search = "" }.frame(minHeight:44)
+                    }
+                    if !job.working && ready && visible.isEmpty {
                         Text(search.trimmed.isEmpty ? "Ξεκίνα τη συνομιλία." : "Δεν βρέθηκε μήνυμα.")
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(matches) { note in bubble(note).id(note.number) }
+                    ForEach(visible) { note in bubble(note).id(note.number) }
                     if !ready && !job.working { Button("Δοκίμασε ξανά") { Task { await load() } } }
                 }.padding()
             }
@@ -274,7 +298,7 @@ struct Conversation: View {
         .task { if sharing == nil { await load() } }
         .onDisappear { generation = UUID() }
         .onChange(of: phase) { _, value in
-            if value == .background { generation = UUID(); clear(); draft = ""; attempt = nil }
+            if value == .background { generation = UUID(); clear(); search = ""; draft = ""; attempt = nil }
         }
     }
 }
@@ -398,7 +422,7 @@ private struct SourceViewer: View {
     }
 
     private func send(_ source: Source) async {
-        guard let member = source.post.author.member_id, !reply.trimmed.isEmpty, reply.utf16.count <= 1000 else { return }
+        guard let member = source.post.author.member_id, MessageForm.ready(reply) else { return }
         await job.run {
             guard try await API.settings().messages, (end ?? ContinuousClock().now) > ContinuousClock().now else { throw ClientFailure.unauthorised }
             let receipt: MessageReceipt = try await API.request(API.social + "/stories/\(source.post.id)/replies", "POST",
@@ -418,8 +442,9 @@ private struct SourceViewer: View {
                 if canReply && source.can_reply && !source.post.own && source.post.is_story == true {
                     TextField("Ιδιωτική απάντηση", text: $reply, axis: .vertical)
                         .onChange(of: reply) { _, _ in attempt = UUID() }
+                    MessageBudget(draft:reply)
                     Button("Αποστολή") { Task { await send(source) } }
-                        .disabled(reply.trimmed.isEmpty || reply.utf16.count > 1000)
+                        .disabled(!MessageForm.ready(reply))
                 }
             }
             Button("Ανανέωση") { Task { await load() } }
