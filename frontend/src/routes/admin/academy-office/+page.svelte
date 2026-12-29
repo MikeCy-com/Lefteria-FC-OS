@@ -350,7 +350,11 @@
           <div class="registration-tools">
           {#if canEnroll}<details class="manual-registration">
             <summary>Χειροκίνητη καταχώριση αίτησης</summary>
-            <p class="admin-muted">Για αιτήσεις που παραλήφθηκαν εκτός της δημόσιας φόρμας. Δεν προστίθεται παίκτης στο ρόστερ.</p>
+            <div class="admin-hint-row">
+              <p class="admin-muted">Δεν προστίθεται παίκτης στο ρόστερ.</p>
+              <ContextHint label="Πότε γίνεται χειροκίνητη καταχώριση" context={$auth.session?.user.id}
+                text="Για αιτήσεις που παραλήφθηκαν εκτός της δημόσιας φόρμας."/>
+            </div>
             <form onsubmit={create}>
               <fieldset disabled={busy}>
                 <legend>Στοιχεία παίκτη και κηδεμόνα</legend>

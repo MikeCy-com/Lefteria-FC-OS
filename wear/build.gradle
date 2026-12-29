@@ -8,7 +8,8 @@ if (uri.scheme != 'https' || !uri.host || uri.userInfo || uri.query || uri.fragm
 
 android {
     namespace 'cy.lefteria.rotation'
-    compileSdk 35
+    compileSdk = 35
+    buildFeatures { resValues = true }
     defaultConfig {
         applicationId 'cy.lefteria.rotation'
         minSdk 30

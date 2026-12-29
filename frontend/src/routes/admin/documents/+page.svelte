@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import {getContext,untrack} from 'svelte';
   import {browser} from '$app/env';
   import {page} from '$app/state';
@@ -244,11 +245,12 @@
             <summary>Μεταφόρτωση εγγράφου</summary>
           <form data-testid="player-private-document-upload" onsubmit={uploadDocument}
             class="admin-panel admin-record-panel">
-            <h2>Ασφαλής μεταφόρτωση στον φάκελο αθλητή</h2>
-            <p class="admin-muted">Τα έγγραφα ταυτότητας, πιστοποιητικά γέννησης και
-              φωτογραφίες καταχωρίζονται αποκλειστικά στον επιλεγμένο αθλητή.
-              Είναι κρυπτογραφημένα και σε καραντίνα μέχρι τον απαιτούμενο έλεγχο.
-              Δεν δημοσιεύονται στην ιστοσελίδα ή στην εφαρμογή.</p>
+            <div class="admin-hint-row">
+              <h2>Ασφαλής μεταφόρτωση στον φάκελο αθλητή</h2>
+              <ContextHint label="Τύποι εγγράφων" context={[$auth.session?.user.id,organization,selected].join(':')}
+                text="Καταχωρίστε έγγραφα ταυτότητας, πιστοποιητικά γέννησης και φωτογραφίες μόνο στον επιλεγμένο αθλητή."/>
+            </div>
+            <p class="admin-muted">Μόνο για τον επιλεγμένο αθλητή. Τα αρχεία είναι κρυπτογραφημένα και σε καραντίνα μέχρι τον απαιτούμενο έλεγχο. Δεν δημοσιεύονται στην ιστοσελίδα ή στην εφαρμογή.</p>
             <div class="admin-record-fields">
               <label>Κατηγορία αρχείου
                 <select bind:value={uploadType} disabled={uploadBusy}>

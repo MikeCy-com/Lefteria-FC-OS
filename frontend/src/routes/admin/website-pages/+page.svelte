@@ -922,8 +922,12 @@
                   </div>
                   {#if !isLockedRegion}
                     <fieldset class="cms-layout-fieldset" data-testid="cms-global-layout">
-                      <legend>Διάταξη σελίδας · προαιρετικές εξαιρέσεις από τις γενικές ρυθμίσεις</legend>
-                      <p class="admin-muted">Κάθε πεδίο ακολουθεί τη δημοσιευμένη γενική ρύθμιση του οργανισμού, εκτός αν επιλέξετε δική του τιμή. Οι εξαιρέσεις ισχύουν μόνο σε αυτή τη σελίδα.</p>
+                      <legend>
+                        <span class="admin-hint-row">Διάταξη σελίδας
+                          <ContextHint label="Εξαιρέσεις από τις γενικές ρυθμίσεις" context={[$auth.session?.user.id,organization,slug].join(':')}
+                            text="Κάθε πεδίο ακολουθεί τη δημοσιευμένη γενική ρύθμιση του οργανισμού. Αν επιλέξετε δική σας τιμή, ισχύει μόνο σε αυτή τη σελίδα."/>
+                        </span>
+                      </legend>
                       <div class="cms-field-grid" data-testid="cms-page-layout-overrides">
                         {#each Object.keys(PAGE_LAYOUT_CHOICES) as key (key)}
                           <label>{key==='max_width'?'Μέγιστο πλάτος περιεχομένου':key==='gap'?'Κενό μεταξύ blocks':key==='side_padding'?'Πλευρικό περιθώριο':key==='margin_top'?'Άνω περιθώριο σελίδας':'Κάτω περιθώριο σελίδας'}
