@@ -1416,13 +1416,15 @@ async function verifyAdminRoleHeadings(browser, base, session, artifacts) {
           const school = page.getByTestId('hub-editorial-workspace');
           for (const width of [390,1440]) {
             await page.setViewportSize({width,height:900});
-            await school.getByRole('heading',{level:1}).waitFor({state:'visible'});
+            const heading = school.locator('#px-heading');
+            await checkAdminTitle(heading);
+            assert.equal(await heading.innerText(),'Επισκόπηση');
             assert.equal(await page.getByTestId('admin-dashboard-heading').count(),0);
             assert.equal(await page.getByTestId('academy-registration-unified-inbox').count(),0);
             assert.equal(officeReads,before,entry+' requested club registrations for a school manager');
           }
         }
-        continue;
+        // Continue with the read/write fixture for the same dedicated console.
       }
       const school = role === 'school_manager';
       const footVers = role === 'footvers_manager';

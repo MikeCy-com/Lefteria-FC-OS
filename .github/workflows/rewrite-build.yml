@@ -33,6 +33,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
         with:
           gradle-version: '8.11.1'
+      - name: Check native FootVers feed selection and account-safe resume
+        working-directory: native/footvers/android
+        run: |
+          set -euo pipefail
+          output="$(mktemp -d)"
+          trap 'rm -rf "$output"' EXIT
+          javac -encoding UTF-8 -d "$output" src/main/java/cy/lefteria/footvers/{FeedPolicy,DiscoveryPolicy}.java checks/{FeedPolicy,DiscoveryPolicy}Checks.java
+          java -cp "$output" cy.lefteria.footvers.FeedPolicyChecks
+          java -cp "$output" cy.lefteria.footvers.DiscoveryPolicyChecks
+      - name: Exercise native club, PlayerX, launcher and store policy checks
+        run: sh native/member-apps/checks/run.sh
       - name: Assemble debug watch application for staging
         run: gradle --no-daemon -p wear assembleDebug -PclubOrigin=https://srv1649602.hstgr.cloud:8443
       - name: Verify debug APK signature
