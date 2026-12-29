@@ -24,6 +24,15 @@ public static class ApiSurfaceAudit
         "POST /api/mobile/auth/request-otp",
         "POST /api/mobile/auth/verify-otp",
         "POST /api/mobile/auth/register-fan",
+        // The native client reads its public configuration before sign-in.
+        // OTP and grant redemption validate their own inputs. Authorization,
+        // profiles, messaging and world data still require the mobile policy.
+        "GET /api/mobile/footvers/clients/{clientId}",
+        "GET /api/mobile/footvers/settings",
+        "POST /api/mobile/footvers/request-otp",
+        "POST /api/mobile/footvers/verify-otp",
+        "POST /api/mobile/footvers/register-fan",
+        "POST /api/mobile/footvers/exchange",
         "POST /api/mobile/auth/exchange-legacy"
     };
 

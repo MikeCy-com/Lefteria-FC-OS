@@ -262,7 +262,16 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
       assert.equal(await page.locator('.load-more').isDisabled(),true,'Refreshing cannot request the old cursor');
       await deliver(pendingFeed[2],{items:[draft(freshId,'Synthetic fresh feed')],next_offset:1});
       await page.locator('[data-post-id="'+freshId+'"]').waitFor();
-      await more.click();await waitPending(pendingFeed,4);
+      // Scrolling into view can trigger the near-end loader before Playwright
+      // finishes a second click. Both paths must issue exactly one page request.
+      await page.locator('.load-more').evaluate(button=>{if(!button.disabled)button.click();});
+      await waitPending(pendingFeed,4);
+      assert.equal(pendingFeed.length,4,'Refresh must have just one replacement request');
+      for(const index of [1,3]){
+        const request=pendingFeed[index].route.request();
+        assert.equal(new URL(request.url()).searchParams.get('offset'),'1');
+      }
+      assert.equal(await page.locator('.load-more').isDisabled(),true);
       const oldResponse=page.waitForResponse(response=>new URL(response.url()).pathname===base+'/feed'&&new URL(response.url()).searchParams.get('offset')==='1');
       await deliver(pendingFeed[1],{items:[draft(oldPageId,'Synthetic stale page')],next_offset:null});
       await (await oldResponse).finished();await settled();
