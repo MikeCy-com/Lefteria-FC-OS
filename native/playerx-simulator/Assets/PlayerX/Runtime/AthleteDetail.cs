@@ -36,8 +36,13 @@ namespace PlayerX.Practice
                 (a.Velocity(slot)*(1-t) + b.Velocity(slot)*t).Length / 7.5f;
             float tackle = keeper ? 0 : a.DuelAt(slot).Reach*(1-t) + b.DuelAt(slot).Reach*t;
             float feint = keeper ? 0 : MathF.Abs(a.DuelAt(slot).Shift*(1-t) + b.DuelAt(slot).Shift*t);
-            bool strike = b.Controlled == slot && b.Flying;
-            float hit = strike ? Bell((age-.05f)/.22f) * Soft((age + Pitch.Step)/Pitch.Step) : 0;
+            // Preserve the passer's effort through an early pickup, even
+            // though the receiving player's event now owns the second frame.
+            bool handoff = a.Controlled == slot && a.Flying && !b.Flying;
+            float kickTime = handoff ? (tick-a.EventTick)*Pitch.Step : age;
+            float hit = handoff || (b.Controlled == slot && b.Flying) ?
+                Bell((kickTime-.05f)/.22f) * Soft((kickTime+Pitch.Step)/Pitch.Step) : 0;
+            if (handoff) hit *= 1-Soft(t);
             float held = keeper && b.Event == Moment.Saved ? Soft(age/.31f) : 0;
             float attack = slot < Pitch.Attackers ? 1 : 0;
             float goal = b.Event == Moment.Goal ? Soft((age-.08f)/.45f) : 0;

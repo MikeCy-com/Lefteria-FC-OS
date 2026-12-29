@@ -27,7 +27,30 @@ internal static partial class Program
                 var v = after.Local[j];
                 diff += MathF.Abs(u.X-v.X)+MathF.Abs(u.Y-v.Y)+MathF.Abs(u.Z-v.Z);
             }
-            Check(diff<.002f, $"{transition} on slot {slot} stays continuous, total difference {diff:F6}");
+            var x = new AthleteDetail(a,b,1,slot);
+            var y = new AthleteDetail(b,c,0,slot);
+            float detail = MathF.Abs(x.Splay-y.Splay) + MathF.Abs(x.Gaze-y.Gaze);
+            for (int j=0; j<AthleteDetail.Count; j++) detail += MathF.Abs(x.Weight(j)-y.Weight(j));
+            Check(diff<.002f && detail<.0001f,
+                  $"{transition} on slot {slot} stays continuous, pose {diff:F6}, detail {detail:F6}");
+        }
+
+        foreach (bool rebound in new[] { false,true })
+        foreach (var next in new[] { Kick.Shot,Kick.Pass,Kick.Cross })
+        {
+            var game = new Session();
+            if (rebound)
+            {
+                KickAndWait(game,Kick.Shot,aim:-2.25f/MathF.Sqrt(2));
+                for (int i=0; i<40 && game.Live.Loose; i++) Run(game,1);
+            }
+            else KickAndWait(game,Kick.Pass,11);
+            var prior = game.From;
+            var catchFrame = game.Live;
+            Run(game,1,new Controls(default,action:next,receiver:7));
+            Check(catchFrame.Event == (rebound ? Moment.Recovered : Moment.Received) &&
+                  catchFrame.Controlled==1 && game.Live.Flying, $"instant {next} after {catchFrame.Event}");
+            Boundary(prior,catchFrame,game.Live,1,catchFrame.Event+" to "+next);
         }
 
         foreach (var kick in new[] { Kick.Pass, Kick.Cross })

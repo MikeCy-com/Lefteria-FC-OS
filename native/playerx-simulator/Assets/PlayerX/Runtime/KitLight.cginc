@@ -98,8 +98,17 @@ float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 
     pigment *= 1.0 + .029 * grain * fine * blend;
     float occlusion = (.72+.28*neck) * (1.0-.27*hairline) * (1.0-.069*brow);
     float ears = smoothstep(1.91,2.13,span)*(1.0-smoothstep(.4,.96,abs(location.y-.13)));
-    float glint = pow(saturate(dot(n,normalize(key+eye))),74.0) * lid * (1.0-closed);
-    return skinLight(pigment,n,eye,occlusion,wet,ears) + float3(.18,.19,.20)*glint;
+    // Broad reflection from the opposite stand. This keeps the brow,
+    // bridge and cheek legible when the sun sits behind the player.
+    float3 fill = normalize(float3(-key.x,.54,-key.z));
+    float bounced = saturate(dot(n,fill));
+    float reflection = saturate(dot(n,normalize(fill+eye)));
+    float sheen = pow(reflection,16.0)*wet;
+    float3 reflected = pigment * (.109*bounced) + float3(.054,.061,.071)*sheen;
+    float glint = max(pow(saturate(dot(n,normalize(key+eye))),74.0),
+                      .55*pow(reflection,54.0)) * lid * (1.0-closed);
+    return skinLight(pigment,n,eye,occlusion,wet,ears) + reflected*occlusion*blend
+           + float3(.18,.19,.20)*glint;
 }
 
 // Close hands store the facing of the back of the hand and the transverse

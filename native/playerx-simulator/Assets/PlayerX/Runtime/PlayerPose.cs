@@ -109,10 +109,13 @@ namespace PlayerX.Practice
             Frame delivery = handoff ? a : b;
             float age = tick - delivery.EventTick;
             bool releasing = delivery.Controlled == slot && delivery.Flying && age <= 6;
-            bool receiving = b.Event == Moment.Received || b.Event == Moment.Recovered;
-            float receiveAge = tick - b.EventTick;
-            float receive = receiving && b.Controlled == slot ?
-                Ease(Sat(1 - receiveAge / 5f))*Ease(Sat(1 + receiveAge)) : 0;
+            // A one-touch release can replace the reception event on the
+            // very next tick. Start the new swing from the last receiving pose.
+            bool receiving = b.Controlled == slot && (b.Event == Moment.Received || b.Event == Moment.Recovered);
+            bool leaving = !receiving && a.Controlled == slot && (a.Event == Moment.Received || a.Event == Moment.Recovered);
+            float receiveAge = tick - (leaving ? a : b).EventTick;
+            float receive = receiving || leaving ? Ease(Sat(1-receiveAge/5f)) *
+                            (leaving ? 1-Ease(t) : Ease(Sat(1+receiveAge))) : 0;
             float preparation = Mix(a.Controlled == slot ? a.Backswing : 0, b.Controlled == slot ? b.Backswing : 0, t);
             float strike = preparation;
             float time = -.2f * preparation;

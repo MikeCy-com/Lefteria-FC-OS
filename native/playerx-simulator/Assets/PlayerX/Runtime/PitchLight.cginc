@@ -43,10 +43,12 @@ float3 fieldColour(float2 pitch)
 
 float lampHalo(float3 ray,float3 cameraPos,float x,float z)
 {
-    float3 toBank = normalize(float3(x,12.12,z)-cameraPos);
-    float axis = saturate(dot(ray,toBank));
-    float cone = saturate(1.0-(1.0-axis)*68.0);
-    return cone*cone;
+    float3 offset = float3(x,12.12,z)-cameraPos;
+    float axis = saturate(dot(ray,normalize(offset)));
+    // Narrow bright core with a softer outer glow. The apparent size
+    // falls with distance instead of filling the sky at the far end.
+    float falloff = 1.0 / (1.0 + (1.0-axis) * clamp(dot(offset,offset),240.0,1600.0));
+    return falloff * (.28 + .72*falloff);
 }
 
 float3 daySky(float3 viewRay,float3 cameraPos)
