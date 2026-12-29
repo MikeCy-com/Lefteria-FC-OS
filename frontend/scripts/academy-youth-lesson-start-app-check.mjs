@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {expireWhilePending} from './academy-expiry-fixture.mjs';
 
 const url=new URL(process.env.LEFTERIA_ACADEMY_YOUTH_START_URL??'http://127.0.0.1:4173');
 assert.equal(url.hostname,'127.0.0.1');
@@ -80,7 +81,7 @@ try{
             ...(input.operation==='set_reminders'?{reminders_enabled:input.reminders_enabled}:{})});
           const granted=started&&delivery.status==='released'&&delivery.assignment_id===input.assignment_id&&delivery.unit_version_id===input.unit_version_id;
           if(!granted)return send({},409);
-          if(reminderHold){const pending=reminderHold;reminderHold=null;pending.started();await pending.wait;}
+          if(reminderHold){const pending=reminderHold;reminderHold=null;pending.started(req);await pending.wait;}
           if(input.operation==='set_reminders'){
             assert.equal(typeof input.reminders_enabled,'boolean');
             remindersEnabled=input.reminders_enabled;
@@ -295,17 +296,14 @@ try{
           reminderHold={started:resolve,wait:new Promise(done=>{replyToggle=done;})};
         });
         await exactToggle.click();
-        await heldToggle;
+        const pending=await heldToggle;
         const totalSet=fetches.filter(row=>row.path===exact&&row.body.operation==='set_reminders').length;
-        await page.getByRole('button',{name:'Αλλαγή ρόλου',exact:true}).click();
-        await page.getByTestId('switch-role-fan').click();
-        await page.waitForFunction(()=>location.search.includes('tab=home'));
-        replyToggle();
+        await expireWhilePending(page,pending,replyToggle);
         await absent();
         assert.equal(await exactToggle.count(),0);
         assert.equal(await optOut.count(),0);
         assert.equal(fetches.filter(row=>row.path===exact&&row.body.operation==='set_reminders').length,totalSet,
-          'Role change must not replay a held setting write');
+          'Session expiry must not replay a held setting write');
       }
       assert.deepEqual(errors,[]);
       console.log(`PASS compiled Academy youth explicit-start ${disabled?'default-off controls':'scoped matrix'} at ${width}px`);

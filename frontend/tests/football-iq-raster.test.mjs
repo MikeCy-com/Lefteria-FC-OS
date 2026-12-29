@@ -51,21 +51,29 @@ test('the actual skinned low detail player follows a pose and an exact reverse s
 test('positive camera depth matches Three skinned-mesh intersections in a running pose',()=>{
   const player=athlete({id:11,attacker:true}),eye=camera();
   poseFootballAthlete(player,100,.05,true,9,.21,.23);
-  player.group.rotation.y=.56;
   player.group.position.z=.19;
-  const {depth}=render([player],eye);
   const ray=new THREE.Raycaster();
-  let checked=0;
-  for(let row=68;row<=156;row+=11){
-    const column=160;
-    ray.setFromCamera({x:(column+.5)/160-1,y:1-(row+.5)/160},eye);
-    const [hit]=ray.intersectObject(player.distantMesh);
-    if(!hit)continue;
-    const distance=-hit.point.applyMatrix4(eye.matrixWorldInverse).z;
-    assert.ok(Math.abs(distance-depth[row*320+column])<.0001);
-    checked++;
+  for(const near of [false,true]){
+    const mesh=near?player.mesh:player.distantMesh;
+    // The first sample is already posed. A subsequent turn must use the
+    // same cached body without retaining the first skeleton transform.
+    for(const angle of [.56,-.34]){
+      player.group.rotation.y=angle;
+      const {image,depth}=createTarget();
+      draw(player,eye,image,depth,near);
+      let checked=0;
+      for(let row=68;row<=156;row+=11){
+        const column=160;
+        ray.setFromCamera({x:(column+.5)/160-1,y:1-(row+.5)/160},eye);
+        const [hit]=ray.intersectObject(mesh);
+        if(!hit)continue;
+        const distance=-hit.point.applyMatrix4(eye.matrixWorldInverse).z;
+        assert.ok(Math.abs(distance-depth[row*320+column])<.0001);
+        checked++;
+      }
+      assert.ok(checked>=6);
+    }
   }
-  assert.ok(checked>=6);
 });
 
 test('nearest player wins regardless of draw order and earlier depth blocks a player',()=>{
