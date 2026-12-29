@@ -113,6 +113,7 @@ enum ClubAgenda {
 
     static func canReply(_ item: Record, role: String, selected: String) -> Bool {
         ["parent","player"].contains(role) && !selected.isEmpty && !item["id"].isEmpty &&
+            !(item["kind"] == "match" && ["completed","finished","ft","final"].contains(item["status"].lowercased())) &&
             ["match","event","training"].contains(item["kind"]) && boolean(item.values["is_cancelled"]) == false
     }
 

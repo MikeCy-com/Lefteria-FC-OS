@@ -6,6 +6,7 @@ import UIKit
 final class MemberSession: ObservableObject {
     enum Screen {
         case signIn, register, sms, identities, consent, home, checking, blocked
+        case alerts, finance, report
         case calendar, announcements, subscription, lesson, classroom, weekly, enrollment, unit, questions, score
     }
     static let clubRoles = ["player":"Παίκτης", "parent":"Γονέας", "coach":"Προπονητής", "management":"Διοίκηση"]
@@ -30,6 +31,24 @@ final class MemberSession: ObservableObject {
     @Published private(set) var noticeQuery = ""
     @Published private(set) var fullNotice: (id:String, body:String)?
     private var noticeGeneration = 0
+    // Each club screen owns its transient data. Never retain a previous fee, roster
+    // or acknowledgement after an account, workspace or lifecycle change.
+    @Published private(set) var dayOnly = false
+    @Published private(set) var report: ClubDay.Report?
+    @Published private(set) var match: ClubMatch?
+    @Published private(set) var matchTarget: ClubAgenda.ResponseTarget?
+    @Published private(set) var checked = Set<String>()
+    @Published private(set) var matchSaved = false
+    @Published private(set) var postgame: (id:String,owner:String,lines:[String])?
+    @Published private(set) var inbox: ClubDay.Inbox?
+    @Published private(set) var alertDetail: (item:ClubAnnouncements.Notice,text:String)?
+    @Published private(set) var wallet: ClubFinance?
+    @Published private(set) var childFilter: String?
+    @Published private(set) var receiptData: Data?
+    @Published private(set) var dailySummary = ""
+    private var summaryTask: Task<Void,Never>?
+    private var summarySequence = 0
+
     var agendaReady: Bool {
         !Client.school && Self.clubRoles[role] != nil &&
             (role != "management" || organization?.requiresSelection == false)
@@ -39,6 +58,7 @@ final class MemberSession: ObservableObject {
         guard screen == .home, role == "management", let organization, organization.combined,
               id.map(organization.allows) ?? true else { return }
         organizationFilter = id
+        glance()
     }
     func visibleRows(_ key: String) -> [Record] {
         let rows = result.rows(key)
@@ -71,8 +91,24 @@ final class MemberSession: ObservableObject {
             archive = nil
             if view != .announcements { noticeQuery = "" }
         }
+        summarySequence += 1
+        summaryTask?.cancel()
+        summaryTask = nil
+        dailySummary = ""
+        report = nil
+        postgame = nil
+        inbox = nil
+        alertDetail = nil
+        wallet = nil
+        childFilter = nil
+        receiptData = nil
+        match = nil
+        matchTarget = nil
+        matchSaved = false
+        checked = []
         activeReplies = nil
         staffReplies = nil
+        dayOnly = false
         pendingOnly = false
         if view == .calendar || view == .announcements { agendaRevision += 1 }
         result = page
@@ -251,7 +287,7 @@ final class MemberSession: ObservableObject {
         if external {
             show(.checking)
             send(MemberAPI.playerx+"subscription") { [self] r in show(.subscription,r) }
-        } else { show(.home) }
+        } else { show(.home); if !Client.school { glance() } }
     }
     func selectRole(_ choice: String) {
         guard !Client.school, available.contains(choice) else { return }
@@ -270,6 +306,219 @@ final class MemberSession: ObservableObject {
             home()
         }
     }
+    /// A slow calendar must never block the other home actions.
+    func glance() {
+        summarySequence += 1
+        summaryTask?.cancel()
+        dailySummary = ""
+        guard screen == .home, agendaReady, !revisit, let token, !identity.isEmpty,
+              let path = ClubAgenda.path(role,month:ClubAgenda.current(),child:"",offset:0) else { return }
+        let sequence = summarySequence, actor = identity, viewer = role
+        let scope = organization, filter = organizationFilter, day = ClubDay.today()
+        let current = { [weak self] in
+            guard let self else { return false }
+            return self.screen == .home && self.summarySequence == sequence && !self.revisit &&
+                self.identity == actor && self.role == viewer && self.token == token &&
+                self.organization == scope && self.organizationFilter == filter && ClubDay.today() == day
+        }
+        summaryTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let page = try await transport.send(path,"GET",nil,token)
+                guard current(), !Task.isCancelled else { return }
+                guard ClubAgenda.accepts(page,role:viewer,identity:actor,workspace:scope,month:String(day.prefix(7)),child:"")
+                else { throw ApiError.denied }
+                let visible = page.rows("items").filter { filter == nil || $0["organization_id"] == filter }
+                let today = visible.filter { ClubDay.onDay($0,day) }
+                let active = today.filter { !$0.flag("is_cancelled") }
+                let pending = ClubAgenda.unanswered(visible,role:viewer,selected:page["selected_player_id"])
+                var lines = [String]()
+                if viewer == "parent", let child = page.rows("players").first(where:{ $0["id"] == page["selected_player_id"] }) {
+                    lines.append(child["name"])
+                }
+                if let first = active.first {
+                    lines.append("Σήμερα · \(active.count)  ·  "+first["start_time"]+" "+first["title"])
+                } else if page.values["next_offset"] is NSNull { lines.append("Δεν υπάρχει ενεργή δραστηριότητα σήμερα.") }
+                if today.count > active.count { lines.append("Ακυρώσεις σήμερα · \(today.count-active.count)") }
+                if !pending.isEmpty { lines.append("Χωρίς απάντηση αυτόν τον μήνα · \(pending.count)") }
+                if !(page.values["next_offset"] is NSNull) { lines.append("Στοιχεία πρώτης σελίδας · Υπάρχει συνέχεια") }
+                dailySummary = lines.joined(separator:"\n")
+            } catch {
+                if current() && !Task.isCancelled { dailySummary = "Άνοιξε το πρόγραμμα για νέο έλεγχο." }
+            }
+        }
+    }
+
+    private func clubRequest(_ path: String,_ method: String = "GET",_ body: Payload? = nil,
+                             then: @escaping (Record) throws -> Void) {
+        guard agendaReady, signedIn, !identity.isEmpty, !revisit, !busy else { return }
+        let origin = screen, key = agendaRevision, actor = identity, viewer = role
+        let scope = organization, filter = organizationFilter
+        send(path,method,body) { [self] data in
+            guard screen == origin, agendaRevision == key, agendaReady, signedIn, !revisit,
+                  actor == identity, viewer == role, scope == organization, filter == organizationFilter else { return }
+            try then(data)
+        }
+    }
+
+    func alerts(_ offset: Int = 0) {
+        guard (screen == .home || screen == .alerts), !busy, (0...100000).contains(offset), offset % 30 == 0 else { return }
+        show(.alerts)
+        clubRequest("/api/mobile/app/notifications?offset=\(offset)") { [self] response in
+            guard let page = ClubDay.Inbox(response,offset:offset,role:role,scope:organization,filter:organizationFilter)
+            else { throw ApiError.denied }
+            inbox = page
+            agendaRevision += 1
+        }
+    }
+    func openAlert(_ item: ClubAnnouncements.Notice) {
+        guard screen == .alerts, !busy, item.alert, inbox?.visible.contains(item) == true else { return }
+        alertDetail = nil
+        clubRequest(item.path) { [self] response in
+            guard inbox?.visible.contains(item) == true, let body = item.fullText(response) else { throw ApiError.denied }
+            alertDetail = (item,body)
+            agendaRevision += 1
+        }
+    }
+    func markSeen() {
+        guard screen == .alerts, !busy, let item = alertDetail?.item, let inbox,
+              item.alert, inbox.visible.contains(item), inbox.unseen.contains(item.id) else { return }
+        alertDetail = nil
+        clubRequest(item.seenPath,"POST") { [self] reply in
+            guard reply["announcement_id"] == item.id, ClubAgenda.boolean(reply.values["seen"]) == true
+            else { throw ApiError.changed }
+            alerts(inbox.offset)
+        }
+    }
+    func closeAlert() {
+        guard screen == .alerts, !busy else { return }
+        alertDetail = nil
+        agendaRevision += 1
+    }
+    func attendanceReport(_ month: String = ClubAgenda.current()) {
+        guard role == "coach", agendaReady, !busy, ClubAgenda.month(month) == month,
+              [.home,.calendar,.report].contains(screen) else { return }
+        show(.report)
+        clubRequest("/api/mobile/coach/attendance/stats?month="+month) { [self] data in
+            guard let summary = ClubDay.Report(data,role:role,month:month) else { throw ApiError.denied }
+            report = summary
+        }
+    }
+    func finances(_ selected: String? = nil) {
+        guard role == "parent", agendaReady, !busy, screen == .home || screen == .finance else { return }
+        show(.finance)
+        clubRequest(ClubFinance.familyPath) { [self] family in
+            guard let children = ClubFinance.family(family,role:role),
+                  selected == nil || children.contains(where:{ $0.id == selected }) else { throw ApiError.denied }
+            clubRequest(ClubFinance.feesPath) { [self] data in
+                guard let verified = ClubFinance(data,role:role,family:children) else { throw ApiError.denied }
+                wallet = verified
+                childFilter = selected
+                agendaRevision += 1
+            }
+        }
+    }
+    func dismissPDF() { receiptData = nil }
+    func receipt(_ fee: ClubFinance.Fee) {
+        guard !busy, !revisit, let token, screen == .finance, role == "parent", agendaReady,
+              wallet?.allows(fee,childFilter) == true, let path = fee.receipt else { return }
+        let actor = identity, child = childFilter
+        busy = true
+        receiptData = nil
+        warning = ""
+        revision += 1
+        let key = revision
+        Task {
+            defer {
+                if !busy && revisit && UIApplication.shared.applicationState == .active { resume() }
+                if !busy, let url = queued { queued = nil; route(url) }
+            }
+            do {
+                let bytes = try await transport.receipt(path,token)
+                guard key == revision else { return }
+                busy = false
+                guard screen == .finance, !revisit, self.token == token, role == "parent", identity == actor,
+                      child == childFilter, wallet?.allows(fee,child) == true, queued == nil else { return }
+                receiptData = bytes
+            } catch {
+                guard key == revision else { return }
+                busy = false
+                if (error as? ApiError) == .expired { clear() }
+                else if (error as? ApiError) == .denied { show(.blocked) }
+                warning = "Η λήψη της απόδειξης δεν ολοκληρώθηκε."
+            }
+        }
+    }
+
+    func recap(_ item: Record) {
+        let player = result["selected_player_id"]
+        guard screen == .calendar, !busy, activeReplies == nil, !revisit, result["identity_id"] == identity,
+              result["role"] == role, let path = ClubDay.recapPath(item,role:role,player:player),
+              visibleRows("items").contains(where:{
+                  $0["organization_id"] == item["organization_id"] &&
+                  ClubDay.recapPath($0,role:role,player:player) == path
+              }) else { return }
+        let closing = postgame?.id == item["id"] && postgame?.owner == item["organization_id"]
+        postgame = nil
+        if closing { return }
+        clubRequest(path) { [self] data in
+            guard player == result["selected_player_id"],
+                  let lines = ClubDay.recap(data,item:item,role:role,player:player) else { throw ApiError.denied }
+            postgame = (item["id"],item["organization_id"],lines)
+        }
+    }
+
+    func openMatch(_ target: ClubAgenda.ResponseTarget) {
+        guard screen == .calendar, !busy, activeReplies == nil,
+              result["role"] == role, result["identity_id"] == identity,
+              visibleRows("items").contains(where:{ responseTarget($0) == target }),
+              let path = ClubMatch.path(target) else { return }
+        matchTarget = target
+        matchSaved = false
+        checked = []
+        match = nil
+        agendaRevision += 1
+        clubRequest(path) { [self] page in
+            guard matchTarget == target,
+                  let verified = ClubMatch(page,id:target.id,owner:target.owner,date:target.date,role:role)
+            else { throw ApiError.denied }
+            match = verified
+            checked = verified.present
+        }
+    }
+    func togglePlayer(_ id: String) {
+        guard screen == .calendar, !busy, let match, match.canEdit(), match.squad.contains(where:{ $0.id == id })
+        else { return }
+        if !checked.insert(id).inserted { checked.remove(id) }
+    }
+    func confirmPlayers() {
+        guard screen == .calendar, role == "coach", !busy, !revisit,
+              let target = matchTarget, let before = match, let path = ClubMatch.path(target),
+              visibleRows("items").contains(where:{ responseTarget($0) == target }),
+              let command = before.command(checked) else { return }
+        let selected = checked
+        // Discard the write affordance before sending. A lost response requires a fresh GET.
+        match = nil
+        checked = []
+        clubRequest(path,"POST",command) { [self] data in
+            guard matchTarget == target, let saved = ClubMatch(data,id:target.id,owner:target.owner,date:target.date,role:role),
+                  before.accepts(saved,selected) else { throw ApiError.changed }
+            match = saved
+            checked = saved.present
+            matchSaved = true
+            agendaRevision += 1
+        }
+    }
+    func closeMatch() {
+        guard screen == .calendar, !busy, matchTarget != nil else { return }
+        matchTarget = nil
+        match = nil
+        checked = []
+        matchSaved = false
+        agendaRevision += 1
+        calendar(result["month"],"",pageOffset,keepFilter:true)
+    }
+
     private func closeNotice() {
         fullNotice = nil
         noticeGeneration += 1
@@ -284,7 +533,7 @@ final class MemberSession: ObservableObject {
     }
     private func noticeRead(_ path: String, consume: @escaping (Record) throws -> Void) {
         guard agendaReady, signedIn, !identity.isEmpty, !revisit, !busy,
-              screen == .home || screen == .announcements else { return }
+              screen == .home || screen == .announcements || screen == .alerts else { return }
         let viewer = role, actor = identity, filter = organizationFilter, scope = organization
         let origin = screen, page = agendaRevision
         send(path) { [self] response in
@@ -318,26 +567,35 @@ final class MemberSession: ObservableObject {
         }
     }
     func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0,
-                  keepFilter: Bool = false) {
+                  keepFilter: Bool = false, today: Bool = false) {
         guard agendaReady, let path = ClubAgenda.path(role,month: month,child: child,offset: offset)
         else { return }
         let pending = keepFilter && pendingOnly
-        send(path) { [self] r in
+        let day = today || (keepFilter && dayOnly && month == ClubAgenda.current())
+        clubRequest(path) { [self] r in
             guard !revisit else { return }
             guard ClubAgenda.accepts(r,role: role,identity: identity,workspace: organization,
                                     month: month,child: child) else { throw ApiError.denied }
             pageOffset = offset
             show(.calendar,r)
             pendingOnly = pending
+            dayOnly = day
         }
     }
     func changeMonth(_ delta: Int) {
         guard let month = ClubAgenda.month(result["month"],shift: delta) else { return }
         calendar(month,result["selected_player_id"],keepFilter:delta == 0)
     }
+    func toggleDay() {
+        guard screen == .calendar, !busy, result["month"] == ClubAgenda.current() else { return }
+        dayOnly.toggle()
+        pendingOnly = false
+        agendaRevision += 1
+    }
     func togglePending() {
         guard screen == .calendar, !busy, ["player","parent"].contains(role) else { return }
         pendingOnly.toggle()
+        dayOnly = false
         agendaRevision += 1
     }
     func responseTarget(_ item: Record, _ offset: Int = 0) -> ClubAgenda.ResponseTarget? {
@@ -373,7 +631,7 @@ final class MemberSession: ObservableObject {
         staffReplies = nil
         activeReplies = nil
         agendaRevision += 1
-        calendar(result["month"],"",pageOffset)
+        calendar(result["month"],"",pageOffset,keepFilter:true)
     }
     func reply(_ item: Record, _ status: String) {
         let selected = result["selected_player_id"]
@@ -384,7 +642,7 @@ final class MemberSession: ObservableObject {
                   $0["organization_id"] == item["organization_id"] && ClubAgenda.canReply($0,role: role,selected: selected)
               }) else { return }
         let data = ["player_id":selected,"event_id":item["id"],"event_type":item["kind"],"status":status]
-        send("/api/mobile/availability","POST",data) { [self] r in
+        clubRequest("/api/mobile/availability","POST",data) { [self] r in
             guard data.allSatisfy({ r[$0.key] == $0.value }) else { throw ApiError.changed }
             calendar(result["month"],selected,pageOffset,keepFilter:true)
         }

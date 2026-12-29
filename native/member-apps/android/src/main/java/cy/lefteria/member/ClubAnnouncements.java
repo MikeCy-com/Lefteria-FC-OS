@@ -25,16 +25,21 @@ final class ClubAnnouncements {
     }
 
     ClubAnnouncements(List<Notice> rows,int offset,Object cursor,String role,ClubAgenda.Workspace scope,String filter) {
-        boolean staff="management".equals(role);
-        if (!validOffset(offset) || rows.size()>SIZE ||
-                !(staff || "coach".equals(role) || ClubAgenda.member(role)) ||
-                staff && (scope==null || scope==ClubAgenda.Workspace.CHOOSE) ||
-                filter!=null && (!staff || !scope.allows(filter))) throw new SecurityException();
+        if (!validOffset(offset) || rows.size()>SIZE) throw new SecurityException();
         this.offset=offset;
         if (cursor==null) next=-1;
         else if (cursor instanceof Integer && rows.size()==SIZE && (int)cursor==offset+SIZE &&
                 validOffset((int)cursor)) next=(int)cursor;
         else throw new SecurityException();
+        visible.addAll(scoped(rows,role,scope,filter));
+    }
+
+    static List<Notice> scoped(List<Notice> rows,String role,ClubAgenda.Workspace scope,String filter) {
+        boolean staff="management".equals(role);
+        if (!(staff || "coach".equals(role) || ClubAgenda.member(role)) ||
+                staff && (scope==null || scope==ClubAgenda.Workspace.CHOOSE) ||
+                filter!=null && (!staff || !scope.allows(filter))) throw new SecurityException();
+        List<Notice> visible=new ArrayList<>();
         Set<String> seen=new HashSet<>();
         for (Notice item : rows) {
             if (!seen.add(item.id) || staff && !scope.allows(item.owner) ||
@@ -42,6 +47,7 @@ final class ClubAnnouncements {
                     "player".equals(role) && item.audience.equals("parents")) throw new SecurityException();
             if (filter==null || filter.equals(item.owner)) visible.add(item);
         }
+        return visible;
     }
 
     private static String folded(String text) {
@@ -51,7 +57,7 @@ final class ClubAnnouncements {
 
     static final class Notice {
         final String id, owner, group, name, title, preview, audience, stamp, dateLabel;
-        final boolean expandable;
+        final boolean expandable, alert;
         private final String search;
 
         private static String field(Object raw,int limit) {
@@ -61,13 +67,15 @@ final class ClubAnnouncements {
             return text;
         }
 
-        Notice(Function<String,Object> data) {
-            id=field(data.apply("id"),36);
+        Notice(Function<String,Object> data) { this(data,false); }
+        Notice(Function<String,Object> data,boolean alert) {
+            this.alert=alert;
+            id=field(data.apply(alert ? "announcement_id" : "id"),36);
             owner=field(data.apply("organization_id"),32);
             group=field(data.apply("group_id"),128);
             name=field(data.apply("group_name"),200);
             title=field(data.apply("title"),140);
-            preview=field(data.apply("body"),240);
+            preview=alert ? "" : field(data.apply("body"),240);
             audience=field(data.apply("audience"),7);
             stamp=field(data.apply("published_at"),64);
             if (!id.matches("ann_[0-9a-f]{32}") || !ClubAgenda.known(owner) ||
@@ -86,13 +94,18 @@ final class ClubAnnouncements {
         }
 
         String path() {
-            if (!expandable) throw new SecurityException();
+            if (!expandable && !alert) throw new SecurityException();
             return "/api/mobile/app/announcements/"+owner+"/"+group+"?notice="+id;
+        }
+
+        String seenPath() {
+            if (!alert) throw new SecurityException();
+            return "/api/mobile/app/announcements/"+owner+"/"+group+"/"+id+"/seen";
         }
 
         // Match the database preview by Unicode code point, including non-BMP characters.
         String fullText(int count,boolean nullCursor,Function<String,Object> item) {
-            if (!expandable || count!=1 || !nullCursor || !"published".equals(item.apply("status")) ||
+            if ((!expandable && !alert) || count!=1 || !nullCursor || !"published".equals(item.apply("status")) ||
                     !id.equals(item.apply("id")) || !owner.equals(item.apply("organization_id")) ||
                     !group.equals(item.apply("group_id")) || !audience.equals(item.apply("audience")) ||
                     !title.equals(item.apply("title")) || !stamp.equals(item.apply("published_at")))
@@ -100,7 +113,7 @@ final class ClubAnnouncements {
             String body=field(item.apply("body"),4000);
             String summary=body.codePointCount(0,body.length())>240 ?
                     body.substring(0,body.offsetByCodePoints(0,239))+"…" : body;
-            if (!preview.equals(summary)) throw new SecurityException();
+            if (!alert && !preview.equals(summary)) throw new SecurityException();
             return body;
         }
     }

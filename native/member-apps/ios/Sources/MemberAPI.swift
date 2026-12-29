@@ -69,6 +69,19 @@ final class MemberAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
     func send(_ path: String, _ method: String, _ data: Payload?, _ token: String?) async throws -> Record {
+        let bytes = try await request(path,method,data,token,"application/json")
+        guard let object = try JSONSerialization.jsonObject(with:bytes) as? Payload else { throw ApiError.transport }
+        return Record(object)
+    }
+    func receipt(_ path: String,_ token: String) async throws -> Data {
+        guard !Client.school, path.hasPrefix("/api/mobile/finance/invoices/"), path.hasSuffix(".pdf"),
+              UUID(uuidString:String(path.dropFirst("/api/mobile/finance/invoices/".count).dropLast(4))) != nil
+        else { throw ApiError.denied }
+        let bytes = try await request(path,"GET",nil,token,"application/pdf")
+        guard bytes.count >= 500, bytes.starts(with:Data("%PDF-".utf8)) else { throw ApiError.transport }
+        return bytes
+    }
+    private func request(_ path: String,_ method: String,_ data: Payload?,_ token: String?,_ media: String) async throws -> Data {
         guard Client.configured, path.hasPrefix("/api/"), !path.contains(".."),
               let url = URL(string: Client.club + path), url.host == Client.clubHost, url.fragment == nil
         else { throw ApiError.transport }
@@ -81,7 +94,7 @@ final class MemberAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         defer { session.finishTasksAndInvalidate() }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.httpMethod = method
-        request.setValue("application/json",forHTTPHeaderField: "Accept")
+        request.setValue(media,forHTTPHeaderField: "Accept")
         request.setValue("no-store",forHTTPHeaderField: "Cache-Control")
         if let token { request.setValue("Bearer " + token,forHTTPHeaderField: "Authorization") }
         if let data {
@@ -105,8 +118,8 @@ final class MemberAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         case 400,422: throw ApiError.invalid
         default: throw ApiError.transport
         }
-        guard bytes.count <= 2_000_000, http.mimeType == "application/json",
-              let object = try JSONSerialization.jsonObject(with: bytes) as? Payload else { throw ApiError.transport }
-        return Record(object)
+        guard bytes.count <= 2_000_000, http.mimeType == media, http.expectedContentLength <= 2_000_000
+        else { throw ApiError.transport }
+        return bytes
     }
 }

@@ -5,9 +5,11 @@
   import {adminOrganizationsFor} from './admin-organization.ts';
   import {workspaceLinkReload} from './workspace-navigation.ts';
   import {firstTask,priorityContext,priorityScope,restorePriority,savePriority} from './workboard-priority.ts';
+  import {academyCoachWeek} from './academy-schedule.ts';
+  import {readReviews,writeReviews} from './daily-workspace.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
 
-  let {user,expiresAt=''}:{user:WebAdminSession['user'];expiresAt?:string}=$props();
+  let {user,expiresAt='',today=academyCoachWeek().start}:{user:WebAdminSession['user'];expiresAt?:string;today?:string}=$props();
   const tasks=$derived(dashboardTasks(user,adminRoleActions(user)));
   const context=$derived(priorityContext(user,expiresAt,tasks));
   let preference=$state<{context:string;scope:string;id:string}|null>(null);
@@ -28,6 +30,20 @@
     if(preference?.context!==context)return;
     preference.id=savePriority(preference.scope,tasks,id);
   }
+  let reviewing=$state(false);
+  let review=$state<{context:string;day:string;ids:string[]}|null>(null);
+  const reviewed=$derived(review?.context===context&&review.day===today?review.ids:[]);
+  $effect(()=>{
+    const current=context,day=today,scope=preference?.scope;
+    review=preference?.context===current&&scope!==undefined?
+      {context:current,day,ids:readReviews(scope,day,tasks)}:null;
+    reviewing=false;
+  });
+  function toggleReview(id:string){
+    if(!review||review.context!==context||review.day!==today||preference?.context!==context)return;
+    review.ids=reviewed.includes(id)?reviewed.filter(value=>value!==id):[...reviewed,id];
+    writeReviews(preference.scope,today,tasks,review.ids);
+  }
   let descriptions=$state(false);
   const assigned=$derived(adminOrganizationsFor(user).map(id=>
     id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'));
@@ -47,6 +63,10 @@
   <header class="admin-workboard-header">
     <h2>Γρήγορες ενέργειες</h2>
     {#if actions.length>0}
+      <button type="button" class="task-help" aria-expanded={reviewing} aria-controls="admin-actions"
+        disabled={!review} onclick={()=>reviewing=!reviewing}>
+        Έλεγχος ημέρας{reviewed.length?' · '+reviewed.length+'/'+tasks.length:''}
+      </button>
       <button type="button" class="task-help" aria-pressed={descriptions} aria-controls="admin-actions"
         onclick={()=>descriptions=!descriptions} data-testid="admin-action-hints">
         <PublicIcon name="info" size={17}/> Περιγραφές
@@ -73,6 +93,12 @@
     </div>
   {/if}
   {#if actions.length>0}
+    {#if reviewing}
+      <div class="daily-review" data-testid="admin-daily-review">
+        <strong role="status">{reviewed.length===tasks.length?'Ολοκλήρωσες τον σημερινό έλεγχο':'Απομένουν για έλεγχο · '+(tasks.length-reviewed.length)}</strong>
+        <span>Προσωπική λίστα για σήμερα σε αυτή την καρτέλα. Οι επιλογές σου δεν αλλάζουν τα στοιχεία του συλλόγου.</span>
+      </div>
+    {/if}
     <ul class="admin-workboard-actions" id="admin-actions" class:expanded={descriptions} data-testid="admin-role-action-list">
       {#each actions as action (action.id)}
         <li>
@@ -83,6 +109,12 @@
             <span class="action-arrow"><PublicIcon name="arrow" size={16}/></span>
             {#if descriptions}<span class="task-hint">{action.description}</span>{/if}
           </a>
+          {#if reviewing}
+            <button type="button" class="review-task" aria-pressed={reviewed.includes(action.id)}
+              aria-label={'Έλεγχος · '+action.title} onclick={()=>toggleReview(action.id)}>
+              {reviewed.includes(action.id)?'✓ Ελέγχθηκε':'Για έλεγχο'}
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -133,7 +165,12 @@
     display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.25rem),1fr));
     gap:10px; padding:0; margin:0; list-style:none;
   }
-  .admin-workboard-actions li { display:grid; min-width:0; }
+  .admin-workboard-actions li { display:grid; min-width:0; grid-template-rows:1fr auto; }
+  .daily-review { display:grid; gap:4px; padding-block:4px; color:var(--admin-muted); font-size:.875rem; line-height:1.45; }
+  .daily-review strong { color:var(--admin-text); }
+  .review-task { min-height:44px; margin-top:4px; padding:4px; font:600 .8125rem var(--admin-type); border:1px solid var(--admin-line); border-radius:var(--admin-radius); background:var(--admin-surface); color:var(--admin-muted); overflow-wrap:anywhere; cursor:pointer; }
+  .review-task[aria-pressed=true] { color:var(--admin-gold); background:var(--admin-tint); }
+  .review-task:focus-visible { outline:2px solid var(--admin-gold); outline-offset:2px; }
   .admin-workboard-action {
     display:grid; grid-template-columns:1fr auto; gap:8px 4px; padding:12px;
     background:var(--admin-surface); border:1px solid var(--admin-line); border-radius:var(--admin-radius);

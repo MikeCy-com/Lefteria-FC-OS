@@ -12,9 +12,7 @@ struct ClubAnnouncements {
     }
 
     init?(_ page: Record, offset: Int, role: String, scope: ClubWorkspace?, filter: String?) {
-        guard Self.validOffset(offset), ClubAgenda.titles[role] != nil,
-              role != "management" || scope?.requiresSelection == false,
-              filter.map({ role == "management" && scope?.allows($0) == true }) ?? true,
+        guard Self.validOffset(offset),
               let rows = page.values["announcements"] as? [Payload], rows.count <= Self.size
         else { return nil }
         self.offset = offset
@@ -26,15 +24,23 @@ struct ClubAnnouncements {
                   Self.validOffset(value), rows.count == Self.size else { return nil }
             next = value
         }
+        guard let scoped = Self.scoped(rows,role:role,scope:scope,filter:filter,alert:false) else { return nil }
+        visible = scoped
+    }
+
+    static func scoped(_ rows: [Payload],role: String,scope: ClubWorkspace?,filter: String?,alert: Bool) -> [Notice]? {
+        guard ClubAgenda.titles[role] != nil,
+              role != "management" || scope?.requiresSelection == false,
+              filter.map({ role == "management" && scope?.allows($0) == true }) ?? true else { return nil }
         var seen = Set<String>(), items = [Notice]()
         for row in rows {
-            guard let item = Notice(row), seen.insert(item.id).inserted,
+            guard let item = Notice(row,alert:alert), seen.insert(item.id).inserted,
                   role != "management" || scope?.allows(item.owner) == true,
                   role != "parent" || item.audience != "players",
                   role != "player" || item.audience != "parents" else { return nil }
             if filter == nil || filter == item.owner { items.append(item) }
         }
-        visible = items
+        return items
     }
 
     private static func folded(_ value: String) -> String {
@@ -64,15 +70,18 @@ struct ClubAnnouncements {
         var expandable: Bool { preview.hasSuffix("…") && preview.unicodeScalars.count == 240 }
         var path: String { "/api/mobile/app/announcements/"+owner+"/"+group+"?notice="+id }
 
-        init?(_ row: Payload) {
-            guard let id = row["id"] as? String, id.range(of:#"^ann_[a-f0-9]{32}\z"#,options:.regularExpression) != nil,
+        let alert: Bool
+        var seenPath: String { "/api/mobile/app/announcements/"+owner+"/"+group+"/"+id+"/seen" }
+        init?(_ row: Payload, alert: Bool = false) {
+            self.alert = alert
+            guard let id = row[alert ? "announcement_id" : "id"] as? String, id.range(of:#"^ann_[a-f0-9]{32}\z"#,options:.regularExpression) != nil,
                   let owner = row["organization_id"] as? String, let label = ClubAgenda.owners[owner],
                   let group = row["group_id"] as? String,
                   group.range(of:#"^[a-zA-Z0-9_-]{1,128}\z"#,options:.regularExpression) != nil,
                   let name = row["group_name"] as? String, name.unicodeScalars.count <= 200,
                   let title = row["title"] as? String, title.unicodeScalars.count <= 140,
-                  let preview = row["body"] as? String, preview.unicodeScalars.count <= 240,
-                  [name,title,preview].allSatisfy({ !$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }),
+                  let preview = alert ? Optional("") : (row["body"] as? String), preview.unicodeScalars.count <= 240,
+                  (alert ? [name,title] : [name,title,preview]).allSatisfy({ !$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }),
                   let audience = row["audience"] as? String, ["players","parents","both"].contains(audience),
                   let stamp = row["published_at"] as? String, let dateLabel = localTime(stamp)
             else { return nil }
@@ -93,7 +102,7 @@ struct ClubAnnouncements {
         }
 
         func fullText(_ page: Record) -> String? {
-            guard expandable, page.values["next_offset"] is NSNull,
+            guard alert || expandable, page.values["next_offset"] is NSNull,
                   let rows = page.values["announcements"] as? [Payload], rows.count == 1, let row = rows.first,
                   row["status"] as? String == "published", row["id"] as? String == id,
                   row["organization_id"] as? String == owner, row["group_id"] as? String == group,
@@ -101,7 +110,7 @@ struct ClubAnnouncements {
                   row["published_at"] as? String == stamp, let body = row["body"] as? String,
                   (1...4000).contains(body.unicodeScalars.count) else { return nil }
             let summary = body.unicodeScalars.count > 240 ? String(body.unicodeScalars.prefix(239))+"…" : body
-            return preview.unicodeScalars.elementsEqual(summary.unicodeScalars) ? body : nil
+            return alert || preview.unicodeScalars.elementsEqual(summary.unicodeScalars) ? body : nil
         }
     }
 }

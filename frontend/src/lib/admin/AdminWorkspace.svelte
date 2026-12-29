@@ -76,9 +76,9 @@
         </div>
       {/if}
       <AdminInboxPanel {revision}/>
-      {#if role==='coach' && showCalendar}<AdminRoleWorkboard {user} expiresAt={session.expires_at}/>{/if}
+      {#if role==='coach' && showCalendar}<AdminRoleWorkboard {user} {today} expiresAt={session.expires_at}/>{/if}
     </div>
-    {#if role!=='coach' || !showCalendar}<AdminRoleWorkboard {user} expiresAt={session.expires_at}/>{/if}
+    {#if role!=='coach' || !showCalendar}<AdminRoleWorkboard {user} {today} expiresAt={session.expires_at}/>{/if}
     {#if organizations.length}
       <section class="admin-dashboard-metrics" aria-label="Επιβεβαιωμένα στοιχεία οργανισμών">
         {#each organizations as organization (organization)}
