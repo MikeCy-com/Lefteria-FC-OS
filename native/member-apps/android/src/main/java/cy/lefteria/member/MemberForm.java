@@ -1,11 +1,28 @@
 package cy.lefteria.member;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.time.format.DateTimeParseException;
 
 /** Local guidance only. The server verifies the phone, age eligibility and code. */
 final class MemberForm {
     private MemberForm() {}
+
+    // Keys come from the server in display order. Choice zero is a valid answer.
+    static List<Integer> unanswered(List<String> keys,Map<String,Integer> choices) {
+        if (keys.isEmpty() || keys.size()>50 || new HashSet<>(keys).size()!=keys.size())
+            throw new SecurityException();
+        List<Integer> missing=new ArrayList<>();
+        for (int i=0;i<keys.size();i++) {
+            String id=keys.get(i);
+            if (id==null || id.trim().isEmpty()) throw new SecurityException();
+            if (choices.get(id)==null) missing.add(i+1);
+        }
+        return missing;
+    }
 
     static String missing(String phone, boolean registration, String first, String last, String birthday) {
         if (phone.trim().isEmpty()) return "Συμπλήρωσε το κινητό σου με τον κωδικό χώρας.";

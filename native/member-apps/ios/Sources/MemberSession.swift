@@ -45,6 +45,8 @@ final class MemberSession: ObservableObject {
     @Published private(set) var matchTarget: ClubAgenda.ResponseTarget?
     @Published private(set) var checked = Set<String>()
     @Published private(set) var matchSaved = false
+    @Published private(set) var matchReview: ClubMatch.Review?
+    @Published var squadQuery = ""
     @Published private(set) var postgame: (id:String,owner:String,lines:[String])?
     @Published private(set) var inbox: ClubDay.Inbox?
     @Published private(set) var alertDetail: (item:ClubAnnouncements.Notice,text:String)?
@@ -124,6 +126,8 @@ final class MemberSession: ObservableObject {
         feeFilter = .all
         childFilter = nil
         receiptData = nil
+        matchReview = nil
+        squadQuery = ""
         match = nil
         matchTarget = nil
         matchSaved = false
@@ -530,6 +534,8 @@ final class MemberSession: ObservableObject {
               result["role"] == role, result["identity_id"] == identity,
               visibleRows("items").contains(where:{ responseTarget($0) == target }),
               let path = ClubMatch.path(target) else { return }
+        matchReview = nil
+        squadQuery = ""
         matchTarget = target
         matchSaved = false
         checked = []
@@ -544,16 +550,31 @@ final class MemberSession: ObservableObject {
         }
     }
     func togglePlayer(_ id: String) {
-        guard screen == .calendar, !busy, let match, match.canEdit(), match.squad.contains(where:{ $0.id == id })
+        guard screen == .calendar, !busy, !revisit, matchReview == nil, let match, match.canEdit(), match.squad.contains(where:{ $0.id == id })
         else { return }
         if !checked.insert(id).inserted { checked.remove(id) }
     }
-    func confirmPlayers() {
-        guard screen == .calendar, role == "coach", !busy, !revisit,
+    func reviewPlayers() {
+        guard screen == .calendar, role == "coach", !busy, !revisit, signedIn, agendaReady,
+              matchReview == nil, let match, result["identity_id"] == identity else { return }
+        matchReview = match.review(checked,actor:identity,request:revision)
+        if matchReview == nil { warning = "Ανανέωσε την αποστολή πριν συνεχίσεις." }
+    }
+    func cancelReview() { matchReview = nil }
+    func confirmPlayers(_ review: ClubMatch.Review) {
+        guard matchReview?.id == review.id else { return }
+        matchReview = nil
+        guard screen == .calendar, role == "coach", !busy, !revisit, signedIn, agendaReady,
+              result["identity_id"] == identity, result["role"] == role,
               let target = matchTarget, let before = match, let path = ClubMatch.path(target),
               visibleRows("items").contains(where:{ responseTarget($0) == target }),
-              let command = before.command(checked) else { return }
-        let selected = checked
+              before.current(review,checked:checked,actor:identity,request:revision),
+              let command = before.command(review.ids) else {
+            warning = "Ανανέωσε την αποστολή πριν συνεχίσεις."
+            return
+        }
+        let selected = review.ids
+        squadQuery = ""
         // Discard the write affordance before sending. A lost response requires a fresh GET.
         match = nil
         checked = []
@@ -568,6 +589,8 @@ final class MemberSession: ObservableObject {
     }
     func closeMatch() {
         guard screen == .calendar, !busy, matchTarget != nil else { return }
+        matchReview = nil
+        squadQuery = ""
         matchTarget = nil
         match = nil
         checked = []
@@ -849,8 +872,9 @@ final class MemberSession: ObservableObject {
     }
     func submit(_ quiz: Record, owner: ClassroomOwner?) {
         let questions = quiz.rows("questions")
-        guard !questions.isEmpty, questions.count == answers.count,
-              questions.allSatisfy({ answers[$0["id"]] != nil }) else {
+        guard !busy, !revisit, questions.count == answers.count,
+              MemberForm.unanswered(questions.map { $0["id"] },answers:answers)?.isEmpty == true,
+              questions.allSatisfy({ $0.options("choices").indices.contains(answers[$0["id"]] ?? -1) }) else {
             warning = "Απάντησε σε όλες τις ερωτήσεις."; return
         }
         let replies: [Payload] = questions.map { ["question_id":$0["id"], "selected_index":answers[$0["id"]] ?? -1] }

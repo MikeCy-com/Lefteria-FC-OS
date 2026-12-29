@@ -25,6 +25,16 @@ final class ClubMatch {
     private final Set<String> selected=new HashSet<>();
 
     static final class Player {
+        String label() { return (number>0 ? number+" · " : "")+name; }
+        boolean matches(String query) {
+            String text=fold(label());
+            for (String word:fold(query).split("\\s+")) if (!text.contains(word)) return false;
+            return true;
+        }
+        private static String fold(String raw) {
+            return java.text.Normalizer.normalize(raw,java.text.Normalizer.Form.NFD)
+                    .replaceAll("\\p{M}","").toUpperCase(java.util.Locale.ROOT).trim();
+        }
         final String id, name;
         final int number;
         final boolean starter;
@@ -114,6 +124,31 @@ final class ClubMatch {
         return role.equals("coach") && owner.equals(ClubAgenda.ACADEMY) && state.equals("selected") &&
                 !stale && !completed && !confirmed && duration>0 && version>0 && version<1000000 &&
                 LocalDate.now(clock.withZone(CYPRUS)).toString().equals(date);
+    }
+
+    // The filter changes visibility only. Both sections always come from the complete squad.
+    final class Review {
+        final Set<String> ids;
+        final String actor, summary;
+        final int request;
+        private Review(Set<String> checked,String actor,int request) {
+            ids=Collections.unmodifiableSet(new HashSet<>(checked));
+            this.actor=actor;
+            this.request=request;
+            StringBuilder here=new StringBuilder(),away=new StringBuilder();
+            for (Player player:squad)
+                (ids.contains(player.id) ? here : away).append("\n").append(player.label());
+            summary="Παρόντες · "+ids.size()+here+"\n\nΑπόντες · "+(squad.size()-ids.size())+away;
+        }
+        boolean current(ClubMatch sheet,Set<String> checked,String identity,int revision,Clock clock) {
+            return sheet==ClubMatch.this && ids.equals(checked) && actor.equals(identity) &&
+                    request==revision && canEdit(clock);
+        }
+    }
+
+    Review review(Set<String> ids,String actor,int request,Clock clock) {
+        if (actor.isEmpty() || !canEdit(clock) || ids.isEmpty() || !selected.containsAll(ids)) return null;
+        return new Review(ids,actor,request);
     }
 
     Map<String,Object> command(Set<String> ids,Clock clock) {

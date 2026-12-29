@@ -3,6 +3,12 @@ import Foundation
 @main
 struct MemberFormChecks {
     static func main() {
+        let ids = ["b","a","c"]
+        precondition(MemberForm.unanswered(ids,answers:["b":0,"other":1]) == [2,3])
+        precondition(MemberForm.unanswered(ids,answers:["b":1,"c":0]) == [2])
+        precondition(MemberForm.unanswered(ids,answers:["b":1,"c":0,"a":0]) == [])
+        precondition(MemberForm.unanswered(["a","a"],answers:[:]) == nil)
+        precondition(MemberForm.unanswered([" "],answers:[:]) == nil)
         precondition(MemberForm.missing(phone:"example",registration:false,first:"",last:"",birthday:"") == nil)
         precondition(MemberForm.missing(phone:" ",registration:false,first:"",last:"",birthday:"") != nil)
         precondition(MemberForm.missing(phone:"example",registration:true,first:" ",last:"Δ",birthday:"2000-02-29") != nil)

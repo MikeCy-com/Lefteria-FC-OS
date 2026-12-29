@@ -6,6 +6,15 @@ struct ClubMatch {
         let id, name: String
         let number: Int
         let starter: Bool
+        var label: String { (number > 0 ? "\(number) · " : "") + name }
+        func matches(_ query: String) -> Bool {
+            let locale = Locale(identifier:"el_CY")
+            func fold(_ s: String) -> String {
+                s.folding(options:[.diacriticInsensitive],locale:locale).uppercased(with:locale)
+            }
+            let text = fold(label)
+            return fold(query).split(whereSeparator:\.isWhitespace).allSatisfy { text.contains(String($0)) }
+        }
     }
     let id, owner, host, date, role, state: String
     let version, duration, format: Int
@@ -117,6 +126,26 @@ struct ClubMatch {
         role == "coach" && owner == "lefteria_fc_academy" && state == "selected" &&
             !stale && !completed && !confirmed && duration > 0 && (1...999999).contains(version) &&
             Self.day().string(from: now) == date
+    }
+
+    // Each verified response owns its review, even when a reload has the same server version.
+    private let snapshot = UUID()
+    struct Review: Identifiable {
+        let id = UUID()
+        fileprivate let snapshot: UUID, actor: String, request: Int
+        let ids: Set<String>
+        let here, away: [Player]
+    }
+
+    func review(_ ids: Set<String>, actor: String, request: Int, now: Date = Date()) -> Review? {
+        guard !actor.isEmpty, canEdit(now), !ids.isEmpty, selected.isSuperset(of:ids) else { return nil }
+        return Review(snapshot:snapshot, actor:actor, request:request, ids:ids,
+                      here:squad.filter { ids.contains($0.id) }, away:squad.filter { !ids.contains($0.id) })
+    }
+
+    func current(_ review: Review, checked: Set<String>, actor: String, request: Int, now: Date = Date()) -> Bool {
+        canEdit(now) && review.snapshot == snapshot && review.actor == actor &&
+            review.request == request && review.ids == checked
     }
 
     func command(_ ids: Set<String>, now: Date = Date()) -> Payload? {

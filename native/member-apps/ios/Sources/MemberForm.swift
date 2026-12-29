@@ -2,6 +2,12 @@ import Foundation
 
 /// Local guidance only. The server verifies the phone, age eligibility and code.
 enum MemberForm {
+    static func unanswered(_ keys: [String], answers: [String:Int]) -> [Int]? {
+        guard (1...50).contains(keys.count), Set(keys).count == keys.count,
+              keys.allSatisfy({ !$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }) else { return nil }
+        return keys.indices.compactMap { answers[keys[$0]] == nil ? $0 + 1 : nil }
+    }
+
     static func missing(phone: String, registration: Bool, first: String, last: String, birthday: String) -> String? {
         let blank = CharacterSet.whitespacesAndNewlines
         if phone.trimmingCharacters(in: blank).isEmpty { return "Συμπλήρωσε το κινητό σου με τον κωδικό χώρας." }

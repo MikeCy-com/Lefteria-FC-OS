@@ -261,7 +261,13 @@ public final class MemberActivity extends Activity {
         stack.addView(text,-1,-2);
         return text;
     }
-    void title(String value) { label(value,19,PAPER,true); }
+    TextView title(String value) { return label(value,19,PAPER,true); }
+    void revealQuestion(TextView heading) {
+        if (heading.isAttachedToWindow()) {
+            scroll.smoothScrollTo(0,heading.getTop());
+            heading.requestFocusFromTouch();
+        }
+    }
     void text(String value) { label(value,16,MUTED,false); }
     void showSchoolCode() {
         if (SCHOOL && !schoolCode.isEmpty()) text("Κωδικός μαθητή · " + schoolCode);
@@ -281,7 +287,7 @@ public final class MemberActivity extends Activity {
         return field;
     }
     Button button(String text, Runnable click) { return action(text,click,false); }
-    void primary(String text, Runnable click) { action(text,click,true); }
+    Button primary(String text, Runnable click) { return action(text,click,true); }
     private Button action(String text, Runnable click, boolean primary) {
         Button b = new Button(this);
         b.setText(text); b.setTextSize(16); b.setAllCaps(false);
@@ -927,23 +933,32 @@ public final class MemberActivity extends Activity {
             text("Επίλεξε μόνο όσους βρίσκονται στο γήπεδο. Έλεγξε την επιλογή πριν την οριστική καταχώριση.");
             TextView counter=label(attendanceCount(selected,sheet.squad.size()),18,ACCENT,true);
             counter.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            InboxSearch search=new InboxSearch("","Αναζήτηση παίκτη ή αριθμού");
             List<CheckBox> boxes=new ArrayList<>();
             for (ClubMatch.Player player:sheet.squad) {
                 CheckBox box=new CheckBox(this);
-                box.setText(shirt(player)); box.setTextSize(17); box.setTextColor(PAPER);
+                box.setText(player.label()); box.setTextSize(17); box.setTextColor(PAPER);
                 box.setMinHeight(dp(52)); box.setSaveEnabled(false);
                 box.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
                 boxes.add(box);
+                search.add(player::matches,box);
                 stack.addView(box,-1,-2);
             }
-            Button save=action("Επιβεβαίωση παρουσιών",() -> {
+            search.start();
+            Button save=action("Έλεγχος παρουσιών",() -> {
                 TextView origin=message;
-                Set<String> ids=new LinkedHashSet<>(selected);
+                ClubMatch.Review review=sheet.review(selected,identity,revision,Clock.systemUTC());
+                if (review==null) { hint("Ανανέωσε την αποστολή πριν συνεχίσεις."); return; }
+                Set<String> ids=review.ids;
                 showClubDialog(new AlertDialog.Builder(this).setTitle("Οριστική καταχώριση")
-                    .setMessage(ids.size()+" παρόντες από "+sheet.squad.size()+";")
+                    .setMessage(require(item,"title")+" · "+ClubAgenda.dateLabel(date)+"\n\n"+review.summary)
                     .setNegativeButton("Ακύρωση",null)
                     .setPositiveButton("Καταχώριση",(d,n)->safe(()->{
-                        if (clubDialog!=d || origin!=message || busy || recheck || !role.equals("coach") || !ids.equals(selected)) return;
+                        if (clubDialog!=d || origin!=message || busy || recheck || !foreground ||
+                                !agendaReady() || bearer==null || !role.equals("coach")) return;
+                        if (!review.current(sheet,selected,identity,revision,Clock.systemUTC())) {
+                            hint("Ανανέωσε την αποστολή πριν συνεχίσεις."); return;
+                        }
                         JSONObject command=new JSONObject(sheet.command(ids,Clock.systemUTC()));
                         matchHeader(item,back,load);
                         clubRequest(path,command,reply -> {
@@ -973,14 +988,11 @@ public final class MemberActivity extends Activity {
         text(ClubAgenda.dateLabel(require(item,"date"))+" · "+ClubAgenda.label(require(item,"organization_id")));
         button("Ανανέωση",load);
     }
-    private static String shirt(ClubMatch.Player player) {
-        return (player.number>0 ? player.number+" · " : "")+player.name;
-    }
     private void confirmedSquad(ClubMatch sheet) {
         title(sheet.confirmed ? "Παρόντες · "+sheet.present.size()+" / "+sheet.squad.size() :
                 "Προβολή αποστολής · "+sheet.squad.size()+" παίκτες");
         for (ClubMatch.Player player:sheet.squad)
-            text(shirt(player)+" · "+(sheet.confirmed ? (sheet.present.contains(player.id) ? "Παρών" : "Απών") :
+            text(player.label()+" · "+(sheet.confirmed ? (sheet.present.contains(player.id) ? "Παρών" : "Απών") :
                     (player.starter ? "Βασικός" : "Αναπληρωματικός")));
     }
 
