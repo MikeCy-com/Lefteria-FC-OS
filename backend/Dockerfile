@@ -63,7 +63,7 @@ USER $APP_UID
 ENTRYPOINT ["dotnet", "LefteriaFc.RosterImport.dll"]
 
 # Keep the API as the final/default target for existing Compose builds.
-FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb AS runtime
 # DejaVu Sans regular/bold covers all Greek invoice glyphs; the original
 # ReportLab design uses Noto/DejaVu and strips combining Greek marks.
 # Use only Ubuntu-signed metadata and packages. If Canonical's archive
@@ -96,4 +96,6 @@ COPY --from=build /app/publish/ ./
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 USER $APP_UID
+# Exercise the framework-dependent publish on the final runtime as the app user.
+RUN --network=none dotnet LefteriaFc.Api.dll --check-avatar-codec
 ENTRYPOINT ["dotnet", "LefteriaFc.Api.dll"]
