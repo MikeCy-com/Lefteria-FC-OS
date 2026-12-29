@@ -88,11 +88,13 @@ final class ProfilePages {
     }
 
     private void ownerLinks() {
-        page.button("Σύγκριση συνδρομών", () -> new SubscriptionPlans(page).open());
+        SubscriptionOrders.ownerLink(page);
         page.profileLinks();
     }
 
-    LinearLayout panel(int accent) {
+    LinearLayout panel(int accent) { return panel(page.fields, accent); }
+
+    LinearLayout panel(LinearLayout parent, int accent) {
         LinearLayout card = page.column();
         GradientDrawable surface = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{(accent & 0x00ffffff) | 0x27000000, SURFACE});
@@ -102,7 +104,7 @@ final class ProfilePages {
         card.setPadding(page.dp(16), page.dp(10), page.dp(16), page.dp(12));
         LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-1, -2);
         space.topMargin = space.bottomMargin = page.dp(6);
-        page.fields.addView(card, space);
+        parent.addView(card, space);
         return card;
     }
 
@@ -198,7 +200,7 @@ final class ProfilePages {
                 heading(basic, "Βασικό προφίλ · Δωρεάν", WHITE);
                 basic.addView(page.label("Το ενισχυμένο προφίλ προσθέτει προσωπική ποδοσφαιρική κάρτα. " +
                         "Διατίθεται με συνδρομή ή δωρεάν για ενεργούς παίκτες που πληρούν τις προϋποθέσεις.", 16, WHITE));
-                basic.addView(page.label("Η αγορά συνδρομής δεν είναι ακόμη διαθέσιμη.", 14, GOLD));
+                basic.addView(page.label("Δες τα πλάνα και τις ειδοποιήσεις σου παρακάτω.", 14, GOLD));
                 if (data.revision > 0) {
                     page.paragraph("Η προηγούμενη κάρτα σου έχει κρυφτεί. Μπορείς να ακυρώσεις την παλιά επιλογή εμφάνισης για τυχόν επανενεργοποίηση.");
                     page.button("Να παραμείνει ιδιωτική η κάρτα μου", () -> withdraw(data));

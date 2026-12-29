@@ -33,7 +33,41 @@ struct SubscriptionPlans: View {
     @EnvironmentObject private var account: StreamModel
     @Environment(\.scenePhase) private var phase
     @StateObject private var data = PageResource<SubscriptionCatalog>()
-    @State private var pending: SubscriptionPlan?
+    @StateObject private var orders = PageResource<SubscriptionOrderHistory>()
+    @State private var pending: SubscriptionPrompt?
+    @State private var inboxFocus = 0
+
+    private func readOrders() async throws -> PageSnapshot<SubscriptionOrderHistory> {
+        try await SubscriptionOrderHistory.fetch(token: token)
+    }
+
+    private func send(_ change: SubscriptionOrderChange) {
+        guard phase == .active, account.token == token, !orders.busy,
+              change.action == .read || pending == .confirm(change) else { return }
+        let cycle = orders.expirationID, terms = data.expirationID
+        let success: String
+        switch change.action {
+        case .request: success = "Το αίτημα καταχωρίστηκε χωρίς χρέωση."
+        case .cancel: success = "Το αίτημα ακυρώθηκε."
+        case .read: success = "Η ειδοποίηση διαβάστηκε."
+        }
+        pending = nil
+        if change.action == .request { inboxFocus += 1 }
+        Task {
+            await orders.run({
+                guard phase == .active, account.token == token, orders.expirationID == cycle,
+                      change.action != .request || data.expirationID == terms && !data.busy,
+                      let inbox = orders.value, inbox.allows(change, catalog: data.value)
+                else { throw ClientFailure.conflict }
+                return try await SubscriptionOrderHistory.fetch(token: token, change: change)
+            }, success: success)
+        }
+    }
+
+    private func refreshOrders() {
+        pending = nil
+        Task { await orders.run(readOrders) }
+    }
 
     private func read() async throws -> PageSnapshot<SubscriptionCatalog> {
         let until = SubscriptionCatalog.deadline()
@@ -42,7 +76,7 @@ struct SubscriptionPlans: View {
     }
 
     private func confirm(_ plan: SubscriptionPlan) {
-        guard pending == plan, phase == .active, account.token == token, !data.busy else { return }
+        guard pending == .interest(plan), phase == .active, account.token == token, !data.busy else { return }
         let cycle = data.expirationID
         pending = nil
         Task {
@@ -65,7 +99,8 @@ struct SubscriptionPlans: View {
                 Label("Έχεις δηλώσει ενδιαφέρον", systemImage: "checkmark.circle.fill")
                     .font(.subheadline).foregroundStyle(.mint)
             }
-            if pending == plan {
+            OrderRequestControls(plan: plan, methods: orders.value?.methods ?? [], prompt: $pending, send: send)
+            if pending == .interest(plan) {
                 Text(plan.interested ? "Να αποσύρεις το ενδιαφέρον σου για το πλάνο «\(plan.name)»;" :
                     "Να δηλώσεις ενδιαφέρον για το πλάνο «\(plan.name)»; Δεν ξεκινά συνδρομή και δεν θα σταλεί ειδοποίηση.")
                     .font(.callout)
@@ -77,9 +112,9 @@ struct SubscriptionPlans: View {
                 }.buttonStyle(.borderedProminent).tint(gold).foregroundStyle(.black)
                 Button("Ακύρωση") { pending = nil }
                     .buttonStyle(.borderless).frame(minHeight: 44)
-            } else if canChoose || plan.interested {
+            } else if (canChoose || plan.interested) && pending == nil {
                 Button(plan.interested ? "Απόσυρση ενδιαφέροντος" : "Με ενδιαφέρει") {
-                    pending = plan
+                    pending = .interest(plan)
                 }
                 .buttonStyle(.bordered).tint(gold).frame(minHeight: 44)
                 .accessibilityHint(plan.name)
@@ -88,15 +123,24 @@ struct SubscriptionPlans: View {
     }
 
     var body: some View {
+        ScrollViewReader { reader in
+            content.onChange(of: inboxFocus) { _, _ in
+                reader.scrollTo("owner-access", anchor: .top)
+            }
+        }
+    }
+
+    private var content: some View {
         List {
             Section("Το προφίλ σου σήμερα") {
-                CurrentSubscriptionAccess(token: token)
+                CurrentSubscriptionAccess(token: token).id("owner-access")
             }
+            SubscriptionInbox(data: orders, prompt: $pending, send: send, refresh: refreshOrders)
             Section {
                 Label("Ενισχυμένο προφίλ", systemImage: "person.crop.rectangle")
                     .font(.headline).foregroundStyle(gold)
                 Text("Προσωπική ποδοσφαιρική κάρτα με θέση, αριθμό φανέλας, δυνατό πόδι και χρώμα.")
-                Text("Δεν διατίθενται αγορές. Το ενδιαφέρον δεν επιφέρει χρέωση ή αλλαγή πρόσβασης.")
+                Text("Η δήλωση ενδιαφέροντος είναι προαιρετική και ανεξάρτητη από τα αιτήματα. Δεν χρεώνεσαι μέσα στην εφαρμογή.")
                     .font(.callout).foregroundStyle(gold)
             }
             Section("Διαθέσιμα πλάνα") {
@@ -128,6 +172,11 @@ struct SubscriptionPlans: View {
         .onChange(of: phase) { _, current in if current != .active { pending = nil } }
         .onChange(of: account.token) { _, _ in pending = nil }
         .onDisappear { pending = nil }
+        .onChange(of: orders.snapshot?.until) { _, _ in
+            if case .interest = pending { return }
+            pending = nil
+        }
         .modifier(FreshPage(data: data, token: token, read: read))
+        .modifier(FreshPage(data: orders, token: token, read: readOrders))
     }
 }

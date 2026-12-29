@@ -359,7 +359,7 @@ struct FootballProfileCard: View {
                 } else {
                     FootballCardFace(name: name, handle: handle, page: nil)
                     Text("Βασικό προφίλ · Δωρεάν").font(.headline)
-                    Text("Το ενισχυμένο προφίλ προσθέτει κάρτα με θέση, αριθμό φανέλας και χρώμα. Διατίθεται με πληρωμή ή δωρεάν για ενεργούς παίκτες. Οι αγορές δεν είναι ακόμη διαθέσιμες.")
+                    Text("Το ενισχυμένο προφίλ προσθέτει κάρτα με θέση, αριθμό φανέλας και χρώμα. Διατίθεται με πληρωμή ή δωρεάν για ενεργούς παίκτες. Δες τα πλάνα και τις ειδοποιήσεις σου παρακάτω.")
                         .font(.callout).foregroundStyle(.secondary)
                     if value.revision > 0 {
                         Text("Η προηγούμενη κάρτα σου δεν εμφανίζεται. Μπορείς να την κρατήσεις ιδιωτική και σε μελλοντική αναβάθμιση.")
@@ -372,12 +372,7 @@ struct FootballProfileCard: View {
             if data.busy { ProgressView("Ενημέρωση…") }
             if let notice = data.notice { Text(notice).font(.callout).foregroundStyle(gold) }
             if member == nil, !token.isEmpty {
-                NavigationLink {
-                    SubscriptionPlans(token: token)
-                } label: {
-                    Label("Σύγκριση συνδρομών", systemImage: "rectangle.stack")
-                        .frame(minHeight: 44)
-                }.buttonStyle(.borderless)
+                SubscriptionProfileLink(token: token)
             }
             Button("Ανανέωση κάρτας") { Task { await data.run(read) } }
                 .buttonStyle(.borderless).frame(minHeight: 44)

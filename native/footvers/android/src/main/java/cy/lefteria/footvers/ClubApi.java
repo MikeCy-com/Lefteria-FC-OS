@@ -102,6 +102,18 @@ final class ClubApi {
         return new JSONObject(new String(response, StandardCharsets.UTF_8));
     }
 
+    static JSONObject subscriptionOrders(SubscriptionOrderPolicy.Change change, String token, WorldCatalog.Clock clock)
+            throws Exception {
+        if (token == null || token.isEmpty()) throw new Denied();
+        JSONObject body = change == null ? null : new JSONObject()
+                .put("action", change.action).put("order_id", change.id).put("status", change.status)
+                .put("plan_id", change.terms.id).put("revision", change.terms.revision)
+                .put("amount_cents", change.terms.cents).put("duration_days", change.terms.days).put("method", change.method);
+        byte[] response = transfer(AUTH + "/subscription-orders", body == null ? "GET" : "PUT", body, token,
+                false, false, null, null, clock);
+        return new JSONObject(new String(response, StandardCharsets.UTF_8));
+    }
+
     static JSONObject subscriptionPlans(SubscriptionPlanPolicy.Plan choice, String token) throws Exception {
         if (token == null || token.isEmpty()) throw new Denied();
         JSONObject body = choice == null ? null : new JSONObject()
@@ -167,10 +179,10 @@ final class ClubApi {
             http.setInstanceFollowRedirects(false);
             http.setRequestMethod(method);
             http.setUseCaches(false);
-            boolean plans = path.equals(AUTH + "/subscription-plans");
+            boolean plans = path.equals(AUTH + "/subscription-plans") || path.equals(AUTH + "/subscription-orders");
             if (plans) http.setRequestProperty("Cache-Control", "no-store, no-cache");
             // A data-only FCM wakeup must revalidate consent within its short execution window.
-            boolean brief = path.equals(AUTH + "/alerts") || path.equals(WorldCatalog.PATH + "/sponsored")
+            boolean brief = plans || path.equals(AUTH + "/alerts") || path.equals(WorldCatalog.PATH + "/sponsored")
                     || path.equals(WorldCatalog.PATH + "/interaction");
             http.setConnectTimeout(brief ? 3_000 : fix == null ? 12_000 : 5_000);
             http.setReadTimeout(brief ? 4_000 : fix == null ? 15_000 : 7_000);
