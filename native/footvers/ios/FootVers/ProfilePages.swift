@@ -55,6 +55,17 @@ private struct FootballProfile: Decodable, Hashable {
     }
 }
 
+extension SubscriptionAccess {
+    static func owner(token: String) async throws -> PageSnapshot<Self> {
+        let start = ContinuousClock.now
+        let current = try await FootballProfile.fetch(token: token, member: nil)
+        let profile = current.value
+        guard let access = Self(tier: profile.tier, source: profile.source, until: profile.paid_until)
+        else { throw ClientFailure.unavailable }
+        return PageSnapshot(value: access, until: SubscriptionCatalog.deadline(started: start, earlier: current.until))
+    }
+}
+
 private struct SharedFixture: Decodable, Identifiable, Equatable {
     let id, home, away, date, time, status: String
     let shared: Bool
@@ -360,6 +371,14 @@ struct FootballProfileCard: View {
             }
             if data.busy { ProgressView("Ενημέρωση…") }
             if let notice = data.notice { Text(notice).font(.callout).foregroundStyle(gold) }
+            if member == nil, !token.isEmpty {
+                NavigationLink {
+                    SubscriptionPlans(token: token)
+                } label: {
+                    Label("Σύγκριση συνδρομών", systemImage: "rectangle.stack")
+                        .frame(minHeight: 44)
+                }.buttonStyle(.borderless)
+            }
             Button("Ανανέωση κάρτας") { Task { await data.run(read) } }
                 .buttonStyle(.borderless).frame(minHeight: 44)
         }

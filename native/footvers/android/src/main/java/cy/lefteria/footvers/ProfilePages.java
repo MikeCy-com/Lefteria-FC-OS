@@ -46,7 +46,7 @@ final class ProfilePages {
     private static final String[] THEME_LABELS = {"Χρυσό", "Μέντα", "Βιολετί"};
     private static final int[] ACCENTS = {GOLD, 0xff6ff4c4, 0xffc7a6ff};
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM uuuu", GREEK);
-    private static final DateTimeFormatter UNTIL = DateTimeFormatter.ofPattern("d MMM uuuu, HH:mm", GREEK)
+    static final DateTimeFormatter UNTIL = DateTimeFormatter.ofPattern("d MMM uuuu, HH:mm", GREEK)
             .withZone(ZoneId.of("Asia/Nicosia"));
     private final CommunityActivity page;
     private Runnable back, retry;
@@ -84,7 +84,12 @@ final class ProfilePages {
                 : "Δεν λάβαμε επιβεβαίωση. Έλεγξε τη σύνδεσή σου και ανανέωσε.");
         page.button("Ανανέωση", retry);
         // A plan lookup failure must never strand a member outside their normal social controls.
-        if (own) page.profileLinks();
+        if (own) ownerLinks();
+    }
+
+    private void ownerLinks() {
+        page.button("Σύγκριση συνδρομών", () -> new SubscriptionPlans(page).open());
+        page.profileLinks();
     }
 
     LinearLayout panel(int accent) {
@@ -205,7 +210,7 @@ final class ProfilePages {
                 if (change != null) page.message("Η κάρτα αποθηκεύτηκε.");
             }
             if (!editing) {
-                if (own) page.profileLinks();
+                if (own) ownerLinks();
                 else primary(page.fields, "Προφίλ και αναρτήσεις", () ->
                         new MemberProfile(page, member, null, 0, reload).open());
                 page.button("Ανανέωση", reload);

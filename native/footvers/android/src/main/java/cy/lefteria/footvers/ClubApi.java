@@ -102,6 +102,13 @@ final class ClubApi {
         return new JSONObject(new String(response, StandardCharsets.UTF_8));
     }
 
+    static JSONObject subscriptionPlans(SubscriptionPlanPolicy.Plan choice, String token) throws Exception {
+        if (token == null || token.isEmpty()) throw new Denied();
+        JSONObject body = choice == null ? null : new JSONObject()
+                .put("plan_id", choice.id).put("revision", choice.revision).put("interested", !choice.interested);
+        return json(AUTH + "/subscription-plans", body == null ? "GET" : "PUT", body, token);
+    }
+
     /** A foreground share may end while its request is still connecting. */
     static final class LocationUpload {
         private volatile boolean closed;
@@ -160,6 +167,8 @@ final class ClubApi {
             http.setInstanceFollowRedirects(false);
             http.setRequestMethod(method);
             http.setUseCaches(false);
+            boolean plans = path.equals(AUTH + "/subscription-plans");
+            if (plans) http.setRequestProperty("Cache-Control", "no-store, no-cache");
             // A data-only FCM wakeup must revalidate consent within its short execution window.
             boolean brief = path.equals(AUTH + "/alerts") || path.equals(WorldCatalog.PATH + "/sponsored")
                     || path.equals(WorldCatalog.PATH + "/interaction");
@@ -205,7 +214,7 @@ final class ClubApi {
             boolean supported = movie ? mime.equals("video/mp4") : image ? mime.equals("image/jpeg") ||
                     (token == null && (mime.equals("image/png") || mime.equals("image/webp")))
                     : mime.equals("application/json");
-            int max = path.equals(AUTH + "/alerts") ? 4_096 : movie ? 26_214_400 : image && token != null ? 1_048_576 : 5_242_880;
+            int max = plans ? 32_768 : path.equals(AUTH + "/alerts") ? 4_096 : movie ? 26_214_400 : image && token != null ? 1_048_576 : 5_242_880;
             if (!supported || http.getContentLengthLong() > max) throw new IOException();
             try (InputStream stream = http.getInputStream(); ByteArrayOutputStream body = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];

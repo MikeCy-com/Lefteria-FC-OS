@@ -296,6 +296,14 @@ enum API {
                                   token: token, body: edit, image: false, movie: false, upload: nil)
     }
 
+    static func subscriptionPlans(token: String, change: [String: Any]? = nil) async throws -> SubscriptionCatalog {
+        guard !token.isEmpty else { throw ClientFailure.invalidSession }
+        let result: SubscriptionCatalog = try await request(auth + "/subscription-plans",
+            change == nil ? "GET" : "PUT", token: token, body: change)
+        guard result.valid else { throw ClientFailure.unavailable }
+        return result
+    }
+
     static func removeComment(post: UUID, comment: UUID, token: String) async throws {
         guard !token.isEmpty else { throw ClientFailure.invalidSession }
         _ = try await transfer(path: social + "/posts/\(post)/comments/\(comment)", method: "DELETE",
@@ -316,7 +324,7 @@ enum API {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
         if path.hasPrefix(auth + "/world") || path == auth + "/alerts" ||
-            path.hasPrefix(auth + "/profile-page") || path == auth + "/pages" {
+            path.hasPrefix(auth + "/profile-page") || path == auth + "/pages" || path == auth + "/subscription-plans" {
             request.setValue("no-store, no-cache", forHTTPHeaderField: "Cache-Control")
             request.timeoutInterval = path == auth + "/world/scans" && method == "POST" ? 45 : 10
         }
@@ -358,7 +366,8 @@ enum API {
             return (Data(), nil)
         }
         let types = movie ? ["video/mp4"] : image ? (token == nil ? ["image/jpeg", "image/png", "image/webp"] : ["image/jpeg"]) : ["application/json"]
-        let limit: Int64 = movie ? 26_214_400 : image && token != nil ? 1_048_576 : 5_242_880
+        let limit: Int64 = path == auth + "/subscription-plans" ? 32_768 :
+            movie ? 26_214_400 : image && token != nil ? 1_048_576 : 5_242_880
         let accepted = response.statusCode == 200 || (upload != nil && method == "PUT" && response.statusCode == 202)
         guard accepted, types.contains(response.mimeType ?? ""),
               response.expectedContentLength <= limit else { throw ClientFailure.unavailable }
