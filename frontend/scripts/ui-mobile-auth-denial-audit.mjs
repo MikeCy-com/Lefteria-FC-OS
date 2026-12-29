@@ -62,8 +62,11 @@ try {
   assert.equal(await guestPage.getByTestId('mobile-app').count(),0);
   assert.equal(await guestPage.getByTestId('mobile-create-post').count(),0);
   assert.equal(await guestPage.locator('[data-mobile-role]').count(),0);
-  await guestPage.getByTestId('mobile-club-preview').waitFor();
-  assert.equal(await guestPage.getByTestId('guest-public-potm').count(),0,'Guest home is a club preview');
+  const welcome=guestPage.getByTestId('guest-home');
+  await welcome.getByRole('heading',{name:'Ομάδα & Ακαδημία',exact:true}).waitFor();
+  assert.equal(await welcome.getByRole('link',{name:'Σύνδεση στον σύλλογο'}).getAttribute('href'),'/app/login');
+  for(const id of ['mobile-club-preview','fan-social-home','guest-public-potm','mobile-potm-ballot'])
+    assert.equal(await guestPage.getByTestId(id).count(),0,'Guest home is the club welcome screen: '+id);
   assert.equal(await guestPage.getByTestId('bottom-tab-more').innerText(),'Σύλλογος');
   assert.equal(await guestPage.getByTestId('guest-home').getByRole('link',{name:'Όλα τα νέα'}).count(),0);
   await guestPage.getByTestId('bottom-tab-more').click();
@@ -74,7 +77,10 @@ try {
   }
   assert.equal(await guestPage.getByTestId('guest-public-fixtures').getAttribute('href'),'/app?tab=fixtures');
   assert.equal(await guestPage.getByTestId('guest-public-potm').getAttribute('href'),'/app?tab=potm');
-  assert.equal(await guestPage.getByTestId('guest-restricted-potm').getAttribute('href'),'/app/login?return_tab=potm');
+  for(const tab of ['potm','gamehub'])
+    assert.equal(await guestPage.getByTestId('guest-restricted-'+tab).count(),0,'No FootVers action in club navigation');
+  for(const tab of ['profile','notifications','hub'])
+    assert.equal(await guestPage.getByTestId('guest-restricted-'+tab).getAttribute('href'),'/app/login?return_tab='+tab);
   assert.equal(await guestPage.getByTestId('mobile-potm-ballot').count(),0);
   await guestPage.getByTestId('guest-restricted-profile').click();
   await guestPage.waitForURL(url=>url.pathname==='/app/login'&&url.searchParams.get('return_tab')==='profile');
