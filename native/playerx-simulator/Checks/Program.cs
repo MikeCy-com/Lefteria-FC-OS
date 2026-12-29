@@ -23,6 +23,46 @@ internal static class Program
         return session.Live;
     }
 
+    static void CheckDirectedPasses()
+    {
+        var received = new Session();
+        KickAndWait(received, Kick.Pass, 11);
+        Check(received.Blend < .5f && Pitch.Number(received.From.Controlled) == 9 &&
+              Pitch.Number(received.Live.Controlled) == 11, "display still shows #9 as #11 receives");
+        int tick = received.Live.Tick;
+        received.Advance(Pitch.Step, new Controls(default, action: Kick.Pass, receiver: 11));
+        Check(received.Live.Tick == tick + 1 && !received.Live.Flying && Pitch.Number(received.Live.Controlled) == 11,
+              "tap on the new carrier never redirects a pass");
+
+        foreach (var action in new[] { Kick.Pass, Kick.Cross })
+        {
+            foreach (int number in new[] { 9, 4, 99 })
+            {
+                var moving = new Session();
+                moving.Advance(Pitch.Step, new Controls(new Point(1, 0), action: action, receiver: number));
+                Check(moving.Live.Event == Moment.Running && moving.Live.Velocity(0).Length > 0,
+                      $"invalid {action} to #{number} preserves movement");
+            }
+            var automatic = new Session();
+            automatic.Advance(Pitch.Step, new Controls(default, action: action));
+            Check(automatic.Live.Flying, $"automatic {action} still selects a teammate");
+        }
+
+        var valid = new Controls(default, action: Kick.Pass, receiver: 10);
+        var invalid = new Controls(default, action: Kick.Cross, receiver: 9);
+        foreach (bool validFirst in new[] { true, false })
+        {
+            var taps = new Session();
+            taps.Advance(.005f, validFirst ? valid : invalid);
+            taps.Advance(.005f, validFirst ? invalid : valid);
+            Run(taps, 1);
+            Check(taps.Live.Event == Moment.Pass, "only valid taps can claim the next step");
+            for (int i = 0; i < 80 && taps.Live.Flying; i++) Run(taps, 1);
+            Check(Pitch.Number(taps.Live.Controlled) == 10, "queued pass retains its explicit recipient");
+        }
+        Check(KickAndWait(new Session(), Kick.Shot, receiver: 9).Event == Moment.Goal, "shots ignore receiver");
+    }
+
     static void Main()
     {
         var s = new Session();
@@ -120,6 +160,7 @@ internal static class Program
         Run(inFlight, 14);
         Check(inFlight.Live.Controlled == 2, "same recipient after replay");
         Check(!inFlight.Live.Flying, "flight ends after replay");
+        CheckDirectedPasses();
         Console.WriteLine(checks + " checks passed");
     }
 }

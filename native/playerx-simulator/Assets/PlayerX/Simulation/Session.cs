@@ -54,6 +54,17 @@ namespace PlayerX.Simulation
             Interrupt();
         }
 
+        private bool ValidReceiver(Controls command)
+        {
+            // The displayed frame can still show the previous carrier just after reception.
+            // Only jersey zero requests automatic selection.
+            if (command.Receiver == 0 || (command.Action != Kick.Pass && command.Action != Kick.Cross))
+                return true;
+            for (int i = 0; i < Pitch.Attackers; i++)
+                if (i != Live.Controlled && Pitch.Number(i) == command.Receiver) return true;
+            return false;
+        }
+
         public void Advance(float seconds, Controls command, bool anyHeld = false)
         {
             // Discard suspended time. Never catch up a whole background interval.
@@ -72,7 +83,7 @@ namespace PlayerX.Simulation
             if (Live.Finished) return;
 
             // A tap may begin and end between fixed steps. Consume it once.
-            if (command.Action != Kick.None && pending.Action == Kick.None && !Live.Flying)
+            if (command.Action != Kick.None && pending.Action == Kick.None && !Live.Flying && ValidReceiver(command))
                 pending = command;
             // Waiting at the starting mark must not fill replay with idle frames.
             if (Live.Event == Moment.Ready && pending.Action == Kick.None && command.Move.Length == 0) return;
