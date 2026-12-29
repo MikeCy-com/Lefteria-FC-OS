@@ -46,50 +46,57 @@ namespace PlayerX.Practice
             float speed = Mix(a.Velocity(slot).Length, b.Velocity(slot).Length, t);
             float phase = Mix(a.Phase(slot), b.Phase(slot), t);
             float tick = Mix(a.Tick, b.Tick, t);
-            float run = Sat(speed / 7.5f);
-            float motion = Ease(Sat(speed / 1.8f));
-            float swing = MathF.Sin(phase) * motion;
-            float twist = MathF.Cos(phase) * motion;
+            float jog = Ease(Sat((speed - 1.15f) / 2.1f));
+            float sprint = Sat((speed - 3.25f) / 4.25f);
+            float motion = Ease(Sat(speed / 1.2f));
             float bend = Point.Dot(new Point(-a.Heading(slot).Y, a.Heading(slot).X), b.Heading(slot));
             float age = tick - b.EventTick;
-            float strike = b.Flying && b.Controlled == slot ? Ease(Sat(1 + age)) * Ease(Sat(1 - age / 6f)) : 0;
-            float follow = strike * MathF.Sin(Sat(age / 4f) * MathF.PI);
-            float receive = b.Event == Moment.Received && b.Controlled == slot ? Ease(Sat(1 - age / 5f)) : 0;
-            float plant = Math.Clamp(.59f - speed * .039f, .30f, .59f);
-            float frequency = Pitch.StrideHz(speed);
-            float stride = speed * plant / (2 * frequency);
-            Drop = .029f + .065f * run + .019f * twist * twist + .042f * strike + .046f * receive;
-            Local[0] = new Rotation(6 + run * 13 + 8 * strike, 12 * swing - 19 * strike,
-                                    3 * twist - 22 * bend + 6 * strike);
-            Local[1] = new Rotation(-4 - run * 10 + 12 * receive, -10 * swing + 18 * bend, -2 * twist);
+            bool releasing = b.Controlled == slot && b.Flying && age <= 6;
+            bool receiving = b.Event == Moment.Received || b.Event == Moment.Recovered;
+            float receive = receiving && b.Controlled == slot ? Ease(Sat(1 - age / 5f)) : 0;
+            float preparation = Mix(a.Controlled == slot ? a.Backswing : 0, b.Controlled == slot ? b.Backswing : 0, t);
+            float strike = preparation;
+            float time = -.2f * preparation;
+            if (releasing)
+            {
+                // Short taps strike immediately. Held shots have already
+                // recorded part or all of the backswing before release.
+                strike = age < 0 ? Mix(a.Backswing, 1, Ease(t)) : 1 - Ease(Sat((age - 2) / 4));
+                time = age < 0 ? age * MathF.Max(.05f, .20f * a.Backswing) : age * Pitch.Step;
+                if (b.Event != Moment.Shot) strike *= .78f;
+            }
+            var gait = CapturedMotion.Stride(phase, jog);
+            var shot = CapturedMotion.Strike(time);
+            float scale = speed / (Pitch.StrideHz(speed) * Mix(1.31f, 2.25f, jog));
+            float drop = Mix(.029f, Math.Clamp(.001f * gait.Drop + .026f * sprint, .01f, .125f), motion);
+            Drop = Mix(drop, Math.Clamp(shot.Drop * .00048f, .045f, .135f), strike) + .038f * receive;
+
+            float lean = Mix(Mix(5, gait.Lean + 5 * sprint, motion), shot.Lean + 4, strike);
+            float turn = Mix(gait.Turn * motion, shot.Turn * .74f, strike);
+            float roll = Mix(gait.Roll * motion, shot.Roll, strike) - 18 * bend;
+            Local[0] = new Rotation(lean, turn, roll);
+            Local[1] = new Rotation(-lean * .72f + 12 * receive, -turn * .7f + 14 * bend, -.63f * roll);
 
             for (int side = -1; side <= 1; side += 2)
             {
-                float cycle = phase / (2 * MathF.PI) + (side < 0 ? 0 : .5f);
-                cycle -= MathF.Floor(cycle);
-                float recovery = Sat((cycle - plant) / (1 - plant));
-                float curl = MathF.Sin(recovery * MathF.PI);
-                float z = stride * (cycle < plant ? 1 - 2 * cycle / plant : 2 * Ease(recovery) - 1);
-                float height = motion * curl * (.115f + .31f * run);
-                float toe = curl * (10 + 22 * run);
-                if (side > 0)
-                {
-                    z = Mix(z, .32f, strike) + .28f * follow + .15f * receive;
-                    height = Mix(height, .042f, strike) + .29f * follow;
-                    toe -= follow * 12;
-                }
-                else
-                {
-                    z = Mix(z, -.035f, strike);
-                    height *= 1 - strike;
-                }
+                var step = side < 0 ? gait.Left : gait.Right;
+                var kick = side < 0 ? shot.Left : shot.Right;
+                float z = Mix(.001f * scale * step.Forward, .001f * kick.Forward, strike);
+                float height = Mix(step.Lift * .001f * motion * (1 + .21f * sprint), kick.Lift * .001f, strike);
+                float toe = Math.Clamp(Mix(step.Toe * motion, kick.Toe, strike), -32, 63);
+                // Raise the ankle as the heel comes up so the toe stays on
+                // the surface even on a shorter leg than the recorded actor's.
+                height = MathF.Max(height, MathF.Max(.145f * MathF.Sin(toe * Rad), -.048f * MathF.Sin(toe * Rad)));
+                if (side > 0) z += .13f * receive;
                 Leg(side < 0 ? 8 : 11, z, height, side * (2 + 5 * strike), toe);
 
                 int arm = side < 0 ? 2 : 5;
-                Local[arm] = new Rotation(9 - side * twist * (15 + 18 * run) + 2 * run,
-                                          -side * 8, side * (8 + 7 * run + 29 * strike));
-                Local[arm + 1] = new Rotation(-17 - 50 * run - 12 * motion);
-                Local[arm + 2] = new Rotation(7 - 12 * run);
+                float forward = Mix(Mix(9, step.Arm, motion), kick.Arm, strike);
+                float spread = Mix(step.Spread * motion, kick.Spread, strike);
+                float elbow = Mix(Mix(-17, step.Elbow * .86f, motion), kick.Elbow, strike);
+                Local[arm] = new Rotation(forward, -side * 8, side * (7 + 4 * sprint) + .7f * spread);
+                Local[arm + 1] = new Rotation(elbow);
+                Local[arm + 2] = new Rotation(7 - 12 * jog);
             }
         }
 

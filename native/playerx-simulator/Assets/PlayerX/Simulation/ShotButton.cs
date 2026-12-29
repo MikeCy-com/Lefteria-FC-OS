@@ -9,7 +9,7 @@ namespace PlayerX.Simulation
         private int? owner;
         private float time;
         public bool Held => owner.HasValue;
-        public float Lift => Math.Clamp((time - .13f) / .70f, 0, 1);
+        public float Lift => Math.Clamp((time - .20f) / .64f, 0, 1);
         public void Press(int id)
         {
             if (Held) return;

@@ -63,47 +63,57 @@ namespace PlayerX.Practice
         public void Draw(Session game, bool firstPerson, float yaw, bool closeReplay = false)
         {
             CloseReplay = game.Watching && closeReplay;
-            if (CloseReplay) firstPerson = false;
+
             Frame a = game.From, b = game.To;
             float t = game.Blend;
             Display = t < .5f ? a : b;
+            bool tracking = CloseReplay || (firstPerson && Display.Controlled < 0);
+            if (tracking) firstPerson = false;
             Ball = Vector3.Lerp(World(a.Ball), World(b.Ball), t) + Vector3.up * Mathf.Lerp(a.Height, b.Height, t);
             shape.Clear();
             for (int i = 0; i < Pitch.Count; i++)
                 positions[i] = Vector3.Lerp(World(a.Position(i)), World(b.Position(i)), t);
-            FrameCamera(firstPerson, yaw);
+            Keeper goalie = Keeper.Between(a.Keeper, b.Keeper, t);
+            KeeperPosition = new Vector3(Keeper.Line, 0, -goalie.Y);
+            FrameCamera(firstPerson, yaw, tracking);
             Vector3 eye = lens.transform.position;
-            bool Close(Vector3 point) => (firstPerson || CloseReplay) && (point - eye).sqrMagnitude < 12f * 12f;
+            bool Close(Vector3 point) => (firstPerson || tracking) && (point - eye).sqrMagnitude < 12f * 12f;
             for (int i = 0; i < Pitch.Count; i++)
             {
                 bool hidden = firstPerson && i == Display.Controlled;
                 team.Outfield(i, positions[i], a, b, t, hidden, Close(positions[i]));
                 if (!hidden) shape.Hoop(positions[i] + Vector3.up * .017f, 0, .386f, 0x175137, .66f);
             }
-            Keeper goalie = Keeper.Between(a.Keeper, b.Keeper, t);
-            KeeperPosition = new Vector3(Keeper.Line, 0, -goalie.Y);
             team.Goalkeeper(KeeperPosition, goalie, Close(KeeperPosition));
             shape.Hoop(KeeperPosition + Vector3.up * .017f, 0, .43f, 0x175137, .8f);
-            if (!firstPerson && !CloseReplay) shape.Hoop(positions[Display.Controlled] + Vector3.up * .027f, .52f, .61f, Ground.Lime);
+            if (!firstPerson && !CloseReplay && Display.Controlled >= 0)
+                shape.Hoop(positions[Display.Controlled] + Vector3.up * .027f, .52f, .61f, Ground.Lime);
             shape.Hoop(new Vector3(Ball.x, .021f, Ball.z), 0, .146f, 0x143d2b, .8f);
             var spin = b.SpinFrom(a, t);
             shape.Football(Ball, new Quaternion(spin.X, spin.Y, spin.Z, spin.W));
             shape.Write(players);
         }
 
-        private void FrameCamera(bool eye, float yaw)
+        private void FrameCamera(bool eye, float yaw, bool tracking)
         {
-            if (CloseReplay)
+            if (tracking)
             {
-                // Both cuts use only the recorded ball. The live camera and
-                // the user's aim are untouched when the replay closes.
-                bool released = Display.Flying || Display.Finished || Display.Event == Moment.Received;
+                // Replays and loose-ball cutaways use recorded positions.
+                // Neither changes the first-person shooting direction.
+                bool released = Display.Flying || Display.Finished || Display.Loose ||
+                                Display.Event == Moment.Received || Display.Event == Moment.Recovered;
                 Vector3 target = new Vector3(Ball.x, Mathf.Max(.9f, Ball.y * .72f), Ball.z);
                 Vector3 offset = released ? new Vector3(-3.3f, 1.8f, -2.35f) : new Vector3(2.6f, 1.48f, -3);
                 Vector3 camera = new Vector3(Ball.x, 0, Ball.z) + offset;
                 camera.x = Mathf.Clamp(camera.x, 1, Pitch.GoalLine - .55f);
                 camera.z = Mathf.Max(-22.8f, camera.z);
                 camera.y += Mathf.Max(0, Ball.y - 1.2f) * .68f;
+                Point location = new Point(camera.x, -camera.z);
+                Point focus = new Point(Ball.x, -Ball.z);
+                float Clearance(Vector3 player) => ControlView.Clearance(location, focus, Ball.y,
+                                                                         new Point(player.x, -player.z));
+                foreach (var player in positions) camera.y = Mathf.Max(camera.y, Clearance(player));
+                camera.y = Mathf.Max(camera.y, Clearance(KeeperPosition));
                 lens.orthographic = false;
                 lens.fieldOfView = 36;
                 lens.transform.position = camera;

@@ -5,10 +5,18 @@ One local attacking possession with four attackers, three defenders and a goalke
 ## Play in the editor
 
 1. Open this directory as a project in Unity 6.3 LTS `6000.3.31f1`. Allow Package Manager to resolve the pinned Input System and built-in modules.
-2. Open `Assets/PlayerX/Scenes/Practice.unity`. Use **PlayerX → Validate practice** to check the scene, shaders, model data, textures, first pass and central save.
+2. Open `Assets/PlayerX/Scenes/Practice.unity`. Use **PlayerX → Validate practice** to check the scene, shaders, model data, textures, first pass, central save and a second-chance goal.
 3. Enter Play mode in a landscape Game view. The practice component builds the pitch, articulated players, ball, camera and overlay at runtime.
 4. Tap **Σουτ** or F with no direction. The keeper should stop the central shot. Watch the save at half speed and restart.
 5. In TV view, tap number 11 on the map in the lower right. As number 11 receives the pass, aim down with the left pad or S and release a short shot toward the far corner. Try the same shot with a longer hold to see it go over the bar.
+
+### Try a second chance
+
+In TV view, restart at number 9. Press F or **Σουτ** while stationary. Aim diagonally up and right (W+D or the left pad) just as you release a short shot. Let go of the direction. At the edge of the gloves the ball can rebound towards number 11. Wait for **Δεύτερη ευκαιρία**, then tap a fresh shot aimed down (S) to finish across the goal. The angle and the timing of the first step matter.
+
+For a defensive recovery, restart, pass to number 11 and tap a central shot immediately after reception. The keeper can parry towards a defender instead. Replay while the ball is loose and return. The scramble must continue from the same point without a buffered pass or shot.
+
+### Controls
 
 | Action | Touch or mouse | Windows keyboard |
 | --- | --- | --- |
@@ -24,9 +32,9 @@ One local attacking possession with four attackers, three defenders and a goalke
 | Toggle close-up during replay | Camera button | C |
 | Restart | Από αρχή | R |
 
-TV view uses the pitch axes. In first person, movement follows the camera. Aim a shot using the camera or steer up and down in TV view. Pass and cross toward the movement direction. Without a direction the game looks for a forward teammate. A goal, wide shot, save or interception ends the possession. The height indicator turns orange when a high strike risks clearing the bar.
+TV view uses the pitch axes. In first person, movement follows the camera. Aim a shot using the camera or steer up and down in TV view. Pass and cross toward the movement direction. Without a direction the game looks for a forward teammate. A goal, ball out of play, clean catch or defensive interception ends the possession. A parry leaves the ball live. Both teams chase automatically until someone reaches it. Kick controls are unavailable during that brief contest. The height indicator turns orange when a high strike risks clearing the bar.
 
-The replay holds up to eight seconds in memory and starts in a close view of the ball. It records player positions, heading, stride phase, keeper movement and ball spin. Watching freezes the live simulation, even during ball flight. Return restores the live state and aim, even after turning or facing goal in a first-person replay. Release held keys and touches after replay, restart, camera switches or returning from the background. The next press starts a new command.
+The replay holds up to eight seconds in memory and starts in a close view of the ball. It records player positions, heading, stride phase, backswing, keeper movement, loose-ball motion and ball spin. First-person play briefly follows the ball when nobody has possession. The close camera rises when another player obstructs the line of sight. Watching freezes the live simulation, even during ball flight. Return restores the live state and aim, even after turning or facing goal in a first-person replay. Release held keys and touches after replay, restart, camera switches or returning from the background. The next press starts a new command.
 
 ## Developer checks
 
@@ -36,7 +44,7 @@ From the repository root with .NET 10 installed, run the game logic without the 
 dotnet run --project native/playerx-simulator/Checks -c Release
 ```
 
-The check project compiles the very same C# files as the Unity simulation assembly. It exercises movement at different frame rates, directed passes at the instant of reception, first touch, shot height, goalkeeper reaction and contact, pressure, input cancellation and replay. It also decodes both meshes, checks the joint hierarchy and compares the live and replayed dive. Scene import and GPU rendering require Unity.
+The check project compiles the very same C# files as the Unity simulation assembly. It exercises movement at different frame rates, directed passes at the instant of reception, first touch, shot height, goalkeeper reaction and contact, pressure, input cancellation and replay. It decodes both meshes, checks the joint hierarchy and captured cycles, and compares live and replayed dives. A 1,911-shot sweep checks that parries resolve and that either team can win the ball. These cases are deterministic exercises, not a match probability model. Scene import and GPU rendering require Unity.
 
 For Unity checks, run the following from this directory. Set `UNITY` to the editor executable. Install the matching target module first. Use a licensed editor, an Android SDK, NDK and JDK from Unity Hub for Android, and a Mac with Xcode for the iOS export and device run. The build methods produce development artifacts in `Builds/` only.
 
@@ -65,10 +73,10 @@ Use a standalone Unity client for the first local exercise. The existing web pra
 
 ## Animation and ball model
 
-The two PlayerX player meshes share a 14-joint skeleton. The detailed mesh has 17,751 triangles and the distance mesh has 5,002. First-person and close replay cameras select the detailed mesh within 12 metres. The TV camera uses the distance mesh. The C# pose solver uses leg lengths, stride phase, speed and kick timing for planted steps, arm swing, reception and follow-through. Keeper shoulders and elbows track the catch point. These are procedural poses. Motion capture, individual player likenesses and detailed finger articulation are outside this exercise.
+The two PlayerX player meshes share a 14-joint skeleton. The detailed mesh has 17,751 triangles and the distance mesh has 5,002. First-person and close replay cameras select the detailed mesh within 12 metres. The TV camera uses the distance mesh. The C# pose solver blends [recorded walking, jogging and football kick targets](ThirdParty/CMU-Motion.md) with procedural foot placement, reception and steering. The sprint adapts the captured jog. Holding shoot prepares the kicking leg, then release blends through the contact frame. Keeper shoulders and elbows track the catch point procedurally. Individual likenesses and detailed finger articulation are outside this exercise.
 
 The client bundles unchanged copies of the repository's [CC0](ThirdParty/LICENSE-CC0.txt) exports from commit `e279e8b3d03ead6d622afbe723af5eda7cb71a25`. The two JSON files come from `frontend/src/lib/football/` and the hair and skin maps from `frontend/static/football/players/`. Both levels and the textures are packaged under `Assets/PlayerX/Resources/Footballer/` so local practice has no web dependency.
 
-A fixed step drives ground passes, crosses and shots. The ball rolls around the axis perpendicular to its travel. Crosses and shots use a gravity arc with a selected target height for shots. The keeper tracks the ball before the kick, waits four ticks (200 ms) and estimates the intercept from observed flight. Each step checks the swept ball against defenders and a bounded body and glove region in front of goal. The earliest contact wins. A save stops play at contact. Free rebounds, a deforming net and a second active goal are outside this exercise.
+A fixed step drives ground passes, crosses and shots. The ball rolls around the axis perpendicular to its travel. Crosses and shots use a gravity arc with a selected target height for shots. The keeper tracks the ball before the kick, waits four ticks (200 ms) and estimates the intercept from observed flight. Each step checks the swept ball against defenders and a bounded body and glove region in front of goal. The earliest contact wins. A secure catch stops play. A glove-edge contact redirects the ball with reduced speed, a gravity arc, damped bounces and rolling drag. Players accelerate to intercept it while the keeper recovers. A defender can block at waist height and an attacker can collect below the knee. The first valid contact wins, with a stable slot order for exact ties. A deforming net and a second active goal are outside this exercise.
 
 Future integration into the school app needs its own native lifecycle, permissions and device validation. Full matches, multiplayer and school handoff are outside this first PR. Roll back by reverting the isolated simulator changes. No service or data migration is involved.

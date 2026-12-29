@@ -1,0 +1,81 @@
+// Compact samples for this 14-bone rig. See ThirdParty/CMU-Motion.md.
+// Per pose: hip drop in mm, chest pitch/yaw/roll in degrees, then
+// left and right ankle forward/lift (mm), toe pitch, arm pitch,
+// arm spread and elbow bend (degrees). All root travel is discarded.
+namespace PlayerX.Practice
+{
+    internal static partial class CapturedMotion
+    {
+        private static readonly Pose[] WalkSamples = {
+            new Pose(42, 3, -5, -1, new Side(338, 5, -24, 7, 0, -22), new Side(-246, 10, 13, -4, 4, -34)),
+            new Pose(40, 2, -4, -1, new Side(291, -4, -13, 6, 0, -18), new Side(-305, 35, 20, -3, 4, -33)),
+            new Pose(33, 1, -5, 0, new Side(236, -3, -5, 7, 0, -18), new Side(-341, 77, 36, -2, 2, -33)),
+            new Pose(25, 1, -5, -1, new Side(172, -2, 1, 7, 0, -20), new Side(-324, 124, 61, 2, 0, -34)),
+            new Pose(20, 1, -5, -1, new Side(110, 0, 4, 6, -2, -22), new Side(-269, 163, 67, 4, -1, -35)),
+            new Pose(21, 1, -3, 0, new Side(49, 0, 4, 4, -4, -24), new Side(-184, 161, 57, 4, -2, -34)),
+            new Pose(26, 1, -2, 0, new Side(-7, 1, 4, 2, -6, -25), new Side(-77, 119, 40, 4, -3, -33)),
+            new Pose(32, 1, -1, 0, new Side(-62, 1, 4, -2, -8, -25), new Side(53, 60, 21, 5, -4, -32)),
+            new Pose(32, 2, 0, 1, new Side(-121, 4, 5, -4, -9, -27), new Side(199, 16, 9, 6, -4, -31)),
+            new Pose(36, 2, 1, 1, new Side(-182, 7, 6, -6, -10, -29), new Side(318, 3, -7, 6, -5, -30)),
+            new Pose(42, 3, 1, 1, new Side(-238, 14, 9, -7, -11, -31), new Side(344, -1, -15, 6, -5, -27)),
+            new Pose(45, 3, 2, 1, new Side(-297, 34, 16, -6, -10, -32), new Side(289, -12, -6, 7, -6, -26)),
+            new Pose(36, 2, 2, 0, new Side(-335, 71, 31, -5, -9, -32), new Side(236, -12, 2, 7, -6, -25)),
+            new Pose(26, 2, 2, 0, new Side(-324, 110, 53, -3, -7, -33), new Side(167, -11, 5, 7, -6, -24)),
+            new Pose(17, 2, 0, 0, new Side(-274, 141, 57, -1, -7, -32), new Side(105, -9, 6, 6, -5, -25)),
+            new Pose(14, 2, -1, 0, new Side(-194, 140, 51, 1, -6, -32), new Side(47, -7, 7, 5, -3, -26)),
+            new Pose(21, 2, -3, 0, new Side(-91, 106, 36, 3, -5, -31), new Side(-12, -6, 8, 3, -2, -28)),
+            new Pose(29, 3, -4, 0, new Side(33, 55, 19, 5, -4, -30), new Side(-69, -5, 8, 1, 0, -30)),
+            new Pose(34, 3, -5, 0, new Side(174, 11, 1, 6, -3, -29), new Side(-126, -4, 9, -1, 2, -32)),
+            new Pose(39, 3, -6, 0, new Side(300, 3, -18, 8, -2, -26), new Side(-187, -1, 10, -3, 3, -33)),
+        };
+        private static readonly Pose[] JogSamples = {
+            new Pose(-12, 11, -12, -2, new Side(218, 37, 4, 33, -9, -108), new Side(-507, 276, 60, 10, 2, -115)),
+            new Pose(16, 11, -11, -1, new Side(181, 14, 6, 31, -11, -109), new Side(-492, 313, 53, 11, 1, -110)),
+            new Pose(46, 11, -9, 1, new Side(100, 0, 5, 27, -12, -111), new Side(-447, 342, 51, 12, -1, -105)),
+            new Pose(67, 12, -7, 2, new Side(8, -6, 5, 21, -13, -109), new Side(-377, 354, 48, 13, -4, -98)),
+            new Pose(77, 12, -5, 2, new Side(-77, -6, 7, 14, -13, -108), new Side(-298, 344, 52, 16, -5, -95)),
+            new Pose(72, 13, -1, 2, new Side(-159, 8, 12, 9, -11, -109), new Side(-224, 313, 62, 20, -4, -97)),
+            new Pose(55, 13, 3, 2, new Side(-234, 36, 21, 8, -10, -112), new Side(-154, 264, 67, 23, -1, -99)),
+            new Pose(33, 12, 7, 2, new Side(-300, 70, 34, 8, -10, -113), new Side(-80, 203, 52, 27, 1, -101)),
+            new Pose(12, 12, 10, 2, new Side(-342, 98, 51, 8, -12, -113), new Side(11, 141, 36, 29, 1, -103)),
+            new Pose(-4, 11, 12, 1, new Side(-386, 128, 61, 9, -14, -113), new Side(106, 90, 22, 32, 2, -104)),
+            new Pose(-14, 10, 14, 1, new Side(-429, 168, 63, 9, -15, -112), new Side(196, 58, 10, 32, 1, -106)),
+            new Pose(-11, 10, 14, 0, new Side(-464, 208, 63, 9, -15, -111), new Side(248, 42, 3, 32, 0, -108)),
+            new Pose(-8, 12, 11, 0, new Side(-484, 254, 60, 10, -12, -106), new Side(230, 28, 5, 31, -1, -113)),
+            new Pose(0, 14, 8, -1, new Side(-483, 307, 54, 12, -10, -101), new Side(165, 13, 9, 29, -1, -116)),
+            new Pose(26, 15, 7, -2, new Side(-445, 338, 48, 14, -10, -98), new Side(81, 1, 10, 23, 0, -115)),
+            new Pose(49, 16, 6, -2, new Side(-383, 353, 45, 16, -9, -95), new Side(-1, 1, 11, 16, 2, -114)),
+            new Pose(57, 17, 4, -2, new Side(-310, 349, 48, 18, -8, -95), new Side(-83, 3, 13, 8, 3, -114)),
+            new Pose(52, 17, 0, -3, new Side(-240, 327, 59, 20, -9, -98), new Side(-169, 15, 16, 5, 1, -119)),
+            new Pose(36, 17, -4, -3, new Side(-178, 287, 68, 23, -9, -101), new Side(-250, 43, 25, 4, 0, -123)),
+            new Pose(11, 16, -7, -4, new Side(-106, 230, 55, 26, -8, -102), new Side(-315, 80, 39, 4, 0, -125)),
+            new Pose(-9, 15, -9, -4, new Side(-28, 171, 39, 29, -7, -103), new Side(-365, 112, 55, 5, 1, -124)),
+            new Pose(-25, 13, -11, -4, new Side(59, 117, 24, 32, -7, -104), new Side(-414, 149, 68, 8, 2, -122)),
+            new Pose(-31, 12, -13, -4, new Side(148, 78, 13, 33, -8, -106), new Side(-462, 192, 71, 9, 2, -121)),
+            new Pose(-27, 12, -13, -3, new Side(208, 56, 6, 33, -8, -107), new Side(-497, 236, 67, 10, 3, -118)),
+        };
+        private static readonly Pose[] KickSamples = {
+            new Pose(108, 8, 23, 6, new Side(475, 9, -34, 33, -79, -37), new Side(-668, 475, 21, 2, 31, -77)),
+            new Pose(138, 6, 22, 7, new Side(454, -10, -19, 33, -79, -40), new Side(-632, 492, 14, 6, 27, -74)),
+            new Pose(168, 6, 22, 6, new Side(424, -10, -3, 30, -74, -43), new Side(-576, 481, 7, 9, 24, -70)),
+            new Pose(200, 6, 22, 6, new Side(380, -6, 0, 26, -67, -47), new Side(-495, 437, 3, 11, 18, -66)),
+            new Pose(221, 6, 23, 4, new Side(332, -5, 1, 20, -57, -50), new Side(-400, 359, 2, 14, 14, -63)),
+            new Pose(235, 6, 24, 2, new Side(287, -4, 2, 15, -47, -51), new Side(-276, 251, 1, 15, 11, -58)),
+            new Pose(249, 7, 25, 0, new Side(251, -4, 2, 10, -39, -49), new Side(-96, 133, -4, 16, 8, -56)),
+            new Pose(259, 8, 27, -2, new Side(218, -4, 2, 5, -31, -48), new Side(135, 51, -14, 17, 5, -54)),
+            new Pose(260, 8, 28, -3, new Side(181, -4, 2, 1, -24, -47), new Side(342, 35, -36, 19, 2, -52)),
+            new Pose(255, 8, 29, -3, new Side(148, -4, 2, -3, -17, -47), new Side(480, 58, -24, 21, -1, -51)),
+            new Pose(251, 7, 31, -2, new Side(115, -2, 3, -6, -12, -46), new Side(571, 87, -10, 22, -4, -49)),
+            new Pose(247, 7, 31, -1, new Side(89, -2, 3, -10, -9, -43), new Side(618, 102, -5, 24, -7, -47)),
+            new Pose(245, 7, 32, -1, new Side(62, 0, 4, -15, -4, -41), new Side(626, 103, -1, 24, -9, -44)),
+            new Pose(239, 7, 32, -1, new Side(41, 5, 6, -19, -1, -40), new Side(600, 99, 4, 23, -9, -41)),
+            new Pose(232, 6, 33, -2, new Side(15, 12, 8, -22, 1, -41), new Side(550, 90, 10, 23, -9, -39)),
+            new Pose(225, 6, 34, -2, new Side(-10, 19, 11, -24, 1, -45), new Side(488, 80, 16, 23, -7, -37)),
+            new Pose(213, 5, 34, -2, new Side(-28, 28, 14, -28, 2, -48), new Side(423, 64, 22, 23, -6, -36)),
+            new Pose(200, 4, 34, -2, new Side(-51, 38, 16, -30, 4, -51), new Side(360, 39, 21, 24, -5, -36)),
+            new Pose(193, 4, 32, -2, new Side(-67, 45, 20, -34, 7, -53), new Side(309, 11, 11, 24, -5, -38)),
+            new Pose(184, 4, 30, -2, new Side(-83, 52, 24, -37, 10, -55), new Side(275, -5, 6, 23, -6, -37)),
+            new Pose(175, 5, 26, -1, new Side(-91, 53, 28, -40, 14, -57), new Side(255, -3, 7, 22, -7, -39)),
+        };
+    }
+}

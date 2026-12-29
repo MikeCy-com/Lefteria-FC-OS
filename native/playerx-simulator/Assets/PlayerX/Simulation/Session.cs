@@ -90,23 +90,24 @@ namespace PlayerX.Simulation
             }
             if (WaitingForNeutral)
             {
-                if (!anyHeld && command.Move.Length == 0 && !command.Sprint && command.Action == Kick.None)
+                if (!anyHeld && command.Move.Length == 0 && !command.Sprint && !command.Preparing && command.Action == Kick.None)
                     WaitingForNeutral = false;
                 return;
             }
             if (Live.Finished) return;
 
             // A tap may begin and end between fixed steps. Consume it once.
-            if (command.Action != Kick.None && pending.Action == Kick.None && !Live.Flying && ValidReceiver(command))
+            if (command.Action != Kick.None && pending.Action == Kick.None && Live.CanKick && ValidReceiver(command))
                 pending = command;
             // Waiting at the starting mark must not fill replay with idle frames.
-            if (Live.Event == Moment.Ready && pending.Action == Kick.None && command.Move.Length == 0) return;
+            if (Live.Event == Moment.Ready && pending.Action == Kick.None && command.Move.Length == 0 &&
+                !command.Preparing && Live.Backswing == 0) return;
             elapsed += dt;
             while (elapsed + 1e-8 >= Pitch.Step && !Live.Finished)
             {
                 elapsed = Math.Max(0, elapsed - Pitch.Step);
                 int next = (head + 1) % Capacity;
-                var input = pending.Action != Kick.None ? pending : new Controls(command.Move, command.Sprint);
+                var input = pending.Action != Kick.None ? pending : new Controls(command.Move, command.Sprint, preparing: command.Preparing);
                 practice.Step(Live, history[next], input);
                 pending = default;
                 head = next;

@@ -48,7 +48,17 @@ namespace PlayerX.Editor
             s.Advance(Pitch.Step, new Controls(default, action: Kick.Shot));
             for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);
             if (s.Live.Event != Moment.Saved) throw new BuildFailedException("Central shot was not saved");
-            Debug.Log("PlayerX practice scene, shaders, meshes, passing and keeper checks passed.");
+            s = new Session();
+            s.Advance(Pitch.Step, new Controls(default, action: Kick.Shot, aim: -2.25f / Mathf.Sqrt(2)));
+            for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);
+            if (!s.Live.Loose || s.Live.CanKick) throw new BuildFailedException("Expected a live parry");
+            for (int i = 0; i < 40 && s.Live.Loose; i++) s.Advance(Pitch.Step, default);
+            if (s.Live.Event != Moment.Recovered || Pitch.Number(s.Live.Controlled) != 11)
+                throw new BuildFailedException("Expected number 11 to reach the rebound");
+            s.Advance(Pitch.Step, new Controls(default, action: Kick.Shot, aim: 2.25f));
+            for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);
+            if (s.Live.Event != Moment.Goal) throw new BuildFailedException("Second strike failed");
+            Debug.Log("PlayerX scene, shaders, meshes, passing, keeper and second-shot checks passed.");
         }
 
         public static void Windows() => Build(BuildTarget.StandaloneWindows64, "Windows/PlayerXPractice.exe");

@@ -40,12 +40,12 @@ namespace PlayerX.Simulation
     }
 
     public enum Kick { None, Pass, Cross, Shot }
-    public enum Moment { Ready, Running, Pass, Cross, Shot, Received, Goal, Wide, Intercepted, Saved }
+    public enum Moment { Ready, Running, Pass, Cross, Shot, Received, Goal, Wide, Intercepted, Saved, Parried, Recovered }
 
     public readonly struct Controls
     {
         public readonly Point Move;
-        public readonly bool Sprint;
+        public readonly bool Sprint, Preparing;
         public readonly Kick Action;
         public readonly int Receiver;
         public readonly float Aim;
@@ -56,10 +56,11 @@ namespace PlayerX.Simulation
         // Aim is a signed lateral offset in metres from the middle of the goal.
         // A first-person shot uses the camera heading at the instant of release.
         public Controls(Point move, bool sprint = false, Kick action = Kick.None, int receiver = 0,
-                        float aim = 0, float? shotYaw = null, float lift = 0)
+                        float aim = 0, float? shotYaw = null, float lift = 0, bool preparing = false)
         {
             Move = move.Limit(1);
             Sprint = sprint;
+            Preparing = preparing;
             Action = action;
             Receiver = receiver;
             Aim = Math.Clamp(aim, -5f, 5f);
@@ -101,8 +102,13 @@ namespace PlayerX.Simulation
         public int Controlled { get; internal set; }
         public Point Ball { get; internal set; }
         public float Height { get; internal set; }
+        public float Backswing { get; internal set; }
         public Moment Event { get; internal set; }
         public int EventTick { get; internal set; }
+        internal Point LooseVelocity;
+        internal float LooseRise;
+        public bool Loose => Event == Moment.Parried;
+        public bool CanKick => Controlled >= 0 && !Flying && !Finished;
         public bool Flying => Event == Moment.Pass || Event == Moment.Cross || Event == Moment.Shot;
         public bool Finished => Event == Moment.Goal || Event == Moment.Wide || Event == Moment.Intercepted || Event == Moment.Saved;
 

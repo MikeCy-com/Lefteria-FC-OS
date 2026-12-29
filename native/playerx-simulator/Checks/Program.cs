@@ -194,8 +194,8 @@ internal static partial class Program
         var fromWing = new Session();
         KickAndWait(fromWing, Kick.Pass, 11);
         Frame middle = KickAndWait(fromWing, Kick.Shot, yaw: ControlView.GoalYaw(fromWing.Live.Ball));
-        Check(middle.Event == Moment.Saved && middle.Ball.Y > 9.5f && middle.Ball.Y < 10.5f,
-              "wing shot toward centre crosses keeper plane");
+        Check(middle.Event == Moment.Parried && middle.Ball.Y > 9.5f && middle.Ball.Y < 10.5f,
+              "wing shot toward centre deflects off the keeper");
 
         var camera = new Session();
         KickAndWait(camera, Kick.Pass, 11);
@@ -228,6 +228,7 @@ internal static partial class Program
         Check(!inFlight.Live.Flying, "flight ends after replay");
         CheckDirectedPasses();
         VerifyRig();
+        CheckRebounds();
         Console.WriteLine(checks + " checks passed");
     }
 }

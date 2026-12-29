@@ -10,7 +10,7 @@ namespace PlayerX.Practice
         private static readonly string[] Names = { "9", "11", "7", "10", "2", "4", "5" };
         private static readonly string[] Events = {
             "Ελεύθερο παιχνίδι", "Στην κατοχή σου", "Πάσα", "Σέντρα", "Σουτ", "Υποδοχή",
-            "ΓΚΟΛ!", "Άουτ", "Αναχαίτιση", "Απόκρουση"
+            "ΓΚΟΛ!", "Άουτ", "Αναχαίτιση", "Μπλοκάρισμα", "Διεκδίκηση", "Δεύτερη ευκαιρία"
         };
         private GUIStyle label;
         private Rect safe;
@@ -109,6 +109,7 @@ namespace PlayerX.Practice
             Fill(new Rect(10, 10, 4, 52), Accent);
             Text(new Rect(18, 10, 91, 52), "PLAYERX", 17, Accent);
             Text(new Rect(113, 10, 178, 52), game.Watching ? "Επανάληψη  ×0,5" :
+                 frame.Controlled < 0 ? Events[(int)frame.Event] :
                  "#" + Names[frame.Controlled] + "   " + Events[(int)frame.Event], 15);
             string normal = eye ? "Πρώτο πρόσωπο" : "Τηλεοπτική";
             string change = eye ? "Τηλεοπτική" : "Πρώτο πρόσωπο";
@@ -116,14 +117,14 @@ namespace PlayerX.Practice
             if (game.CanWatch) Button(Replay, game.Watching ? "Επιστροφή" : "Επανάληψη", game.Watching);
             else Text(Replay, "4 v 3 + Τ/Φ", 14);
             Button(Reset, "Από αρχή", !game.Watching && game.Live.Finished);
-            if (eye && !view.CloseReplay) Button(FaceGoal, "Προς το τέρμα");
+            if (eye && !view.CloseReplay && frame.Controlled >= 0) Button(FaceGoal, "Προς το τέρμα");
 
             if (game.Watching)
             {
                 Fill(new Rect(20, height - 32, width - 235, 6), Dark);
                 Fill(new Rect(20, height - 32, (width - 235) * game.Progress, 6), Accent);
             }
-            else if (!game.Live.Finished)
+            else if (!game.Live.Finished && !game.Live.Loose)
             {
                 Disc(Stick, 67, Dark, 155);
                 Disc(Stick, 49, Card, 150);

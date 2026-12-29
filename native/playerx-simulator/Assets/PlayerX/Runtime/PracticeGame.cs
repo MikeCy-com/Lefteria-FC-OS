@@ -107,15 +107,19 @@ namespace PlayerX.Practice
                 Point move = eye ? ControlView.Direction(game.CameraYaw, direction.x, direction.y)
                                  : new Point(direction.x, -direction.y);
                 if (kick == Kick.Pass || kick == Kick.Cross) shot.Cancel();
-                var command = new Controls(move, sprint, kick, target, -direction.y * 2.25f, eye ? game.CameraYaw : null, shot.Lift);
+                var command = new Controls(move, sprint, kick, target, -direction.y * 2.25f,
+                                           eye ? game.CameraYaw : null, shot.Lift, shot.Held);
                 game.Advance(dt, command, anyHeld);
+                // A pass can already be queued on a sub-step when another
+                // finger starts charging. Never carry that hold to a new owner.
+                if (!game.Live.CanKick) shot.Cancel();
             }
             view.Draw(game, eye, game.CameraYaw, closeReplay);
         }
 
         private void FaceGoal() => game.CameraYaw = ControlView.GoalYaw(game.Watching ? view.Display.Ball : game.Live.Ball);
 
-        private bool CanShoot => !game.Watching && !game.Live.Flying && !game.Live.Finished;
+        private bool CanShoot => !game.Watching && game.Live.CanKick;
 
         private void Pointer(int id, Vector2 p, float dx, bool began, bool ended, bool cancelled = false)
         {
@@ -124,17 +128,17 @@ namespace PlayerX.Practice
                 if (hud.Reset.Contains(p)) reset = true;
                 else if (hud.Replay.Contains(p)) replay = true;
                 else if (hud.Camera.Contains(p)) changeView = true;
-                else if (eye && !closeReplay && hud.FaceGoal.Contains(p)) FaceGoal();
+                else if (eye && !closeReplay && view.Display.Controlled >= 0 && hud.FaceGoal.Contains(p)) FaceGoal();
                 else if (hud.Map.Contains(p))
                 {
-                    if (!game.Watching)
+                    if (!game.Watching && game.Live.CanKick && view.Display.Controlled >= 0)
                     {
                         target = hud.FindPass(view, p);
                         if (target > 0) kick = Kick.Pass;
                     }
                 }
                 else if (game.Watching && eye && !closeReplay && look == NoPointer) look = id;
-                else if (!game.Watching && !game.Live.Finished)
+                else if (!game.Watching && !game.Live.Finished && !game.Live.Loose)
                 {
                     if (hud.Pass.Contains(p)) kick = Kick.Pass;
                     else if (hud.Cross.Contains(p)) kick = Kick.Cross;

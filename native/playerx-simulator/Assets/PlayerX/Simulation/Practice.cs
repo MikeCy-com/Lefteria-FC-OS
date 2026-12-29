@@ -8,7 +8,7 @@ namespace PlayerX.Simulation
     {
         private Point launch, destination, receiveAt;
         private int receiver, duration;
-        private float lift;
+        private float lift, launchHeight;
 
         internal void Place(Frame f)
         {
@@ -22,6 +22,9 @@ namespace PlayerX.Simulation
                 f.Headings[i] = new Point(i < Pitch.Attackers ? 1 : -1, 0);
             }
             f.Keeper = Keeper.Ready;
+            f.Backswing = 0;
+            f.LooseVelocity = default;
+            f.LooseRise = 0;
             f.Orientation = System.Numerics.Quaternion.Identity;
             f.Ball = f.Position(0) + new Point(.42f, 0);
             f.Height = Pitch.Radius;
@@ -53,10 +56,20 @@ namespace PlayerX.Simulation
         private void Integrate(Frame last, Frame f, Controls input)
         {
             f.Tick = last.Tick + 1;
+            f.Backswing = input.Preparing && last.CanKick && input.Action == Kick.None
+                ? Math.Min(1, last.Backswing + .25f) : 0;
             f.Keeper = last.Event == Moment.Shot ? last.Keeper : last.Keeper.Track(last.Ball);
             f.Controlled = last.Controlled;
             f.Event = last.Event;
             f.EventTick = last.EventTick;
+            f.LooseVelocity = default;
+            f.LooseRise = 0;
+            if (last.Loose)
+            {
+                MovePlayers(last, f, default);
+                Rebound.Advance(last, f);
+                return;
+            }
             if (last.Flying)
             {
                 MovePlayers(last, f, default);
@@ -69,12 +82,12 @@ namespace PlayerX.Simulation
                 Release(last, f, input);
                 MovePlayers(last, f, default);
                 f.Ball = launch;
-                f.Height = Pitch.Radius;
+                f.Height = launchHeight;
                 return;
             }
 
             if ((last.Event == Moment.Ready && input.Move.Length > 0) ||
-                (last.Event == Moment.Received && f.Tick - last.EventTick >= 12))
+                ((last.Event == Moment.Received || last.Event == Moment.Recovered) && f.Tick - last.EventTick >= 12))
                 f.Mark(Moment.Running);
 
             MovePlayers(last, f, input);
@@ -89,18 +102,25 @@ namespace PlayerX.Simulation
             Point touch = f.Position(f.Controlled) + facing * lead + new Point(-facing.Y, facing.X) * outside;
             f.Ball = new Point(Math.Clamp(touch.X, Pitch.Radius, Pitch.GoalLine - Pitch.Radius),
                                Math.Clamp(touch.Y, Pitch.Radius, Pitch.Width - Pitch.Radius));
-            f.Height = Pitch.Radius;
+            f.Height = Math.Max(Pitch.Radius, last.Height - .15f);
             if (f.Event != Moment.Ready) ResolveContact(last, f);
         }
 
         private void MovePlayers(Frame last, Frame f, Controls input)
         {
-            Point carrier = last.Position(last.Controlled);
+            Point carrier = last.Loose ? last.Ball : last.Position(last.Controlled);
             for (int i = 0; i < Pitch.Count; i++)
             {
                 Point pos = last.Position(i);
                 Point desired;
-                if (i == last.Controlled)
+                if (last.Loose)
+                {
+                    // Both teams react to the visible deflection and accelerate
+                    // towards the projected ball under the normal movement cap.
+                    Point meet = (last.Ball + last.LooseVelocity * .18f).OnPitch;
+                    desired = ((meet - pos) * 5).Limit(i < Pitch.Attackers ? 6.4f : 5.9f);
+                }
+                else if (i == last.Controlled)
                     desired = input.Move * (input.Sprint ? 7.5f : 4.4f);
                 else if (i < Pitch.Attackers)
                 {
@@ -145,6 +165,7 @@ namespace PlayerX.Simulation
         private void Release(Frame last, Frame f, Controls input)
         {
             launch = last.Ball;
+            launchHeight = last.Height;
             lift = input.Lift;
             receiver = -1;
             if (input.Action == Kick.Shot)
@@ -175,7 +196,7 @@ namespace PlayerX.Simulation
             // Vertical launch speed is calibrated to the selected elevation at
             // the target plane. Gravity acts over elapsed flight time.
             float rise = f.Event == Moment.Shot ? (.82f + 1.68f * lift) * t : 0;
-            f.Height = Pitch.Radius + rise + (f.Event == Moment.Pass ? 0 : 4.905f * seconds * seconds * t * (1 - t));
+            f.Height = Pitch.Radius + (launchHeight - Pitch.Radius) * (1 - t) + rise + (f.Event == Moment.Pass ? 0 : 4.905f * seconds * seconds * t * (1 - t));
             if (f.Event == Moment.Shot) f.Keeper = last.Keeper.React(last, f);
             if (ResolveContact(last, f) || t < 1) return;
             if (f.Event == Moment.Shot)
@@ -208,10 +229,12 @@ namespace PlayerX.Simulation
                 result = Moment.Intercepted;
             }
             if (first > 1) return false;
+            Point incoming = (f.Ball - last.Ball) * (1 / Pitch.Step);
             f.Ball = last.Ball + (f.Ball - last.Ball) * first;
             f.Height = last.Height + first * (f.Height - last.Height);
             f.Keeper = Keeper.Between(last.Keeper, f.Keeper, first);
-            f.Mark(result);
+            if (result == Moment.Saved) Rebound.Save(f, incoming);
+            else f.Mark(result);
             return true;
         }
     }

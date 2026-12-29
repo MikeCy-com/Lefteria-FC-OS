@@ -20,7 +20,10 @@ namespace PlayerX.Simulation
         {
             float angle = (ball.Y - Pitch.Width / 2) / Math.Max(3, Pitch.GoalLine - ball.X);
             float centre = Pitch.Width / 2 + Math.Clamp(angle * 2.8f, -1.55f, 1.55f);
-            return new Keeper(Approach(Y, centre, 2.9f * Pitch.Step), 0, .94f);
+            // Recover gradually after a parry instead of teleporting upright.
+            float recovery = Approach(Dive, 0, 1.55f * Pitch.Step);
+            float shuffle = 2.9f * (1 - Math.Abs(recovery)) * Pitch.Step;
+            return new Keeper(Approach(Y, centre, shuffle), recovery, Approach(Hands, .94f, 2.6f * Pitch.Step));
         }
 
         internal Keeper React(Frame last, Frame next)
@@ -54,12 +57,18 @@ namespace PlayerX.Simulation
             var keeper = Between(last.Keeper, next.Keeper, t);
             float height = last.Height + (next.Height - last.Height) * t;
             float offset = last.Ball.Y + (next.Ball.Y - last.Ball.Y) * t - keeper.Y;
-            float depth = Math.Abs(keeper.Dive);
-            bool body = Math.Abs(offset - .14f * keeper.Dive) <= .34f && height <= 1.68f - .43f * depth;
-            float side = offset - .71f * keeper.Dive;
-            float vertical = height - keeper.Hands;
-            bool gloves = side * side + vertical * vertical <= .295f * .295f;
-            return body || gloves ? t : float.PositiveInfinity;
+            return keeper.Covers(offset, height, .295f) ? t : float.PositiveInfinity;
+        }
+
+        // Test the same torso for a catch and a deflection. Only the glove
+        // radius changes between a secure hold and edge-of-reach contact.
+        internal bool Covers(float offset, float height, float gloveRadius)
+        {
+            if (Math.Abs(offset - .14f * Dive) <= .34f && height <= 1.68f - .43f * Math.Abs(Dive))
+                return true;
+            float lateral = offset - .71f * Dive;
+            float vertical = height - Hands;
+            return lateral * lateral + vertical * vertical <= gloveRadius * gloveRadius;
         }
     }
 }
