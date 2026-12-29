@@ -60,6 +60,7 @@ async function verifyGuestKickoff(browser,origin,width){
   const invite=reference.getByTestId('guest-match-sign-in');
   await invite.waitFor({timeout:90_000});
   assert.equal(await invite.getAttribute('href'),'/app/login?return_tab=matches&return_match='+clubNext.public_slug);
+  await reference.getByTestId('guest-reference-ready').waitFor({state:'attached'});
   await reference.clock.fastForward(32_000);
   await reference.getByTestId('public-match-detail').getByText('Αναμένεται ενημέρωση').waitFor();
   assert.equal(await invite.count(),0);
@@ -76,6 +77,7 @@ async function verifyGuestKickoff(browser,origin,width){
   snapshot=clock+'T10:59:30Z';
   await page.goto(origin+'/app?tab=matches&match='+clubNext.public_slug,{waitUntil:'domcontentloaded',timeout:120_000});
   const detail=page.getByTestId('public-match-detail');
+  await page.getByTestId('mobile-guest-app').waitFor({timeout:90_000});
   await detail.waitFor({timeout:90_000});
   assert.equal(await page.getByTestId('guest-match-sign-in').count(),0);
   assert.equal(await page.getByTestId('fan-score-guess').count(),0);

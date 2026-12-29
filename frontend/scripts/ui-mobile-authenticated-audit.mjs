@@ -17,7 +17,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {assertClubTypefaces} from './club-typeface-browser-check.mjs';
 import {clickRecordAction} from './record-actions-browser-helpers.mjs';
-import {clubPrimaryTabs,clubTab,allowedTabs,ROLE_NAMES,tabNameFor} from '../src/lib/mobile/navigation.ts';
+import {clubPrimaryTabs,clubTab,allowedTabs,menuTabs,ROLE_NAMES,tabNameFor} from '../src/lib/mobile/navigation.ts';
 import {verifyCoachTrainingClock} from './ui-mobile-training-clock-check.mjs';
 import {verifyRotationClock} from './ui-mobile-rotation-clock-check.mjs';
 import {verifyPostmatchReport} from './ui-mobile-postmatch-report-check.mjs';
@@ -546,7 +546,7 @@ try {
           buttons=>buttons.map(button=>button.getAttribute('data-testid').slice('desktop-tab-'.length)));
         // The sidebar groups tasks for discovery; membership and exact-once
         // coverage still come exclusively from the active role's allowlist.
-        assert.deepEqual([...secondaryTabs].sort(),allowedTabs(role)
+        assert.deepEqual([...secondaryTabs].sort(),menuTabs(role)
           .filter(tab=>clubTab(tab)&&!clubPrimaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications').sort());
         if(desktop){
           const rect=await shell.evaluate(el=>{
@@ -629,7 +629,13 @@ try {
         // avoids racing Svelte hydration with a second full-document request.
         if(viewport.width>=1024){
           const extra=page.getByTestId('desktop-tab-'+secondary);
-          if(await extra.count())await extra.click();
+          if(role==='player'&&secondary==='hub'){
+            assert.equal(await extra.count(),0,'The classroom is inside the single School destination');
+            await page.getByTestId('bottom-tab-traininghub').click();
+            const school=page.getByTestId('mobile-school-navigation');
+            await school.getByTestId('school-view-hub').click();
+            await school.locator('[data-testid="school-view-hub"][aria-current="page"]').waitFor();
+          }else if(await extra.count())await extra.click();
           else await page.getByTestId('bottom-tab-'+secondary).click();
           await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')===secondary);
         }else{

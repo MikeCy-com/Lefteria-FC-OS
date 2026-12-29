@@ -72,6 +72,7 @@ export function publicSections(owner, group, mode) {
     seasons: isAcademy ? [{ id: 'published-season', organization_id: owner, name: seasonName,
       is_current: true, is_archived: false }] : [],
     modules: ['fixture','season','player','gallery'].map(id => ({ id, organization_id: owner,
+      quarantined_count: mode === 'partial-fixtures' && id === 'fixture' ? 1 : 0,
       status: mode === 'partial-fixtures' && id === 'fixture' ? 'partial' : 'ready' }))
   };
 }
