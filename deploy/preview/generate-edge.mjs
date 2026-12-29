@@ -215,6 +215,9 @@ export const reviewedAdminEntries = [
   ['put','/api/admin/website/pages/{slug}'],
   ['post','/api/admin/website/pages/{slug}/publication'],
   ['post','/api/admin/website/pages/{slug}/media'],
+  ['get','/api/admin/website/shop-products'],
+  ['put','/api/admin/website/shop-products/{id}/image'],
+  ['post','/api/admin/website/shop-products/{id}/media'],
   // Exact sponsor/partner draft and manager-publication APIs. Never wildcard.
   ['get','/api/admin/website/sponsorships'],
   ['post','/api/admin/website/sponsorships/draft'],
@@ -398,6 +401,7 @@ function entryPattern(path,operation) {
       const parameter=(variable??pdf)[1];
       if(operation&&!params.some(p=>p?.in==='path'&&p.name===parameter&&p.required===true))
         throw new Error('Reviewed entry route requires a declared path parameter');
+      if((path==='/api/admin/website/shop-products/{id}/media'||path==='/api/admin/website/shop-products/{id}/image')&&parameter==='id')return '[^/]{1,128}';
       if(path==='/api/admin/pos/products/{id}/media'&&parameter==='id')return '[A-Za-z0-9_-]{1,80}';
       if(path==='/api/admin/club/media/{slot}'&&parameter==='slot')return '(?:logo|stadium)';
       if(path==='/api/admin/website/pages/{slug}/media'&&parameter==='slug')return '[a-z0-9]+(?:-[a-z0-9]+)*';
