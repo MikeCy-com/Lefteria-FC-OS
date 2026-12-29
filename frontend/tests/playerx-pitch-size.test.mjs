@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {PerspectiveCamera,Vector3} from 'three';
 import {footballCameraPose,practiceCameraPose,scenarioToWorld} from '../src/lib/mobile/football-iq-input.ts';
@@ -73,4 +74,20 @@ test('ball remains on screen through the pass, cross, reception and finish in th
       assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y))<1,screen+' zoom '+zoom+' at '+sample.at);
     }
   }
+});
+
+test('the game fits its viewport and each overlay stays scrollable inside the field',()=>{
+  const pitch=readFileSync(new URL('../src/lib/playerx/PracticePitch.svelte',import.meta.url),'utf8');
+  const css=pitch.split('<style>')[1].replace(/\s+/g,' ');
+  assert.match(css,/\.practice\s*\{[^}]*height:100dvh/);
+  assert.match(css,/\.field :global\(\.scene-shell\.practice \.surface\)\s*\{[^}]*height:100%/);
+  assert.match(css,/\.field\s*\{[^}]*min-height:0[^}]*position:relative/);
+  const overlay=css.match(/ article\s*\{([^}]+)\}/)?.[1]??'';
+  for(const property of ['position:absolute','max-height:calc(100% - 16px)','overflow:auto','overscroll-behavior:contain']){
+    assert.ok(overlay.includes(property),property);
+  }
+  assert.match(css,/article \.row\s*\{[^}]*flex-wrap:wrap/);
+  assert.match(css,/button:focus-visible[^{]*\{[^}]*outline:2px/);
+  assert.match(css,/@media\(max-height:520px\) and \(orientation:landscape\)[\s\S]*article\s*\{[^}]*max-height:calc\(100% - 104px\)/);
+  assert.doesNotMatch(css,/65svh/);
 });

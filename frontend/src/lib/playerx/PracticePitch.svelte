@@ -521,6 +521,17 @@
   .moments{display:grid;gap:6px}
   .moments button{justify-content:space-between}
   .moments .new{color:var(--lf-accent);border-color:var(--lf-brand-edge)}
+  .camera{padding:0 0 0 12px;gap:4px}
+  .camera select{max-width:157px;min-height:42px;border:0;padding-left:4px}
+  button:hover:not(:disabled),button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--lf-accent);outline-offset:1px}
+  button:disabled{opacity:.42;cursor:default}
+  button[aria-pressed=true],button[aria-expanded=true]{background:var(--lf-accent-wash);color:var(--lf-accent-bright);border-color:var(--lf-brand-edge)}
+  button.accent{background:var(--lf-accent);color:var(--lf-on-accent);border-color:transparent;padding-inline:21px}
+  .demo svg,.hud b{color:var(--lf-accent)}
+  article{position:absolute;inset:8px 8px auto auto;z-index:4;display:grid;gap:13px;width:min(410px,calc(100% - 16px));max-height:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;background:#0a0c0af7;border:1px solid var(--lf-line);padding:16px;border-radius:14px;box-shadow:0 10px 24px #0004}
+  .title button{font-size:1.5rem;line-height:1}
+  article .row{flex-wrap:wrap}
+  .branch{margin-left:auto}
   .identity:has(+.branch) img+h2{display:none}
   .charge{position:relative;overflow:hidden}
   .charge i{display:block;position:absolute;inset:auto auto 0 0;height:4px;background:var(--lf-accent)}
@@ -568,7 +579,7 @@
     .camera{padding:0;border:none;position:relative;justify-content:center}
     .camera select{position:absolute;inset:0;width:44px;opacity:0}
     .camera:focus-within{outline:2px solid var(--lf-accent)}
-    .row button,.branch,.branch.accent{font-size:.875rem;padding:8px}
+    .row button,.row button.accent,.branch,.branch.accent{font-size:.875rem;padding:8px}
     .hud{font-size:.9rem;inset:8px 8px auto}.hud span{padding:6px 9px}
     button,select{font-size:.875rem}
     fieldset label{display:grid;gap:4px;justify-content:stretch}
@@ -588,8 +599,9 @@
   @container(max-width:380px){
     header:has(.branch),footer{gap:4px}
     .branch span{display:none}
-    footer .row button{padding-inline:6px}
+    footer .row button,footer .row button.accent{padding-inline:6px}
     .tools{gap:3px}
+    header:has(.bell) .identity{display:none}
     .review{padding-inline:3px}
     .transport select{max-width:76px;font-size:.81rem}
   }
@@ -598,7 +610,7 @@
     .transport button,.transport button.play-film{min-width:40px;padding-inline:4px}
     .transport select{max-width:72px}
     .row{gap:3px}
-    footer .row button{padding-inline:5px}
+    footer .row button,footer .row button.accent{padding-inline:5px}
     header,footer{padding-inline:3px}
   }
   @media(max-width:760px),(max-height:520px){.practice{--gutter:0px}}
