@@ -6,13 +6,14 @@ export type FieldFeedback={
   start:Point;end:Point;drive?:FieldDrive;preview?:FieldCommand;target?:number;hold?:number;
 };
 type Session={id:number;time:number;start:Point;end:Point;hit:PracticeHit;controlled:number;carrier:number|null;
-  drag:boolean;flight:boolean;secondary:boolean;radius:number;rect:DOMRect;loftMs:number};
+  drag:boolean;switchCommand?:FieldCommand;flight:boolean;secondary:boolean;radius:number;rect:DOMRect;loftMs:number};
 type Host={
   team:number[];
   read:()=>{controlled:number;carrier:number|null;camera:FootballCamera;basis:FootballViewBasis;enabled:boolean;tuning?:FieldTuning};
   hit:(x:number,y:number)=>PracticeHit|null;
   move:(drive:FieldDrive|null,buffer:boolean,impulse?:boolean)=>void;
   pass:(command:FieldCommand)=>void;
+  cancelSwitch:(command:FieldCommand)=>void;
   go:(point:Point|null)=>void;
   feedback:(value:FieldFeedback|null)=>void;
 };
@@ -42,6 +43,8 @@ export function bindField(node:HTMLElement,host:Host){
     host.feedback(null);
     const current=host.read();
     if(s.drag){
+      // A quick drag can end before the first simulation step.
+      if(!commit&&s.switchCommand)host.cancelSwitch(s.switchCommand);
       host.move(null,commit&&current.carrier===null,commit&&performance.now()-s.time<135);
       const aiming=Array.from(sessions.values()).find(other=>other.secondary);
       if(aiming&&current.enabled)show(aiming);
@@ -75,6 +78,8 @@ export function bindField(node:HTMLElement,host:Host){
     const rect=node.getBoundingClientRect();
     try{node.setPointerCapture(e.pointerId);}catch{return;}
     e.preventDefault();e.stopPropagation();
+    // Capturing the gesture here also bypasses the scene's mouse-focus handler.
+    if(e.pointerType==='mouse')el.closest<HTMLElement>('[role="application"]')?.focus({preventScroll:true});
     const s:Session={id:e.pointerId,time:performance.now(),start:{x,y},end:{x,y},hit,
       controlled:h.controlled,carrier:h.carrier,drag:false,flight:h.carrier===null,secondary,rect,
       radius:travelRadius(rect.width,rect.height,h.tuning?.travel),loftMs:holdTime(h.tuning?.hold)};
@@ -99,7 +104,10 @@ export function bindField(node:HTMLElement,host:Host){
     if(!s.drag){
       s.drag=true;
       const target=steerPlayer(s.hit,h.controlled,h.carrier,host.team);
-      if(target!==null)host.pass({action:'switch',target});
+      if(target!==null){
+        s.switchCommand={action:'switch',target};
+        host.pass(s.switchCommand);
+      }
     }
     const drive=driveFromDrag(dx,dy,s.radius,h.basis);
     host.move(drive,false);

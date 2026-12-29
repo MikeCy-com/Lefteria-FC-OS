@@ -8,6 +8,7 @@
   import {eventNames,momentsOf,practiceDemonstration} from '../mobile/football-iq-rehearsal.ts';
   import {createPracticeTake,decisionPoint,type PracticeTake} from '../mobile/football-iq-take.ts';
   import {directReplay,adjacentSample,contactWindow} from '../mobile/football-iq-director.ts';
+  import {footballControlDirection,footballKeyboardVector,footballMovementKey} from '../mobile/football-iq-controls.ts';
   import {bindField,type FieldFeedback} from '../mobile/football-iq-direct-input.ts';
   import {approach,defaults,readTuning,saveTuning,travelOptions,holdOptions,holdTime,
     type FieldTuning,type FieldCommand,type FieldDrive} from '../mobile/football-iq-gesture.ts';
@@ -77,7 +78,25 @@
     feedback?.preview?.action==='shoot'?'Σουτ':feedback?.preview?.action==='call'?'Ζήτα πάσα':
     feedback?.preview?.action==='switch'?'Αλλαγή':null);
 
+  const heldKeys=new Map<string,string>();
+  function clearKeys(){heldKeys.clear();}
+  function fieldDown(e:KeyboardEvent){
+    if(!free||panel||feedback||e.target!==e.currentTarget||e.defaultPrevented||
+      e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+    const move=footballMovementKey(e),id=e.code||e.key;
+    if(!move&&e.code!=='Space'&&e.key!==' ')return;
+    if(e.repeat){
+      if(heldKeys.has(id))e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    if(move){
+      go(null);heldKeys.set(id,move);play();
+    }else play({action:owns?'pass':'call',target});
+  }
+  function fieldUp(e:KeyboardEvent){heldKeys.delete(e.code||e.key);}
   function release(){
+    clearKeys();
     controller?.clear();heading=buffered=null;landing=null;pending=undefined;feedback=null;coastUntil=0;scrub=null;
   }
   function stop(){
@@ -117,6 +136,10 @@
     seek(saved.at);
   }
   function direction(){
+    if(heldKeys.size){
+      const vector=footballKeyboardVector([...heldKeys.values()]);
+      return {direction:footballControlDirection(vector,basis),gait:pace,close};
+    }
     if(landing){
       const p=current.actors.find(a=>a.id===controlling)!.position;
       const v={x:landing.x-p.x,y:landing.y-p.y},gap=Math.hypot(v.x,v.y);
@@ -177,7 +200,9 @@
         heading=drive;landing=null;
         if(drive?.direction)play();
       },
-      pass:play,go,feedback:value=>feedback=value
+      pass:play,go,
+      cancelSwitch:cmd=>{if(pending===cmd)pending=undefined;},
+      feedback:value=>{if(value)clearKeys();feedback=value;}
     });
     controller=instance;
     function start(e:PointerEvent){
@@ -326,6 +351,7 @@
   </header>
   <div class="field" use:gestures>
     <MobileFootballIqScene bind:this={field} {scenario} frame={image.frame} film={image} {cut} practiceCamera={camera} practiceZoom={automatic?1:zoom} practiceQuality={quality}
+      onKeyDown={fieldDown} onKeyUp={fieldUp} onFocusLeave={clearKeys}
       interactive={free&&!panel} selectedTarget={free?feedback?.target??(panel==='actions'?target:null):null}
       reviewMode={view==='replay'} onPick={p=>{if(p.kind==='ground'&&free&&!panel)go(p.point);}}
       onFallback={()=>{release();fallback=true;}} onCameraChange={release} onViewBasis={v=>basis=v}>
@@ -374,6 +400,7 @@
           <p>Χρησιμοποίησε το δάχτυλο ή το ποντίκι.</p>
           <dl>
             <dt>Κίνηση</dt><dd>Σύρε τον παίκτη με τον πράσινο κύκλο. Μικρή κίνηση για κοντρόλ, μεγαλύτερη για τρέξιμο ή σπριντ. Άλλαξε κατεύθυνση χωρίς να αφήσεις τον παίκτη.</dd>
+            <dt>Πληκτρολόγιο</dt><dd>Επίλεξε το γήπεδο με Tab ή με κλικ. Κινήσου με τα βέλη ή τα W, A, S, D. Πάτησε Space για να δώσεις ή να ζητήσεις πάσα.</dd>
             <dt>Πάσα και σέντρα</dt><dd>Πάτησε συμπαίκτη για πάσα. Κράτησε μέχρι να γεμίσει η πράσινη γραμμή και άφησε για σέντρα. Με δεύτερο δάχτυλο μπορείς να πασάρεις ενώ τρέχεις.</dd>
             <dt>Πρώτη επαφή</dt><dd>Όσο ταξιδεύει η μπάλα, σύρε προς τον χώρο που θέλεις να την οδηγήσεις.</dd>
             <dt>Σουτ</dt><dd>Πάτησε στην αντίπαλη εστία εκεί που στοχεύεις. Κράτησε για περισσότερη δύναμη.</dd>
