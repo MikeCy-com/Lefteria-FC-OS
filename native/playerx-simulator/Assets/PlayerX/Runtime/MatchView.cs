@@ -4,10 +4,15 @@ using UnityEngine.Rendering;
 
 namespace PlayerX.Practice
 {
-    internal sealed class MatchView
+    internal sealed class MatchView : System.IDisposable
     {
         private readonly Geometry shape = new Geometry();
-        private readonly Mesh ground, players, net;
+        private readonly ViewAssets assets = new ViewAssets();
+        private readonly Transform pitch, football;
+        private readonly Mesh markers, net, contacts;
+        private readonly MeshRenderer nearStand;
+        private static readonly int BallCentre = Shader.PropertyToID("_BallCentre");
+        internal Camera Lens => lens;
         private readonly GoalMesh cords = new GoalMesh();
         private float lastTime = -1;
         private readonly Material material;
@@ -23,45 +28,74 @@ namespace PlayerX.Practice
 
         public MatchView(Transform root)
         {
-            material = new Material(Resources.Load<Shader>("PlayerXMatch"));
-            team = new Team(root);
-            ground = Layer("Academy ground", root);
-            Ground.Build(shape);
-            shape.Write(ground);
-            net = Layer("Goal net", root);
-            net.MarkDynamic();
-            players = Layer("Practice", root);
-            players.MarkDynamic();
-            lens = new GameObject("Match camera", typeof(Camera)).GetComponent<Camera>();
-            lens.transform.SetParent(root, false);
-            lens.tag = "MainCamera";
-            lens.clearFlags = CameraClearFlags.SolidColor;
-            lens.backgroundColor = new Color32(159, 200, 222, 255);
-            lens.nearClipPlane = .06f;
-            lens.farClipPlane = 125;
+            try
+            {
+                pitch = assets.Keep(new GameObject("PlayerX view")).transform;
+                pitch.SetParent(root, false);
+                var grass = assets.Keep(new Texture2D(TurfPattern.Size, TurfPattern.Size, TextureFormat.RGBA32, true, true));
+                grass.wrapMode = TextureWrapMode.Repeat;
+                grass.filterMode = FilterMode.Trilinear;
+                grass.anisoLevel = 4;
+                grass.LoadRawTextureData(TurfPattern.Create());
+                grass.Apply(true, true);
+                material = assets.Keep(new Material(Resources.Load<Shader>("PlayerXMatch")));
+                material.SetTexture("_FieldTex", grass);
+                team = new Team(pitch, assets, grass);
+
+                Ground.Build(shape);
+                StaticLayer("Academy ground");
+                Venue.Stand(shape, 1);
+                StaticLayer("Far stand");
+                Venue.Stand(shape, -1);
+                nearStand = StaticLayer("Near stand");
+                shape.Football();
+                football = StaticLayer("Match ball").transform;
+                net = Layer("Goal net", material, out _);
+                markers = Layer("Control ring", material, out _);
+                var shade = assets.Keep(new Material(Resources.Load<Shader>("PlayerXContact")));
+                contacts = Layer("Ground contact", shade, out _);
+                net.MarkDynamic();
+                markers.MarkDynamic();
+                contacts.MarkDynamic();
+                var cameraObject = new GameObject("Match camera");
+                cameraObject.transform.SetParent(pitch, false);
+                lens = cameraObject.AddComponent<Camera>();
+                lens.tag = "MainCamera";
+                lens.clearFlags = CameraClearFlags.SolidColor;
+                lens.backgroundColor = new Color32(178, 204, 220, 255);
+                lens.nearClipPlane = .06f;
+                lens.farClipPlane = 125;
+            }
+            catch
+            {
+                assets.Dispose();
+                throw;
+            }
         }
 
-        private Mesh Layer(string name, Transform root)
+        private MeshRenderer StaticLayer(string name)
+        {
+            var mesh = Layer(name, material, out var renderer);
+            shape.Write(mesh);
+            mesh.UploadMeshData(true);
+            shape.Clear();
+            return renderer;
+        }
+
+        private Mesh Layer(string name, Material surface, out MeshRenderer renderer)
         {
             var obj = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
-            obj.transform.SetParent(root, false);
-            var renderer = obj.GetComponent<MeshRenderer>();
+            obj.transform.SetParent(pitch, false);
+            renderer = obj.GetComponent<MeshRenderer>();
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            renderer.sharedMaterial = material;
-            var mesh = new Mesh { name = name };
+            renderer.sharedMaterial = surface;
+            var mesh = assets.Keep(new Mesh { name = name });
             obj.GetComponent<MeshFilter>().sharedMesh = mesh;
             return mesh;
         }
 
-        public void Dispose()
-        {
-            team.Dispose();
-            Object.Destroy(ground);
-            Object.Destroy(net);
-            Object.Destroy(players);
-            Object.Destroy(material);
-        }
+        public void Dispose() => assets.Dispose();
 
         private static Vector3 World(Point p) => new Vector3(p.X, 0, -p.Y);
 
@@ -99,21 +133,29 @@ namespace PlayerX.Practice
             Keeper goalie = Keeper.Between(a.Keeper, b.Keeper, t);
             KeeperPosition = new Vector3(Keeper.Line, 0, -goalie.Y);
             FrameCamera(firstPerson, yaw, tracking);
+            nearStand.enabled = !lens.orthographic;
             Vector3 eye = lens.transform.position;
             bool Close(Vector3 point) => (firstPerson || tracking) && (point - eye).sqrMagnitude < 12f * 12f;
             for (int i = 0; i < Pitch.Count; i++)
             {
                 bool hidden = firstPerson && i == Display.Controlled;
                 team.Outfield(i, positions[i], a, b, t, hidden, Close(positions[i]));
-                if (!hidden) shape.Hoop(positions[i] + Vector3.up * .017f, 0, .386f, 0x175137, .66f);
             }
             team.Goalkeeper(KeeperPosition, goalie, Close(KeeperPosition));
-            shape.Hoop(KeeperPosition + Vector3.up * .017f, 0, .43f, 0x175137, .8f);
             if (!firstPerson && !CloseReplay && Display.Controlled >= 0)
                 shape.Hoop(positions[Display.Controlled] + Vector3.up * .027f, .52f, .61f, Ground.Lime);
-            shape.Hoop(new Vector3(Ball.x, .021f, Ball.z), 0, .146f, 0x143d2b, .8f);
-            shape.Football(Ball, new Quaternion(spin.X, spin.Y, spin.Z, spin.W));
-            shape.Write(players);
+            shape.Write(markers);
+            football.localPosition = Ball;
+            football.localRotation = new Quaternion(spin.X, spin.Y, spin.Z, spin.W);
+            material.SetVector(BallCentre, football.position);
+            shape.Clear();
+            team.Shadows(shape, pitch);
+            float altitude = Mathf.Max(0, Ball.y - Pitch.Radius);
+            float radius = .144f + altitude * .076f;
+            Vector3 cast = Ball + new Vector3(.55f,0,.50f) * Ball.y;
+            shape.Contact(cast, radius*1.38f, radius*1.19f, .73f / (1 + altitude*.87f));
+            shape.Contact(Ball, .14f, .125f, .66f * Mathf.Clamp01(1 - altitude * 3));
+            shape.Write(contacts);
         }
 
         private void FrameCamera(bool eye, float yaw, bool tracking)
@@ -153,7 +195,7 @@ namespace PlayerX.Practice
             }
 
             // Fit the near touchline and both goals even on a narrow desktop window.
-            float half = Mathf.Max(14.5f, 21f / lens.aspect);
+            float half = Mathf.Max(11.25f, 17.5f / lens.aspect);
             lens.orthographic = true;
             lens.orthographicSize = half;
             Vector3 centre = new Vector3(16, 0, -Pitch.Width / 2);

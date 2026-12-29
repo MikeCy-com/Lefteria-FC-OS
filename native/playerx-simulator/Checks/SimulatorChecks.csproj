@@ -9,6 +9,8 @@
   <ItemGroup>
     <Compile Include="../Assets/PlayerX/Simulation/*.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/Anatomy.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/TurfPattern.cs" />
+    <Compile Include="../Assets/PlayerX/Editor/CaptureScan.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/ShirtPrint.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/FootballerData.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/PlayerPose.cs" />

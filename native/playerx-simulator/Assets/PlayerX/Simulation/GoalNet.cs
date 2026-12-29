@@ -10,6 +10,7 @@ namespace PlayerX.Simulation
         public const float Back = Pitch.GoalLine + 1.15f;
         public const float Left = (Pitch.Width - Pitch.GoalWidth) * .5f;
         public const float Right = Left + Pitch.GoalWidth;
+        public const int Columns = 42, Rows = 17, Layers = 10;
         public const float Duration = 1.6f;
         private const float R = Pitch.Radius, Gravity = 9.81f;
         private readonly Vector3 origin, velocity, centre;
@@ -61,6 +62,28 @@ namespace PlayerX.Simulation
             if (pin == 0 || age <= 0) return node;
             float falloff = MathF.Exp(-1.6f * distance * distance);
             return node + Normal * (pin * falloff * Wave(age));
+        }
+
+        // Straight edges connecting sampled knots cut across a curved pocket.
+        // Leave clearance for their chords, with a smooth fade at fixed pegs.
+        public Vector3 CordAt(Vector3 node, Vector3 ball, float seconds)
+        {
+            Vector3 p = Displace(node, seconds);
+            if (!Active || seconds <= Arrival || seconds >= Duration ||
+                Math.Abs(Vector3.Dot(node - Impact, Normal)) > .001f) return p;
+            Vector3 toNode = p - ball;
+            float offset = Vector3.Dot(toNode, Normal);
+            Vector3 tangent = toNode - Normal * offset;
+            float squared = tangent.LengthSquared();
+            if (squared >= .27f * .27f) return p;
+            float edge = Math.Min(node.Z - Left, Right - node.Z);
+            float peg = Math.Min(Math.Min(node.Y, node.X - Pitch.GoalLine), Math.Max(Back - node.X, edge));
+            // The ball advances several centimetres before a wave reaches
+            // the next knot. Enforce contact immediately. Only the extra
+            // clearance for the straight cord gradually comes into effect.
+            float extra = Math.Min(.033f, (seconds - Arrival) * 5);
+            float margin = Math.Max(0, R + extra - 2.25f * squared - offset);
+            return p + Normal * (margin * Math.Clamp(peg / .10f, 0, 1));
         }
 
         public Vector3 Ball(float seconds)

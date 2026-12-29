@@ -1,5 +1,10 @@
 Shader "PlayerX/Match"
 {
+    Properties
+    {
+        _FieldTex ("Grass fibres", 2D) = "gray" {}
+        _BallCentre ("Ball centre", Vector) = (0,0,0,0)
+    }
     SubShader
     {
         Tags { "RenderType" = "Opaque" }
@@ -7,34 +12,29 @@ Shader "PlayerX/Match"
         {
             Cull Off
             CGPROGRAM
+            #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../Runtime/PitchLight.cginc"
+            float4 _BallCentre;
             struct Pixel
             {
                 float4 position : SV_POSITION;
                 fixed4 colour : COLOR;
-                float2 pitch : TEXCOORD0;
+                float3 world : TEXCOORD0;
             };
             Pixel vert(float4 vertex : POSITION, fixed4 tint : COLOR)
             {
                 Pixel o;
                 o.position = UnityObjectToClipPos(vertex);
                 o.colour = tint;
-                o.pitch = vertex.xz;
+                o.world = mul(unity_ObjectToWorld, vertex).xyz;
                 return o;
             }
             fixed4 frag(Pixel i) : SV_Target
             {
-                fixed3 rgb = i.colour.rgb;
-                // Variation is anchored in pitch space. Fade it away before it shimmers at distance.
-                if (i.colour.a < 0.5)
-                {
-                    float2 cell = floor(i.pitch * 22);
-                    float grain = frac(52.982 * frac(dot(cell, float2(.06711, .00584))));
-                    float fade = saturate(1 - length(fwidth(i.pitch)) * 11);
-                    rgb *= 1 + (grain - .5) * .17 * fade;
-                }
+                float3 rgb = venueColour(i.world, i.colour, _WorldSpaceCameraPos, _BallCentre.xyz);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 rgb = GammaToLinearSpace(rgb);
                 #endif

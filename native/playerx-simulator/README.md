@@ -10,6 +10,20 @@ One local attacking possession with four attackers, three defenders and a goalke
 4. Tap **Σουτ** or F with no direction. The keeper should stop the central shot. Watch the save at half speed and restart.
 5. In TV view, tap number 11 on the map in the lower right. As number 11 receives the pass, aim down with the left pad or S and release a short shot toward the far corner. Try the same shot with a longer hold to see it go over the bar.
 
+### Capture a visual check on your computer
+
+1. Open `native/playerx-simulator` from the PR branch as the project in Unity Hub. Use the licensed Editor with a graphics device. Wait for import and script compilation to finish. Stay outside Play mode.
+2. Select **PlayerX → Capture visual check**. The command renders the saved practice scene in a private preview using the game camera. It leaves edits in open scenes alone.
+3. The Editor reveals a new `PlayerX-*.zip` under `Builds/VisualChecks/`. It contains six PNGs and a JSON report. Review the files locally. The command does not upload them or collect credentials.
+
+The TV, cut, tackle and goal views are 1600 × 900. First person uses a 1560 × 720 landscape target. Compare the pitch edges, chalk stability, kit prints, contact shadows, boot reach and ball clearance at the net and after recoil. The report records time, Unity version, graphics backend, colour space, frame identifiers, contrast and the fraction of green pixels. Automatic checks reject empty or nearly identical frames, missing pitch colour and obvious shader errors. A successful export only confirms camera readback and these checks. Inspect the HUD, controls, animation continuity, frame time and memory separately in Play mode and on the target hardware.
+
+For a graphics-enabled batch run, launch the matching licensed Editor from the project directory. Keep graphics enabled. A failed run leaves no new completed archive.
+
+```sh
+"$UNITY" -batchmode -quit -projectPath "$PWD" -executeMethod PlayerX.Editor.PracticeCapture.Run -logFile -
+```
+
 ### Try a second chance
 
 In TV view, restart at number 9. Press F or **Σουτ** while stationary. Aim diagonally up and right (W+D or the left pad) just as you release a short shot. Let go of the direction. At the edge of the gloves the ball can rebound towards number 11. Wait for **Δεύτερη ευκαιρία**, then tap a fresh shot aimed down (S) to finish across the goal. The angle and the timing of the first step matter.
@@ -77,6 +91,12 @@ Use a standalone Unity client for the first local exercise. The existing web pra
 - `PlayerX.Simulation` has no Unity dependencies. It owns possession, bounded history and the fixed clock.
 - `PlayerX.Practice` reads the snapshots, interpolates the scene and maps pointer and keyboard input to commands. The scene uses an original practice ground, skinned characters and a 32-panel ball.
 - `PlayerX.Practice.Editor` contains the scene check and development builds. No changes to the main release pipeline are required for local checks.
+
+## Rendering
+
+A single generated 512 × 512 texture supplies grass strokes and larger colour variations. Mipmaps filter it at distance. The pitch shader paints worn markings in metres. The projected silhouette samples the same grass and chalk. Separate contact patches follow both boot soles, the keeper and the airborne ball. The shirt shader uses rest-space seams, woven shading, skin highlights and reflected pitch colour. The curved 32-panel ball uses a static mesh with recessed seams. Motion only updates its transform.
+
+The shaded stands, stepped gangways, lights, pavilion glazing and original advertising boards use static mesh layers. The sideline stand nearest the TV camera is hidden in that view to protect the playing area. The active net uses a 42 × 17 rear grid, ten intervals in depth and a local correction around the ball so sampled cords clear the pocket. Each mesh stays within the 16-bit index budget. Device profiling is still required.
 
 ## Animation and ball model
 

@@ -21,7 +21,7 @@ namespace PlayerX.Practice
             public readonly Transform[] Bones;
             public readonly PlayerPose Pose = new PlayerPose();
 
-            public Athlete(Transform parent, FootballerData model, Shader shader, int slot)
+            public Athlete(Transform parent, FootballerData model, Shader shader, int slot, ViewAssets assets, Texture grass)
             {
                 bool keeper = slot == Pitch.Count;
                 bool attack = slot < Pitch.Attackers;
@@ -42,17 +42,19 @@ namespace PlayerX.Practice
                 }
                 Skin = Root.gameObject.AddComponent<SkinnedMeshRenderer>();
                 Skin.rootBone = Root;
+                Skin.updateWhenOffscreen = !Application.isPlaying;
                 Skin.bones = Bones;
                 Skin.quality = SkinQuality.Bone4;
                 Skin.shadowCastingMode = ShadowCastingMode.Off;
                 Skin.receiveShadows = false;
                 Skin.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
                 Skin.skinnedMotionVectors = false;
-                Kit = new Material(shader);
+                Kit = assets.Keep(new Material(shader));
+                Kit.SetTexture("_FieldTex", grass);
                 const int size = ShirtPrint.Size;
-                Number = new Texture2D(size, size, TextureFormat.RGBA32, true, true) {
-                    wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear
-                };
+                Number = assets.Keep(new Texture2D(size, size, TextureFormat.RGBA32, true, true));
+                Number.wrapMode = TextureWrapMode.Clamp;
+                Number.filterMode = FilterMode.Trilinear;
                 int shirt = keeper ? 1 : Pitch.Number(slot);
                 var ink = new Color32[size * size];
                 for (int y = 0; y < size; y++)
@@ -90,13 +92,13 @@ namespace PlayerX.Practice
             }
         }
 
-        public Team(Transform parent)
+        public Team(Transform parent, ViewAssets assets, Texture grass)
         {
             var model = Read("player-mesh");
-            Prepare(model, detail);
-            Prepare(Read("player-mesh-low"), distance);
+            Prepare(model, detail, assets);
+            Prepare(Read("player-mesh-low"), distance, assets);
             Shader shader = Resources.Load<Shader>("PlayerXAthlete");
-            for (int i = 0; i < athletes.Length; i++) athletes[i] = new Athlete(parent, model, shader, i);
+            for (int i = 0; i < athletes.Length; i++) athletes[i] = new Athlete(parent, model, shader, i, assets, grass);
         }
 
         public static FootballerData Read(string asset) =>
@@ -105,15 +107,15 @@ namespace PlayerX.Practice
         private static Color32 Tint(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
         private static Vector3 XYZ(float[] v) => new Vector3(v[0], v[1], v[2]);
 
-        private static void Prepare(FootballerData model, Mesh[] meshes)
+        private static void Prepare(FootballerData model, Mesh[] meshes, ViewAssets assets)
         {
             var data = new FootballerData.Decoded(model);
             Anatomy.SplitSpine(data, model.positionScale);
             for (int i = 0; i < meshes.Length; i++)
-                meshes[i] = MakeMesh(model, data, Build.At(i));
+                meshes[i] = MakeMesh(model, data, Build.At(i), assets);
         }
 
-        private static Mesh MakeMesh(FootballerData model, FootballerData.Decoded data, Build build)
+        private static Mesh MakeMesh(FootballerData model, FootballerData.Decoded data, Build build, ViewAssets assets)
         {
             var vertices = new Vector3[model.vertexCount];
             var normals = new Vector3[vertices.Length];
@@ -147,12 +149,16 @@ namespace PlayerX.Practice
                     weight2 = data.Weights[w + 2] / 255f, weight3 = data.Weights[w + 3] / 255f
                 };
             }
-            var mesh = new Mesh
-            {
-                name = "PlayerX athlete " + vertices.Length,
-                vertices = vertices, normals = normals, uv = uv, uv2 = surfaces, uv3 = panel,
-                boneWeights = weights, bindposes = poses, triangles = data.Triangles
-            };
+            var mesh = assets.Keep(new Mesh());
+            mesh.name = "PlayerX athlete " + vertices.Length;
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.uv = uv;
+            mesh.uv2 = surfaces;
+            mesh.uv3 = panel;
+            mesh.boneWeights = weights;
+            mesh.bindposes = poses;
+            mesh.triangles = data.Triangles;
             mesh.UploadMeshData(true);
             return mesh;
         }
@@ -171,16 +177,19 @@ namespace PlayerX.Practice
             athlete.Place(position, (close ? detail : distance)[Build.Profile(Pitch.Count)], true);
         }
 
-        public void Dispose()
+        public void Shadows(Geometry g, Transform pitch)
         {
             foreach (var athlete in athletes)
             {
-                Object.Destroy(athlete.Number);
-                Object.Destroy(athlete.Kit);
-                Object.Destroy(athlete.Root.gameObject);
+                if (!athlete.Skin.enabled) continue;
+                g.Contact(athlete.Root.localPosition, .51f, .43f, .20f);
+                for (int j = 10; j <= 13; j += 3)
+                {
+                    Vector3 sole = pitch.InverseTransformPoint(athlete.Bones[j].TransformPoint(0,-.074f,.046f));
+                    float load = Mathf.Clamp01(1 - sole.y * 3.8f);
+                    g.Contact(sole, .183f, .156f, load * .55f);
+                }
             }
-            foreach (var mesh in detail) Object.Destroy(mesh);
-            foreach (var mesh in distance) Object.Destroy(mesh);
         }
     }
 }

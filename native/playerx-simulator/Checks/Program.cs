@@ -232,6 +232,7 @@ internal static partial class Program
         CheckDuels();
         CheckNet();
         CheckBuilds();
+        CheckVisuals();
         Console.WriteLine(checks + " checks passed");
     }
 }

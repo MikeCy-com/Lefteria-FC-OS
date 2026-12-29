@@ -12,7 +12,7 @@ namespace PlayerX.Editor
     // Development players only. No signing configuration, upload or school credentials.
     public static class PracticeBuild
     {
-        private const string ScenePath = "Assets/PlayerX/Scenes/Practice.unity";
+        internal const string ScenePath = "Assets/PlayerX/Scenes/Practice.unity";
         private const string PracticeId = "cy.lefteria.playerx.practice";
 
         [MenuItem("PlayerX/Validate practice")]
@@ -24,7 +24,12 @@ namespace PlayerX.Editor
             var roots = scene.GetRootGameObjects();
             if (roots.Length != 1 || !roots[0].TryGetComponent<PracticeGame>(out _))
                 throw new BuildFailedException("Missing practice component");
-            foreach (var name in new[] { "PlayerXMatch", "PlayerXAthlete" })
+            VerifyResources();
+        }
+
+        internal static void VerifyResources()
+        {
+            foreach (var name in new[] { "PlayerXMatch", "PlayerXAthlete", "PlayerXContact" })
             {
                 var shader = Resources.Load<Shader>(name);
                 if (shader == null || ShaderUtil.ShaderHasError(shader))

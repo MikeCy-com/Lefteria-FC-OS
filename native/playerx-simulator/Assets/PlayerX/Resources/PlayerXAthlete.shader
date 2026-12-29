@@ -2,6 +2,7 @@ Shader "PlayerX/Athlete"
 {
     Properties
     {
+        _FieldTex ("Grass fibres", 2D) = "gray" {}
         _Print ("Shirt number", 2D) = "black" {}
         _Skin ("Skin", 2D) = "white" {}
         _Hair ("Hair", 2D) = "white" {}
@@ -13,25 +14,34 @@ Shader "PlayerX/Athlete"
     SubShader
     {
         Tags { "RenderType" = "Opaque" }
-        // Flatten the same skinned outline onto the level practice surface.
-        // One opaque shade prevents darker overlaps between limbs.
+        // Project the moving silhouette onto the textured pitch once per pixel.
         Pass
         {
             Cull Off
             CGPROGRAM
+            #pragma target 3.0
             #pragma vertex projectShadow
             #pragma fragment shade
             #include "UnityCG.cginc"
-            float4 projectShadow(float4 vertex : POSITION) : SV_POSITION
+            #include "../Runtime/PitchLight.cginc"
+            struct Projected
             {
+                float4 position : SV_POSITION;
+                float2 pitch : TEXCOORD0;
+            };
+            Projected projectShadow(float4 vertex : POSITION)
+            {
+                Projected o;
                 float3 world = mul(unity_ObjectToWorld, vertex).xyz;
-                world.xz += world.y * float2(.55,.5);
-                world.y = .015;
-                return mul(UNITY_MATRIX_VP, float4(world,1));
+                world.xz += world.y * float2(.55,.50);
+                world.y = .002;
+                o.pitch = world.xz;
+                o.position = mul(UNITY_MATRIX_VP, float4(world,1));
+                return o;
             }
-            fixed4 shade() : SV_Target
+            fixed4 shade(Projected i) : SV_Target
             {
-                fixed3 colour = fixed3(.078,.291,.186);
+                float3 colour = fieldColour(i.pitch) * float3(.54,.62,.724);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 colour = GammaToLinearSpace(colour);
                 #endif
@@ -47,6 +57,7 @@ Shader "PlayerX/Athlete"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../Runtime/KitLight.cginc"
             sampler2D _Skin, _Hair, _Print;
             fixed4 _Jersey, _Trim, _Boot;
             half _Keeper;
@@ -72,46 +83,26 @@ Shader "PlayerX/Athlete"
             }
             fixed4 frag(Varyings i) : SV_Target
             {
-                half slot = i.surface.x;
-                fixed3 baseColour = _Trim.rgb;
-                if (slot < 1.5)
-                {
-                    baseColour = tex2D(_Skin, i.uv).rgb;
-                    if (slot > .5 && _Keeper > .5) baseColour = fixed3(.96,.97,.87);
-                }
-                else if (slot < 3.5)
-                {
-                    // Tonal fabric stripes, contrasting cuffs, dark hem.
-                    half stripe = smoothstep(.44,.55,frac(i.uv.x * 10));
-                    baseColour = _Jersey.rgb * (.92 + .08 * stripe);
-                    if (slot > 2.5 && i.surface.y < 1.25) baseColour = _Trim.rgb;
-                    if (i.surface.y < .97) baseColour *= .77;
-                    float2 printUV = float2(i.panel.x, i.surface.y - 1.245) / .31 + .5;
-                    half ink = tex2D(_Print, printUV).r;
-                    if (slot < 2.5 && i.panel.y < -.02)
-                        baseColour = lerp(baseColour, _Trim.rgb, ink);
-                    if (slot < 2.5 && i.surface.y > 1.425 && abs(i.panel.x) < .083)
-                        baseColour = _Trim.rgb;
-                }
-                else if (slot < 4.5) baseColour = _Trim.rgb;
-                else if (slot < 5.5)
-                {
-                    baseColour = i.surface.y > .38 ? _Jersey.rgb : fixed3(.89,.94,.92);
-                    if (abs(i.surface.y - .403) < .007) baseColour = _Trim.rgb;
-                }
-                else if (slot < 6.5)
-                {
-                    fixed4 hair = tex2D(_Hair, i.uv);
-                    clip(hair.a - .32);
-                    baseColour = hair.rgb * .69;
-                }
-                else if (slot < 7.5) baseColour = _Boot.rgb;
-                else if (slot > 8.5) baseColour = lerp(fixed3(.08,.06,.04),fixed3(.85,.82,.77),smoothstep(.15,.21,length(i.uv-.5)));
-                half3 n = normalize(i.normal);
-                half sun = saturate(dot(n,normalize(half3(-.44,.8,-.4))));
-                half rim = pow(1 - saturate(dot(n,normalize(i.view))), 3);
-                half fill = .56 + .09 * n.y + .46 * sun;
-                return fixed4(baseColour * fill + .065 * rim, 1);
+                float slot = i.surface.x;
+                float4 skin = tex2D(_Skin, i.uv);
+                float4 hair = tex2D(_Hair, i.uv);
+                if (slot > 5.5 && slot < 6.5) clip(hair.a - .32);
+                float2 printUV = float2(i.panel.x,i.surface.y - 1.245) / .31 + .5;
+                float ink = tex2D(_Print,printUV).r;
+                float3 shirt = _Jersey.rgb, trim = _Trim.rgb, boot = _Boot.rgb;
+                #ifndef UNITY_COLORSPACE_GAMMA
+                skin.rgb = LinearToGammaSpace(skin.rgb);
+                hair.rgb = LinearToGammaSpace(hair.rgb);
+                shirt = LinearToGammaSpace(shirt);
+                trim = LinearToGammaSpace(trim);
+                boot = LinearToGammaSpace(boot);
+                #endif
+                float3 rgb = kitColour(slot, i.uv, i.surface.y, i.panel, i.normal, i.view,
+                                       skin, hair, ink, shirt, trim, boot, _Keeper);
+                #ifndef UNITY_COLORSPACE_GAMMA
+                rgb = GammaToLinearSpace(rgb);
+                #endif
+                return fixed4(rgb,1);
             }
             ENDCG
         }
