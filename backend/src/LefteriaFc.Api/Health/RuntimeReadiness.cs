@@ -50,6 +50,18 @@ internal static class RuntimeReadiness
             to_regprocedure('club.create_admin_native_coach(text,text,uuid,text,text,text,uuid)'),'EXECUTE') IS TRUE
           AND has_function_privilege(current_user,
             to_regprocedure('identity.create_managed_admin(text,uuid,text,text,text,text,text[])'),'EXECUTE') IS TRUE
+          AND has_function_privilege(current_user,
+            to_regprocedure('identity.admin_sms_required(uuid)'),'EXECUTE') IS TRUE
+          AND has_function_privilege(current_user,
+            to_regprocedure('identity.admin_sms_session_allowed(uuid,uuid)'),'EXECUTE') IS TRUE
+          AND has_function_privilege(current_user,
+            to_regprocedure('identity.read_admin_own_sms_setting(text)'),'EXECUTE') IS TRUE
+          AND has_function_privilege(current_user,
+            to_regprocedure('identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text)'),'EXECUTE') IS TRUE
+          AND has_function_privilege(current_user,
+            to_regprocedure('identity.mark_admin_sms_delivered(text)'),'EXECUTE') IS TRUE
+          AND has_function_privilege(current_user,
+            to_regprocedure('identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text)'),'EXECUTE') IS TRUE
         """;
 
     public static async Task<bool> CheckAsync(
