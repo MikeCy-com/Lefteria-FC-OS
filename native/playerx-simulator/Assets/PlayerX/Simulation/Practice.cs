@@ -110,7 +110,9 @@ namespace PlayerX.Simulation
             if (input.Action == Kick.Shot)
             {
                 f.Mark(Moment.Shot);
-                destination = new Point(Pitch.GoalLine + Pitch.Radius, Pitch.Width / 2 + input.Aim);
+                destination = input.ShotYaw.HasValue
+                    ? ControlView.ShotEnd(input.ShotYaw.Value, launch)
+                    : new Point(Pitch.GoalLine + Pitch.Radius, Pitch.Width / 2 + input.Aim);
             }
             else
             {
@@ -133,7 +135,8 @@ namespace PlayerX.Simulation
             if (CheckDefenders(last, f) || t < 1) return;
             if (f.Event == Moment.Shot)
             {
-                bool inside = Math.Abs(f.Ball.Y - Pitch.Width / 2) + Pitch.Radius < Pitch.GoalWidth / 2 &&
+                bool inside = f.Ball.X >= Pitch.GoalLine &&
+                              Math.Abs(f.Ball.Y - Pitch.Width / 2) + Pitch.Radius < Pitch.GoalWidth / 2 &&
                               f.Height + Pitch.Radius < Pitch.Crossbar;
                 f.Mark(inside ? Moment.Goal : Moment.Wide);
                 return;

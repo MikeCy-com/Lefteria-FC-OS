@@ -16,9 +16,9 @@ internal static class Program
         for (int i = 0; i < steps; i++) session.Advance(Pitch.Step, controls);
     }
 
-    static Frame KickAndWait(Session session, Kick kick, int receiver = 0, float aim = 0)
+    static Frame KickAndWait(Session session, Kick kick, int receiver = 0, float aim = 0, float? yaw = null)
     {
-        session.Advance(Pitch.Step, new Controls(default, action: kick, receiver: receiver, aim: aim));
+        session.Advance(Pitch.Step, new Controls(default, action: kick, receiver: receiver, aim: aim, shotYaw: yaw));
         for (int i = 0; i < 80 && session.Live.Flying; i++) Run(session, 1);
         return session.Live;
     }
@@ -92,10 +92,21 @@ internal static class Program
         Check(replay.Live.Position(0).X > 15.5f, "fresh stick works");
         Point wing = new Point(23.7f, 5.8f);
         float facing = ControlView.GoalYaw(wing);
-        Check(facing > 0 && Math.Abs(ControlView.ShotOffset(facing, wing)) < .001f, "face goal from wing, not parallel to touchline");
+        Check(facing > 0 && Math.Abs(ControlView.ShotEnd(facing, wing).Y - Pitch.Width / 2) < .001f, "face goal from wing, not parallel to touchline");
         Point turn = ControlView.Direction((float)Math.PI / 2, 0, 1);
         Check(Math.Abs(turn.X) < .001f && turn.Y > .999f, "turn right then move forward");
         Check(ControlView.Direction(0, -1, 0).Y == -1, "strafe left in eye view");
+
+        Frame backward = KickAndWait(new Session(), Kick.Shot, yaw: (float)Math.PI);
+        Check(backward.Event == Moment.Wide && backward.Ball.X < .001f, "backward shot travels behind #9 and cannot score");
+        Frame sideways = KickAndWait(new Session(), Kick.Shot, yaw: (float)Math.PI / 2);
+        Check(sideways.Event == Moment.Wide && Math.Abs(sideways.Ball.Y - Pitch.Width) < .001f &&
+              Math.Abs(sideways.Ball.X - 15.92f) < .001f, "sideways shot exits at near touchline");
+        Check(KickAndWait(new Session(), Kick.Shot, yaw: 0).Event == Moment.Goal, "eye view straight ahead scores");
+        var fromWing = new Session();
+        KickAndWait(fromWing, Kick.Pass, 11);
+        Check(KickAndWait(fromWing, Kick.Shot, yaw: ControlView.GoalYaw(fromWing.Live.Ball)).Event == Moment.Goal,
+              "aim at centre and finish from the wing");
 
         var inFlight = new Session();
         inFlight.Advance(.05f, new Controls(default, action: Kick.Cross, receiver: 7));

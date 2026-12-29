@@ -101,8 +101,8 @@ namespace PlayerX.Practice
                 if (Press(Key.G)) FaceGoal();
                 Point move = eye ? ControlView.Direction(yaw, direction.x, direction.y)
                                  : new Point(direction.x, -direction.y);
-                float aim = eye ? ControlView.ShotOffset(yaw, game.Live.Ball) : -direction.y * 2.25f;
-                game.Advance(dt, new Controls(move, sprint, kick, target, aim), anyHeld);
+                var command = new Controls(move, sprint, kick, target, -direction.y * 2.25f, eye ? yaw : null);
+                game.Advance(dt, command, anyHeld);
             }
             view.Draw(game, eye, yaw);
         }

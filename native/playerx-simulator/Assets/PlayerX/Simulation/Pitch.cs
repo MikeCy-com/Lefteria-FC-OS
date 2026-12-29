@@ -47,16 +47,20 @@ namespace PlayerX.Simulation
         public readonly Kick Action;
         public readonly int Receiver;
         public readonly float Aim;
+        public readonly float? ShotYaw;
 
         // Receiver is a jersey number. Zero means choose using the movement direction.
         // Aim is a signed lateral offset in metres from the middle of the goal.
-        public Controls(Point move, bool sprint = false, Kick action = Kick.None, int receiver = 0, float aim = 0)
+        // A first-person shot uses the camera heading at the instant of the press.
+        public Controls(Point move, bool sprint = false, Kick action = Kick.None, int receiver = 0,
+                        float aim = 0, float? shotYaw = null)
         {
             Move = move.Limit(1);
             Sprint = sprint;
             Action = action;
             Receiver = receiver;
             Aim = Math.Clamp(aim, -5f, 5f);
+            ShotYaw = shotYaw;
         }
     }
 
