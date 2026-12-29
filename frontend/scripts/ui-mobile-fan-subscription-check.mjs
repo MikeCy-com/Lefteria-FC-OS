@@ -110,7 +110,7 @@ export async function verifyFanSubscriptions(browser, origin, viewports, results
       assert.match(await hub.getByTestId('fan-in-app-payment-pending').innerText(), /δεν είναι ακόμη διαθέσιμη/);
       assert.equal(await track.count(), 0, 'Pending payment cannot start another subscription');
       await assertNoCheckout();
-      await hub.getByRole('button', {name: 'Lefteria FC', exact: true}).click();
+      await hub.getByRole('button', {name: 'ΛΕΥΤΕΡΙΑ FC', exact: true}).click();
       await hub.getByText('Για συνδρομή παίκτη', {exact: false}).waitFor();
       await hub.getByText('Δεν υπάρχει διαθέσιμο πρόγραμμα', {exact: false}).waitFor();
       assert.equal(await track.count(), 0);
@@ -132,7 +132,7 @@ export async function verifyFanSubscriptions(browser, origin, viewports, results
         body: {organization_id: academy, audience: 'parent'}}]);
 
       scopes[club] = 'age_review_required';
-      await hub.getByRole('button', {name: 'Lefteria FC', exact: true}).click();
+      await hub.getByRole('button', {name: 'ΛΕΥΤΕΡΙΑ FC', exact: true}).click();
       await hub.getByText('Για πρόσβαση στη συνδρομή χρειάζεται επαλήθευση', {exact: false}).waitFor();
       assert.equal(await hub.getByRole('heading', {name: 'Fixture parent lesson'}).count(), 0);
       assert.equal(await hub.getByTestId('fan-personal-weekly-schedule').count(), 0);

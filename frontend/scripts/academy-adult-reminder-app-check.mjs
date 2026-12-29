@@ -2,6 +2,7 @@
 // actual learner. Run with the private Academy age routing flag on or --off.
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {expireWhilePending} from './academy-expiry-fixture.mjs';
 
 const url=new URL(process.env.LEFTERIA_ACADEMY_REMINDER_APP_URL??'http://127.0.0.1:4173');
 assert.equal(url.hostname,'127.0.0.1');
@@ -65,7 +66,7 @@ try{
         // Withdrawn material never reopens youth. Opt-out remains independent.
         if(path===adult)return send({},403);
         if(reminderCode!==200)return send({},reminderCode);
-        if(hold){const current=hold;hold=null;current.start();await current.wait;}
+        if(hold){const current=hold;hold=null;current.start(req);await current.wait;}
         if(path===disable)enabled=false;
         if(malformed)return route.fulfill({status:200,headers,contentType:'application/json',
           body:'{"enabled":true,"enabled":false}'}).catch(()=>{});
@@ -128,11 +129,12 @@ try{
       const launched=new Promise(resolve=>{start=resolve;});
       hold={start,wait:new Promise(resolve=>{release=resolve;})};
       enabled=true;
-      await inspectBtn.click();await launched;
-      await page.getByTestId('role-switcher').filter({visible:true}).click();
-      await page.getByTestId('switch-role-fan').click();
+      await inspectBtn.click();
+      const pending=await launched;
+      const beforeRelease=requests().length;
+      await expireWhilePending(page,pending,release);
       await panel.waitFor({state:'detached'});
-      release();
+      assert.equal(requests().length,beforeRelease);
       assert.equal(await disableBtn.count(),0);
       assert.equal(requests().filter(x=>x===disable).length,1);
       role='player';pathway='youth';

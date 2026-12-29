@@ -147,9 +147,13 @@ try{
         const snap = await feed.getByRole('region', { name: 'Δημοσιεύσεις συλλόγου' })
           .evaluate(element => getComputedStyle(element).scrollSnapType);
         assert.equal(snap, 'y mandatory');
+        await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
+        await page.waitForFunction(()=>document.querySelector('.feed-viewport.club-stage')
+          ?.style.getPropertyValue('--slide-height').endsWith('px'));
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
         const frame = await feed.locator('.feed-viewport').boundingBox();
         const tabs = await page.getByTestId('bottom-nav').boundingBox();
-        assert.ok(frame && tabs && frame.y + frame.height <= tabs.y + 1, 'Scrolling cards must end above the app tabs');
+        assert.ok(frame && tabs && frame.y + frame.height <= tabs.y + 1, 'Scrolling cards must end above the app tabs '+JSON.stringify({frame,tabs}));
       }
       await cards.filter({hasText:permanent.title}).click();
       await page.getByTestId('mobile-public-article').getByText(permanent.content, { exact: true }).waitFor();
