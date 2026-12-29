@@ -759,43 +759,68 @@ public final class MemberActivity extends Activity {
         }
     }
 
+    // Keep filters in the current screen. Page replacement invalidates every button.
+    private <T> void listFilter(String title,T[] options,T selected,
+            java.util.function.Function<T,String> label,Consumer<T> choose) {
+        TextView origin=message;
+        List<Button> choices=new ArrayList<>();
+        Button toggle=button(label.apply(selected),() -> {
+            boolean open=choices.get(0).getVisibility()==View.VISIBLE;
+            for (Button choice:choices) choice.setVisibility(open ? View.GONE : View.VISIBLE);
+        });
+        toggle.setContentDescription(title+" · "+label.apply(selected));
+        for (T option:options) {
+            if (option==selected) continue;
+            Button choice=button(label.apply(option),() -> {
+                if (message==origin && foreground && !recheck && bearer!=null) choose.accept(option);
+            });
+            choice.setVisibility(View.GONE);
+            choices.add(choice);
+        }
+    }
+
     void schoolNoticesEntry() {
         if (SCHOOL && "fan".equals(role) && !schoolCode.isEmpty())
-            button("Ενημερώσεις συνδρομής",() -> schoolNotices(0,false,""));
+            button("Ενημερώσεις συνδρομής",() -> schoolNotices(0,false,"",SchoolNotices.Topic.ALL));
     }
-    private void schoolNotices(long through, boolean onlyUnread, String query) {
+    private void schoolNotices(long through, boolean onlyUnread, String query, SchoolNotices.Topic topic) {
         if (!SCHOOL || !"fan".equals(role) || busy || recheck || !foreground ||
-                bearer==null || identity.isEmpty() || schoolCode.isEmpty()) return;
+                bearer==null || identity.isEmpty() || schoolCode.isEmpty() ||
+                through>0 && (topic!=SchoolNotices.Topic.ALL || !query.isEmpty())) return;
         String actor=identity, expected=schoolCode;
         page("Ενημερώσεις συνδρομής");
-        button("Ανανέωση",() -> schoolNotices(0,onlyUnread,query));
+        button("Ανανέωση",() -> schoolNotices(0,onlyUnread,query,topic));
         TextView origin=message;
         Consumer<JSONObject> consume=response -> {
             if (origin!=message || recheck || bearer==null || !"fan".equals(role) ||
                     !actor.equals(identity) || !expected.equals(schoolCode)) return;
-            renderSchoolNotices(new SchoolNotices(fields(response),expected,through),onlyUnread,query);
+            renderSchoolNotices(new SchoolNotices(fields(response),expected,through),onlyUnread,query,topic);
         };
         if (through>0) post(PX+"subscription/center",object("action","seen","through",through),consume);
         else get(PX+"subscription/center",consume);
     }
-    private void renderSchoolNotices(SchoolNotices data, boolean onlyUnread, String query) {
+    private void renderSchoolNotices(SchoolNotices data, boolean onlyUnread, String query, SchoolNotices.Topic topic) {
         page("Ενημερώσεις συνδρομής");
         text("Έως 30 πρόσφατες ενημερώσεις · Ώρα Κύπρου");
         accent("Αδιάβαστες · "+data.unread);
         InboxSearch search=new InboxSearch(query,"Αναζήτηση στις πρόσφατες ενημερώσεις");
-        button(onlyUnread ? "Όλες οι ενημερώσεις" : "Μόνο αδιάβαστες",() -> renderSchoolNotices(data,!onlyUnread,search.query()));
-        button("Ανανέωση",() -> schoolNotices(0,onlyUnread,search.query()));
-        if (onlyUnread && data.unread==0) text("Δεν υπάρχουν αδιάβαστες ενημερώσεις.");
-        else if (data.items.isEmpty()) text("Δεν υπάρχουν ακόμη ενημερώσεις.");
-        for (SchoolNotices.Item row:data.items) {
-            if (onlyUnread && row.seen) continue;
+        button(onlyUnread ? "Όλες οι ενημερώσεις" : "Μόνο αδιάβαστες",() -> renderSchoolNotices(data,!onlyUnread,search.query(),topic));
+        listFilter("Κατηγορία ενημερώσεων",SchoolNotices.Topic.values(),topic,
+            option -> option.label+" ("+data.filtered(option,onlyUnread).size()+")",
+            option -> renderSchoolNotices(data,onlyUnread,search.query(),option));
+        button("Ανανέωση",() -> schoolNotices(0,onlyUnread,search.query(),topic));
+        List<SchoolNotices.Item> visible=data.filtered(topic,onlyUnread);
+        if (visible.isEmpty()) text(topic!=SchoolNotices.Topic.ALL ? "Δεν βρέθηκε ενημέρωση με αυτά τα φίλτρα." :
+            onlyUnread ? "Δεν υπάρχουν αδιάβαστες ενημερώσεις." : "Δεν υπάρχουν ακόμη ενημερώσεις.");
+        for (SchoolNotices.Item row:visible) {
             TextView date=label(row.seen ? row.date : "Νέα · "+row.date,16,row.seen ? MUTED : ACCENT,!row.seen);
             search.add(row::matches,date,label(row.text,16,MUTED,false));
         }
-        if (data.unread>0) {
+        if (data.unread>0 && topic==SchoolNotices.Topic.ALL) {
             search.bulk.add(label("Η σήμανση καλύπτει όλες τις ενημερώσεις έως την πιο πρόσφατη που φορτώθηκε.",15,MUTED,false));
             search.bulk.add(button("Σήμανση όλων ως αναγνωσμένων",() -> {
-                if (search.query().isEmpty()) schoolNotices(data.items.get(0).id,onlyUnread,"");
+                long through=data.readThrough(topic,search.query());
+                if (through>0) schoolNotices(through,onlyUnread,"",topic);
             }));
         }
         search.start();
@@ -970,14 +995,14 @@ public final class MemberActivity extends Activity {
             if (child!=null && !labels.containsKey(child)) throw new SecurityException();
             clubRequest(ClubFinance.FEES,null,response -> {
                 ClubFinance wallet=new ClubFinance(role,labels,fields(response));
-                walletView(wallet,child);
+                walletView(wallet,child,ClubFinance.Filter.ALL);
                 if (ticket!=null && destination!=null && ticket.actor.equals(identity))
                     download(wallet.verifiedReceipt(child,ticket.child,ticket.fee),destination);
             });
         });
     }
 
-    private void walletView(ClubFinance wallet,String child) {
+    private void walletView(ClubFinance wallet,String child,ClubFinance.Filter filter) {
         java.time.LocalDate day=ClubDay.today(Clock.systemUTC());
         long due=wallet.items(child,ClubFinance.Bucket.DUE,day).stream().mapToLong(f->f.cents).sum();
         text("Για πληρωμή έως σήμερα · "+day.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy",Locale.ROOT)));
@@ -993,8 +1018,16 @@ public final class MemberActivity extends Activity {
                     (d,i) -> { if (clubDialog==d && !recheck && message==origin) finance(i==0 ? null : ids.get(i-1)); }));
             });
         }
+        listFilter("Προβολή χρεώσεων",ClubFinance.Filter.values(),filter,
+            option -> option.label+" ("+wallet.countFees(child,option,day)+")",option -> {
+                if (!"parent".equals(role) || !agendaReady()) return;
+                page("Οικονομικά");
+                button("Ανανέωση",() -> finance(child));
+                walletView(wallet,child,option);
+            });
         boolean empty=true;
         for (ClubFinance.Bucket bucket:ClubFinance.Bucket.values()) {
+            if (!filter.includes(bucket)) continue;
             List<ClubFinance.Fee> list=wallet.items(child,bucket,day);
             if (list.isEmpty()) continue;
             empty=false;
@@ -1008,7 +1041,8 @@ public final class MemberActivity extends Activity {
                         .setContentDescription("Αποθήκευση απόδειξης PDF · "+label);
             }
         }
-        if (empty) text("Δεν υπάρχουν χρεώσεις στην τρέχουσα προβολή.");
+        if (empty) text(filter==ClubFinance.Filter.RECEIPTS ? "Δεν υπάρχουν αποδείξεις στην τρέχουσα προβολή." :
+            "Δεν υπάρχουν χρεώσεις στην τρέχουσα προβολή.");
     }
 
     // Only the selection coordinates survive a document picker. There are no PDF

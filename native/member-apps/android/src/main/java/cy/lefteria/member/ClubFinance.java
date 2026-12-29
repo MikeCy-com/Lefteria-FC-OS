@@ -48,6 +48,29 @@ final class ClubFinance {
         Bucket(String label) { this.label=label; }
     }
 
+    enum Filter {
+        ALL("Όλες οι χρεώσεις"), DUE("Έως σήμερα"), UPCOMING("Επόμενες χρεώσεις"),
+        PROCESSING("Επεξεργασία και έλεγχος"), RECEIPTS("Αποδείξεις");
+        final String label;
+        Filter(String label) { this.label=label; }
+        boolean includes(Bucket group) {
+            return switch (this) {
+                case ALL -> true;
+                case DUE -> group==Bucket.DUE;
+                case UPCOMING -> group==Bucket.UPCOMING;
+                case PROCESSING -> group==Bucket.REVIEW || group==Bucket.PENDING;
+                case RECEIPTS -> group==Bucket.PAID;
+            };
+        }
+    }
+    int countFees(String selected,Filter filter,LocalDate today) {
+        if (selected!=null && !labels.containsKey(selected)) throw new SecurityException();
+        int count=0;
+        for (Fee fee:fees)
+            if ((selected==null || selected.equals(fee.child)) && filter.includes(fee.bucket(today))) count++;
+        return count;
+    }
+
     static final class Fee {
         final String id,child;
         final YearMonth month;

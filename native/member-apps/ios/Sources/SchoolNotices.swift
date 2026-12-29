@@ -2,7 +2,23 @@ import Foundation
 
 /// The subscription centre is also a billing endpoint. Only keep validated notice fields.
 struct SchoolNotices {
+    enum Topic: String, CaseIterable {
+        case all = "Όλες οι κατηγορίες"
+        case account = "Πρόσβαση"
+        case request = "Αιτήματα"
+        case membership = "Πληρωμές και συνδρομή"
+
+        static func topic(_ kind: String) -> Topic? {
+            switch kind {
+            case "welcome", "age_review", "available": return .account
+            case "submitted", "reviewing", "declined", "closed", "withdrawn": return .request
+            case "pending", "active", "expires_soon", "inactive": return .membership
+            default: return nil
+            }
+        }
+    }
     struct Item: Identifiable {
+        let topic: Topic
         let id: Int64
         let text: String
         let date: String
@@ -39,6 +55,13 @@ struct SchoolNotices {
     let items: [Item]
     var unread: Int { items.filter { !$0.seen }.count }
 
+    func filtered(_ topic: Topic, unreadOnly: Bool, query: String = "") -> [Item] {
+        items.filter { (topic == .all || topic == $0.topic) && (!unreadOnly || !$0.seen) && (query.isEmpty || $0.matches(query)) }
+    }
+    func readThrough(_ topic: Topic, query: String) -> Int64? {
+        topic == .all && query.isEmpty && unread > 0 ? items.first?.id : nil
+    }
+
     init?(_ data: [String:Any], code: String, through: Int64 = 0) {
         guard code.utf8.count == 15, code.range(of: #"^PX-[0-9A-F]{12}$"#, options: .regularExpression) != nil,
               data["school_code"] as? String == code, let rows = data["notices"] as? [[String:Any]], rows.count <= 30,
@@ -55,10 +78,10 @@ struct SchoolNotices {
         var valid: [Item] = []
         for row in entries {
             guard row.id > 0, row.id < previous, row.seen || row.id > through,
-                  let text = Self.messages[row.kind],
+                  let topic = Topic.topic(row.kind), let text = Self.messages[row.kind],
                   let time = fractions.date(from: row.occurred_at) ?? seconds.date(from: row.occurred_at)
             else { return nil }
-            valid.append(Item(id: row.id, text: text, date: local.string(from: time), seen: row.seen))
+            valid.append(Item(topic: topic, id: row.id, text: text, date: local.string(from: time), seen: row.seen))
             previous = row.id
         }
         items = valid

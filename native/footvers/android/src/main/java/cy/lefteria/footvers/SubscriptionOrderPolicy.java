@@ -113,6 +113,35 @@ final class SubscriptionOrderPolicy {
         transition = next;
     }
 
+    enum HistoryFilter {
+        UNREAD("Αδιάβαστες ενημερώσεις"), ALL("Όλο το ιστορικό"), REVERSED("Ανακλήσεις πληρωμών"),
+        CANCELLED("Ακυρωμένα αιτήματα"), FINISHED("Λήξεις");
+        final String label;
+        HistoryFilter(String label) { this.label=label; }
+    }
+
+    Order currentOrder() {
+        for (Order row:orders) if (row.current()) return row;
+        return null;
+    }
+
+    // Only completed orders participate in the filter. Keep pending actions reachable.
+    List<Order> history(HistoryFilter filter) {
+        List<Order> result=new ArrayList<>();
+        for (Order row:orders) {
+            if (row.current()) continue;
+            boolean include=switch (filter) {
+                case UNREAD -> row.unread;
+                case ALL -> true;
+                case REVERSED -> row.status.equals("reversed");
+                case CANCELLED -> row.status.equals("cancelled");
+                case FINISHED -> row.status.equals("ended") || row.status.equals("expired");
+            };
+            if (include) result.add(row);
+        }
+        return result;
+    }
+
     static final class Change {
         final String action, id, method, status;
         final Plan terms;

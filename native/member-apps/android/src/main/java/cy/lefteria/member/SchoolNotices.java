@@ -10,7 +10,21 @@ import java.util.Map;
 
 /** Keep only validated notices from the external learner's subscription centre. */
 final class SchoolNotices {
+    enum Topic {
+        ALL("Όλες οι κατηγορίες"), ACCOUNT("Πρόσβαση"), REQUEST("Αιτήματα"), MEMBERSHIP("Πληρωμές και συνδρομή");
+        final String label;
+        Topic(String label) { this.label=label; }
+        static Topic of(String kind) {
+            return switch (kind) {
+                case "welcome","age_review","available" -> ACCOUNT;
+                case "submitted","reviewing","declined","closed","withdrawn" -> REQUEST;
+                case "pending","active","expires_soon","inactive" -> MEMBERSHIP;
+                default -> throw new IllegalArgumentException();
+            };
+        }
+    }
     static final class Item {
+        final Topic topic;
         final long id;
         final String text, date;
         final boolean seen;
@@ -23,9 +37,10 @@ final class SchoolNotices {
             for (String term:fold(query).split("\\s+")) if (!label.contains(term)) return false;
             return true;
         }
-        Item(long id, String text, String date, boolean seen) {
+        Item(long id, String kind, String date, boolean seen) {
+            topic=Topic.of(kind);
             this.id=id;
-            this.text=text;
+            this.text=message(kind);
             this.date=date;
             this.seen=seen;
         }
@@ -52,6 +67,16 @@ final class SchoolNotices {
     final List<Item> items;
     final int unread;
 
+    List<Item> filtered(Topic topic, boolean unreadOnly) {
+        List<Item> result=new ArrayList<>();
+        for (Item row:items)
+            if ((topic==Topic.ALL || row.topic==topic) && (!unreadOnly || !row.seen)) result.add(row);
+        return result;
+    }
+    long readThrough(Topic topic,String query) {
+        return topic==Topic.ALL && query.isEmpty() && unread>0 ? items.get(0).id : 0;
+    }
+
     SchoolNotices(Map<String,Object> data, String code, long through) {
         if (!code.matches("PX-[0-9A-F]{12}") || !code.equals(data.get("school_code")) ||
                 !(data.get("notices") instanceof List<?> rows) || rows.size()>30)
@@ -67,7 +92,7 @@ final class SchoolNotices {
                 throw new IllegalArgumentException();
             long id=((Number)row.get("id")).longValue();
             if (id<=0 || id>=previous || !seen && id<=through) throw new IllegalArgumentException();
-            valid.add(new Item(id,message(kind),local.format(OffsetDateTime.parse(when)),seen));
+            valid.add(new Item(id,kind,local.format(OffsetDateTime.parse(when)),seen));
             if (!seen) count++;
             previous=id;
         }

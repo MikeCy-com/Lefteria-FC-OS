@@ -16,6 +16,15 @@ struct SchoolNoticeChecks {
         precondition(page?.items.first?.matches("ΣΥΝΔΡΟΜΗ 26/12") == true)
         precondition(page?.items.first?.matches("πληρωμή") == false)
         precondition(page?.unread == 1 && page?.items.first?.id == 12)
+        let kinds = ["welcome","age_review","available","submitted","reviewing","declined","closed","withdrawn",
+                     "pending","active","expires_soon","inactive"]
+        let grouped = parse(kinds.enumerated().map { row(12-$0.offset,seen:$0.offset==3,kind:$0.element) })!
+        precondition(grouped.filtered(.account,unreadOnly:false).map(\.id) == [12,11,10])
+        precondition(grouped.filtered(.request,unreadOnly:true).map(\.id) == [8,7,6,5])
+        precondition(grouped.filtered(.membership,unreadOnly:true).map(\.id) == [4,3,2,1])
+        precondition(grouped.filtered(.membership,unreadOnly:false,query:"ληγει").map(\.id) == [2])
+        precondition(grouped.readThrough(.all,query:"") == 12 && grouped.unread == 11)
+        precondition(grouped.readThrough(.membership,query:"") == nil && grouped.readThrough(.all,query:" ") == nil)
         precondition(parse([row(10)],through:10) == nil)
         precondition(parse([row(10)],owner:"PX-111111111111") == nil)
         precondition(parse([row(10),row(10)]) == nil && parse([row(2),row(3)]) == nil)

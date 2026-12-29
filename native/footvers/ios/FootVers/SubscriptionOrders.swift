@@ -98,7 +98,7 @@ struct SubscriptionInbox: View {
     @Binding var prompt: SubscriptionPrompt?
     let send: (SubscriptionOrderChange) -> Void
     let refresh: () -> Void
-    @State private var older = false
+    @State private var filter: SubscriptionOrderHistory.HistoryFilter = .unread
 
     @ViewBuilder private func entry(_ row: SubscriptionOrder) -> some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -138,19 +138,29 @@ struct SubscriptionInbox: View {
         Section {
             if let notice = data.notice { Text(notice).foregroundStyle(gold) }
             if let inbox = data.value {
-                let visible = inbox.orders.filter { $0.unread || $0.status.current }
-                let archived = inbox.orders.filter { !$0.unread && !$0.status.current }
+                let historyCount = inbox.history(.all).count
                 if inbox.unread_count > 0 {
                     Label("Αδιάβαστες: \(inbox.unread_count)", systemImage: "bell.badge.fill")
                         .font(.headline).foregroundStyle(gold)
                 } else {
                     Label("Δεν έχεις νέες ειδοποιήσεις.", systemImage: "bell").font(.callout)
                 }
-                ForEach(visible) { row in entry(row) }
-                if !archived.isEmpty {
-                    Button(older ? "Απόκρυψη ιστορικού" : "Παλαιότερα αιτήματα (\(archived.count))") { older.toggle() }
-                        .buttonStyle(.borderless).frame(minHeight: 44)
-                    if older { ForEach(archived) { row in entry(row) } }
+                if let current = inbox.currentOrder {
+                    Text("Τρέχον αίτημα ή συνδρομή").font(.headline)
+                    entry(current)
+                }
+                if historyCount > 0 {
+                    let rows = inbox.history(filter)
+                    Text("Παλαιότερα αιτήματα (\(historyCount))").font(.headline)
+                    Picker("Φίλτρο ιστορικού",selection:$filter) {
+                        ForEach(SubscriptionOrderHistory.HistoryFilter.allCases,id:\.self) { option in
+                            Text("\(option.rawValue) (\(inbox.history(option).count))").tag(option)
+                        }
+                    }.pickerStyle(.menu).frame(minHeight:44)
+                    if rows.isEmpty { Text("Δεν υπάρχουν ενημερώσεις με αυτό το φίλτρο.").foregroundStyle(.secondary) }
+                    ForEach(rows) { row in entry(row) }
+                } else if inbox.currentOrder == nil {
+                    Text("Δεν έχεις υποβάλει ακόμη αίτημα.")
                 }
             }
             if data.busy { ProgressView("Έλεγχος ειδοποιήσεων…") }

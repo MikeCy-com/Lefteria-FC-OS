@@ -50,6 +50,8 @@ final class MemberSession: ObservableObject {
     @Published private(set) var alertDetail: (item:ClubAnnouncements.Notice,text:String)?
     @Published private(set) var schoolInbox: SchoolNotices?
     @Published var unreadOnly = false
+    @Published var schoolTopic: SchoolNotices.Topic = .all
+    @Published var feeFilter: ClubFinance.Filter = .all
     @Published var inboxQuery = ""
     @Published private(set) var wallet: ClubFinance?
     @Published private(set) var childFilter: String?
@@ -115,9 +117,11 @@ final class MemberSession: ObservableObject {
         schoolInbox = nil
         if view != screen || (view != .alerts && view != .schoolNotices) {
             unreadOnly = false
+            schoolTopic = .all
             inboxQuery = ""
         }
         wallet = nil
+        feeFilter = .all
         childFilter = nil
         receiptData = nil
         match = nil
@@ -398,9 +402,9 @@ final class MemberSession: ObservableObject {
         let expected = schoolCode, actor = identity
         var through: Int64 = 0
         if mark {
-            guard screen == .schoolNotices, inboxQuery.isEmpty, let page = schoolInbox, page.unread > 0,
-                  let latest = page.items.first else { return }
-            through = latest.id
+            guard screen == .schoolNotices,
+                  let latest = schoolInbox?.readThrough(schoolTopic,query:inboxQuery) else { return }
+            through = latest
         }
         let limit = through
         let body: Payload? = mark ? ["action":"seen", "through":limit] : nil

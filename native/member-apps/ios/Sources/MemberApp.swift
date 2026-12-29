@@ -473,6 +473,18 @@ private struct MemberView: View {
         } else if !model.busy { note("Ανανέωσε για να ελέγξεις την τελευταία καταχώριση.") }
     }
 
+    private func listFilter<T: Hashable>(_ title: String, options: [T], selected: Binding<T>,
+                                         label: @escaping (T) -> String) -> some View {
+        Menu {
+            Picker(title, selection: selected) {
+                ForEach(options, id: \.self) { option in Text(label(option)).tag(option) }
+            }
+        } label: {
+            Label(label(selected.wrappedValue), systemImage: "line.3.horizontal.decrease.circle")
+                .frame(maxWidth:.infinity,minHeight:48,alignment:.leading)
+        }.accessibilityLabel(title).accessibilityValue(label(selected.wrappedValue))
+    }
+
     @ViewBuilder private var finance: some View {
         heading("Οικονομικά")
         if let wallet = model.wallet {
@@ -495,10 +507,15 @@ private struct MemberView: View {
                 }
             }
             action("Ανανέωση") { model.finances(child) }
-            if !wallet.fees.contains(where:{ child == nil || child == $0.child }) {
-                note("Δεν υπάρχουν χρεώσεις στην τρέχουσα προβολή.")
+            let filter = model.feeFilter
+            listFilter("Προβολή χρεώσεων",options:ClubFinance.Filter.allCases,selected:$model.feeFilter) { option in
+                option.rawValue+" (\(wallet.count(child,option,today)))"
             }
-            ForEach(ClubFinance.Bucket.allCases,id:\.self) { bucket in
+            if wallet.count(child,filter,today) == 0 {
+                note(filter == .receipts ? "Δεν υπάρχουν αποδείξεις στην τρέχουσα προβολή." :
+                     "Δεν υπάρχουν χρεώσεις στην τρέχουσα προβολή.")
+            }
+            ForEach(ClubFinance.Bucket.allCases.filter { filter.includes($0) },id:\.self) { bucket in
                 let rows = wallet.items(child,bucket,today)
                 if !rows.isEmpty {
                     let total = rows.reduce(0) { $0 + $1.cents }
@@ -684,17 +701,20 @@ private struct MemberView: View {
             note("Έως 30 πρόσφατες ενημερώσεις · Ώρα Κύπρου")
             Toggle("Μόνο αδιάβαστες · \(page.unread)", isOn: $model.unreadOnly)
             action("Ανανέωση") { model.schoolUpdates() }
-            let rows = page.items.filter { (!model.unreadOnly || !$0.seen) && $0.matches(model.inboxQuery) }
+            listFilter("Κατηγορία ενημερώσεων",options:SchoolNotices.Topic.allCases,selected:$model.schoolTopic) { topic in
+                topic.rawValue+" (\(page.filtered(topic,unreadOnly:model.unreadOnly).count))"
+            }
+            let rows = page.filtered(model.schoolTopic,unreadOnly:model.unreadOnly,query:model.inboxQuery)
             inboxSearch("Αναζήτηση στις πρόσφατες ενημερώσεις",rows.count)
             if rows.isEmpty {
-                note(!model.inboxQuery.isEmpty ? "Δεν βρέθηκε ενημέρωση με αυτά τα φίλτρα." :
+                note(!model.inboxQuery.isEmpty || model.schoolTopic != .all ? "Δεν βρέθηκε ενημέρωση με αυτά τα φίλτρα." :
                      model.unreadOnly ? "Δεν υπάρχουν αδιάβαστες ενημερώσεις." : "Δεν υπάρχουν ακόμη ενημερώσεις.")
             }
             ForEach(rows) { row in
                 note((row.seen ? "" : "Νέα · ")+row.date)
                 Text(row.text).lineSpacing(4)
             }
-            if page.unread > 0 && model.inboxQuery.isEmpty {
+            if page.readThrough(model.schoolTopic,query:model.inboxQuery) != nil {
                 note("Η σήμανση καλύπτει όλες τις ενημερώσεις έως την πιο πρόσφατη που φορτώθηκε.")
                 action("Σήμανση όλων ως αναγνωσμένων") { model.schoolUpdates(mark:true) }
             }

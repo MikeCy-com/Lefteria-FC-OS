@@ -26,6 +26,18 @@ final class SchoolNoticeChecks {
         if (page.unread!=1 || !"26/12/2026 00:30".equals(page.items.get(0).date)) throw new AssertionError();
         if (!page.items.get(0).matches("ΣΥΝΔΡΟΜΗ 26/12") || page.items.get(0).matches("πληρωμή") ||
                 page.unread!=1 || page.items.get(0).id!=12) throw new AssertionError();
+        List<Object> events=new ArrayList<>();
+        for (String kind:List.of("welcome","age_review","available","submitted","reviewing","declined","closed",
+                "withdrawn","pending","active","expires_soon","inactive"))
+            events.add(row(12-events.size(),events.size()==3,kind,DATE));
+        SchoolNotices grouped=parse(events,CODE,0);
+        if (grouped.filtered(SchoolNotices.Topic.ACCOUNT,false).size()!=3 ||
+            grouped.filtered(SchoolNotices.Topic.REQUEST,true).size()!=4 ||
+            grouped.filtered(SchoolNotices.Topic.MEMBERSHIP,true).size()!=4 ||
+            !grouped.filtered(SchoolNotices.Topic.MEMBERSHIP,true).get(2).matches("ληγει") ||
+            grouped.readThrough(SchoolNotices.Topic.MEMBERSHIP,"")!=0 ||
+            grouped.readThrough(SchoolNotices.Topic.ALL," ")!=0 || grouped.unread!=11 ||
+            grouped.readThrough(SchoolNotices.Topic.ALL,"")!=12) throw new AssertionError();
         reject(List.of(row(10)),CODE,10);
         reject(List.of(row(10)),"PX-111111111111",0);
         reject(List.of(row(10),row(10)),CODE,0);

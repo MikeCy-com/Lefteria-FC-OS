@@ -88,6 +88,28 @@ struct SubscriptionOrderHistory: Decodable {
         return history
     }
 
+    // Keep the current order outside history filters so pending actions stay reachable.
+    enum HistoryFilter: String, CaseIterable {
+        case unread = "Αδιάβαστες ενημερώσεις"
+        case all = "Όλο το ιστορικό"
+        case reversed = "Ανακλήσεις πληρωμών"
+        case cancelled = "Ακυρωμένα αιτήματα"
+        case finished = "Λήξεις"
+    }
+    var currentOrder: SubscriptionOrder? { orders.first { $0.status.current } }
+    func history(_ filter: HistoryFilter) -> [SubscriptionOrder] {
+        orders.filter { row in
+            guard !row.status.current else { return false }
+            switch filter {
+            case .unread: return row.unread
+            case .all: return true
+            case .reversed: return row.status == .reversed
+            case .cancelled: return row.status == .cancelled
+            case .finished: return row.status == .expired || row.status == .ended
+            }
+        }
+    }
+
     var transition: Date? { orders.compactMap(\.transition).min() }
     var methods: [OrderMethod] {
         guard can_request else { return [] }

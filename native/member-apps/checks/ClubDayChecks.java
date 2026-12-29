@@ -66,6 +66,13 @@ final class ClubDayChecks {
         for (ClubFinance.Bucket group:ClubFinance.Bucket.values()) expect(wallet.items(null,group,day).size()==1);
         expect(wallet.items("b",ClubFinance.Bucket.DUE,day).isEmpty());
         expect(ClubFinance.money(wallet.items("a",ClubFinance.Bucket.DUE,day).get(0).cents).equals("60,25 €"));
+        expect(wallet.countFees(null,ClubFinance.Filter.ALL,day)==5);
+        expect(wallet.countFees("a",ClubFinance.Filter.DUE,day)==1);
+        expect(wallet.countFees("a",ClubFinance.Filter.UPCOMING,day)==1);
+        expect(wallet.countFees(null,ClubFinance.Filter.PROCESSING,day)==2);
+        expect(wallet.countFees("a",ClubFinance.Filter.RECEIPTS,day)==0);
+        expect(wallet.countFees("b",ClubFinance.Filter.RECEIPTS,day)==1);
+        expect(wallet.items(null,ClubFinance.Bucket.DUE,day).size()==1);
         ClubFinance.Fee paid=wallet.fees.get(4);
         expect(wallet.verifiedReceipt("b","b",paid.id).receipt().endsWith(paid.id+".pdf"));
         reject(()->wallet.verifiedReceipt("a","b",paid.id));

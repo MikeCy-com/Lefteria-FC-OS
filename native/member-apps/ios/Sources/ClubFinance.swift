@@ -34,6 +34,26 @@ struct ClubFinance {
         case review = "Προς έλεγχο"
         case paid = "Εξοφλημένες"
     }
+    enum Filter: String,CaseIterable {
+        case all = "Όλες οι χρεώσεις"
+        case due = "Έως σήμερα"
+        case upcoming = "Επόμενες χρεώσεις"
+        case processing = "Επεξεργασία και έλεγχος"
+        case receipts = "Αποδείξεις"
+        func includes(_ bucket: Bucket) -> Bool {
+            switch self {
+            case .all: return true
+            case .due: return bucket == .due
+            case .upcoming: return bucket == .upcoming
+            case .processing: return bucket == .pending || bucket == .review
+            case .receipts: return bucket == .paid
+            }
+        }
+    }
+    func count(_ selected: String?, _ filter: Filter, _ today: String) -> Int {
+        fees.filter { (selected == nil || selected == $0.child) && filter.includes($0.bucket(today)) }.count
+    }
+
     struct Fee: Identifiable,Equatable {
         let id,child,month,due: String
         let cents: Int
