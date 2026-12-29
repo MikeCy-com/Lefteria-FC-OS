@@ -212,6 +212,29 @@ jobs:
         run: |
           set -euo pipefail
           dotnet tool restore
+          python3 - <<'PY'
+          import json, subprocess, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          def package(project, name):
+              root = ET.parse(f'backend/src/{project}/{project}.csproj')
+              matches = root.findall(f".//PackageReference[@Include='{name}']")
+              if len(matches) != 1:
+                  raise SystemExit(f'Expected one {name} reference in {project}')
+              return matches[0].attrib['Version']
+
+          target = ET.parse('backend/Directory.Build.props').findtext('.//TargetFramework')
+          versions = {
+              'manifest': json.loads(Path('.config/dotnet-tools.json').read_text())['tools']['dotnet-ef']['version'],
+              'local CLI': subprocess.check_output(['dotnet', 'tool', 'run', 'dotnet-ef', '--', '--version'],
+                                                   text=True).strip().splitlines()[-1].strip(),
+              'design': package('LefteriaFc.Api', 'Microsoft.EntityFrameworkCore.Design'),
+              'relational': package('LefteriaFc.Infrastructure', 'Microsoft.EntityFrameworkCore.Relational')
+          }
+          if len(set(versions.values())) != 1 or target != 'net' + versions['manifest'].split('.')[0] + '.0':
+              raise SystemExit(f'EF tooling must match the runtime libraries and {target}: {versions}')
+          print('EF local CLI and runtime packages agree on', versions['manifest'])
+          PY
           # Security migrations 20261125093000 and 20261125094000 explicitly
           # prohibit reversing policy boundaries. Never attempt a destructive
           # EF rollback after those migrations; check forward recovery in a
