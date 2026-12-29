@@ -16,6 +16,8 @@ public static class ApiSurfaceAudit
     private static readonly HashSet<string> EntryOperations=new(StringComparer.Ordinal)
     {
         "POST /api/admin/auth/login",
+        "POST /api/admin/auth/sms/login",
+        "POST /api/admin/auth/sms/verify",
         "POST /api/admin/auth/logout",
         "GET /api/admin/auth/setup",
         "POST /api/admin/auth/setup",

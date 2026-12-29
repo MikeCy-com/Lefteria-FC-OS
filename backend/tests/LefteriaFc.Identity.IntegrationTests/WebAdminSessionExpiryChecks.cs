@@ -58,28 +58,45 @@ internal static class WebAdminSessionExpiryChecks
               AND conname='ck_admin_session_expiry'
             """) is true, "Session expiry constraint is not validated.");
 
-        foreach (var zone in new[] { "Asia/Nicosia", "UTC" })
-        foreach (var date in new[] { "2026-03-28 12:00", "2026-10-24 12:00" })
-        foreach (var days in new[] { 1, 30, 60, 90 })
+        var originalZone = await Query("SHOW TIME ZONE");
+        foreach (var zone in new[] { "UTC", "Asia/Nicosia" })
         {
-            var duration = TimeSpan.FromDays(days);
-            var elapsed = await Query("""
-                UPDATE identity.admin_sessions s
-                   SET created_at=start_at, expires_at=start_at+make_interval(secs=>@seconds)
-                  FROM (SELECT @date::timestamp AT TIME ZONE @zone AS start_at) t
-                 WHERE s.token_digest=repeat('1',64)
-                RETURNING expires_at-created_at
-                """, ("date", date), ("zone", zone), ("seconds", duration.TotalSeconds));
-            Check.True(elapsed is TimeSpan actual && actual == duration, "Session duration changed across DST.");
-        }
+            await Query("SELECT set_config('TimeZone', @zone, true)", ("zone", zone));
+            Check.True(zone.Equals(await Query("SHOW TIME ZONE")), "Unexpected transaction time zone.");
+            foreach (var (date, offset) in new[] { ("2026-03-28 12:00", -1), ("2026-10-24 12:00", 1) })
+            {
+                // A calendar day spans 23 or 25 hours in Cyprus at the clock change.
+                var calendar = await Query("""
+                    SELECT (t + interval '1 day') - t FROM (SELECT @date::timestamp::timestamptz AS t) d
+                    """, ("date", date));
+                var hours = zone == "UTC" ? 24 : 24 + offset;
+                Check.True(calendar is TimeSpan day && day == TimeSpan.FromHours(hours), "DST control did not match.");
 
-        await Refuse("UPDATE identity.admin_sessions SET expires_at=created_at WHERE token_digest=repeat('1',64)", "23514", "ck_admin_session_expiry");
-        await Refuse("UPDATE identity.admin_sessions SET expires_at=created_at+interval '2160 hours 1 microsecond' WHERE token_digest=repeat('1',64)",
-            "23514", "ck_admin_session_expiry");
+                foreach (var days in new[] { 1, 30, 60, 90 })
+                {
+                    var duration = TimeSpan.FromDays(days);
+                    var elapsed = await Query("""
+                        UPDATE identity.admin_sessions s
+                           SET created_at=start_at, expires_at=start_at+make_interval(secs=>@seconds)
+                          FROM (SELECT @date::timestamp::timestamptz AS start_at) t
+                         WHERE s.token_digest=repeat('1',64)
+                        RETURNING expires_at-created_at
+                        """, ("date", date), ("seconds", duration.TotalSeconds));
+                    Check.True(elapsed is TimeSpan actual && actual == duration, "Session duration changed across DST.");
+                }
+
+                await Refuse("UPDATE identity.admin_sessions SET expires_at=created_at WHERE token_digest=repeat('1',64)", "23514", "ck_admin_session_expiry");
+                await Refuse("UPDATE identity.admin_sessions SET expires_at=created_at+interval '2160 hours 1 microsecond' WHERE token_digest=repeat('1',64)",
+                    "23514", "ck_admin_session_expiry");
+            }
+        }
         await Query("UPDATE identity.admin_sessions SET revoked_at=created_at+interval '1 minute' WHERE token_digest=repeat('1',64)");
         var retained = await Query(snapshot);
         await Refuse(down.Sql, "P0001", "admin_session_elapsed_expiry_requires_empty_table");
         Check.True(retained is string && retained.Equals(await Query(snapshot)), "Revoked session changed.");
         await transaction.RollbackAsync();
+        await using var restored = new NpgsqlCommand("SHOW TIME ZONE", connection);
+        Check.True(originalZone is string && originalZone.Equals(await restored.ExecuteScalarAsync()),
+            "Session expiry checks changed the caller's time zone.");
     }
 }

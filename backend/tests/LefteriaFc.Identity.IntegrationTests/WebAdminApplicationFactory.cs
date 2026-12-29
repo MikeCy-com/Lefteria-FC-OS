@@ -96,10 +96,30 @@ internal sealed class TrustedWebAdminRemoteIpFilter : IStartupFilter
 internal sealed class RejectingWebAdminSmsSender : ISmsSender
 {
     private int calls;
+    private string? expectedPhone;
+    private string? captured;
+    private bool accept;
+    // Existing tests still reject every unarmed delivery. Only the exact
+    // opt-in fixture arms a fictional destination, never a provider.
     public int Calls => Volatile.Read(ref calls);
-    public Task<bool> SendOtpAsync(PhoneNumber phone, string code, MobileRole? detectedRole, CancellationToken cancellationToken)
+    public void Arm(string phone,bool accepted=true)
     {
+        if (expectedPhone is not null) throw new InvalidOperationException("SMS fixture already armed.");
+        expectedPhone=phone;captured=null;accept=accepted;
+    }
+    public string TakeCode()
+    {
+        var result=captured ?? throw new InvalidOperationException("The expected fake delivery did not occur.");
+        captured=null;return result;
+    }
+    public void Disarm(){expectedPhone=null;captured=null;accept=false;}
+    public Task<bool> SendOtpAsync(PhoneNumber phone,string code,MobileRole? detectedRole,CancellationToken cancellationToken)
+    {
+        if (expectedPhone is not null && phone.WireValue==expectedPhone && detectedRole is null)
+        {
+            expectedPhone=null;captured=code;return Task.FromResult(accept);
+        }
         Interlocked.Increment(ref calls);
-        throw new InvalidOperationException("Web-admin authentication must never invoke SMS in this fixture.");
+        throw new InvalidOperationException("Unexpected web-admin SMS delivery in disposable fixture.");
     }
 }

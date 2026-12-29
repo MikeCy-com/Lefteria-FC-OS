@@ -8,6 +8,11 @@ internal static class TestRunner
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--sms-down-fixture")
+        {
+            await AdminSmsDownChecks.RunAsync(await FixtureConfiguration.LoadAsync(args[1]));
+            return 0;
+        }
         if (args.SequenceEqual(["--admin-assistant-policy"], StringComparer.Ordinal))
         {
             await AdminAssistantProviderChecks.RunAsync();
@@ -73,6 +78,7 @@ internal static class TestRunner
             {
                 await TwilioAdapterChecks.ConfiguredRequestAsync();
                 await TwilioAdapterChecks.UnconfiguredDoesNotCallHttpAsync();
+                await WebAdminSmsSecondFactorChecks.RunAsync();
                 Console.WriteLine("PASS isolated Twilio adapter checks; no provider network used.");
                 return 0;
             }
@@ -87,6 +93,7 @@ internal static class TestRunner
         try
         {
             AcademyMvpBoundaryChecks.Run();
+            await WebAdminSmsSecondFactorChecks.RunAsync();
             MediaImageSanitizerChecks.Run();
             await WebsiteMediaMultipartChecks.RunAsync();
             RegistrationPdfChecks.Run();
