@@ -215,6 +215,9 @@ internal sealed partial class TestDatabase
         // transaction. Never drop populated history or use CASCADE.
         await ExecuteMigrationOperationsAsync(context, "NativeAcademyMatchSeason", true);
         await ExecuteMigrationOperationsAsync(context, "PublicAcademyFixtureRecordFacts", true);
+        // Only in this rollback-only fixture, detach the newer match projection
+        // before replaying the old permalink migration. Keep the World ledger intact.
+        await context.Database.ExecuteSqlRawAsync("DROP VIEW footvers.matches");
         await ExecuteMigrationOperationsAsync(context, "PublicMatchPermalinks", true);
         await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", true);
         await ExecuteMigrationOperationsAsync(context, "PrivatePotmBallotLedger", true);
@@ -228,6 +231,8 @@ internal sealed partial class TestDatabase
         await ExecuteMigrationOperationsAsync(context, "NativeAcademyMatchSeason", false);
         await AssertBaseForeignKeyAsync(context);
         await transaction.RollbackAsync(); // Preserve grants and unrelated migration history.
+        Check.True(await context.Database.SqlQueryRaw<bool>("SELECT to_regclass('footvers.matches') IS NOT NULL AS \"Value\"").SingleAsync(),
+            "Rollback did not restore the World match view.");
     }
 
     private static async Task AssertBaseForeignKeyAsync(LefteriaFc.Infrastructure.Persistence.LefteriaDbContext context)

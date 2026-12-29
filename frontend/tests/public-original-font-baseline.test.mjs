@@ -31,8 +31,11 @@ test('Chromium captures include Academy group view and check true computed typog
   assert.match(script,/name:'academy-groups-unavailable', path:'\/academy\/groups', expectedStatus:503/);
   assert.match(script,/getComputedStyle\(root\)\.fontFamily/);
   assert.match(script,/publicFont\.family\.replace\(/);
-  assert.match(script,/Math\.min\(24, Math\.max\(20, 17 \+ \.006 \* viewport\.width\)\)/);
-  assert.match(script,/Math\.min\(32, Math\.max\(26, 22 \+ \.008 \* viewport\.width\)\)/);
+  assert.ok(script.includes('nativeTitleSize(route.name,viewport.width)'));
+  assert.ok(script.includes('width <= 767 ? Math.min(64, Math.max(32, .1025 * width))'));
+  assert.ok(script.includes('Math.min(92, Math.max(46, .05 * width))'));
+  assert.ok(script.includes('Math.min(72, Math.max(36, 24 + .028 * width))'));
+  assert.ok(script.includes('Math.min(56, Math.max(32, 24 + .019 * width))'));
   assert.match(script,/Math\.abs\(publicFont\.headlineSize - expected\) > \.1/);
   assert.match(script,/results\.push\([^\n]*publicFont/);
   assert.doesNotMatch(script,/https:\/\/lefteriafc\.cy.*page\.goto/);
