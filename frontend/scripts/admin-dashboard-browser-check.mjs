@@ -41,6 +41,7 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
   const user={id:'11111111-1111-4111-8111-111111111119',username:'demo',name:'Δοκιμή',role:'coach',
     permissions:['academy:read_assigned','fixtures:read','attendance:read_assigned','attendance:write_assigned','training:read_assigned'],
     organizations:[{id:academy,name:'Ακαδημία'}]};
+  const coachSaves=[];
   let calendars=0,progressReads=0,coachReads=0;
   await page.route('**/api/admin/**',async route=>{
     const request=route.request(),url=new URL(request.url()),q=url.searchParams;
@@ -56,6 +57,10 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
         organization_id,kind:'course',status,title:['Πρώτη επαφή','Αλλαγή πλευράς','Παιχνίδι ανάμεσα στις γραμμές'][i],
         version:1,provenance:'human',audience_player:true,audience_parent:false,age_min:null,age_max:null}));
       return ok({organization_id,offset,total:31,drafts:4,review:3,approved:2,published:21,rejected:1,items});
+    }
+    if(request.method()==='PUT'&&key==='football/coach-assignments'&&user.role==='manager'&&q.get('organization_id')===team){
+      coachSaves.push(request.postDataJSON());
+      return route.fulfill({status:409,json:{}});
     }
     if(request.method()==='PUT'&&key==='footvers/pages'&&user.role==='footvers_manager'&&q.get('organization_id')===team){
       writes.push(request.postDataJSON());
@@ -196,18 +201,33 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
     assert.ok(await assign.evaluate(el=>el===document.activeElement));
     await assign.click();
     assert.ok(await choices.first().isChecked());
-    await button(coaches,'Ακύρωση').click();
+    assert.deepEqual(coachSaves,[]);
+    await choices.first().uncheck();
+    await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname==='/api/admin/football/coaches'&&r.ok()),
+      button(coaches,'Αποθήκευση').click()
+    ]);
+    await assign.waitFor();
+    assert.deepEqual(coachSaves,[{staff_id:'staff-0',expected_group_ids:['squad-a','squad-b'],group_ids:['squad-b']}]);
+    const conflict=coaches.getByTestId('admin-coach-assignment-error');
+    assert.ok(await conflict.isVisible(),'An assignment conflict must remain visible after the reload');
+    assert.match(await conflict.innerText(),/δεν αποθηκεύτηκε/);
+    assert.ok(await conflict.evaluate(el=>el===document.activeElement));
+    assert.equal(await coaches.getByTestId('admin-coach-assignment-editor').count(),0);
+    assert.equal(await coachSearch.inputValue(),'νεων μαριος');
+    assert.equal(await coaches.getByTestId('admin-coach-assignment-success').count(),0);
     await coachSearch.fill('Προπονητής 20');
     await coaches.getByText('Δεν βρέθηκαν προπονητές σε αυτή τη σελίδα.').waitFor();
     await button(coaches,'Επόμενη').click();
     await list.getByText('Προπονητής 20').waitFor();
-    assert.equal(coachReads,directoryReads+1);
+    assert.equal(await conflict.count(),0);
+    assert.equal(coachReads,directoryReads+2);
     user.role='school_manager';user.permissions=['playerx:read'];user.organizations=[{id:academy,name:'Ακαδημία'}];
     await go('/admin/staff');
     await page.waitForURL(url=>url.pathname==='/admin/playerx');
     assert.equal(await coaches.count(),0);
-    assert.equal(coachReads,directoryReads+1);
-    record('Coach directory preserves assignments on cancel, keyboard focus, page navigation and staff role gates');
+    assert.equal(coachReads,directoryReads+2);
+    record('Coach directory preserves focus, assignments on cancel, conflict alerts after reload, pagination and role gates');
 
     await go('/admin/playerx?organization_id='+academy);
     const material=page.getByRole('region',{name:'Κατάσταση περιεχομένου'});

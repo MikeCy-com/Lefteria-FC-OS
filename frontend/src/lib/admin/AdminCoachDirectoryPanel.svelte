@@ -30,7 +30,7 @@
     {label:'Ρόλος',by:coach=>roleNames.get(coach.job_role)??''}
   ];
   let offset=$state(0);
-  let refresh=$state(0);
+  let refresh=$state(0),assignmentRevision=$state(0);
   let page=$state<Page|null>(null);
   let loading=$state(false);
   let unavailable=$state(false);
@@ -39,6 +39,13 @@
   let saving=$state(false);
   let saveError=$state<string|null>(null);
   let savedNotice=$state<string|null>(null);
+  let errorAlert=$state<HTMLParagraphElement>();
+  // Keep the result through its own reload, but never across actors, groups or pages.
+  const assignmentScope=$derived({owner,actorId,focusGroupId,revision,offset,refresh});
+  $effect(()=>{
+    void assignmentScope;
+    saveError=null;savedNotice=null;
+  });
   let coachSearch=$state('');
   let includeOtherCoaches=$state(false);
   const focusedGroup=$derived(groups.find(group=>group.id===focusGroupId));
@@ -52,7 +59,7 @@
   $effect(()=>{
     void owner;void actorId;void focusGroupId;
     coachSearch='';assigned='all';order=-1;includeOtherCoaches=false;offset=0;
-    editing=null;selectedGroups=[];saveError=null;savedNotice=null;
+    editing=null;selectedGroups=[];
   });
 
   function editCoach(coach:Coach,button:HTMLElement) {
@@ -84,7 +91,7 @@
   async function saveCoach(coach:Coach){
     if(!browser || saving || loading || editing!==coach.id || !page)return;
     const selectedOwner=owner;
-    const selectedActor=actorId;
+    const origin=assignmentScope;
     const previous=[...coach.group_ids];
     const desired=[...selectedGroups].sort();
     if(desired.length>20 || desired.some(id=>!groups.some(g=>g.id===id)) ||
@@ -102,15 +109,24 @@
         headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
         body:JSON.stringify({staff_id:coach.id,expected_group_ids:previous,group_ids:desired})
       });
-      if(owner!==selectedOwner || actorId!==selectedActor)return;
+      if(assignmentScope!==origin)return;
       if(response.status===401){onExpired();throw new Error('Η σύνδεση έληξε.');}
       if(response.status===403){onRevoked();throw new Error('Η ανάθεση δεν επιτρέπεται: ο προπονητής μπορεί να έχει τμήματα εκτός των δικαιωμάτων σας ή η πρόσβαση να έχει ανακληθεί. Για κοινό προσωπικό διαφορετικών τοποθεσιών χρειάζεται Super Admin.');}
       if(response.status===409){
-        editing=null;refresh++;
-        throw new Error('Η ανάθεση άλλαξε ή το τμήμα έχει ορισμένο βασικό προπονητή. Ανανέωση στοιχείων.');
+        editing=null;selectedGroups=[];
+        saveError='Η αλλαγή δεν αποθηκεύτηκε. Η ανάθεση άλλαξε ή το τμήμα έχει ήδη βασικό προπονητή. Έλεγξε ξανά τις αναθέσεις.';
+        assignmentRevision++;
+        void tick().then(()=>{
+          if(assignmentScope===origin&&errorAlert){
+            errorAlert.focus({preventScroll:true});
+            errorAlert.scrollIntoView({block:'center',behavior:'instant'});
+          }
+        });
+        return;
       }
       if(!response.ok)throw new Error('Η ανάθεση προπονητή δεν αποθηκεύτηκε.');
       const raw:unknown=await response.json();
+      if(assignmentScope!==origin)return;
       if(!raw || typeof raw!=='object' || Array.isArray(raw))
         throw new Error('Μη επαληθευμένη απάντηση.');
       const saved=raw as Record<string,unknown>;
@@ -121,9 +137,9 @@
         throw new Error('Μη επαληθευμένη καταχώριση.');
       editing=null;selectedGroups=[];
       savedNotice='Οι αναθέσεις προπονητή αποθηκεύτηκαν. Ανανέωση καταλόγου.';
-      refresh++;
+      assignmentRevision++;
     }catch(error){
-      if(owner===selectedOwner && actorId===selectedActor)
+      if(assignmentScope===origin)
         saveError=error instanceof Error?error.message:'Η αποθήκευση απέτυχε.';
     }finally{saving=false;}
   }
@@ -156,8 +172,8 @@
     const selectedActor=actorId;
     const selectedOffset=offset;
     const generation=refresh,sourceRevision=revision;
-    void selectedActor;void generation;void sourceRevision;
-    page=null;loading=false;unavailable=false;editing=null;selectedGroups=[];saveError=null;
+    void selectedActor;void generation;void sourceRevision;void assignmentRevision;
+    page=null;loading=false;unavailable=false;editing=null;selectedGroups=[];
     if(!browser)return;
     const controller=new AbortController();
     loading=true;
@@ -194,6 +210,9 @@
     <button type="button" class="admin-secondary" disabled={loading||saving||editing!==null}
       onclick={()=>refresh++}>Ανανέωση</button>
   </div>
+  {#if saveError}
+    <p role="alert" bind:this={errorAlert} tabindex="-1" data-testid="admin-coach-assignment-error">{saveError}</p>
+  {/if}
   {#if loading}
     <p role="status">Φόρτωση προπονητών…</p>
   {:else if unavailable || !page}
@@ -202,7 +221,6 @@
       <button type="button" class="admin-secondary" onclick={()=>refresh++}>Δοκιμή ξανά</button>
     </div>
   {:else}
-    {#if saveError}<p role="alert" data-testid="admin-coach-assignment-error">{saveError}</p>{/if}
     {#if savedNotice}<p role="status" data-testid="admin-coach-assignment-success">{savedNotice}</p>{/if}
     {#if focusedGroup}
       <div class="coach-filter" role="group" aria-label="Επιλογή προπονητών">
