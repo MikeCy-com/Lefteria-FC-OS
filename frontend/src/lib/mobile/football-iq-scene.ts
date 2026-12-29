@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type {PassingFrame,PassingScenario} from './football-iq-engine.ts';
 import type {FootballCamera,FootballScene,FootballSceneOptions,FootballSceneFailure,FootballViewBasis} from './football-iq-scene-types.ts';
 import {BROADCAST_SAFE_NDC,solveBroadcastFraming} from './football-iq-broadcast-framing.ts';
+import {lookDelta,turnYaw} from './football-iq-practice-view.ts';
 import {footballCameraPose,practiceCameraPose,normalisedPitchPointer,scenarioToWorld,worldToScenario} from './football-iq-input.ts';
 import {createFootballResources,createFootballEnvironment,FOOTBALL_COLOURS} from './football-iq-environment.ts';
 import {createFootballBall} from '../football/equipment.ts';
@@ -372,8 +373,10 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     if(!drag||drag.id!==event.pointerId||!alive||failed)return;
     if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>8)drag.moved=true;
     if(drag.moved&&(mode==='follow'||mode==='player'||mode==='touchline')){
-      const rect=canvas.getBoundingClientRect();yaw-=(event.clientX-drag.lastX)/Math.max(200,rect.width)*Math.PI*1.6;
-      yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));pitch=Math.max(-.45,Math.min(.5,pitch+(event.clientY-drag.lastY)/Math.max(200,rect.height)*Math.PI*.65));
+      const rect=canvas.getBoundingClientRect(),dx=event.clientX-drag.lastX;
+      yaw=turnYaw(yaw,mode==='player'&&film?.controlled!=null
+        ?lookDelta(dx,rect.width):-dx/Math.max(200,rect.width)*Math.PI*1.6);
+      pitch=Math.max(-.45,Math.min(.5,pitch+(event.clientY-drag.lastY)/Math.max(200,rect.height)*Math.PI*.65));
       cameraSettled=false;cameraTarget();runLoop();
     }
     drag.lastX=event.clientX;drag.lastY=event.clientY;
@@ -468,6 +471,12 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       setQuality(next){
         if(!alive||failed||graphicsQuality===next)return;
         graphicsQuality=next;resize();
+      },
+      turnPractice(angle,absolute=false){
+        if(!alive||failed||mode!=='player'||film?.controlled==null)return;
+        yaw=turnYaw(absolute?0:yaw,angle);
+        if(absolute)pitch=0;
+        cameraSettled=false;cameraTarget();runLoop();
       },
       setPracticeZoom(value){
         if(!alive||failed||practiceZoom===value)return;

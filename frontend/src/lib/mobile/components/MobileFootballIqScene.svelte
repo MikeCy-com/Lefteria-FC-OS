@@ -32,6 +32,9 @@
     {id:'player',label:'Κάμερα από τα μάτια του παίκτη',short:'Μάτια'}
   ];
   const markerSize=$derived(Math.max(66,Math.min(scenario.width,scenario.height)*.045));
+  export function turnPractice(angle:number,absolute=false){
+    if(film?.controlled!=null&&renderState==='ready')scene?.turnPractice?.(angle,absolute);
+  }
   export function practiceHit(x:number,y:number):PracticeHit|null{
     if(film?.controlled==null)return null;
     if(renderState==='ready')return scene?.practiceHit?.(x,y)??null;
@@ -175,7 +178,7 @@
   </div>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The game is a keyboard-operated application region. Equivalent labelled movement/pass controls and a text description are provided outside the canvas.) -->
-  <div class="surface" class:paused role="application" aria-label={reviewMode?'Τρισδιάστατη επανάληψη θέσεων Football IQ. Χρησιμοποίησε τα κουμπιά χρόνου για αλλαγή καρέ.':film?'Σύρε παίκτη για κίνηση. Πάτησε συμπαίκτη για πάσα, κράτησε για σέντρα ή πάτησε την εστία για σουτ.':'Διαδραστικό γήπεδο Football IQ. Κράτησε τα βέλη ή W A S D για κίνηση, Space για πάσα και Q ή E για επιλογή συμπαίκτη. Πάτησε χώρο ή συμπαίκτη για άμεση ενέργεια.'} aria-busy={renderState==='loading'} tabindex="0" onkeydown={fieldKey} onkeyup={onKeyUp} onfocusout={leaveField} onpointerdown={focusMouseField} data-testid="football-iq-field">
+  <div class="surface" class:paused role="application" aria-label={reviewMode?'Τρισδιάστατη επανάληψη θέσεων Football IQ. Χρησιμοποίησε τα κουμπιά χρόνου για αλλαγή καρέ.':practiceCamera==='player'&&renderState==='ready'?'Σύρε οριζόντια για να κοιτάξεις γύρω σου. Σύρε προς τα πάνω για κίνηση. Πάτησε συμπαίκτη για πάσα ή την εστία για σουτ.':film?'Σύρε παίκτη για κίνηση. Πάτησε συμπαίκτη για πάσα, κράτησε για σέντρα ή πάτησε την εστία για σουτ.':'Διαδραστικό γήπεδο Football IQ. Κράτησε τα βέλη ή W A S D για κίνηση, Space για πάσα και Q ή E για επιλογή συμπαίκτη. Πάτησε χώρο ή συμπαίκτη για άμεση ενέργεια.'} aria-busy={renderState==='loading'} tabindex="0" onkeydown={fieldKey} onkeyup={onKeyUp} onfocusout={leaveField} onpointerdown={focusMouseField} data-testid="football-iq-field">
     {#if renderState==='fallback'}
       <svg bind:this={diagram} class="fallback-pitch" viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας" onpointerdown={beginFallbackGesture} onpointermove={trackFallbackGesture}
         onpointerup={fallbackPick} onpointercancel={cancelFallbackGesture} onlostpointercapture={cancelFallbackGesture}>
