@@ -40,8 +40,13 @@ function readMap(map:THREE.Texture):Maps{
 function fittedPositions(mesh:THREE.SkinnedMesh){
   const count=mesh.geometry.attributes.position.count;
   const data=new Float32Array(count*3),point=new THREE.Vector3();
+  // Read morphs through a plain Mesh. Calling the base method on a
+  // SkinnedMesh can dispatch back to its animated vertex attributes,
+  // baking the first pose into the cache before the live bone pass.
+  const fitted=new THREE.Mesh(mesh.geometry,mesh.material);
+  fitted.morphTargetInfluences=mesh.morphTargetInfluences;
   for(let i=0;i<count;i++){
-    THREE.Mesh.prototype.getVertexPosition.call(mesh,i,point);
+    fitted.getVertexPosition(i,point);
     point.toArray(data,i*3);
   }
   return data;
