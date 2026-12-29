@@ -415,8 +415,21 @@ try{
          const retry=mobile.getByTestId('mobile-public-screen').getByRole('link',{name:'Δοκίμασε ξανά'});
          assert.equal(await retry.getAttribute('href'),'/app?tab=fixtures&organization_id='+academy);
        }finally{academySiteUnavailable=false;}
+       // A crossed detail must not reveal the match or retry the selector.
+       // Its only recovery action is the requested owner's public schedule.
+       await mobile.goto(origin+'/app?tab=matches&match='+groupVisible.public_slug+'&organization_id='+club);
+       if(role==='fan')await mobile.locator('[data-mobile-role="fan"]').waitFor();
+       const unavailable=mobile.getByTestId('public-match-unavailable');
+       await unavailable.waitFor();
+       assert.equal(await unavailable.getByRole('link').count(),1);
+       assert.equal(await unavailable.getByTestId('public-match-back').getAttribute('href'),'/app?tab=fixtures');
+       const screen=mobile.getByTestId('mobile-public-screen');
+       assert.ok(!(await screen.innerText()).includes(groupVisible.venue));
+       for(const id of ['public-match-detail','public-match-link','public-match-retry','guest-match-sign-in',
+         'fan-score-guess','fan-match-mvp','fan-match-saved-prediction']){
+         assert.equal(await screen.getByTestId(id).count(),0,id);
+       }
        for(const bad of [
-         '/app?tab=matches&match=academy-confirmed-2&organization_id='+club,
          '/app?tab=matches&organization_id='+club+'&organization_id='+academy,
          '/app?tab=fixtures&organization_id=unknown'
        ]){
