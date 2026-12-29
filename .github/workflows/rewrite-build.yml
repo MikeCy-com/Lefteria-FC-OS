@@ -683,6 +683,22 @@ jobs:
           docker compose --env-file .env.example run --rm --no-deps --entrypoint /bin/sh api -ec 'find /usr/lib -name libgssapi_krb5.so.2 -print | grep -q .'
           docker buildx build --load --allow=network.host --network host --target roster-import --file backend/Dockerfile --tag lefteria-roster-import-gssapi:ci backend
           docker run --rm --network none --entrypoint /bin/sh lefteria-roster-import-gssapi:ci -ec 'find /usr/lib -name libgssapi_krb5.so.2 -print | grep -q .'
+      - name: Smoke the published roster importer offline
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/empty-roster-manifest.json"
+          cat > "$manifest" <<'JSON'
+          {"schema_version":1,"source_repository":"MikeCy-com/Lefteria-FC","source_commit":"7833daceceac1611c368e7bc4df2a82c64b45e1a","complete_collections":["teams","academy_groups","players"],"teams":[],"academy_groups":[],"players":[]}
+          JSON
+          chmod 0644 "$manifest"
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+            --mount "type=bind,src=$manifest,dst=/empty-roster.json,readonly" \
+            lefteria-roster-import-gssapi:ci --input /empty-roster.json |
+            python3 -c 'import json,sys
+          result = json.load(sys.stdin)
+          if result["status"] != "valid_dry_run" or any(result[k] != 0 for k in ("teams", "academy_groups", "players", "memberships")):
+              raise SystemExit("Unexpected roster dry-run summary")'
       - name: Verify native avatar codec in the published API image
         run: docker compose --env-file .env.example run --rm --no-deps api --check-avatar-codec
       - run: docker compose --env-file .env.example run --rm --no-deps proxy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
