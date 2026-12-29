@@ -481,6 +481,16 @@ jobs:
             -f /opt/lefteria-postgres/engagement-polls-grants.sql
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
             -v app_role="$DATABASE_APP_USER" -f /opt/lefteria-postgres/engagement-polls-checks.sql
+      - name: Verify FootVers app and staff privileges in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          for script in footvers-grants.sql footvers-control-grants.sql footvers-world-grants.sql \
+                        footvers-alert-grants.sql footvers-report-grants.sql footvers-profile-grants.sql; do
+            echo "Checking $script"
+            docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+              -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" \
+              -f "/opt/lefteria-postgres/$script"
+          done
       - name: Prove isolated PostgreSQL backup and restore preserves schema, RLS policies and synthetic data
         run: |
           # The runtime role and RLS policies exist before taking this snapshot.
@@ -539,6 +549,11 @@ jobs:
         run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --payabl-adapter-policy
       - name: Cyprus fixture time and daylight-saving boundaries
         run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --public-fixture-clock-policy
+      - name: Verify FootVers scan consent, isolation, withdrawal and reconstruction
+        run: |
+          set -euo pipefail
+          dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --footvers-scan-policy
+          dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --footvers-scan-fixture "$LEFTERIA_TEST_FIXTURE"
       - run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build
       - name: Build and smoke the separate roster import tool
         run: |
