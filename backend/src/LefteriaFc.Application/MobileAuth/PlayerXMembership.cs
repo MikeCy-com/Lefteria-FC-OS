@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json.Serialization;
 
 namespace LefteriaFc.Application.MobileAuth;
@@ -33,7 +35,9 @@ public sealed record PlayerXPlanCommand(string Action, int? Revision, Guid? Id =
     public bool Valid() => Revision is >= 0 and < int.MaxValue && Action switch
     {
         "create" => Id is null && Label is { Length: >= 2 and <= 64 } && Label.Trim() == Label &&
-            !Label.Any(c => char.IsControl(c) || c is '<' or '>') && PriceCents is >= 100 and <= 1000000,
+            Label.EnumerateRunes().Count() >= 2 && !Label.Any(c => c is '<' or '>') &&
+            !Label.EnumerateRunes().Any(c => Rune.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format) &&
+            PriceCents is >= 100 and <= 1000000,
         "publish" or "pause" or "archive" or "review" or "decline" or "close" =>
             Id is { } id && id != Guid.Empty && Label is null && PriceCents is null && Revision > 0,
         _ => false

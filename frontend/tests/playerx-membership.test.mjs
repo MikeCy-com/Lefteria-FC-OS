@@ -18,7 +18,8 @@ test('a signup retains the full challenge across a resend without changing a log
   assert.deepEqual(a,{kind:'signup',body:{first_name:'Μαρία',last_name:'Κ.',birthday:data.birthday,phone:'+35799000001'}});
   assert.deepEqual(prepareChallenge('00357 (99) 000001'),{kind:'phone',body:{phone:a.body.phone}});
   assert.equal(phoneNumber('+44 7000 000 111'),'+447000000111');
-  for(const s of ['+0035799000001','555','++35799000001','+357🍎00000000','001234567890123456'])assert.equal(phoneNumber(s),null);
+  assert.equal(phoneNumber('0044 7000 000 111'),'+447000000111');
+  for(const s of ['+12345678','0012345678','+357 00000','+0035799000001','555','++35799000001','+357🍎00000000','001234567890123456'])assert.equal(phoneNumber(s),null);
   for(const bad of [{birthday:'2017-02-29'},{birthday:'2090-10-19'},{first:' '},{last:'a\u0000b'}])
     assert.equal(typeof prepareChallenge('99000001',{...data,...bad},'2026-12-29'),'string');
   const source=readFileSync(new URL('../src/lib/playerx/PlayerXSignIn.svelte',import.meta.url),'utf8');
@@ -38,7 +39,7 @@ test('EUR draft parsing keeps integer cents and rejects ambiguous or invalid pri
   for(const [text,value] of [['1',100],['12,5',1250],['9.99',999],['10000,00',1000000],['16.04',1604]])
     assert.equal(parseEuro(text),value);
   for(const text of ['','1e3','1.001','0.99','10,00.1','10000.01','-10','01,50','1 000,00'])assert.equal(parseEuro(text),null);
-  for(const text of ['','x','<bad>','two\nlines','ab\u202ecd','x'.repeat(65)])assert.equal(validLabel(text),false);
+  for(const text of ['','x','⚽','🎯','<bad>','two\nlines','ab\u202ecd','x'.repeat(65)])assert.equal(validLabel(text),false);
   for(const change of [{price_cents:1491},{version:6},{label:'New'},{id:request.id}])
     assert.notEqual(intent(offer),intent({...offer,...change}));
 });

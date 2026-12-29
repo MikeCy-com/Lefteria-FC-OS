@@ -8,14 +8,19 @@ export function phoneNumber(value: string) {
   const clean = value.replace(/[ ()-]/g, '');
   if (!/^\+?[0-9]+$/.test(clean) || clean.startsWith('+00') || value.length > 80) return null;
   let digits = clean.replace(/^(?:\+|00)/, '');
-  if (digits.length === 8) digits = '357' + digits;
+  // The shared SMS parser treats any eight digits as local. Never let it
+  // silently change the destination when an international prefix was typed.
+  if (digits.length === 8) {
+    if (clean !== digits) return null;
+    digits = '357' + digits;
+  }
   return /^[1-9][0-9]{7,14}$/.test(digits) ? '+' + digits : null;
 }
 
 export function prepareChallenge(raw: string, signup?: { first: string; last: string; birthday: string },
   today = new Date().toISOString().slice(0, 10)): Challenge | string {
   const phone = phoneNumber(raw);
-  if (!phone) return 'Έλεγξε τον αριθμό κινητού και τον κωδικό χώρας.';
+  if (!phone) return 'Γράψε 8 ψηφία για Κύπρο ή τον πλήρη αριθμό με κωδικό χώρας.';
   if (!signup) return { kind: 'phone', body: { phone } };
   const first_name = signup.first.trim(), last_name = signup.last.trim(), birthday = signup.birthday;
   if ([first_name, last_name].some(name => !name || name.length > 60 || /\p{Cc}/u.test(name)))

@@ -35,7 +35,7 @@ export const stamp=(date:string)=>dates.format(new Date(date));
 const number=(n:unknown,min=1,max=Number.MAX_SAFE_INTEGER):n is number=>
   typeof n==='number'&&Number.isSafeInteger(n)&&n>=min&&n<=max;
 export const validLabel=(s:unknown):s is string=>typeof s==='string'&&s.trim()===s&&
-  s.length>=2&&s.length<=64&&!/[\p{Cc}\p{Cf}<>]/u.test(s);
+  Array.from(s).length>=2&&s.length<=64&&!/[\p{Cc}\p{Cf}<>]/u.test(s);
 const validDate=(s:unknown)=>typeof s==='string'&&Number.isFinite(Date.parse(s));
 const school=(s:unknown)=>typeof s==='string'&&/^PX-[A-F0-9]{12}$/.test(s);
 const priced=(v:Offer|Ticket)=>!!v&&typeof v.id==='string'&&
