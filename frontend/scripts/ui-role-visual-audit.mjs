@@ -10,7 +10,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
-import { primaryTabs, desktopSecondaryTabs, canComposePost } from '../src/lib/mobile/navigation.ts';
+import { clubPrimaryTabs, clubTab, desktopSecondaryTabs } from '../src/lib/mobile/navigation.ts';
+import { mobileSectionGroups } from '../src/lib/mobile/section-directory.ts';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const auditRoute = path.join(frontend, 'src', 'routes', 'visual-role-audit');
@@ -20,6 +21,20 @@ assert.ok(artifacts, 'Set LEFTERIA_UI_ARTIFACTS to an isolated CI artifact direc
 assert.ok(!existsSync(auditRoute), 'Refusing to overwrite an existing application route.');
 assert.ok(path.resolve(auditRoute).startsWith(path.resolve(frontend, 'src', 'routes') + path.sep));
 const roles = ['parent', 'player', 'coach', 'fan', 'management'];
+// The club shell presents the directory first and then sections in reading order.
+// Check the complete authorized set independently of grouping, including duplicates.
+function clubMenu(role) {
+  const primary=clubPrimaryTabs(role);
+  const secondary=desktopSecondaryTabs(role).filter(tab=>clubTab(tab) && !primary.includes(tab));
+  const grouped=mobileSectionGroups(role,'desktop').flatMap(group=>group.tabs)
+    .filter(tab=>clubTab(tab) && !primary.includes(tab));
+  const ordered=['more',...grouped];
+  assert.deepEqual([...ordered].sort(),[...secondary].sort(),role+' grouped destinations');
+  const all=[...primary,...ordered];
+  assert.equal(new Set(all).size,all.length,role+' duplicate destination');
+  assert.ok(all.every(tab=>!['social','reels','gamehub','predict'].includes(tab)),role+' FootVers-only destination');
+  return {primary,ordered,all};
+}
 const viewports = [
   {name:'small-phone',width:320,height:640},
   {name:'phone',width:390,height:844},
@@ -104,7 +119,8 @@ try {
       const actualTabs=await page.locator('[data-testid^="bottom-tab-"]').evaluateAll(
         buttons=>buttons.map(button=>button.getAttribute('data-testid')?.replace('bottom-tab-',''))
       );
-      if(JSON.stringify(actualTabs)!==JSON.stringify(primaryTabs(role)))
+      const menu=clubMenu(role);
+      if(JSON.stringify(actualTabs)!==JSON.stringify(menu.primary))
         failures.push(prefix+': primary tabs differ from permitted role navigation');
       const wide=viewport.width>=1024;
       const dimensions=await page.evaluate(()=>{
@@ -122,9 +138,8 @@ try {
         failures.push(prefix+': compact viewport must retain bottom navigation');
       const active=await page.locator('[data-testid^="bottom-tab-"][aria-current="page"]').count();
       if(active!==1)failures.push(prefix+': expected exactly one active navigation tab');
-      const composer=await page.getByTestId('mobile-create-post').count();
-      if(composer!==(canComposePost(role)?1:0))
-        failures.push(prefix+': post composer displayed for wrong role');
+      const otherControls=page.locator('[data-testid="mobile-create-post"],[data-testid="role-switcher"],[data-testid^="switch-role-"],[data-testid^="profile-switch-role-"]');
+      assert.equal(await otherControls.count(),0,prefix+' no account switching or FootVers composer in the club shell');
 
       // Keyboard entry should expose a usable skip link before the rest of the shell.
       await page.keyboard.press('Tab');
@@ -141,7 +156,7 @@ try {
         await drawer.waitFor({state:'visible'});
         const links=await drawer.locator('[data-testid^="drawer-tab-"]').evaluateAll(
           elements=>elements.map(el=>el.dataset.testid.slice('drawer-tab-'.length)));
-        assert.deepEqual(links,[...primaryTabs(role),...desktopSecondaryTabs(role)],prefix+' menu destinations');
+        assert.deepEqual(links,menu.all,prefix+' menu destinations');
         const box=await drawer.boundingBox();
         assert.ok(box && box.x===0 && box.width<=viewport.width,prefix+' left drawer fits');
         if(viewport.name==='phone')await page.screenshot({path:path.join(artifacts,role+'-drawer.png')});
@@ -157,6 +172,9 @@ try {
         assert.ok(await menuTrigger.evaluate(el=>el===document.activeElement),prefix+' returns focus on close');
       }else{
         const nav=page.getByTestId('bottom-nav');
+        const desktop=await nav.locator('[data-testid^="desktop-tab-"]').evaluateAll(
+          elements=>elements.map(el=>el.dataset.testid.slice('desktop-tab-'.length)));
+        assert.deepEqual(desktop,menu.ordered,prefix+' desktop grouped destinations');
         const crest=await nav.locator('.rail-brand img').boundingBox();
         const first=await nav.locator('[data-testid^="bottom-tab-"]').first().boundingBox();
         assert.ok(crest && first && crest.y+crest.height<=first.y,prefix+' brand above side menu');
@@ -168,39 +186,16 @@ try {
         assert.equal(await search.inputValue(),'');
       }
 
-      // Role switch must be limited to the supplied verified choice and close with Escape.
-      const trigger=page.getByTestId('role-switcher');
-      await trigger.focus();
-      await page.keyboard.press('Enter');
-      const selected=page.getByTestId('switch-role-'+role);
-      try { await selected.waitFor({state:'visible',timeout:3000}); }
-      catch {
-        const state=await page.evaluate(()=>({expanded:document.querySelector('[data-testid="role-switcher"]')?.getAttribute('aria-expanded'),
-          menu:document.querySelector('[data-testid^="switch-role-"]')?.parentElement?.textContent?.trim()??null}));
-        failures.push(prefix+': role switch failed to open '+JSON.stringify(state));
-        await page.close();
-        continue;
-      }
-      const choices=await page.locator('[data-testid^="switch-role-"]').count();
-      if(choices!==1)failures.push(prefix+': unverified alternative identity visible');
-      if(await trigger.getAttribute('aria-expanded')!=='true')
-        failures.push(prefix+': role switcher does not announce expanded state');
-      const menuFocused=await selected.evaluate(button=>button===document.activeElement);
-      if(!menuFocused)failures.push(prefix+': role choice does not receive keyboard focus');
-      await page.keyboard.press('Escape');
-      if(await trigger.getAttribute('aria-expanded')!=='false')
-        failures.push(prefix+': Escape did not close role switcher');
-      if(!await trigger.evaluate(button=>button===document.activeElement))
-        failures.push(prefix+': Escape did not restore trigger focus');
-      if(await page.locator('[data-testid^="switch-role-"]').count()!==0)
-        failures.push(prefix+': hidden role choice remains in DOM after dismissal');
-      if(canComposePost(role)){
-        await page.getByTestId('mobile-create-post').click();
-        await page.getByTestId('composer-unavailable').waitFor({state:'visible'});
-        if(!await page.getByText('Η δημιουργία αναρτήσεων δεν είναι ακόμη διαθέσιμη στην εφαρμογή.').isVisible())
-          failures.push(prefix+': composer must explain that posting is unavailable');
-        await page.getByTestId('composer-back').click();
-        await page.getByTestId(role==='parent'?'parent-dashboard-home':role+'-dashboard-home').waitFor({state:'visible'});
+      // Roles are chosen at sign-in. Exercise both current header actions with a keyboard.
+      for(const action of ['profile','notifications']){
+        const trigger=page.getByTestId('mobile-'+action);
+        assert.ok(await trigger.isVisible(),prefix+' '+action+' visible');
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+        await page.locator('[data-preview-action="'+action+'"]').waitFor({state:'attached'});
+        assert.ok(await trigger.evaluate(button=>button===document.activeElement),prefix+' '+action+' keyboard focus');
+        assert.equal(await otherControls.count(),0,prefix+' no alternate identity or posting action');
+        assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'),role);
       }
       await page.close();
     }

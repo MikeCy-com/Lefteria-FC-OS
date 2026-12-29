@@ -250,6 +250,9 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
       const waitPending=async(queue,count)=>{for(let i=0;i<200&&queue.length<count;i++)await new Promise(resolve=>setTimeout(resolve,25));assert.ok(queue.length>=count,'Expected deferred response '+count);};
       const deliver=async(entry,json,status=200)=>{await entry.route.fulfill({status,json});entry.resolve();};
       const settled=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      // Finish the previous document before installing the deferred feed handler.
+      // A late composer refresh must never consume the next navigation's first response.
+      await page.goto('about:blank');
       await page.route(feedPattern,route=>hold(pendingFeed,route));
       await page.goto(origin+'/app?tab=home&channel=community&view=mine');
       await waitPending(pendingFeed,1);
