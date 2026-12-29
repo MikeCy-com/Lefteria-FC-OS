@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {updateNotices,readNotices,type PracticeNotice} from './practice-notices.ts';
   import {onMount} from 'svelte';
   import MobileFootballIqScene from '../mobile/components/MobileFootballIqScene.svelte';
   import {practiceScenario,PRACTICE_STEP_MS as step,type PracticeGait} from '../mobile/football-iq-practice.ts';
@@ -24,13 +25,17 @@
   let current=$state.raw(live.current);
   let image=$state.raw(live.frames[0]);
   let tuning=$state<FieldTuning>({...defaults}),temporary=$state(false);
+  let inbox=$state.raw<PracticeNotice[]>([]);
+  let momentOrigin=$state(0);
+  const unread=$derived(inbox.filter(n=>!n.read).length);
   let original=$state.raw<{
+    inbox:PracticeNotice[];
     run:PracticeTake;recording:PracticeTake;decision:number;at:number;isolate:number|null;
     showcase:boolean;rate:number;repeat:boolean;manual:boolean;camera:FootballCamera;
     lastAction:string;lastActionTime:number;
   }|null>(null);
   let view=$state<'ready'|'live'|'paused'|'over'|'replay'>('ready');
-  let panel=$state<'help'|'actions'|null>(null),large=$state(false),fallback=$state(false);
+  let panel=$state<'help'|'actions'|'notices'|null>(null),large=$state(false),fallback=$state(false);
   let field=$state<MobileFootballIqScene>(),container=$state<HTMLElement>();
   let controller:ReturnType<typeof bindField>|undefined;
   let feedback=$state.raw<FieldFeedback|null>(null);
@@ -80,7 +85,7 @@
   }
   function pause(){stop();if(view==='live')view='paused';}
   function reset(){
-    stop();original=null;recording=live=createPracticeTake(scenario);
+    stop();original=null;inbox=[];recording=live=createPracticeTake(scenario);
     current=live.current;image=live.frames[0];
     view='ready';tape=[];chosen=11;lastAction='';lastActionTime=-Infinity;
     at=0;panel=null;showcase=false;isolate=null;
@@ -96,8 +101,8 @@
     stop();
     // Only one alternate run is retained. The source stays frozen even
     // when the learner watches the new run or retries the same touch.
-    original??={run:live,recording,decision:point,at,isolate,showcase,rate,repeat,manual,camera,lastAction,lastActionTime};
-    recording=live=branch;current=branch.current;image=branch.frames[0];
+    original??={inbox,run:live,recording,decision:point,at,isolate,showcase,rate,repeat,manual,camera,lastAction,lastActionTime};
+    inbox=[];recording=live=branch;current=branch.current;image=branch.frames[0];
     tape=[];view='ready';panel=null;isolate=null;showcase=false;repeat=false;at=0;
     lastAction='';lastActionTime=-Infinity;
   }
@@ -105,7 +110,7 @@
     if(!original)return;
     stop();
     const saved=original;original=null;
-    live=saved.run;current=live.current;recording=saved.recording;
+    inbox=saved.inbox;live=saved.run;current=live.current;recording=saved.recording;
     tape=recording.frames.slice();panel=null;view='replay';
     ({showcase,rate,repeat,manual,camera,isolate,lastAction,lastActionTime}=saved);
     seek(saved.at);
@@ -126,6 +131,7 @@
       gait:autoPace?moving?.gait??pace:pace,close:close||!!moving?.close,target:cmd?.target,
       power:cmd?.power??power/100,aim:{x:scenario.width,y:cmd?.aim??scenario.height/2+aim}});
     const fresh=live.frames.at(-1)!;
+    inbox=updateNotices(inbox,live.frames[0].at,fresh.at,current.practice.event);
     if(current.practice.event){
       lastAction=eventNames[current.practice.event];lastActionTime=fresh.at;
       if(current.carrier!==null)buffered=null;
@@ -198,13 +204,18 @@
       instance.destroy();controller=undefined;
     }};
   }
-  function review(example=false,finish=false){
+  function review(example=false,finish=false,focus?:number){
     stop();showcase=example;manual=false;isolate=null;repeat=false;
     recording=example?practiceDemonstration():live;
     tape=recording.frames.slice();
     if(tape.length<2){returnLive();return;}
     view='replay';rate=reduced?.5:0;at=finish?Math.max(first,end-4700):first;panel=null;
-    runFilm();
+    if(focus===undefined)runFilm();else selectEvent(focus);
+  }
+  function focusNotice(ms:number){
+    if(showcase||!inbox.some(n=>n.at===ms))return;
+    inbox=readNotices(inbox,ms);
+    review(false,false,ms);
   }
   function runFilm(){
     if(rolling){playback.stop();rolling=false;return;}
@@ -224,9 +235,10 @@
     stop();image=live.frames.at(-1)!;tape=[];showcase=false;panel=null;
     view=current.finished?'over':started?'paused':'ready';
   }
-  function showPanel(next:'help'|'actions'){
+  function showPanel(next:'help'|'actions'|'notices'){
     if(panel===next){panel=null;return;}
     pause();
+    if(next==='notices')momentOrigin=live.frames[0].at;
     panel=next;
   }
   function setCamera(id:string){
@@ -272,6 +284,15 @@
           </select>
         </label>
       {/if}
+      {#if !showcase&&inbox.length}
+        <button class="bell" onclick={()=>showPanel('notices')} aria-expanded={panel==='notices'}
+          aria-label={'Στιγμές προπόνησης · '+unread+(unread===1?' νέα':' νέες')} title="Στιγμές προπόνησης">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20a2 2 0 0 0 4 0"/>
+          </svg>
+          {#if unread}<b>{unread}</b>{/if}
+        </button>
+      {/if}
       <button onclick={()=>showPanel('help')} aria-expanded={panel==='help'} aria-label="Οδηγίες χειρισμού" title="Οδηγίες χειρισμού">?</button>
       <button aria-pressed={large} aria-label={large?'Έξοδος από μεγάλη προβολή':'Μεγάλη προβολή'} title="Μεγάλη προβολή" onclick={()=>{release();large=!large;}}>
         <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d={large?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6'}/></svg>
@@ -312,9 +333,19 @@
     </MobileFootballIqScene>
     {#if panel}
       <article>
-        <div class="title"><h3>{panel==='help'?'Χειρισμός':'Επιλογές παιχνιδιού'}</h3>
+        <div class="title"><h3>{panel==='help'?'Χειρισμός':panel==='notices'?'Στιγμές προπόνησης':'Επιλογές παιχνιδιού'}</h3>
           <button onclick={()=>panel=null} aria-label="Κλείσιμο">×</button></div>
-        {#if panel==='help'}
+        {#if panel==='notices'}
+          <p>Πάτησε μια ενέργεια για να δεις τη στιγμή της επαφής στην επανάληψη.</p>
+          <div class="moments">
+            {#each inbox as item (item.at)}
+              <button class:new={!item.read} onclick={()=>focusNotice(item.at)}>
+                {item.label} <time>{time(item.at-momentOrigin)}</time>
+              </button>
+            {/each}
+            {#if unread}<button onclick={()=>inbox=readNotices(inbox)}>Όλες αναγνωσμένες</button>{/if}
+          </div>
+        {:else if panel==='help'}
           <p>Χρησιμοποίησε το δάχτυλο ή το ποντίκι.</p>
           <dl>
             <dt>Κίνηση</dt><dd>Σύρε τον παίκτη με τον πράσινο κύκλο. Μικρή κίνηση για κοντρόλ, μεγαλύτερη για τρέξιμο ή σπριντ. Άλλαξε κατεύθυνση χωρίς να αφήσεις τον παίκτη.</dd>
@@ -439,6 +470,13 @@
   button{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
   .tools button,button:has(>svg:only-child):not(.demo){padding:8px}
   .tools button{font-size:1.15rem}
+  .bell{position:relative}
+  .bell b{position:absolute;top:-3px;right:-3px;background:var(--lf-accent);color:var(--lf-on-accent);border-radius:1rem;font-size:.75rem;min-width:18px;line-height:18px}
+  .moments{display:grid;gap:6px}
+  .moments button{justify-content:space-between}
+  .moments .new{color:var(--lf-accent);border-color:var(--lf-brand-edge)}
+  @container(max-width:455px){header:has(.bell):has(.branch) .identity{display:none}}
+  @container(max-width:365px){header:has(.bell) .identity{display:none}header:has(.bell) .tools{gap:2px}}
   .camera{padding:0 0 0 12px;gap:4px}
   .camera select{max-width:157px;min-height:42px;border:0;padding-left:4px}
   button:hover:not(:disabled),button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--lf-accent);outline-offset:1px}

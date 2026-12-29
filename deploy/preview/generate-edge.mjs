@@ -91,6 +91,8 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/playerx/agents/{agent}/runs'],
   ['get','/api/admin/settings/providers/playerx'],
   ['put','/api/admin/settings/providers/playerx'],
+  ['get','/api/admin/settings/providers/playerx/plans'],
+  ['post','/api/admin/settings/providers/playerx/plans'],
   ['get','/api/admin/fan-reels'],['put','/api/admin/fan-reels/{id}'],
   ['post','/api/admin/fan-reels/{id}/publication'],['get','/api/admin/fan-reels/{id}/comments'],
   ['post','/api/admin/fan-reels/{id}/comments/{comment}'],

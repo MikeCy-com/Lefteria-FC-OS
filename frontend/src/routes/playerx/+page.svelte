@@ -13,6 +13,7 @@
   import PlayerXIntro from '../../lib/playerx/PlayerXIntro.svelte';
   import {claimIntro} from '../../lib/playerx/intro.ts';
   import PlayerXBrand from '../../lib/playerx/PlayerXBrand.svelte';
+  import MembershipCenter from '../../lib/playerx/MembershipCenter.svelte';
   import ExternalLessons from '../../lib/playerx/ExternalLessons.svelte';
   import PracticePitch from '../../lib/playerx/PracticePitch.svelte';
   import ReadingSchool from '../../lib/playerx/ReadingSchool.svelte';
@@ -21,6 +22,7 @@
   import type {PageProps} from './$types';
 
   let {data}:PageProps=$props();
+  let handling=$state(false);
   let identity=$state<Member|null>(null),receipt=$state<Subscription|null>(null);
   let busy=$state(true),error=$state(''),session=$state('');
   let opening=$state(false);
@@ -178,6 +180,12 @@
       <button onclick={logout}>Έξοδος</button>
     </header>
     <main class="school">
+      {#if !error&&identity?.role==='fan'&&receipt&&/^PX-[A-F0-9]{12}$/.test(identity.school_code)}
+        {#key session}
+          <MembershipCenter {session} {receipt} code={identity.school_code} bind:handling
+            onRefresh={()=>void validate(true)} onExpired={()=>{forget();busy=false;error='Η σύνδεσή σου έληξε.';}}/>
+        {/key}
+      {/if}
       {#if error}
         <p role="alert">{error}</p><button onclick={()=>void validate()}>Δοκιμή ξανά</button>
       {:else if controller&&identity&&canStudy}
@@ -229,7 +237,7 @@
         {:else}
           <MobileTrainingHub controller={engine} role={identity.role} schoolOnly onTaskActive={(open,pending)=>{task=open;answers=pending;}}/>
         {/if}
-      {:else}
+      {:else if !handling||receipt?.status!=='none'}
         <article class="app-surface">
           <h1>Συνδρομή PlayerX</h1>
           {#if receipt?.status==='parent_only'}<p>Η συνδρομή γονέα δεν καλύπτει τα μαθήματα παίκτη.</p>
@@ -242,7 +250,7 @@
             <p>Επικοινώνησε με τη γραμματεία για έλεγχο της συνδρομής σου.</p>
             {#if receipt?.methods.includes('payabl_sandbox')}<p>Η πληρωμή με κάρτα είναι διαθέσιμη μόνο για δοκιμές.</p>{/if}
           {/if}
-          <button onclick={()=>void validate()}>Ανανέωση κατάστασης</button>
+          {#if !identity?.school_code}<button onclick={()=>void validate()}>Ανανέωση κατάστασης</button>{/if}
         </article>
       {/if}
     </main>

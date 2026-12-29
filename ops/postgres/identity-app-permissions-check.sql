@@ -193,6 +193,7 @@ BEGIN
     THEN RAISE EXCEPTION 'training_hub_candidate_authority_exposed';
   END IF;
   IF EXISTS(SELECT 1 FROM unnest(ARRAY['identity.playerx_handoffs','identity.playerx_sessions','hub.playerx_payment_settings',
+        'hub.playerx_offers', 'hub.playerx_offer_events', 'hub.playerx_requests', 'hub.playerx_notices',
         'hub.playerx_members',
         'hub.playerx_access_events',
         'hub.playerx_agents',
@@ -204,6 +205,7 @@ BEGIN
       OR has_table_privilege(current_user,r.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
       OR has_any_column_privilege(current_user,r.name,'SELECT,INSERT,UPDATE,REFERENCES'))
     OR has_function_privilege(current_user,'identity.playerx_own_player(uuid,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_playerx_payments(text,integer,boolean)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.approve_playerx_handoff(uuid,bigint,uuid,text,timestamptz,text,text,bytea,bytea,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.redeem_playerx_handoff(text,text,bytea,bytea,text,bytea)','EXECUTE')
@@ -223,10 +225,12 @@ BEGIN
         'hub.playerx_enrolled()',
         'hub.playerx_bind_login()',
         'hub.playerx_units(uuid)',
+        'hub.playerx_current_offer()',
         'hub.approved_playerx_reading(text,text)',
         'hub.playerx_reader(text,bytea,boolean)',
         'hub.playerx_learner_row(uuid)']) f(name)
       WHERE has_function_privilege(current_user,f.name,'EXECUTE'))
+    OR NOT has_function_privilege(current_user,'hub.playerx_membership(text,bytea,boolean,text,uuid,uuid,integer,bigint,bigint)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.playerx_school_code(text,bytea)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.playerx_checkout_enabled()','EXECUTE')

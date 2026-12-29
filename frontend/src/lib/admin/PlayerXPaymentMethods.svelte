@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PlayerXPlans from './PlayerXPlans.svelte';
   import {onMount} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import type {components} from '../api/schema';
@@ -52,6 +53,7 @@
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if error}<p role="alert">{error}</p><button disabled={busy} class="admin-secondary" onclick={()=>void sync()}>Ανανέωση</button>{/if}
 </section>
+{#if record}<PlayerXPlans {onExpired}/>{/if}
 <style>
   section{display:grid;justify-items:start;gap:12px}
   h2,p{margin:0}p{line-height:1.55;max-width:75ch;color:var(--admin-muted)}

@@ -104,3 +104,24 @@ test('the 24 second boundary preserves momentum, pressure and spin without retai
   assert.equal(decisionPoint(demo.frames.filter(f=>f.at>=5300),5300,5300),null);
   assert.throws(()=>createFootballFilm(practiceScenario(),50).checkpoint(),/Free practice/);
 });
+
+import {updateNotices,readNotices} from '../src/lib/playerx/practice-notices.ts';
+
+test('practice notices jump to exact contacts and read state stays with the take',()=>{
+  const take=practiceDemonstration();
+  let items=[];
+  for(const sample of take.frames)items=updateNotices(items,0,sample.at,sample.frame.practice.event);
+  assert.deepEqual(items.map(({at,label})=>({at,label})),momentsOf(take.frames).reverse().map(({at,label})=>({at,label})));
+  const read=readNotices(items,items[0].at);
+  assert.equal(read.filter(n=>n.read).length,1);
+  assert.ok(items.every(n=>!n.read));
+  assert.ok(readNotices(read).every(n=>n.read));
+  assert.deepEqual(updateNotices([],1000,1000,'pass'),[]);
+  assert.deepEqual(updateNotices([],1000,1050,'switch'),[]);
+  assert.deepEqual(updateNotices(read,read[0].at+50,read[0].at+100,null),[]);
+  let many=[];
+  for(let i=1;i<=20;i++)many=updateNotices(many,0,i*50,'pass');
+  assert.equal(many.length,12);
+  assert.equal(many[0].at,1000);
+  assert.equal(updateNotices(many,0,1000,'pass'),many);
+});

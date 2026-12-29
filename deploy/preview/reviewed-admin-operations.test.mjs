@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,185);
+  assert.equal(guarded.length,187);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,168);
+  assert.equal(reviewed.size,170);
   assert.ok(reviewed.has('get|/api/admin/hub/playerx-progress'));
   assert.ok(reviewed.has('get|/api/admin/settings/providers/playerx'));
   assert.ok(reviewed.has('put|/api/admin/settings/providers/playerx'));
@@ -44,10 +44,28 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,185);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,187);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
+test('PlayerX pricing stays on the exact WebAdmin plans endpoint and outside school and mobile ingress',()=>{
+  const path='/api/admin/settings/providers/playerx/plans';
+  for(const [method,id] of [['GET','ReadPlayerXPlans'],['POST','ManagePlayerXPlans']]){
+    assert.equal(contract.paths[path][method.toLowerCase()].operationId,id);
+    assert.ok(permitted(method,path));
+    for(const bad of [path+'/',path+'/publish',path+'-public',path.replace('/admin/','/mobile/'),'/api/playerx/subscription/center'])
+      assert.equal(permitted(method,bad),false,bad);
+    for(const security of [[],[{MobileBearer:[]}],[{WebAdmin:[]},{}]]){
+      const changed=structuredClone(contract);
+      changed.paths[path][method.toLowerCase()].security=security;
+      assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+    }
+  }
+  for(const method of ['PUT','DELETE','PATCH'])assert.equal(permitted(method,path),false);
+  assert.ok(permitted('PUT','/api/admin/settings/providers/playerx'));
+  assert.ok(permitted('GET','/api/admin/settings/providers/playerx'));
+});
+
 test('school ingress has exact methods, learner IDs and managed topics',()=>{
   const root='/api/admin/playerx/';
   for(const [method,path] of [['GET','reading'],['PUT','reading'],['GET','agents'],['POST','agents/passing_decisions/runs'],

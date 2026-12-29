@@ -755,6 +755,7 @@ BEGIN
                   'hub.read_admin_playerx_reading(text,text)'::regprocedure,
                   'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)'::regprocedure,
                   'hub.playerx_catalog(text,text,text,text,text,text,integer)'::regprocedure,
+                  'hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean)'::regprocedure,
                   'hub.admin_playerx_payments(text,integer,boolean)'::regprocedure,
                   'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'hub.admin_training_school_player_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
