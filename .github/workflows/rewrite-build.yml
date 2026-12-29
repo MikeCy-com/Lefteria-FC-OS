@@ -32,11 +32,11 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '9.6.0'
       - name: Assemble debug watch application for staging
         run: gradle --no-daemon -p wear assembleDebug -PclubOrigin=https://srv1649602.hstgr.cloud:8443
       - name: Verify debug APK signature
-        run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs wear/build/outputs/apk/debug/*.apk'
+        run: '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs wear/build/outputs/apk/debug/*.apk'
       - name: Upload staging watch APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

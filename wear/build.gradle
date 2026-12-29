@@ -1,4 +1,4 @@
-plugins { id 'com.android.application' version '8.9.2' }
+plugins { id 'com.android.application' version '9.5.3' }
 
 def origin = providers.gradleProperty('clubOrigin').orElse('https://unconfigured.invalid').get()
 def uri = new URI(origin)
@@ -8,7 +8,8 @@ if (uri.scheme != 'https' || !uri.host || uri.userInfo || uri.query || uri.fragm
 
 android {
     namespace 'cy.lefteria.rotation'
-    compileSdk 35
+    compileSdk = 35
+    buildFeatures { resValues = true }
     defaultConfig {
         applicationId 'cy.lefteria.rotation'
         minSdk 30
