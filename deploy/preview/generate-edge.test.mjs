@@ -12,7 +12,12 @@ const permits = (document, method, path) => bearerRouteGroups(document).some(gro
 test('only the 220 explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
   assert.equal(operations.length, 220);
-  assert.equal(permits(contract, 'DELETE', '/api/mobile/footvers/world/scans'), false);
+  for (const [path, allowed] of [
+    ['/api/mobile/footvers/world/scans', ['GET', 'POST']]
+  ]) {
+    for (const method of ['GET','POST','PUT','PATCH','DELETE'])
+      assert.equal(permits(contract,method,path),allowed.includes(method),method+' '+path);
+  }
   assert.equal(permits(contract, 'GET', '/api/mobile/footvers/world/scans/withdraw'), false);
   assert.equal(permits(contract,'POST','/api/mobile/auth/playerx/authorize'),true);
   assert.equal(permits(contract,'GET','/api/playerx/auth/me'),false);
@@ -21,8 +26,6 @@ test('only the 220 explicitly reviewed Mobile operations receive Bearer routing'
     ['POST','/api/mobile/footvers/authorize'],
     ['GET','/api/mobile/fan-community/social/activity'],
     ['POST','/api/mobile/footvers/world/presence/stop'],
-    ['GET','/api/mobile/footvers/world/scans'],
-    ['POST','/api/mobile/footvers/world/scans'],
     ['POST','/api/mobile/footvers/world/scans/withdraw'],
     ['GET','/api/mobile/app/announcements'],
     ['GET','/api/mobile/family/children/child-1/teams'],
