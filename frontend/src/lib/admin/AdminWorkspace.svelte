@@ -44,6 +44,11 @@
 
 <AdminFrame {user} {busy} {onLogout}>
   <div class="admin-dashboard-body">
+    <nav class="admin-section-links" aria-label="Ενότητες επισκόπησης">
+      {#if showCalendar}<a href="#overview-calendar">Ημερολόγιο</a>{/if}
+      <a href="#overview-actions">Ενέργειες</a>
+      {#if organizations.length}<a href="#overview-metrics">Στοιχεία</a>{/if}
+    </nav>
     <div class="summary" class:paired={showCalendar}>
       <div class="today-panel">
         <header class="admin-dashboard-top" data-testid="admin-dashboard-heading">
@@ -71,7 +76,7 @@
         <AdminAssistant {user} onChange={()=>revision++} onDenied={onRefresh} onSaving={value=>saving=value}/>
       </div>
       {#if showCalendar}
-        <div class="agenda">
+        <div class="agenda admin-section-target" id="overview-calendar" tabindex="-1" role="group" aria-label="Ημερολόγιο">
           {#key today}<AdminDashboardCalendar {user} {revision} onDenied={onRefresh}/>{/key}
         </div>
       {/if}
@@ -80,7 +85,7 @@
     </div>
     {#if role!=='coach' || !showCalendar}<AdminRoleWorkboard {user}/>{/if}
     {#if organizations.length}
-      <section class="admin-dashboard-metrics" aria-label="Επιβεβαιωμένα στοιχεία οργανισμών">
+      <section class="admin-dashboard-metrics admin-section-target" id="overview-metrics" tabindex="-1" aria-label="Επιβεβαιωμένα στοιχεία οργανισμών">
         {#each organizations as organization (organization)}
           <AdminClubMetrics {user} {organization} {revision}
             groupsHref={football?.find(link=>link.id===(organization==='lefteria_fc'?'first-team':'academy'))?.href}/>

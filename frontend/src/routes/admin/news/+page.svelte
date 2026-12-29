@@ -276,7 +276,7 @@
           </section>
         {/if}
         {#if !unavailable && !loading && total > pageSize}
-          <nav class="admin-news-pagination" aria-label="Σελίδες άρθρων">
+          <nav class="admin-pager admin-news-pagination" aria-label="Σελίδες άρθρων">
             <button type="button" class="admin-secondary" disabled={offset === 0 || $auth.busy}
               onclick={() => { offset = Math.max(0, offset - pageSize); }}>Προηγούμενη</button>
             <span>Σελίδα {Math.floor(offset / pageSize) + 1} / {Math.ceil(total / pageSize)}</span>
