@@ -197,7 +197,7 @@
                 : 'Χωρίς ανάθεση'}</span>
               {#if owner==='lefteria_fc_academy'}
                 {#key JSON.stringify([actorId,owner,coach.id])}
-                  <AdminAcademyCoachPhotoPanel staffId={coach.id} {actorId}/>
+                  <AdminAcademyCoachPhotoPanel staffId={coach.id} {actorId} {onExpired} {onRevoked}/>
                 {/key}
               {/if}
               {#if editing===coach.id}
