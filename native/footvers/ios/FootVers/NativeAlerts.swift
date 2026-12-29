@@ -75,6 +75,8 @@ struct NativeAlertPreferences: View {
     @State private var destination: MemberPanel?
     @State private var notice: String?
     @State private var denied = false
+    @State private var permission: String?
+    @State private var registered: Bool?
     @State private var job: Task<Void, Never>?
     @State private var operation = UUID()
 
@@ -96,22 +98,29 @@ struct NativeAlertPreferences: View {
                 }.disabled(editing || job != nil)
                 Section("Αυτή η συσκευή") {
                     Text("Θα εμφανίζεται μόνο μια γενική ειδοποίηση του FootVers, χωρίς ονόματα, κείμενο μηνύματος ή τοποθεσία.")
-                    if let choices {
-                        if !choices.available {
-                            Text("Η υπηρεσία ειδοποιήσεων δεν είναι διαθέσιμη αυτή τη στιγμή.")
-                        }
+                    if let permission {
+                        LabeledContent("Άδεια iOS", value: permission)
+                    }
+                    if let registered {
+                        LabeledContent("Εγγραφή στην Apple", value: registered ? "Υπάρχει" : "Δεν επιβεβαιώθηκε")
+                    }
+                    if job == nil {
+                        LabeledContent("Υπηρεσία FootVers", value: choices.map { $0.available ? "Διαθέσιμη" : "Μη διαθέσιμη" } ?? "Άγνωστη")
+                    }
+                    if let choices, job == nil {
                         if choices.subscribed {
                             Text("Αποθηκευμένες επιλογές σύνδεσης")
                             if choices.messages { Label("Μηνύματα", systemImage: "message") }
                             if choices.meetups { Label("Προσκλήσεις σε συναντήσεις", systemImage: "calendar") }
-                            Text("Οι αποθηκευμένες επιλογές δεν επιβεβαιώνουν ότι η συσκευή λαμβάνει ειδοποιήσεις.")
-                                .font(.footnote)
                         } else { Text("Δεν υπάρχουν αποθηκευμένες επιλογές.") }
                     }
+                    Text("Η εγγραφή στην Apple και οι επιλογές του λογαριασμού δεν επιβεβαιώνουν παράδοση σε αυτή τη συσκευή.")
+                        .font(.footnote)
                     if let notice { Text(notice).foregroundStyle(gold) }
                     if job != nil { ProgressView("Επικοινωνία…") }
-                    if denied {
+                    if denied && job == nil {
                         Button("Ρυθμίσεις ειδοποιήσεων iOS") {
+                            guard current(operation) else { return }
                             if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                                 UIApplication.shared.open(url)
                             }
@@ -175,11 +184,30 @@ struct NativeAlertPreferences: View {
         return stored == token
     }
 
+    private func inspectDevice(_ settings: UNNotificationSettings) {
+        registered = UIApplication.shared.isRegisteredForRemoteNotifications
+        denied = false
+        switch settings.authorizationStatus {
+        case .notDetermined:
+            permission = "Δεν ζητήθηκε ακόμη"
+        case .denied:
+            permission = "Αποκλεισμένη"
+            denied = true
+        case .authorized where settings.alertSetting == .enabled:
+            permission = "Επιτρέπεται η εμφάνιση"
+        default:
+            permission = "Περιορισμένη"
+            denied = true
+        }
+    }
+
     private func run(_ action: Action) {
         guard job == nil else { return }
         let id = UUID()
         operation = id
         notice = nil
+        permission = nil
+        registered = nil
         denied = false
         job = Task { @MainActor in
             defer { if operation == id { job = nil } }
@@ -202,6 +230,7 @@ struct NativeAlertPreferences: View {
                     let settings = await center.notificationSettings()
                     guard current(id) else { return }
                     guard allowed, settings.authorizationStatus == .authorized, settings.alertSetting == .enabled else {
+                        inspectDevice(settings)
                         denied = true
                         notice = "Το iOS δεν επιτρέπει ειδοποιήσεις. Άλλαξε τις ρυθμίσεις και αποθήκευσε ξανά."
                         return
@@ -232,6 +261,7 @@ struct NativeAlertPreferences: View {
                 case ClientFailure.invalidSession:
                     model.failure(error)
                     dismiss()
+                    return
                 case ClientFailure.conflict:
                     notice = "Οι επιλογές άλλαξαν ή η συσκευή συνδέεται ήδη με άλλο λογαριασμό. Κάνε ανανέωση."
                 case DeviceRequestFailure.waitingForApple:
@@ -242,6 +272,10 @@ struct NativeAlertPreferences: View {
                         : "Η υπηρεσία ή η συσκευή δεν ανταποκρίθηκε. Κάνε ανανέωση και δοκίμασε ξανά."
                 }
             }
+            // Read-only, including during an outage. Only Save requests authorization.
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            guard current(id) else { return }
+            inspectDevice(settings)
         }
     }
 }
