@@ -30,7 +30,10 @@ export function directReplay(events:readonly Moment[],at:number):Direction{
     const window=smooth((age+(kick?395:240))/(kick?310:175))*smooth(((shot?470:330)-age)/(shot?320:230));
     speed=Math.min(speed,1-(1-floor)*window);
     if(kick){
-      if(age>=-470&&age<(shot?145:245))camera='touchline';
+      // Skip a broadcast flash between two closely spaced touches.
+      const linked=kind==='pass'&&age>=245&&age<570&&events.some(next=>
+        next.at>event.at&&next.at-event.at<805&&(next.action==='receive'||next.action==='first-touch'));
+      if(age>=-470&&(age<(shot?145:245)||linked))camera='touchline';
       else if(age>0)camera=shot?'goal':kind==='cross'?'broadcast':'follow';
     }else if(age>=-245&&age<365){
       camera='touchline';

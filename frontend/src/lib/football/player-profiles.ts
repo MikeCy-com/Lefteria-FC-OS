@@ -50,12 +50,16 @@ export function playerProfiles(geometry:BufferGeometry,slots:Uint8Array){
     }else if(slot!==8&&y>1.17&&y<1.485){
       const shoulder=Math.sin(Math.PI*(y-1.17)/.315)**2;
       strong.setXYZ(i,x*(1+.058*shoulder),y,z*(1+.076*shoulder));
+    }else if(slot===2&&y>.92&&y<=1.17){
+      const rib=ease(.93,1.07,y)*(1-ease(1.105,1.17,y));
+      strong.setXYZ(i,x*(1+.044*rib),y,z*(1+.042*rib));
     }else if(slot===0&&y>.85&&y<=1.17){
       const arm=Math.sin(Math.PI*(y-.85)/.32)**2;
       strong.setXYZ(i,x+(x-Math.sign(x)*.216)*.15*arm,y,z*(1+.16*arm));
     }else if(((slot===0&&y<.745)||slot===4||slot===5)&&y>.13&&y<.93){
       const calf=Math.sin(Math.PI*(y-.13)/.8)**2;
-      strong.setXYZ(i,x+(x-Math.sign(x)*.101)*.075*calf,y,z*(1+.085*calf));
+      const volume=calf*(1-ease(.77,.91,y));
+      strong.setXYZ(i,x+(x-Math.sign(x)*.101)*.102*volume,y,z*(1+.109*volume));
     }
   }
   geometry.morphAttributes.position=[swept,coils,strong];

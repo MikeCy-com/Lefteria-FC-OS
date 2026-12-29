@@ -36,6 +36,88 @@ function shade(slot:number,x:number,y:number,z:number){
   return 1;
 }
 
+/** Cloth and volume are fitted just once in bind space. Use the same
+ * displacement at coincident panel edges, including split UV vertices. */
+function fitPanels(geometry:BufferGeometry,slots:Uint8Array,colours:Uint8Array){
+  const p=geometry.getAttribute('position');
+  const indices=geometry.getAttribute('skinIndex'),weights=geometry.getAttribute('skinWeight');
+  for(let i=0;i<p.count;i++){
+    const slot=slots[i],x=p.getX(i),y=p.getY(i),z=p.getZ(i),ax=Math.abs(x),side=Math.sign(x);
+    let shade=1;
+    if(slot===2||slot===3){
+      // A straight fall from the lower ribs to the waistband, with cloth
+      // gathering on the flanks rather than clinging to the abdomen.
+      const centre=1-ease(.152,.216,ax),upper=1-ease(1.34,1.457,y);
+      const rib=bell(y-1.255,.122),waist=bell(y-1.103,.103),hem=1-ease(.926,1.04,y);
+      const front=ease(.01,.12,z);
+      const pull=ease(.035,.145,ax)*bell(y-1.07,.116)*ease(.92,.97,y);
+      const diagonal=y+.34*ax-.1*x+.008*Math.sin(32*x);
+      const folds=Math.sin(93*diagonal)+.45*Math.sin(141*(y-.23*x));
+      const pleat=.0048*pull*folds;
+      const seam=bell(y-.933,.012);
+      const sleeve=ease(.153,.222,ax)*bell(y-1.31,.102);
+      const width=x*(1+centre*(.077*waist+.044*rib-.036*hem)+.013*seam)
+        +side*pleat+(x-side*.216)*.065*sleeve;
+      const depth=z*(1+.045*sleeve+.015*seam)+centre*upper*
+        (.012*waist*(1-front)-.016*bell(y-1.075,.23)-.012*front*rib+
+         .006*front*bell(y-1.315,.058)-.021*bell(y-1.075,.072)*(1-front));
+      p.setXYZ(i,width,y,depth+pleat*(z>0?1:-1));
+      shade=1-.18*pull*(.9-.59*folds)-.13*seam-.11*front*bell(y-1.231,.04)*centre;
+    }else if(slot===4&&y>.6){
+      const belt=ease(.804,.936,y),leg=1-belt;
+      const crease=leg*(.0038*Math.sin(74*x+16*y)+.0027*Math.sin(77*z+7*y));
+      const flare=bell(y-.725,.062);
+      p.setXYZ(i,x*(1-.087*belt)+side*crease*ease(.08,.15,ax)+.006*side*flare*ease(.09,.16,ax),
+        y-.02*ease(.897,.975,y),z*(1-.19*belt)+crease-.011*belt-.012*bell(y-.812,.062)*ease(.025,.134,z));
+      shade=1-.25*belt-.13*leg*(1+Math.sin(74*x+16*y));
+    }else if(slot===0&&y>.848&&y<1.244&&ax>.135){
+      // Biceps, extensor ridge, elbow and taper into the wrist.
+      const muscle=bell(y-1.188,.06),forearm=bell(y-1.018,.056);
+      const elbow=bell(y-1.095,.032),rim=ease(.85,.913,y)*(1-ease(1.215,1.244,y));
+      const volume=rim*(.175*muscle+.075*forearm-.042*elbow);
+      p.setXYZ(i,x+(x-side*.213)*volume,y,z*(1+volume)+rim*(.005*muscle-.006*elbow));
+      shade=1-.19*elbow*ease(.012,.049,z)-.1*forearm*(1-ease(.18,.22,ax));
+    }else if(slot===0&&y>.435&&y<.71){
+      // A patella in front of the joint, medial and lateral quadriceps at
+      // different heights, and a shallow crease behind the flexed knee.
+      const outside=ease(.071,.138,ax);
+      const quad=(1-outside)*bell(y-.561,.049)+outside*bell(y-.641,.072);
+      const knee=bell(y-.493,.035),front=ease(.008,.053,z),rim=ease(.435,.463,y)*(1-ease(.66,.707,y));
+      p.setXYZ(i,x+(x-side*.101)*rim*(.117*quad-.03*knee),y,
+        z+rim*((.009*knee+.007*quad)*front+(.006*knee-.009*quad)*(1-front)));
+      shade=1-.24*bell(y-.469,.019)*front-.2*knee*(1-front)-.12*quad*(1-outside);
+    }else if(slot===5){
+      const belly=bell(y-.337,.063),inside=1-ease(.078,.132,ax);
+      const rim=ease(.138,.214,y)*(1-ease(.39,.431,y));
+      const ridge=.003*bell(ax-.112,.028)*ease(.004,.036,z);
+      p.setXYZ(i,x-side*.003*belly*inside,y,z+rim*(ridge-.008*belly*inside));
+      shade=1-.13*inside*belly-.22*bell(y-.184,.014);
+    }
+    if(shade!==1)colours.fill(Math.round(colours[3*i]*Math.max(.5,Math.min(1,shade))),3*i,3*i+3);
+
+    // Keep the entire waistband inside the jersey when a high knee lifts.
+    // Fade thigh weights smoothly into the trunk across the seat. Both
+    // garments meet on the same transform, even during a twisting kick.
+    if((slot===4||slot===2)&&y>.718&&y<1.12){
+      const lock=ease(.718,.873,y);
+      let transferred=0,trunk=-1,empty=-1;
+      for(let j=4*i;j<4*i+4;j++){
+        const w=weights.array[j];
+        if(indices.array[j]===0&&(trunk<0||w>0))trunk=j;
+        else if(!w)empty=j;
+        else if(indices.array[j]===8||indices.array[j]===11){
+          transferred+=w*lock;weights.array[j]=w*(1-lock);
+        }
+      }
+      if(transferred){
+        const index=trunk>=0?trunk:empty;
+        if(index<0)throw Error('Missing waist influence');
+        indices.array[index]=0;weights.array[index]+=transferred;
+      }
+    }
+  }
+}
+
 /** Tailor the two shared bind meshes before skeleton binding. Distances are
  * metres in the rest pose. Both detail levels use the same anatomical regions. */
 export function shapeFootballer(geometry:BufferGeometry){
@@ -116,11 +198,17 @@ export function shapeFootballer(geometry:BufferGeometry){
   }
   // Recover light and shade on the tailored panels. At open cuts and split
   // UVs, retain the authored normal if the local triangle fan is incomplete.
+  fitPanels(geometry,slots,colours);
   const sourceNormals=normal.array.slice();
   geometry.computeVertexNormals();
   for(let i=0;i<position.count;i++){
     const x=sourceNormals[i*3],y=sourceNormals[i*3+1],z=sourceNormals[i*3+2];
-    if(slots[i]<2||slots[i]>=6||slots[i]===4&&position.getY(i)<.15||
+    const skin=slots[i]===0&&position.getY(i)<1.25;
+    if(skin&&normal.getX(i)*x+normal.getY(i)*y+normal.getZ(i)*z>.76){
+      const a=.38*x+.62*normal.getX(i),b=.38*y+.62*normal.getY(i),c=.38*z+.62*normal.getZ(i);
+      const length=Math.hypot(a,b,c);
+      normal.setXYZ(i,a/length,b/length,c/length);
+    }else if(slots[i]<2||slots[i]>=6||slots[i]===4&&position.getY(i)<.15||
        normal.getX(i)*x+normal.getY(i)*y+normal.getZ(i)*z<.65){
       normal.setXYZ(i,x,y,z);
     }

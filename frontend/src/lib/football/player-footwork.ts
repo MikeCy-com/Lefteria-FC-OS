@@ -7,6 +7,10 @@ import type {FootballPlayer} from './players.ts';
 export type FootballFootwork={
   dx:number;dz:number;pressure:number;ready:number;carrying:boolean;pressureSide?:number;
   load?:number;scan?:number;
+  /** Recorded free play only. No timing changes for the assessed controller. */
+  practice?:boolean;
+  backswing?:number;
+  receiveBoot?:{sign:number;reach:number;width:number;drop:number};
   strike?:'pass'|'cross'|'shot';control?:boolean;firstTouchSide?:number;exactDirection?:boolean;
   strikeFoot?:{sign:number;reach:number;width:number;plantX:number;plantZ:number};
 };

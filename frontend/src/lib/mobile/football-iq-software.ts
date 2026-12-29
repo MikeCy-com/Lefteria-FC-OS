@@ -6,11 +6,11 @@ import {footballGoal} from '../football/pitch-goal.ts';
 import {BALL_RADIUS} from '../football/ball-size.ts';
 import {createFootballAthletes,type FootballAthlete} from './football-iq-athlete.ts';
 import {createPlayerRaster} from './football-iq-raster.ts';
-import {poseRecordedPlayers} from './football-iq-film-pose.ts';
+import {poseRecordedPlayers,practiceCloseView} from './football-iq-film-pose.ts';
 import {practiceGround} from './football-iq-software-ground.ts';
 import {practiceCameraPose,scenarioToWorld} from './football-iq-input.ts';
 import {trainingHit} from './football-iq-picking.ts';
-import {guardTouchline,touchlineFocus} from './football-iq-tracking.ts';
+import {guardTouchline} from './football-iq-tracking.ts';
 import type {FootballCamera,FootballScene,FootballSceneOptions} from './football-iq-scene-types.ts';
 import type {PassingScenario} from './football-iq-engine.ts';
 import type {FilmFrame} from './football-iq-film.ts';
@@ -48,11 +48,10 @@ export function softwarePractice(canvas:HTMLCanvasElement,pitch:PassingScenario,
   function position(frame:FilmFrame){
     const owner=models.get(frame.frame.carrier??-1)?.group.position;
     let centre=models.get(frame.focus)!.group.position;
-    if(mode==='touchline')centre=touchlineFocus(temp,ball,owner);
-    else if(!owner&&mode!=='player')centre=ball;
-    const pose=practiceCameraPose(mode,pitch,{x:centre.x*100+pitch.width/2,y:centre.z*100+pitch.height/2},width/height,yaw,tilt);
+    if(!owner&&mode!=='player')centre=ball;
+    const pose=mode==='touchline'?practiceCloseView(frame,pitch,width/height,yaw,tilt):
+      practiceCameraPose(mode,pitch,{x:centre.x*100+pitch.width/2,y:centre.z*100+pitch.height/2},width/height,yaw,tilt);
     camera.position.copy(pose.position);look.copy(pose.target);
-    if(mode==='touchline'){const rise=Math.max(0,ball.y-1.08);look.y+=rise;camera.position.y+=rise*.8;}
     camera.aspect=width/height;camera.fov=pose.fov;camera.updateProjectionMatrix();
     if(mode!=='player'&&mode!=='tactical')guardTouchline(camera.position,look,ball,camera.aspect,pose.fov);
     camera.lookAt(look);camera.updateMatrixWorld();
@@ -158,7 +157,10 @@ export function softwarePractice(canvas:HTMLCanvasElement,pitch:PassingScenario,
       poseRecordedPlayers(frame,pitch,models,mode,selected,ball);
       position(frame);nets();shadows(frame);
       buffer.data.fill(0);depth.fill(Infinity);
-      for(const a of models.values())raster(a,camera,buffer,depth);
+      for(const a of models.values()){
+        const near=mode==='touchline'&&quality!=='economy'&&camera.position.distanceToSquared(a.group.position)<33;
+        raster(a,camera,buffer,depth,near);
+      }
       ink.putImageData(buffer,0,0);c.drawImage(layer,0,0);
       football(frame);
       if(interactive&&mode!=='touchline'&&mode!=='player'){

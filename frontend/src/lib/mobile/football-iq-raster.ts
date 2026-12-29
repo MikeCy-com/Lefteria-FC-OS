@@ -1,4 +1,4 @@
-/** Software presentation of the same low-detail rig used on the 3D pitch.
+/** Software presentation of the same two rig levels used on the 3D pitch.
  * Distances in the shared depth surface are positive metres along camera -Z. */
 import * as THREE from 'three';
 import type {FootballAthlete} from './football-iq-athlete.ts';
@@ -60,9 +60,9 @@ export function createPlayerRaster(){
   let bones=new Float32Array(0),pool=buffers(0);
   const corners=new Int32Array(4);
 
-  return function drawPlayer(model:FootballAthlete,camera:THREE.PerspectiveCamera,target:ImageData,depth:Float32Array){
+  return function drawPlayer(model:FootballAthlete,camera:THREE.PerspectiveCamera,target:ImageData,depth:Float32Array,nearDetail=false){
     if(!model.group.visible)return;
-    const mesh=model.distantMesh,geometry=mesh.geometry,index=geometry.index?.array;
+    const mesh=nearDetail?model.mesh:model.distantMesh,geometry=mesh.geometry,index=geometry.index?.array;
     if(!index)return;
     camera.updateMatrixWorld();
     model.group.updateMatrixWorld(true);

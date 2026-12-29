@@ -17,7 +17,7 @@ import {poseFootballPlayerMotion,selectFootballPlayerDetail} from '../football/p
 import {createBallTrack,createMatchRun,createPassBlend,guardTouchline,touchlineFocus,turnFootballer} from './football-iq-tracking.ts';
 import {createFootballPressure} from './football-iq-pressure.ts';
 import {trainingHit} from './football-iq-picking.ts';
-import {poseRecordedPlayers} from './football-iq-film-pose.ts';
+import {poseRecordedPlayers,practiceCloseView} from './football-iq-film-pose.ts';
 import type {FilmFrame} from './football-iq-film.ts';
 import {focusFootballPlayer} from '../football/player-pose.ts';
 import {createGroundContact} from '../football/ground-contact.ts';
@@ -85,22 +85,24 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     if(film&&(mode==='goal'||mode==='broadcast'||mode==='follow')&&ballCarrier===null){
       focus.x=ball.position.x*100+scenario.width/2;focus.y=ball.position.z*100+scenario.height/2;
     }
-    if(mode==='touchline'){
+    const closePractice=mode==='touchline'&&film?.controlled!=null;
+    if(mode==='touchline'&&!closePractice){
       // Keep the body steady through the dribble and track the actual ball
       // through flight. Replays can seek directly to a different owner.
       const owner=models.get(ballCarrier??-1);
       touchlineFocus(point,ball.position,owner?.group.position);
       focus.x=point.x*100+scenario.width/2;focus.y=point.z*100+scenario.height/2;
     }
-    const pose=(film?.controlled!=null?practiceCameraPose:footballCameraPose)(mode,scenario,focus,camera.aspect,yaw,pitch);
+    const pose=closePractice&&film?practiceCloseView(film,scenario,camera.aspect,yaw,pitch):
+      (film?.controlled!=null?practiceCameraPose:footballCameraPose)(mode,scenario,focus,camera.aspect,yaw,pitch);
     desiredCamera.set(pose.position.x,pose.position.y,pose.position.z);desiredLook.set(pose.target.x,pose.target.y,pose.target.z);
-    if(film&&mode==='touchline'){
+    if(film&&mode==='touchline'&&!closePractice){
       // Lift with a cross. Keep the receiver's feet in view as it comes down.
       const rise=Math.max(0,ball.position.y-1.08);
       desiredLook.y+=rise;desiredCamera.y+=rise*.8;
     }
     if(camera.fov!==pose.fov){camera.fov=pose.fov;camera.updateProjectionMatrix();}
-    if(!cameraSettled||options.reducedMotion){legacyPosition.copy(desiredCamera);cameraLook.copy(desiredLook);cameraSettled=true;}
+    if(!cameraSettled||options.reducedMotion||closePractice&&!interactive){legacyPosition.copy(desiredCamera);cameraLook.copy(desiredLook);cameraSettled=true;}
   }
   function fitFlightPose(position:THREE.Vector3,target:THREE.Vector3){
     const distance=Math.hypot(position.x-target.x,position.y-target.y,position.z-target.z);
@@ -174,7 +176,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     const pos=scenarioToWorld(sample.frame.ball,scenario);
     ball.position.set(pos.x,sample.height,pos.z);
     ball.quaternion.copy(sample.spin);
-    poseRecordedPlayers(sample,scenario,models,mode,selectedTarget,ball.position);
+    poseRecordedPlayers(sample,scenario,models,mode,selectedTarget,ball.position,interactive||sample.controlled===null);
   }
   function showFilm(sample:FilmFrame){
     if(!alive||failed||sample===film)return;
@@ -224,7 +226,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       groundContact(models.values(),ball);
       const controlled=film?.controlled?models.get(film.controlled):owner;
       (possession.material as THREE.MeshBasicMaterial).color.set(film?.controlled?'#4afa29':FOOTBALL_COLOURS.gold);
-      possession.visible=!!controlled&&mode!=='player';
+      possession.visible=!!controlled&&mode!=='player'&&(interactive||film?.controlled==null);
       if(controlled)possession.position.set(controlled.group.position.x,.033,controlled.group.position.z);
       receiver.visible=!!target&&interactive&&selectedTarget!==ballCarrier&&target.actor.attacker;
       if(target)receiver.position.set(target.group.position.x,.036,target.group.position.z);

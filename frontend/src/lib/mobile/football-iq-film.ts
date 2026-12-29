@@ -43,7 +43,8 @@ function poseBetween(a:PlayerSample,b:PlayerSample,t:number):PlayerSample{
     work:{...x,dx:mix(x.dx,y.dx,t),dz:mix(x.dz,y.dz,t),pressure:mix(x.pressure,y.pressure,t),
       load:mix(x.load??0,y.load??0,t),scan:mix(x.scan??0,y.scan??0,t),
       ready:mix(x.ready,y.ready,t),pressureSide:mix(x.pressureSide??0,y.pressureSide??0,t),
-      firstTouchSide:y.firstTouchSide??x.firstTouchSide}};
+      backswing:mix(x.backswing??0,y.backswing??0,t),
+      receiveBoot:x.receiveBoot??y.receiveBoot,firstTouchSide:y.firstTouchSide??x.firstTouchSide}};
 }
 
 /** Time is absolute even when the rolling buffer has discarded its first frames. */
@@ -62,6 +63,12 @@ export function sampleFilm(keys:readonly FilmFrame[],at:number):FilmFrame{
   if(a.controlled===null&&a.frame.carrier!==null&&b.frame.carrier!==a.frame.carrier)frame.carrier=null;
   return {...a,at,frame,height:mix(a.height,b.height,t),roll:mix(a.roll,b.roll,t),
     spin:rotate(a.spin,a.frame.ball,frame.ball,t*(b.roll-a.roll)),poses:a.poses.map((pose,i)=>poseBetween(pose,b.poses[i],t))};
+}
+
+function contactCoordinates(ball:Point,origin:Point,angle:number){
+  const dx=(ball.x-origin.x)/100,dz=(ball.y-origin.y)/100;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  return {side:dx*c-dz*s,forward:dx*s+dz*c};
 }
 
 export function createFootballFilm(scenario:PassingScenario,stepMs:number,capacity=2500){
@@ -97,7 +104,7 @@ export function createFootballFilm(scenario:PassingScenario,stepMs:number,capaci
         const plant={x:origin.x/100-sign*.157*cos+lead*sin,z:origin.y/100+sign*.157*sin+lead*cos,sign,
           width:Math.max(.062,Math.min(.22,Math.abs(side)-.05)),reach:Math.max(.095,Math.min(.395,sx*sin+sz*cos-.315))};
         // Complete the release boundary without modifying an issued engine frame.
-        prev.poses[i]={...before,kickAt:actor.kickAt,plant,work:{...before.work,strike}};
+        if(!meta)prev.poses[i]={...before,kickAt:actor.kickAt,plant,work:{...before.work,strike}};
         actor.targetAngle=meta?.direction?Math.atan2(meta.direction.x,meta.direction.y):Math.atan2(ball.x-here.x,ball.z-here.z);
       }else if(changed&&owns&&prev){
         actor.receiveAt=at;
@@ -116,8 +123,9 @@ export function createFootballFilm(scenario:PassingScenario,stepMs:number,capaci
       for(let j=0;j<n;j++)state=nextFootballMotion(state,dist/n,seconds/n,(actor.angle-angle)/n);
       const plant=prev?.poses[i].plant;
       const work:FootballFootwork={...footwork,exactDirection:true,control:!!meta?.close&&owns,
-        strike:prev?.poses[i].work.strike};
+        strike:id===kicker?strike:prev?.poses[i].work.strike};
       if(meta){
+        work.practice=true;
         const last=before?.speed??0;
         const brake=unit((last-dist/seconds)/.68);
         const bend=unit(Math.abs(state.turn)/.16);
@@ -172,6 +180,53 @@ export function createFootballFilm(scenario:PassingScenario,stepMs:number,capaci
         point.x+=(flight.origin.x-to.x)*scale;point.y+=(flight.origin.y-to.y)*scale;
       }
     }else flight=undefined;
+    // Fit to the rendered contact in the *current* body frame. A sprint or a
+    // cut can carry the hip a boot length past the previous sampled position.
+    // Replace only our private presentation samples, never an issued rule frame.
+    if(meta&&prev){
+      if(strike&&kicker!=null){
+        const i=poses.findIndex(p=>p.id===kicker),pose=poses[i];
+        const origin=source.actors[i].position;
+        const local=contactCoordinates(point,origin,pose.angle);
+        const sign=Math.sign(local.side)||1;
+        const toe=strike==='shot'?.09:strike==='cross'?.53:.32;
+        const reach=Math.max(.012,Math.min(.4,local.forward-.128-.191*Math.cos(toe)));
+        const width=Math.max(.055,Math.min(.245,Math.abs(local.side)-.158*Math.sin(toe)));
+        // Plant the other foot beside the strike. The anchor stays on one
+        // patch of turf throughout the swing, including a change of heading.
+        const lateral=-sign*.161,forward=Math.min(.226,reach*.63+.058);
+        const c=Math.cos(pose.angle),s=Math.sin(pose.angle);
+        const plant={x:origin.x/100+c*lateral+s*forward,z:origin.y/100-s*lateral+c*forward,sign,width,reach};
+        pose.plant=plant;
+        for(let j=frames.length-1;j>=0;j--){
+          const key=frames[j],age=at-key.at;
+          if(age>200||key.frame.carrier!==kicker)break;
+          const actor=key.poses[i];
+          if(age>stepMs&&(key.at-actor.receiveAt<185||key.at-actor.kickAt<240))break;
+          const wave=j===0?0:Math.sin(Math.PI*age/200);
+          const posesAt=key.poses.slice();
+          posesAt[i]={...actor,kickAt:at,plant,work:{...actor.work,strike,backswing:wave*wave}};
+          frames[j]={...key,poses:posesAt};
+        }
+      }else if(owner&&changed&&(event==='first-touch'||event==='receive')){
+        const i=poses.indexOf(owner),origin=source.actors[i].position;
+        const local=contactCoordinates(point,origin,owner.angle);
+        const sign=Math.abs(local.side)>.025?Math.sign(local.side):Math.sign(owner.work.firstTouchSide??1)||1;
+        const receiveBoot={sign,reach:Math.max(.055,Math.min(.235,local.forward-.205)),
+          width:Math.max(.102,Math.min(.226,Math.abs(local.side)+.041)),drop:unit((prev.height-BALL_RADIUS)/.27)};
+        owner.work.receiveBoot=receiveBoot;
+        // Give the receiver the full two samples to open the instep.
+        for(let j=frames.length-1;j>=0;j--){
+          const key=frames[j];
+          if(at-key.at>100||key.frame.carrier!==null)break;
+          const actor=key.poses[i],posesAt=key.poses.slice();
+          posesAt[i]={...actor,receiveAt:at,work:{...actor.work,receiveBoot}};
+          frames[j]={...key,poses:posesAt};
+        }
+      }else if(owner&&at-owner.receiveAt<220){
+        owner.work.receiveBoot=prev.poses[poses.indexOf(owner)].work.receiveBoot;
+      }
+    }
     const metres=prev?distance(point,prev.frame.ball)/100:0;
     const rolling=height>BALL_RADIUS+.04||prev&&prev.height>BALL_RADIUS+.04;
     const roll=(prev?.roll??0)+(rolling?Math.min(metres*.28,seconds*1.6):Math.min(metres,seconds*6))/BALL_RADIUS;
@@ -187,7 +242,7 @@ export function createFootballFilm(scenario:PassingScenario,stepMs:number,capaci
 
 export function filmPlant(pose:PlayerSample,position:Point,at:number){
   const plant=pose.plant;
-  if(!plant||at<pose.kickAt-50||at-pose.kickAt>=240)return;
+  if(!plant||at<pose.kickAt-(pose.work.practice?200:50)||at-pose.kickAt>=240)return;
   const dx=plant.x-position.x/100,dz=plant.z-position.y/100;
   const sin=Math.sin(pose.angle),cos=Math.cos(pose.angle);
   const scale=Math.min(1,.43/Math.max(.001,Math.hypot(dx,dz)));
