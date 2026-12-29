@@ -2824,6 +2824,15 @@ const secondsSince = started => Math.round(performance.now()-started)/1000;
 try {
   await mkdir(artifacts, { recursive:true });
   const probe = createServer();
+  browser = await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader'],
+    ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
+      ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
+  // Vite allows a single dev server per project. Finish the isolated partner
+  // fixture before binding a port for the main audit's unavailable-backend pass.
+  if (runRoutes && !routeFilter && !viewportFilter) try {
+    const publicPartners = await verifyPublicPartnerDirectory(browser);
+    await writeFile(path.join(artifacts,'public-partner-directory.json'),JSON.stringify(publicPartners,null,2)+'\n');
+  } catch(error) { failures.push('Public partner directory browser check: '+(error.stack??error.message)); }
   probe.listen(0, '127.0.0.1');
   await once(probe, 'listening');
   const port = probe.address().port;
@@ -2850,9 +2859,6 @@ try {
     await delay(250);
   }
   assert.ok(ready, 'UI server did not start: ' + serverLogs);
-  browser = await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader'],
-    ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
-      ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
   elapsedSeconds.bootstrap = secondsSince(auditStarted);
   const results = [];
   let publishedTheme={},nativeThemePages=[],installation=[],adminNavigation=[],player360Navigation=[],coachingOrganization=[],facilityDirectory=[],clubMedia=[],posProductMedia=[],shopImages=[];
@@ -3218,10 +3224,6 @@ try {
   catch(error){failures.push('Native WYSIWYG palette override: '+(error.stack??error.message));}
   if (!routeFilter && !viewportFilter) try {await verifyPublicNavigation(browser,base);}
   catch(error){failures.push('Public menu and homepage navigation: '+(error.stack??error.message));}
-  if (!routeFilter && !viewportFilter) try {
-    const publicPartners = await verifyPublicPartnerDirectory(browser);
-    await writeFile(path.join(artifacts,'public-partner-directory.json'),JSON.stringify(publicPartners,null,2)+'\n');
-  } catch(error) { failures.push('Public partner directory browser check: '+(error.stack??error.message)); }
   if (!routeFilter && !viewportFilter) try { installation = await verifyAppInstall(browser, base, artifacts); }
   catch (error) { failures.push('App installation: ' + (error.stack ?? error.message)); }
   if (!routeFilter && !viewportFilter) try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
