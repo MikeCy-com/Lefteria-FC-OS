@@ -30,6 +30,8 @@ public final class MemberActivity extends Activity {
     private ScrollView scroll;
     private TextView message;
     private AlertDialog clubDialog;
+    private Runnable removeClubBack;
+    private boolean foreground, clubSubpage;
     private SessionVault vault;
     private String bearer, name = "";
     String role = "";
@@ -85,9 +87,13 @@ public final class MemberActivity extends Activity {
         super.onResume();
         client.foreground(true);
         if (choice!=null) safe(this::returnedFromPicker);
+        foreground = true;
+        bindClubBack();
     }
     @Override protected void onPause() {
         dismissClubDialog();
+        foreground = false;
+        unbindClubBack();
         ++exportVersion;
         client.foreground(false);
         super.onPause();
@@ -111,6 +117,8 @@ public final class MemberActivity extends Activity {
     }
     @Override protected void onDestroy() {
         dismissClubDialog();
+        foreground = false;
+        unbindClubBack();
         client.detach();
         ++revision;
         ++exportVersion;
@@ -118,12 +126,49 @@ public final class MemberActivity extends Activity {
         worker.shutdownNow();
         super.onDestroy();
     }
+    // Club OS uses the platform dispatcher from API 33. Keep this fallback for API 28–32
+    // and preserve the separate school client's existing navigation.
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed() {
-        if (busy) return;
-        if (backToCalendar!=null) { safe(backToCalendar); return; }
-        if (quiz) { confirmDiscard(); return; }
-        if (bearer != null && !onHome) { consent = null; home(); }
-        else super.onBackPressed();
+        if ((!SCHOOL && Build.VERSION.SDK_INT >= 33) || !navigateBack()) super.onBackPressed();
+    }
+    private boolean navigateBack() {
+        if (busy) return true;
+        if (backToCalendar != null) { safe(backToCalendar); return true; }
+        if (quiz) { confirmDiscard(); return true; }
+        if (bearer == null || onHome) return false;
+        consent = null;
+        home();
+        return true;
+    }
+    private void unbindClubBack() {
+        if (removeClubBack != null) {
+            removeClubBack.run();
+            removeClubBack = null;
+        }
+    }
+    private boolean handlesClubBack() {
+        return !SCHOOL && foreground && clubSubpage && !onHome && !recheck &&
+                bearer != null && clubRole(role) && !identity.isEmpty();
+    }
+    private void bindClubBack() {
+        unbindClubBack();
+        if (Build.VERSION.SDK_INT >= 33 && handlesClubBack()) {
+            TextView origin = message;
+            removeClubBack = ClubBackApi33.register(this, () -> {
+                if (message == origin && handlesClubBack()) navigateBack();
+            });
+        }
+    }
+    private static final class ClubBackApi33 {
+        static Runnable register(Activity activity, Runnable navigate) {
+            if (Build.VERSION.SDK_INT < 33) return null;
+            android.window.OnBackInvokedDispatcher dispatcher = activity.getOnBackInvokedDispatcher();
+            android.window.OnBackInvokedCallback callback = navigate::run;
+            dispatcher.registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+        }
     }
     private void confirmDiscard() {
         new AlertDialog.Builder(this).setTitle("Θέλεις να φύγεις από το κουίζ;")
@@ -151,7 +196,8 @@ public final class MemberActivity extends Activity {
     }
     private boolean onHome;
     private boolean homeButton;
-    void page(String title) {
+    void page(String title) { page(title, true); }
+    private void page(String title, boolean subpage) {
         dismissClubDialog();
         client.detach();
         if (summaryWork!=null) { summaryWork.cancel(true); summaryWork=null; }
@@ -175,6 +221,8 @@ public final class MemberActivity extends Activity {
         message = label("", 16, ACCENT, false);
         message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         message.setVisibility(View.GONE);
+        clubSubpage = subpage && !homeButton;
+        bindClubBack();
     }
     private void clubSignature() {
         LinearLayout row = new LinearLayout(this);
@@ -318,11 +366,11 @@ public final class MemberActivity extends Activity {
     }
     void logout() {
         consent = null; pending = null;
-        page("Αποσύνδεση");
+        page("Αποσύνδεση", false);
         post(SCHOOL ? PX+"auth/logout" : AUTH+"training-session/logout",null,response -> clear());
     }
     private void login(boolean register) {
-        page(register ? "Δημιουργία λογαριασμού" : "Σύνδεση");
+        page(register ? "Δημιουργία λογαριασμού" : "Σύνδεση", false);
         if (SCHOOL && !register) {
             text("Παίζεις στη ΛΕΥΤΕΡΙΑ; Η σχολή είναι δωρεάν για τους παίκτες μας.");
             primary("Συνέχεια με ΛΕΥΤΕΡΙΑ FC OS", this::begin);
@@ -388,7 +436,7 @@ public final class MemberActivity extends Activity {
         refresh();
     }
     private void refresh() {
-        page("Έλεγχος σύνδεσης");
+        page("Έλεγχος σύνδεσης", false);
         get(SCHOOL ? PX+"auth/me" : AUTH+"me",r -> {
             String actual = require(r,"role");
             if (SCHOOL ? !actual.equals("player") && !actual.equals("fan") :
@@ -696,6 +744,9 @@ public final class MemberActivity extends Activity {
         });
     }
 
+    private static String attendanceCount(Set<String> selected, int squadSize) {
+        return String.format(Locale.ROOT,"Παρόντες · %d / %d",selected.size(),squadSize);
+    }
     private void matchSheet(JSONObject item,YearMonth month,int offset,boolean daily) {
         String owner=require(item,"organization_id"), id=require(item,"id"), date=require(item,"date");
         String path=ClubMatch.path(ClubAgenda.responsePath(role,management,organizationFilter,
@@ -711,7 +762,7 @@ public final class MemberActivity extends Activity {
             if (!sheet.canEdit(Clock.systemUTC())) { confirmedSquad(sheet); return; }
             Set<String> selected=new LinkedHashSet<>();
             text("Επίλεξε μόνο όσους βρίσκονται στο γήπεδο. Έλεγξε την επιλογή πριν την οριστική καταχώριση.");
-            TextView counter=label("Παρόντες · 0 / "+sheet.squad.size(),18,ACCENT,true);
+            TextView counter=label(attendanceCount(selected,sheet.squad.size()),18,ACCENT,true);
             counter.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             List<CheckBox> boxes=new ArrayList<>();
             for (ClubMatch.Player player:sheet.squad) {
@@ -745,7 +796,7 @@ public final class MemberActivity extends Activity {
                 String player=sheet.squad.get(i).id;
                 boxes.get(i).setOnCheckedChangeListener((box,on)->{
                     if (on) selected.add(player); else selected.remove(player);
-                    counter.setText("Παρόντες · "+selected.size()+" / "+sheet.squad.size());
+                    counter.setText(attendanceCount(selected,sheet.squad.size()));
                     save.setEnabled(!selected.isEmpty()); save.setAlpha(selected.isEmpty() ? .55f : 1f);
                 });
             }

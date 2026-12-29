@@ -54,8 +54,18 @@ for role in ['os','playerx']:
     assert [entry['/'] for entry in apple['components']]==(['/auth/start','/auth/callback'] if role=='playerx' else ['/app/open','/app/playerx/authorize'])
     assert json.loads((folder/'assetlinks.json.template').read_text())[0]['target']['package_name']==app
     assert app in Path('android/build.gradle').read_text() and app in Path('ios/project.yml').read_text()
-assert '/app/open' in Path('android/src/clubOS/AndroidManifest.xml').read_text()
-assert '/app/open' not in Path('android/src/playerx/AndroidManifest.xml').read_text()
+android = '{http://schemas.android.com/apk/res/android}'
+for client in ('clubOS', 'playerx'):
+    manifest=ET.parse(f'android/src/{client}/AndroidManifest.xml')
+    entry=manifest.find('./application/activity[@'+android+'name="cy.lefteria.member.MemberActivity"]')
+    assert entry is not None
+    paths={item.get(android+'path') for item in entry.findall('./intent-filter/data')}
+    assert ('/app/open' in paths) == (client=='clubOS')
+    if client=='clubOS':
+        assert entry.get(android+'exported')=='true'
+        assert entry.get(android+'enableOnBackInvokedCallback')=='true'
+    else:
+        assert '/auth/start' in paths
 print('Application identity and link manifests passed')
 PY
 python3 checks/branding.py
