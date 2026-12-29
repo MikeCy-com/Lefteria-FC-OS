@@ -31,6 +31,31 @@ Both staff routes use the trusted staff origin and existing staff identity syste
 
 The two reserved pages are **ΛΕΥΤΕΡΙΑ FC** and **ΛΕΥΤΕΡΙΑ FC Academy**. Staff see up to 100 matches per page, with existing shares first. Only the matching public club or Academy fixture can be selected. Sharing stores its source reference. The server resolves the published teams, date, kickoff, status and any final score again on each read. A fixture removed from publication disappears from member results. No private squad, location or attendance record is copied. A staff member can withdraw a share while posting is paused.
 
+## Dedicated subscription offers
+
+Open `/admin/footvers` as a club super administrator. Select the subscription plans section to create a draft. Enter a name, duration in whole days (1–366) and total price (€0.01–€10,000). Check the member preview, then save. Publishing is a separate confirmation in the plan actions menu. The catalogue starts empty and has room for 25 unarchived plans.
+
+| Action | Effect |
+| --- | --- |
+| Create or edit | Save a hidden draft or update a paused plan. An active name must be unique, ignoring case. |
+| Publish | Signed-in FootVers members can compare this offer in their own profile under **Σύγκριση συνδρομών**. |
+| Pause | Remove the offer and erase all interest in this revision. Pause before editing a published price or duration. |
+| Archive | Retire a draft or paused plan permanently. The name becomes available again. Revision history stays private. |
+
+Each write uses the plan ID and revision. A stale action or a duplicate name requires a refresh. The finance API at `/api/admin/footvers/finance/subscription-plans?organization_id=lefteria_fc` records who changed a plan and returns only a count of interested members per plan. A FootVers manager cannot access it.
+
+The signed-in owner reads published offers from `/api/mobile/footvers/subscription-plans`. Only reviewed, eligible adult fan accounts can confirm interest. Each choice is independent. A member can withdraw a previous choice even after losing eligibility. A repeated choice for the same revision has no further effect. Deleting the network membership removes its choices. The two apps recheck the current profile independently of the offers.
+
+Interest has no effect on access, payment methods, the ledger or automatic renewal. It sends no notification. The existing Basic, complimentary player and verified paid terms remain authoritative.
+
+### Verification and recovery
+
+Apply `20261229090000_FootVersSubscriptionPlans` after the scan anchor migration. Reapply `ops/postgres/footvers-profile-grants.sql` as the migration owner with the existing distinct member and admin roles. Check that only the matching role can execute each function. Neither runtime role should have direct table access. A missing grant must leave the feature unavailable.
+
+Run the identity integration test executable with `--footvers-plans-fixture` and the verified disposable fixture path. It checks an empty catalogue inside a rolled-back transaction. Exercise pause against concurrent interest, two edits of one revision and simultaneous attempts to create the 25th plan. Compare existing paid terms and payment methods before and after the rehearsal.
+
+Drain the plan endpoints before recovery. An empty catalogue with no history can be downgraded together with the prior grant script. Once a plan has been saved, use a corrective forward migration. Preserve every plan revision and all withdrawals.
+
 ## Paid access stays off until activation
 
 There is no live checkout or recurring debit in this increment. No price, provider, signing key or issuer login is configured. Card and bank transfer start disabled. Disabling a method later stops new credits on that method. Existing placements retain their own payment rules and show an unknown method where the historical evidence has none.
