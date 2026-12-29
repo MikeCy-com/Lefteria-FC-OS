@@ -53,8 +53,11 @@ namespace PlayerX.Simulation
             float vertical = (next.Height - last.Height) / Pitch.Step - 4.905f * Pitch.Step;
             float high = Math.Clamp(next.Height + vertical * seconds - 4.905f * seconds * seconds, .26f, 1.82f);
             float side = Math.Clamp(target - Pitch.Width / 2, -2.05f, 2.05f) + Pitch.Width / 2;
-            float direction = Math.Abs(Dive) > .01f ? Math.Sign(Dive)
-                : Math.Abs(side - Y) > .51f ? Math.Sign(side - Y) : 0;
+            // A second strike may arrive while still recovering from a parry.
+            // Follow its observed intercept once it is outside shuffle range.
+            // Within range, let an already committed dive finish.
+            float direction = Math.Abs(side - Y) > .51f ? Math.Sign(side - Y)
+                : Math.Abs(Dive) > .01f ? Math.Sign(Dive) : 0;
             float dive = Approach(Dive, direction, 3.1f * Pitch.Step);
             float shift = (1.84f + .45f * Math.Abs(dive)) * Pitch.Step;
             return new Keeper(Approach(Y, side, shift), dive, Approach(Hands, high, 3.3f * Pitch.Step));

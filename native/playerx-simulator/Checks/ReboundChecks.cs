@@ -40,19 +40,46 @@ internal static partial class Program
               direct.Live.Keeper.Equals(recovered.Keeper) && direct.Live.Orientation == recovered.Orientation,
               "live recovery matches uninterrupted play after replay");
         foreach (int delay in new[] { 0, 1 })
+        foreach (int side in new[] { -1, 1 })
         {
             var rebound = new Session();
             var deflected = KickAndWait(rebound,Kick.Shot,aim:diagonal);
             Run(rebound,recovered.Tick - deflected.Tick + delay);
             var before = KeeperPose.Sample(rebound.From,rebound.To,1);
-            Run(rebound,1,new Controls(default,action:Kick.Shot,aim:2.25f));
+            Run(rebound,1,new Controls(default,action:Kick.Shot,aim:side*2.25f));
             var after = KeeperPose.Sample(rebound.From,rebound.To,0);
             Check(rebound.Live.Flying && before.Bank < -15 && !after.Held && before.Equals(after),
-                  $"number 11 shooting after {delay} ticks preserves the entire keeper pose");
-            Run(rebound,5);
+                  $"number 11 shooting to {side} after {delay} ticks preserves the entire keeper pose");
+            Keeper release = rebound.Live.Keeper;
+            bool waited = true;
+            for (int step = 0; step < Keeper.ReactionTicks; step++)
+            {
+                Run(rebound,1);
+                waited &= release.Equals(rebound.Live.Keeper);
+            }
             Check(Math.Abs(KeeperAt(rebound).Bank) < 3 && !KeeperAt(rebound).Held,
                   "first landing decays as the second shot travels");
+            Run(rebound,1);
+            Keeper reacted = rebound.Live.Keeper;
+            Check(waited && side*(reacted.Y-release.Y) > 0 && side*reacted.Dive >= 0 &&
+                  (side < 0 || reacted.Dive > 0) && Math.Abs(reacted.Dive-release.Dive) <= .15501f,
+                  $"observed second flight guides the keeper after four ticks ({side}, delay {delay})");
+            int response = rebound.Live.Tick;
+            Run(rebound,5);
+            Check(rebound.Live.Event == Moment.Goal, "second finish still reaches the corner");
+            rebound.ToggleReplay();
+            Run(rebound,2*response);
+            Check(reacted.Equals(rebound.From.Keeper), "recorded direction change matches live recovery");
         }
+        var diving = new Keeper(Pitch.Width/2,-.8f,.94f);
+        Keeper Observe(float offset)
+        {
+            var last = new Frame { Ball = new Point(20,diving.Y+offset), Height = .94f };
+            var next = new Frame { Ball = new Point(21,diving.Y+offset), Height = .94f, Tick = Keeper.ReactionTicks+1 };
+            return diving.React(last,next);
+        }
+        Check(Math.Abs(Observe(1).Dive + .645f) < .0001f && Math.Abs(Observe(.5f).Dive + .955f) < .0001f,
+              "deep dive brakes at the normal rate and keeps its sign inside shuffle range");
         Run(s, 1);
         Check(s.Live.Event == Moment.Recovered && s.Live.Backswing == 0, "discard pass and shot taps made while loose");
         var second = KickAndWait(s, Kick.Shot, aim: 2.25f);
