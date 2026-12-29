@@ -41,7 +41,11 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
   const user={id:'11111111-1111-4111-8111-111111111119',username:'demo',name:'Δοκιμή',role:'coach',
     permissions:['academy:read_assigned','fixtures:read','attendance:read_assigned','attendance:write_assigned','training:read_assigned'],
     organizations:[{id:academy,name:'Ακαδημία'}]};
-  const coachSaves=[];
+  const coachSaves=[],draftWrites=[],storedDrafts=[];
+  const seriesDate=days=>new Date(Date.parse(day+'T12:00:00Z')+days*86400000).toISOString().slice(0,10);
+  let onSchedule=false,overlap=false,holdWrite=null;
+  const draft=(input,i)=>({...input,organization_id:academy,status:'draft',version:1,
+    id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0')});
   let calendars=0,progressReads=0,coachReads=0;
   await page.route('**/api/admin/**',async route=>{
     const request=route.request(),url=new URL(request.url()),q=url.searchParams;
@@ -57,6 +61,15 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
         organization_id,kind:'course',status,title:['Πρώτη επαφή','Αλλαγή πλευράς','Παιχνίδι ανάμεσα στις γραμμές'][i],
         version:1,provenance:'human',audience_player:true,audience_parent:false,age_min:null,age_max:null}));
       return ok({organization_id,offset,total:31,drafts:4,review:3,approved:2,published:21,rejected:1,items});
+    }
+    if(onSchedule&&key==='academy/training/plans'&&request.method()==='POST'&&user.role==='manager'&&q.get('organization_id')===academy){
+      const body=request.postDataJSON();
+      draftWrites.push(body);
+      if(holdWrite)await holdWrite;
+      if(draftWrites.length===2)return route.fulfill({status:409,json:{}});
+      const saved=draft(body,draftWrites.length);
+      storedDrafts.push(saved);
+      return ok(saved);
     }
     if(request.method()==='PUT'&&key==='football/coach-assignments'&&user.role==='manager'&&q.get('organization_id')===team){
       coachSaves.push(request.postDataJSON());
@@ -108,6 +121,19 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
     }
     if(key==='academy/training/plans/assigned-groups'||key==='football/audiences')
       return ok({organization_id:academy,ready:true,groups:[group]});
+    if(onSchedule&&q.get('organization_id')===academy&&q.get('group_id')===group.id){
+      const period={organization_id:academy,group_id:group.id,from:q.get('start'),to:q.get('end')};
+      if(key==='academy/training')return ok({...period,total:2,sessions:[training,
+        {...training,id:'other',title:'Σουτ με το δεξί',is_cancelled:true}]});
+      if(key==='academy/training/plans/approvals')return ok({...period,approvals:[],published:false});
+      if(key==='academy/training/plans/publications')return ok({...period,publications:[]});
+      if(key==='academy/training/plans'){
+        const plans=storedDrafts.filter(row=>row.day>=period.from&&row.day<=period.to);
+        if(overlap)plans.push(draft({group_id:group.id,day:seriesDate(7),title:'Άλλη προπόνηση',location:'',
+          notes:'',start_time:'17:15',duration_minutes:60},99));
+        return ok({...period,total:plans.length,plans});
+      }
+    }
     if(key==='academy/training')return ok({organization_id:academy,group_id:group.id,from:q.get('start'),to:q.get('end'),sessions:[training],total:1});
     if(key==='academy/training/sess1/attendance')return ok({...training,organization_id:academy,event_id:training.id,total:4,players,writable:true});
     if(key==='hub/playerx-progress'){
@@ -171,6 +197,87 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
     assert.equal(await register.count(),2);
     record('Private review focus, monthly list, cancellations, attendance and independent RSVP filters');
 
+    onSchedule=true;
+    await go('/admin/schedule?group_id='+group.id+'&view=calendar');
+    const schedule=page.getByTestId('admin-academy-schedule'),sessions=schedule.locator('.schedule-list li');
+    await sessions.first().waitFor();
+    assert.equal(await sessions.count(),2);
+    const filters=schedule.getByRole('group',{name:'Φίλτρα προγράμματος'});
+    await filters.getByRole('searchbox').fill('κινηση πασα');
+    assert.equal(await sessions.count(),1);
+    assert.equal(await schedule.getByTestId('admin-training-analysis-open').count(),1);
+    await button(schedule,/Ακυρωμένες ή στο αρχείο/).click();
+    assert.equal(await sessions.count(),0);
+    await filters.getByRole('searchbox').fill('');
+    assert.match(await sessions.first().innerText(),/Ακυρωμένη/);
+    assert.equal(await schedule.getByTestId('admin-training-analysis-open').count(),0);
+    await button(filters,'Καθαρισμός').press('Enter');
+    assert.equal(await sessions.count(),2);
+    await capture('schedule',schedule);
+    await go('/admin/schedule?group_id='+group.id+'&view=plans');
+    await page.getByTestId('academy-private-training-plans').waitFor();
+    assert.equal(await page.getByTestId('admin-new-training-series').count(),0);
+    record('Coach schedule search combines with status and preserves active session actions');
+    user.role='manager';user.permissions=['academy:read','training:read','training:write'];
+    await go('/admin/schedule?group_id='+group.id+'&view=plans');
+    await page.getByTestId('admin-new-training-series').click();
+    const series=page.getByTestId('admin-training-series');
+    await series.getByLabel('Έναρξη σεζόν').fill(seriesDate(7));
+    await series.getByLabel('Λήξη σεζόν').fill(seriesDate(28));
+    const weekday=(new Date(seriesDate(7)+'T12:00:00Z').getUTCDay()+6)%7;
+    await series.locator('.series-slots input[type=checkbox]').nth(weekday).check();
+    const preview=button(series,/Έλεγχος & προεπισκόπηση 4/);
+    const confirm=series.getByRole('checkbox',{name:/Επιβεβαιώνω τη δημιουργία/});
+    overlap=true;
+    await preview.click();
+    await button(series,'Συγκρούσεις · 1').click();
+    assert.equal(await series.locator('.series-preview li').count(),1);
+    await button(series,'Νέες · 3').click();
+    assert.equal(await confirm.count(),0);
+    await capture('season-conflict',series);
+    overlap=false;
+    await preview.click();
+    await confirm.check();
+    await series.getByLabel('Τίτλος',{exact:true}).fill('Έλεγχος πάσας');
+    assert.equal(await confirm.count(),0);
+    assert.equal(draftWrites.length,0);
+    await preview.click();
+    await confirm.check();
+    let release;
+    holdWrite=new Promise(resolve=>{release=resolve;});
+    try{
+      await button(series,/Δημιουργία 4 προπονήσεων/).click();
+      await button(series,/Διακοπή μετά/).waitFor();
+      await page.getByRole('link',{name:'Προπονητική μεθοδολογία',exact:true}).last().click();
+      assert.equal(new URL(page.url()).pathname,'/admin/schedule');
+    }finally{release();holdWrite=null;}
+    await series.getByRole('alert').filter({hasText:'Σύγκρουση προγράμματος'}).waitFor();
+    assert.deepEqual(draftWrites.map(row=>row.day),[seriesDate(7),seriesDate(14)]);
+    assert.ok(draftWrites.every(row=>row.group_id===group.id&&row.archive===false&&row.expected_version===0));
+    const result=series.getByTestId('series-result');
+    assert.equal(await result.locator('progress').getAttribute('value'),'1');
+    assert.match(await result.innerText(),/Χωρίς προσπάθεια · 2/);
+    assert.equal(await confirm.count(),0);
+    await preview.click();
+    await button(series,'Υπάρχουν ήδη · 1').click();
+    assert.equal(await confirm.count(),0);
+    await button(series,'Νέες · 3').click();
+    assert.equal(await confirm.isChecked(),false);
+    assert.equal(draftWrites.length,2);
+    await confirm.check();
+    holdWrite=new Promise(resolve=>{release=resolve;});
+    try{
+      await button(series,/Δημιουργία 3 προπονήσεων/).click();
+      await button(series,/Διακοπή μετά/).click();
+    }finally{release();holdWrite=null;}
+    await series.getByRole('alert').filter({hasText:'σταμάτησε'}).waitFor();
+    assert.equal(draftWrites.length,3);
+    assert.equal(draftWrites[2].day,seriesDate(14));
+    assert.equal(await result.locator('progress').getAttribute('value'),'1');
+    assert.match(await result.innerText(),/Χωρίς προσπάθεια · 2/);
+    await button(series,'‹ Προπονήσεις').click();
+    record('Season drafts block overlaps and departure, invalidate review, stop on conflict or request and skip exact matches');
+    onSchedule=false;
     user.role='manager';user.permissions=['teams:write','teams:read'];user.organizations=[{id:team,name:'ΛΕΥΤΕΡΙΑ FC'}];
     await go('/admin/staff');
     const coaches=page.getByTestId('admin-coach-directory'),list=coaches.getByTestId('admin-coaches-list');

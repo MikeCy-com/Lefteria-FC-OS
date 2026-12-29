@@ -20,7 +20,9 @@ test('schedule views retain the verified training plan and gate attendance by re
   assert.match(source, /upcomingAcademySessions\(sessions,/);
   assert.match(source, /rows:upcoming/);
   assert.match(source, /rows:allSessions\.filter\(s=>s\.is_cancelled\|\|s\.is_archived\)/);
-  assert.match(source, /sessionViews\[view\]\.rows as session/);
+  assert.match(source, /const listed=\$derived\(orderRecords\(sessionViews\[view\]\.rows,sessionOrders\[sessionOrder\],sessionQuery,/);
+  assert.match(source, /\{#each listed as session \(session\.id\)\}/);
+  assert.match(source, /disabled=\{!!analysisSessionId\} filtered=\{view!==0\}/);
   assert.match(source, /aria-pressed=\{i===view\}/);
   assert.match(source, /coachMode\?'attendance:read_assigned':'attendance:read'[\s\S]*?\/admin\/attendance\?group_id=/);
   assert.match(source, /\{#key [^}]*groupId[^}]*window\.end\}\s*<AdminAcademyTrainingPlans/);

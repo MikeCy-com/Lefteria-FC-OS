@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AdminListControls from '../../../lib/admin/AdminListControls.svelte';
+  import {orderRecords,type ListOrder} from '../../../lib/admin/records-table.ts';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import {getContext,untrack} from 'svelte';
   import {browser} from '$app/env';
@@ -12,7 +14,7 @@
   import MatchAnalysisStudio from '../../../lib/football/MatchAnalysisStudio.svelte';
   import {academyCoachWeek,academyMonthWindow,isAcademyScheduleGroupList,isAcademyTrainingList,upcomingAcademySessions}
     from '../../../lib/admin/academy-schedule.ts';
-  import type {AdminRosterGroup,AcademyTrainingList} from '../../../lib/admin/academy-schedule.ts';
+  import type {AdminRosterGroup,AcademyTrainingList,AcademyTrainingSession} from '../../../lib/admin/academy-schedule.ts';
 
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
@@ -37,10 +39,11 @@
   const duplicateGroup=$derived(page.url.searchParams.getAll('group_id').length>1);
   const task=$derived(page.url.searchParams.get('view'));
   let plansEngaged=$state(false);
-  let planBusy=$state(false);
+  let planBusy=$state(false),seriesWriting=$state(false);
   const showingPlans=$derived(task==='plans'||(task===null&&sessions?.sessions.length===0));
   const confirmLeave=()=>!planBusy||globalThis.confirm('Θέλετε να φύγετε από το πλάνο; Τυχόν μη αποθηκευμένες αλλαγές θα χαθούν.');
   beforeNavigate(navigation=>{
+    if(seriesWriting){navigation.cancel();return;}
     if(!browser||!permitted||!planBusy)return;
     if(navigation.willUnload||!confirmLeave())navigation.cancel();
   });
@@ -70,7 +73,14 @@
     {label:'Από σήμερα',rows:upcoming},
     {label:'Ακυρωμένες ή στο αρχείο',rows:allSessions.filter(s=>s.is_cancelled||s.is_archived)}
   ]);
-  let view=$state(0);
+  let view=$state(0),sessionQuery=$state(''),sessionOrder=$state(-1);
+  const sessionOrders:ListOrder<AcademyTrainingSession>[]=[
+    {label:'Πιο πρόσφατες',by:row=>row.day,descending:true},
+    {label:'Τίτλος',by:row=>row.title}
+  ];
+  const sessionLabel=(day:string)=>sessionDate.format(new Date(day+'T12:00:00Z'));
+  const listed=$derived(orderRecords(sessionViews[view].rows,sessionOrders[sessionOrder],sessionQuery,
+    row=>[row.title,row.day,row.day.split('-').reverse().join('/'),sessionLabel(row.day)].join(' ')));
 
   $effect(()=>{
     const allowed=permitted,actor=$auth.session?.user.id,coach=coachMode;
@@ -100,7 +110,7 @@
   });
   $effect(()=>{
     const allowed=permitted,actor=$auth.session?.user.id,group=groupId,dates=window;
-    void actor;void refresh;sessions=null;view=0;analysisSessionId=null;
+    void actor;void refresh;sessions=null;view=0;analysisSessionId=null;sessionQuery='';sessionOrder=-1;
     loadingSessions=false;error='';plansEngaged=false;
     if(!browser||!allowed||!group||!groups.some(g=>g.id===group)||!dates||task==='plans')return;
     const ctrl=new AbortController();loadingSessions=true;
@@ -185,19 +195,22 @@
           {:else if !showingPlans}
             <div class="admin-workspace-tabs session-tabs" role="group" aria-label="Προβολή προπονήσεων">
               {#each sessionViews as item,i (item.label)}
-                <button type="button" aria-pressed={i===view} onclick={()=>view=i}>{item.label} · {item.rows.length}</button>
+                <button type="button" aria-pressed={i===view} disabled={!!analysisSessionId} onclick={()=>view=i}>{item.label} · {item.rows.length}</button>
               {/each}
             </div>
+            <AdminListControls label="Φίλτρα προγράμματος" searchLabel="Τίτλος ή ημερομηνία"
+              bind:query={sessionQuery} orders={sessionOrders} bind:order={sessionOrder}
+              disabled={!!analysisSessionId} filtered={view!==0} reset={()=>view=0}/>
             <p class="notice" role="status">
-              {sessionViews[view].rows.length} από {allSessions.length} στη λίστα
+              {listed.length} από {allSessions.length} στη λίστα
               {#if allSessions.length<sessions.total} · Σύνολο περιόδου {sessions.total}{/if}
               {#if view===1} · Μόνο ενεργές προπονήσεις{/if}
             </p>
-            {#if !sessionViews[view].rows.length}<p>Καμία προπόνηση σε αυτή την προβολή.</p>{/if}
+            {#if !listed.length}<p>{sessionQuery?'Δεν βρέθηκε προπόνηση με αυτά τα φίλτρα.':'Καμία προπόνηση σε αυτή την προβολή.'}</p>{/if}
             <ol class="schedule-list">
-              {#each sessionViews[view].rows as session (session.id)}
+              {#each listed as session (session.id)}
                 <li class:cancelled={session.is_cancelled||session.is_archived}>
-                  <time datetime={session.day}>{sessionDate.format(new Date(session.day+'T12:00:00Z'))}</time>
+                  <time datetime={session.day}>{sessionLabel(session.day)}</time>
                   <strong>{session.title}</strong>
                   <span>{session.is_archived?'Αρχειοθετημένη':session.is_cancelled?'Ακυρωμένη':'Καταχωρισμένη'}</span>
                   {#if !session.is_archived&&!session.is_cancelled}
@@ -218,7 +231,7 @@
         {/if}
         {#if permitted && !loadingGroups && !groupError && showingPlans && window && groupId && groups.some(g=>g.id===groupId)}
           {#key $auth.session.user.id+':'+groupId+':'+window.start+':'+window.end}
-            <AdminAcademyTrainingPlans {groupId} groupName={groups.find(g=>g.id===groupId)?.name??''}
+            <AdminAcademyTrainingPlans onSeriesWrite={active=>seriesWriting=active} {groupId} groupName={groups.find(g=>g.id===groupId)?.name??''}
               from={window.start} to={window.end}
               actor={$auth.session.user.id} allowed={permitted}
               canWrite={canWritePlans} {coachMode} onTaskChange={planTaskChanged}/>

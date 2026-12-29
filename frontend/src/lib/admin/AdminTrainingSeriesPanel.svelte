@@ -1,19 +1,23 @@
 <script lang="ts">
+  import {beforeNavigate} from '$app/navigation';
+  import AdminProgress from './AdminProgress.svelte';
   import ContextHint from '../ui/ContextHint.svelte';
-  import {getContext,onDestroy} from 'svelte';
+  import {getContext,onDestroy,tick} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {hasAdminPermission} from './permissions.ts';
   import {trainingSeries,trainingSeriesWindows,seriesPlanStatus,type WeeklySlot,type DateOverride} from './academy-training-series.ts';
   import {validTrainingPlanPage,matchingTrainingPlanWrite,matchingTrainingMetadata,type TrainingIntensity,type TrainingPlanForm,type TrainingPlanDraft} from './academy-training-plans.ts';
 
-  let {groupId,actor,from,to,allowed,onSaved,onClose=()=>{}}:{
+  let {groupId,groupName='',actor,from,to,allowed,onSaved,onWriting,onClose=()=>{}}:{
+    groupName?:string;onWriting?:(active:boolean)=>void;
     groupId:string;actor:string;from:string;to:string;allowed:boolean;onSaved:()=>void;onClose?:()=>void;
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const owner='lefteria_fc_academy';
   const base='/api/admin/academy/training/plans';
   const days=[{id:1,label:'Δευτέρα'},{id:2,label:'Τρίτη'},{id:3,label:'Τετάρτη'},{id:4,label:'Πέμπτη'},{id:5,label:'Παρασκευή'},{id:6,label:'Σάββατο'},{id:0,label:'Κυριακή'}];
-  let today=$state(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
+  const cyprusDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  let today=$state(cyprusDay());
   let start=$state(''),end=$state(''),title=$state('Προπόνηση'),location=$state(''),notes=$state('');
   let intensity=$state<TrainingIntensity>(''),themeText=$state('');
   const themes=$derived(themeText.split(',').map(t=>t.trim()).filter(Boolean));
@@ -24,6 +28,14 @@
   let preview=$state<{plan:TrainingPlanForm;status:'new'|'existing'|'conflict'}[]|null>(null);
   let previewKey=$state(''),created=$state(0),attempted=$state('');
   let controller:AbortController|null=null;
+  let writing=$state(false),stopping=$state(false),review=$state('all');
+  let batchSize=$state(0),rejected=$state(false);
+  let progressPanel=$state<HTMLDivElement>();
+  const scopeKey=$derived(JSON.stringify([actor,groupId,from,to,$auth.session?.user.id,
+    $auth.session?.user.role,$auth.session?.user.permissions,$auth.session?.user.organizations,allowed]));
+  const statusNames={new:'Νέες',existing:'Υπάρχουν ήδη',conflict:'Συγκρούσεις'};
+  const reviewed=$derived(preview?.filter(row=>review==='all'||row.status===review)??[]);
+  const unattempted=$derived(Math.max(0,batchSize-created-(attempted?1:0)));
   const input=$derived({start,end,title,location,notes,intensity,themes,slots:slots.filter(s=>s.enabled).map(({weekday,start_time,duration_minutes,arrival_time}):WeeklySlot=>({weekday,start_time,duration_minutes,arrival_time})),excludedDays,overrides});
   const allCandidates=$derived(start>=today?trainingSeries({...input,excludedDays:[],overrides:[]}):null);
   const canExclude=$derived(!!allCandidates?.some(plan=>plan.day===exceptionDay)&&!excludedDays.includes(exceptionDay)&&!overrides.some(row=>row.day===exceptionDay));
@@ -48,7 +60,7 @@
   }
   function removeException(day:string){if(!busy&&permitted)excludedDays=excludedDays.filter(value=>value!==day);}
   const candidates=$derived(start>=today?trainingSeries(input):null);
-  const key=$derived(JSON.stringify(input));
+  const key=$derived(JSON.stringify([scopeKey,today,JSON.stringify(input)]));
   const pending=$derived(preview?.filter(row=>row.status==='new')??[]);
   const conflicts=$derived(preview?.filter(row=>row.status==='conflict')??[]);
   const existingCount=$derived(preview?.filter(row=>row.status==='existing').length??0);
@@ -64,10 +76,28 @@
     // removed by the operator, not silently ignored.
     if(previewKey&&key!==previewKey){preview=null;confirmed=false;previewKey='';}
   });
-  onDestroy(()=>controller?.abort());
+  $effect(()=>{
+    void scopeKey;
+    preview=null;previewKey='';confirmed=false;error='';message='';batchSize=0;
+  });
+  beforeNavigate(navigation=>{if(writing&&permitted)navigation.cancel();});
+  onDestroy(()=>{controller?.abort();if(writing)onWriting?.(false);});
+  function sameDay(){
+    const day=cyprusDay();
+    if(day===today)return true;
+    today=day;
+    error='Η ημερομηνία στην Κύπρο άλλαξε. Ελέγξτε ξανά το πρόγραμμα.';
+    return false;
+  }
+
+  function failure(cause:unknown){
+    return cause instanceof Error&&cause.constructor===Error?cause.message:'Η απάντηση δεν επιβεβαιώθηκε.';
+  }
 
   async function check(){
-    if(!permitted||busy||!candidates)return;
+    if(!permitted||busy||!sameDay()||!candidates)return;
+    const origin=scopeKey;
+    batchSize=0;review='all';
     const planned=candidates.map(row=>({...row})),scope=groupId,who=actor,requestedKey=key;
     const windows=trainingSeriesWindows(start,end);
     controller=new AbortController();const signal=controller.signal;
@@ -75,52 +105,65 @@
     try{
       const current:TrainingPlanDraft[]=[];
       for(const window of windows){
-        if(signal.aborted||!permitted||scope!==groupId||who!==actor)return;
+        if(signal.aborted||!permitted||scopeKey!==origin||requestedKey!==key||!sameDay())return;
         const params=new URLSearchParams({organization_id:owner,group_id:scope,start:window.start,end:window.end});
-        const response=await fetch(base+'?'+params,{credentials:'same-origin',cache:'no-store',signal});
+        const response=await fetch(base+'?'+params,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
+        if(signal.aborted||scopeKey!==origin||!permitted)return;
         if(response.status===401||response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση άλλαξε.');}
         if(!response.ok)throw Error('Δεν ήταν δυνατός ο έλεγχος του υπάρχοντος προγράμματος.');
         const raw:unknown=await response.json();
         if(!validTrainingPlanPage(raw,scope,window.start,window.end))throw Error('Μη επαληθευμένο πρόγραμμα.');
         current.push(...raw.plans);
       }
-      if(!signal.aborted&&permitted&&scope===groupId&&who===actor&&key===requestedKey){
+      if(!signal.aborted&&permitted&&scope===groupId&&who===actor&&key===requestedKey&&sameDay()){
         preview=planned.map(plan=>({plan,status:seriesPlanStatus(plan,current)}));
         previewKey=requestedKey;
       }
-    }catch(e){if(!signal.aborted)error=e instanceof Error?e.message:'Αποτυχία ελέγχου.';}
+    }catch(e){if(!signal.aborted&&origin===scopeKey)error=failure(e);}
     finally{if(!signal.aborted)busy=false;controller=null;}
   }
   async function save(){
-    if(!permitted||busy||!confirmed||!preview||previewKey!==key||!pending.length||conflicts.length)return;
+    if(!permitted||busy||!confirmed||!preview||previewKey!==key||!pending.length||conflicts.length||
+      (review!=='all'&&review!=='new')||!sameDay())return;
+    const origin=scopeKey,checkedKey=key;
     const planned=pending.map(row=>({...row.plan})),scope=groupId,who=actor;
     controller=new AbortController();const signal=controller.signal;
+    batchSize=planned.length;rejected=false;stopping=false;writing=true;onWriting?.(true);
     busy=true;confirmed=false;error='';message='';created=0;attempted='';
+    // A long preview can leave the stop button far above the confirmation.
+    void tick().then(()=>{if(writing&&origin===scopeKey)progressPanel?.focus();});
     try{
       for(const plan of planned){
-        if(signal.aborted||!permitted||scope!==groupId||who!==actor)return;
+        if(signal.aborted||!permitted||scopeKey!==origin||scope!==groupId||who!==actor)return;
+        if(stopping)throw Error('Η δημιουργία σταμάτησε με δική σας επιλογή.');
+        if(key!==checkedKey||!sameDay())throw Error('Το πρόγραμμα ή η ημερομηνία άλλαξε.');
         attempted=plan.day+' '+plan.start_time;
         const response=await fetch(base+'?organization_id='+owner,{
-          method:'POST',credentials:'same-origin',cache:'no-store',signal,
+          method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)]),
           headers:{'Content-Type':'application/json','Accept':'application/json','X-Lefteria-Admin':'1'},
           body:JSON.stringify({group_id:scope,...plan,expected_version:0,archive:false})
         });
         if(response.status===401||response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση άλλαξε.');}
-        if(response.status===409)throw Error('Σύγκρουση προγράμματος. Δεν συνεχίστηκε η σειρά.');
+        if(signal.aborted||!permitted||scopeKey!==origin)return;
+        if(response.status===409){rejected=true;throw Error('Σύγκρουση προγράμματος. Δεν συνεχίστηκε η σειρά.');}
         if(!response.ok)throw Error('Δεν επιβεβαιώθηκε η καταχώριση.');
         const raw:unknown=await response.json();
         if(!matchingTrainingPlanWrite(raw,scope,undefined,1,'draft')||
           raw.day!==plan.day||raw.start_time!==plan.start_time||raw.duration_minutes!==plan.duration_minutes||
           raw.title!==plan.title||raw.location!==plan.location||raw.notes!==plan.notes||!matchingTrainingMetadata(raw,plan))
           throw Error('Μη επαληθευμένη καταχώριση.');
-        if(signal.aborted||!permitted||scope!==groupId||who!==actor)return;
+        if(signal.aborted||!permitted||scopeKey!==origin||scope!==groupId||who!==actor)return;
         created++;attempted='';
       }
       message='Αποθηκεύτηκαν '+created+' ιδιωτικά πρόχειρα. Δεν δημοσιεύτηκαν.';
     }catch(e){
-      if(!signal.aborted)error=created+' επιβεβαιωμένες αποθηκεύσεις. '+(attempted?'Ελέγξτε την καταχώριση '+attempted+'. ':'')+(e instanceof Error?e.message:'Αποτυχία.')+' Ελέγξτε ξανά το πρόγραμμα πριν επαναλάβετε.';
+      if(!signal.aborted&&scopeKey===origin)error=failure(e)+
+        ' Κάντε νέο έλεγχο πριν επαναλάβετε.';
     }finally{
-      if(!signal.aborted){busy=false;preview=null;previewKey='';if(created>0||attempted)onSaved();}
+      if(!signal.aborted){
+        busy=false;writing=false;onWriting?.(false);preview=null;previewKey='';
+        if(origin===scopeKey&&(created>0||attempted))onSaved();
+      }
       controller=null;
     }
   }
@@ -186,18 +229,38 @@
     <button type="button" class="admin-secondary" disabled={!candidates||busy} onclick={()=>void check()}>Έλεγχος & προεπισκόπηση {candidates?.length??0} προπονήσεων</button>
     {#if !candidates}<p class="admin-muted">Επιλέξτε έγκυρες ημερομηνίες και ημέρες (έως 180 προπονήσεις σε 366 ημέρες).</p>{/if}
   </fieldset>
-  {#if busy}<p role="status">Επεξεργασία… {created} επιβεβαιωμένες αποθηκεύσεις.</p>{/if}
+  {#if busy&&!writing}<p role="status">Έλεγχος προγράμματος…</p>{/if}
+  {#if batchSize}
+    <div class="batch" data-testid="series-result" bind:this={progressPanel} tabindex="-1" role="group" aria-label="Αποθήκευση προπονήσεων">
+      <AdminProgress label="Επιβεβαιωμένα πρόχειρα" value={created} total={batchSize}/>
+      <p role="status">Χωρίς προσπάθεια · {unattempted}
+        {#if attempted} · {writing?'Σε εξέλιξη':rejected?'Απορρίφθηκε':'Δεν επιβεβαιώθηκε'} · {attempted}{/if}
+      </p>
+      {#if writing&&unattempted}
+        <button type="button" class="admin-secondary" disabled={stopping} onclick={()=>stopping=true}>
+          {stopping?'Ολοκληρώνεται η τρέχουσα αποθήκευση…':'Διακοπή μετά την τρέχουσα αποθήκευση'}
+        </button>
+      {/if}
+    </div>
+  {/if}
   {#if error}<p role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
   {#if preview&&previewKey===key}
-    <p>{pending.length} νέες · {existingCount} υπάρχουν ήδη · {conflicts.length} συγκρούσεις</p>
-    <details><summary>Αναλυτικές ημερομηνίες</summary>
-      <ul class="series-preview">{#each preview as row (row.plan.day)}
+    <h4>{groupName||'Προεπισκόπηση'} · {preview.length} προπονήσεις</h4>
+    <div class="series-filters" role="group" aria-label="Έλεγχος προπονήσεων">
+      <button type="button" class="admin-secondary" disabled={busy} aria-pressed={review==='all'} onclick={()=>{review='all';confirmed=false;}}>Όλες · {preview.length}</button>
+      {#each Object.entries(statusNames) as [status,label]}
+        <button type="button" class="admin-secondary" aria-pressed={review===status} disabled={busy}
+          onclick={()=>{review=status;confirmed=false;}}>{label} · {status==='new'?pending.length:status==='existing'?existingCount:conflicts.length}</button>
+      {/each}
+    </div>
+    <details open><summary>Αναλυτικές ημερομηνίες · {reviewed.length} από {preview.length}</summary>
+      <ul class="series-preview">{#each reviewed as row (row.plan.day)}
         <li>{row.plan.day} · {row.plan.start_time} · {row.plan.duration_minutes}′ · {row.plan.location||'—'}{row.plan.arrival_time?' · Προσέλευση '+row.plan.arrival_time:''}{row.plan.intensity?' · '+({low:'Χαμηλή',medium:'Μέτρια',high:'Υψηλή'}[row.plan.intensity]):''}{row.plan.themes?.length?' · '+row.plan.themes.join(', '):''} — {row.status==='new'?'Νέα':row.status==='existing'?'Υπάρχει':'Σύγκρουση'}</li>
-      {/each}</ul>
+      {:else}<li>Δεν υπάρχουν προπονήσεις με αυτό το φίλτρο.</li>{/each}</ul>
     </details>
     {#if conflicts.length}<p role="alert">Αλλάξτε τις ώρες ή τις ημερομηνίες που συγκρούονται και κάντε νέο έλεγχο.</p>{/if}
-    {#if pending.length&&!conflicts.length}
+    {#if pending.length&&!conflicts.length&&(review==='all'||review==='new')&&!writing}
       <label><input type="checkbox" bind:checked={confirmed} disabled={busy}/> Επιβεβαιώνω τη δημιουργία {pending.length} ιδιωτικών πρόχειρων.</label>
       <button type="button" class="admin-primary" disabled={!confirmed||busy} onclick={()=>void save()}>Δημιουργία {pending.length} προπονήσεων</button>
       <p class="admin-muted">Οι καταχωρίσεις γίνονται διαδοχικά. Σε σφάλμα σταματούν και εμφανίζεται ο αριθμός επιβεβαιωμένων αποθηκεύσεων.</p>
@@ -207,7 +270,14 @@
 {/if}
 <style>
 .series-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.training-series{display:grid;gap:12px;margin:12px 0}
+.training-series{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:12px 0;overflow-wrap:anywhere}
+.series-filters{display:flex;flex-wrap:wrap;gap:8px}
+.series-filters button{min-height:44px}
+.series-filters [aria-pressed=true]{border-color:var(--admin-accent);color:var(--admin-accent)}
+.batch{display:grid;gap:8px;padding:12px;background:var(--admin-soft);border-radius:var(--admin-radius)}
+.batch:focus{outline:2px solid var(--admin-accent);outline-offset:3px;scroll-margin-block:6rem}
+.batch p,.training-series h4{margin:0}
+.training-series :is(input,textarea,select,label,button){min-width:0;max-width:100%}
 .training-series summary{cursor:pointer;font-weight:700;min-height:44px}
 .training-series fieldset{border:0;min-width:0;padding:0;display:grid;gap:12px}
 .series-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
