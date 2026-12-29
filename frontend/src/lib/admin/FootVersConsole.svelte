@@ -303,7 +303,11 @@
   .account a{display:flex;align-items:center;min-height:44px}
   .account a:hover{text-decoration:underline}
   .heading{margin-block-end:1.3rem}
-  .heading h1{font:800 clamp(1.75rem,4vw,2.5rem)/1.1 var(--admin-display);margin:0}
+  .heading h1{
+    flex:1 1 auto;min-inline-size:0;max-inline-size:100%;margin:0;
+    font:800 clamp(1.75rem,4vw,2.5rem)/1.1 var(--admin-display);
+    padding-block:.125em;padding-inline-end:.15em;overflow-wrap:anywhere;letter-spacing:normal
+  }
   .workspace{min-width:0;padding-block:var(--admin-gutter) 3rem}
   nav{align-self:start;display:grid;gap:.25rem;padding-block:var(--admin-gutter);position:sticky;top:0;max-height:100dvh;overflow:auto}
   nav a{display:flex;align-items:center;gap:.65rem;min-height:44px;padding:.7rem;font-weight:650;font-size:.95rem;
