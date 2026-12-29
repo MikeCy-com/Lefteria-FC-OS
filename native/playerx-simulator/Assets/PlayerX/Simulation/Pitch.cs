@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 
 namespace PlayerX.Simulation
 {
@@ -35,10 +36,11 @@ namespace PlayerX.Simulation
         };
         public static int Number(int slot) => Numbers[slot];
         public static Point Home(int slot) => Start[slot];
+        public static float StrideHz(float speed) => Math.Min(2.72f, .68f + speed * .295f);
     }
 
     public enum Kick { None, Pass, Cross, Shot }
-    public enum Moment { Ready, Running, Pass, Cross, Shot, Received, Goal, Wide, Intercepted }
+    public enum Moment { Ready, Running, Pass, Cross, Shot, Received, Goal, Wide, Intercepted, Saved }
 
     public readonly struct Controls
     {
@@ -48,12 +50,13 @@ namespace PlayerX.Simulation
         public readonly int Receiver;
         public readonly float Aim;
         public readonly float? ShotYaw;
+        public readonly float Lift;
 
         // Receiver is a jersey number. Zero means choose using the movement direction.
         // Aim is a signed lateral offset in metres from the middle of the goal.
-        // A first-person shot uses the camera heading at the instant of the press.
+        // A first-person shot uses the camera heading at the instant of release.
         public Controls(Point move, bool sprint = false, Kick action = Kick.None, int receiver = 0,
-                        float aim = 0, float? shotYaw = null)
+                        float aim = 0, float? shotYaw = null, float lift = 0)
         {
             Move = move.Limit(1);
             Sprint = sprint;
@@ -61,6 +64,7 @@ namespace PlayerX.Simulation
             Receiver = receiver;
             Aim = Math.Clamp(aim, -5f, 5f);
             ShotYaw = shotYaw;
+            Lift = Math.Clamp(lift, 0f, 1f);
         }
     }
 
@@ -69,6 +73,28 @@ namespace PlayerX.Simulation
     {
         internal readonly Point[] Positions = new Point[Pitch.Count];
         internal readonly Point[] Velocities = new Point[Pitch.Count];
+        internal readonly float[] Phases = new float[Pitch.Count];
+        internal readonly Point[] Headings = new Point[Pitch.Count];
+        public float Phase(int slot) => Phases[slot];
+        public Point Heading(int slot) => Headings[slot];
+        public Keeper Keeper { get; internal set; }
+        public Quaternion Orientation { get; internal set; }
+
+        // Rolling without slip on the ground, reduced spin while in flight.
+        // Sample the signed arc, since a fast pass can turn more than 180°
+        // per tick and shortest-path quaternion interpolation would reverse it.
+        public Quaternion SpinFrom(Frame previous, float fraction)
+        {
+            var travel = Ball - previous.Ball;
+            float distance = travel.Length;
+            if (distance < .00001f || fraction <= 0) return previous.Orientation;
+            float turn = distance * fraction / Pitch.Radius;
+            if (Height > Pitch.Radius || previous.Height > Pitch.Radius) turn *= .43f;
+            var axis = new Vector3(-travel.Y / distance, 0, -travel.X / distance);
+            var step = Quaternion.CreateFromAxisAngle(axis, turn);
+            return Quaternion.Normalize(step * previous.Orientation);
+        }
+
         public Point Position(int slot) => Positions[slot];
         public Point Velocity(int slot) => Velocities[slot];
         public int Tick { get; internal set; }
@@ -78,7 +104,7 @@ namespace PlayerX.Simulation
         public Moment Event { get; internal set; }
         public int EventTick { get; internal set; }
         public bool Flying => Event == Moment.Pass || Event == Moment.Cross || Event == Moment.Shot;
-        public bool Finished => Event == Moment.Goal || Event == Moment.Wide || Event == Moment.Intercepted;
+        public bool Finished => Event == Moment.Goal || Event == Moment.Wide || Event == Moment.Intercepted || Event == Moment.Saved;
 
         internal void Mark(Moment next)
         {

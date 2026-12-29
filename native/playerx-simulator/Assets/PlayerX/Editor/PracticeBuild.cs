@@ -24,15 +24,31 @@ namespace PlayerX.Editor
             var roots = scene.GetRootGameObjects();
             if (roots.Length != 1 || !roots[0].TryGetComponent<PracticeGame>(out _))
                 throw new BuildFailedException("Missing practice component");
-            var shader = Resources.Load<Shader>("PlayerXMatch");
-            if (shader == null || ShaderUtil.ShaderHasError(shader))
-                throw new BuildFailedException("Missing or invalid practice shader");
+            foreach (var name in new[] { "PlayerXMatch", "PlayerXAthlete" })
+            {
+                var shader = Resources.Load<Shader>(name);
+                if (shader == null || ShaderUtil.ShaderHasError(shader))
+                    throw new BuildFailedException("Missing or invalid practice shader " + name);
+            }
+            foreach (var map in new[] { "skin-light", "skin-dark", "hair-short" })
+                if (!Resources.Load<Texture2D>("Footballer/" + map))
+                    throw new BuildFailedException("Missing player map " + map);
+            foreach (var mesh in new[] { "player-mesh", "player-mesh-low" })
+            {
+                var source = Resources.Load<TextAsset>("Footballer/" + mesh);
+                if (!source) throw new BuildFailedException("Missing player mesh " + mesh);
+                _ = new FootballerData.Decoded(JsonUtility.FromJson<FootballerData>(source.text));
+            }
             var s = new Session();
             s.Advance(Pitch.Step, new Controls(default, action: Kick.Pass, receiver: 11));
             for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);
             if (s.Live.Event != Moment.Received || Pitch.Number(s.Live.Controlled) != 11)
                 throw new BuildFailedException("Practice pass failed");
-            Debug.Log("PlayerX practice scene, shader and #9 to #11 passed.");
+            s = new Session();
+            s.Advance(Pitch.Step, new Controls(default, action: Kick.Shot));
+            for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);
+            if (s.Live.Event != Moment.Saved) throw new BuildFailedException("Central shot was not saved");
+            Debug.Log("PlayerX practice scene, shaders, meshes, passing and keeper checks passed.");
         }
 
         public static void Windows() => Build(BuildTarget.StandaloneWindows64, "Windows/PlayerXPractice.exe");

@@ -10,7 +10,7 @@ namespace PlayerX.Practice
         private static readonly string[] Names = { "9", "11", "7", "10", "2", "4", "5" };
         private static readonly string[] Events = {
             "Ελεύθερο παιχνίδι", "Στην κατοχή σου", "Πάσα", "Σέντρα", "Σουτ", "Υποδοχή",
-            "ΓΚΟΛ!", "Άουτ", "Αναχαίτιση"
+            "ΓΚΟΛ!", "Άουτ", "Αναχαίτιση", "Απόκρουση"
         };
         private GUIStyle label;
         private Rect safe;
@@ -85,7 +85,7 @@ namespace PlayerX.Practice
             }
         }
 
-        public void Draw(Session game, MatchView view, bool eye, float yaw, Vector2 travel)
+        public void Draw(Session game, MatchView view, bool eye, float yaw, Vector2 travel, ShotButton shot)
         {
             label ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold,
                                                       padding = new RectOffset(0, 0, 0, 0), wordWrap = false };
@@ -95,7 +95,7 @@ namespace PlayerX.Practice
             Frame frame = view.Display;
             for (int i = 0; i < Pitch.Count; i++)
             {
-                if (eye && i == frame.Controlled) continue;
+                if (view.CloseReplay || eye && i == frame.Controlled) continue;
                 Vector3 worldLabel = view.Label(i);
                 if (worldLabel.z < 0) continue;
                 Vector2 p = Local(worldLabel);
@@ -110,11 +110,13 @@ namespace PlayerX.Practice
             Text(new Rect(18, 10, 91, 52), "PLAYERX", 17, Accent);
             Text(new Rect(113, 10, 178, 52), game.Watching ? "Επανάληψη  ×0,5" :
                  "#" + Names[frame.Controlled] + "   " + Events[(int)frame.Event], 15);
-            Button(Camera, eye ? "Τηλεοπτική" : "Πρώτο πρόσωπο");
+            string normal = eye ? "Πρώτο πρόσωπο" : "Τηλεοπτική";
+            string change = eye ? "Τηλεοπτική" : "Πρώτο πρόσωπο";
+            Button(Camera, game.Watching ? (view.CloseReplay ? normal : "Κοντινό") : change);
             if (game.CanWatch) Button(Replay, game.Watching ? "Επιστροφή" : "Επανάληψη", game.Watching);
-            else Text(Replay, "4  εναντίον  3", 14);
+            else Text(Replay, "4 v 3 + Τ/Φ", 14);
             Button(Reset, "Από αρχή", !game.Watching && game.Live.Finished);
-            if (eye) Button(FaceGoal, "Προς το τέρμα");
+            if (eye && !view.CloseReplay) Button(FaceGoal, "Προς το τέρμα");
 
             if (game.Watching)
             {
@@ -128,7 +130,13 @@ namespace PlayerX.Practice
                 Disc(Stick + new Vector2(travel.x, -travel.y) * 46, 22, Accent, 230);
                 Button(Pass, "Πάσα", true);
                 Button(Cross, "Σέντρα");
-                Button(Shot, "Σουτ");
+                Button(Shot, shot.Held ? "Ύψος" : "Σουτ");
+                if (shot.Held)
+                {
+                    Fill(new Rect(Shot.x + 7, Shot.yMax - 10, Shot.width - 14, 4), Dark);
+                    Fill(new Rect(Shot.x + 7, Shot.yMax - 10, (Shot.width - 14) * shot.Lift, 4),
+                         shot.Lift >= .61f ? 0xff755f : Accent);
+                }
                 if (!Application.isMobilePlatform)
                 {
                     Rect keys = new Rect((width - 452) / 2, height - 39, 452, 29);
@@ -137,7 +145,7 @@ namespace PlayerX.Practice
                          "WASD   ·   Shift   ·   Space  Πάσα   ·   X  Σέντρα   ·   F  Σουτ", 13);
                 }
             }
-            DrawMap(view, eye, yaw);
+            DrawMap(view, eye && !view.CloseReplay, yaw);
             GUI.matrix = old;
         }
 
@@ -158,6 +166,8 @@ namespace PlayerX.Practice
                 if (eye && own)
                     Disc(p + new Vector2(Mathf.Cos(yaw), Mathf.Sin(yaw)) * 13, 3, Accent);
             }
+            Vector2 keeper = Radar(view.KeeperPosition);
+            Fill(new Rect(keeper.x - 6, keeper.y - 6, 12, 12), 0x53d5ff);
             Vector2 ball = Radar(view.Ball);
             Disc(ball + new Vector2(0, -6), 3.8f, 0xffde68);
         }

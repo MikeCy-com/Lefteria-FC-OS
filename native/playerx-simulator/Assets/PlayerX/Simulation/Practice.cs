@@ -6,8 +6,9 @@ namespace PlayerX.Simulation
     // 50 ms clock, even when the display is running at 30, 60 or 120 Hz.
     internal sealed class Practice
     {
-        private Point launch, destination;
+        private Point launch, destination, receiveAt;
         private int receiver, duration;
+        private float lift;
 
         internal void Place(Frame f)
         {
@@ -17,7 +18,11 @@ namespace PlayerX.Simulation
             {
                 f.Positions[i] = Pitch.Home(i);
                 f.Velocities[i] = default;
+                f.Phases[i] = i * .73f;
+                f.Headings[i] = new Point(i < Pitch.Attackers ? 1 : -1, 0);
             }
+            f.Keeper = Keeper.Ready;
+            f.Orientation = System.Numerics.Quaternion.Identity;
             f.Ball = f.Position(0) + new Point(.42f, 0);
             f.Height = Pitch.Radius;
             receiver = -1;
@@ -25,7 +30,30 @@ namespace PlayerX.Simulation
 
         internal void Step(Frame last, Frame f, Controls input)
         {
+            Integrate(last, f, input);
+            f.Orientation = f.SpinFrom(last, 1);
+            for (int i = 0; i < Pitch.Count; i++)
+            {
+                float speed = f.Velocity(i).Length;
+                Point facing = last.Heading(i);
+                if (f.Flying && f.Controlled == i && f.Tick - f.EventTick < 6)
+                    facing = (destination - launch).Unit;
+                else if (speed > .1f)
+                {
+                    Point direction = f.Velocity(i).Unit;
+                    float angle = (float)Math.Atan2(facing.X * direction.Y - facing.Y * direction.X, Point.Dot(facing, direction));
+                    float step = Math.Clamp(angle, -.47f, .47f);
+                    float c = (float)Math.Cos(step), s = (float)Math.Sin(step);
+                    facing = new Point(facing.X * c - facing.Y * s, facing.X * s + facing.Y * c);
+                }
+                f.Headings[i] = facing.Length > .5f ? facing : last.Heading(i);
+            }
+        }
+
+        private void Integrate(Frame last, Frame f, Controls input)
+        {
             f.Tick = last.Tick + 1;
+            f.Keeper = last.Event == Moment.Shot ? last.Keeper : last.Keeper.Track(last.Ball);
             f.Controlled = last.Controlled;
             f.Event = last.Event;
             f.EventTick = last.EventTick;
@@ -51,10 +79,18 @@ namespace PlayerX.Simulation
 
             MovePlayers(last, f, input);
             Point facing = f.Velocity(f.Controlled).Unit;
-            if (facing.Length < .1f) facing = new Point(1, 0);
-            f.Ball = f.Position(f.Controlled) + facing * .42f;
+            if (facing.Length < .1f) facing = last.Heading(f.Controlled);
+            // Push the ball ahead between right-foot plants. At rest the
+            // carrier settles back over the ball instead of moving it in place.
+            float pace = Math.Min(1, f.Velocity(f.Controlled).Length / 6);
+            float stride = MathF.Cos(f.Phase(f.Controlled));
+            float lead = .42f + pace * (.13f + .16f * stride);
+            float outside = pace * (.09f - .07f * stride);
+            Point touch = f.Position(f.Controlled) + facing * lead + new Point(-facing.Y, facing.X) * outside;
+            f.Ball = new Point(Math.Clamp(touch.X, Pitch.Radius, Pitch.GoalLine - Pitch.Radius),
+                               Math.Clamp(touch.Y, Pitch.Radius, Pitch.Width - Pitch.Radius));
             f.Height = Pitch.Radius;
-            if (f.Event != Moment.Ready) CheckDefenders(last, f);
+            if (f.Event != Moment.Ready) ResolveContact(last, f);
         }
 
         private void MovePlayers(Frame last, Frame f, Controls input)
@@ -69,7 +105,7 @@ namespace PlayerX.Simulation
                 else if (i < Pitch.Attackers)
                 {
                     Point run = Pitch.Home(i) + new Point((carrier.X - 15.5f) * .38f, (carrier.Y - 10.5f) * .18f);
-                    Point target = f.Flying && i == receiver ? destination : run.OnPitch;
+                    Point target = f.Flying && i == receiver ? receiveAt : run.OnPitch;
                     desired = ((target - pos) * (1f / Pitch.Step)).Limit(i == receiver ? 6f : 2.45f);
                 }
                 else
@@ -84,6 +120,9 @@ namespace PlayerX.Simulation
                 Point next = (pos + velocity * Pitch.Step).OnPitch;
                 f.Positions[i] = next;
                 f.Velocities[i] = (next - pos) * (1f / Pitch.Step);
+                float speed = f.Velocities[i].Length;
+                float frequency = speed < .08f ? 0 : Pitch.StrideHz(speed);
+                f.Phases[i] = last.Phase(i) + frequency * 6.283185f * Pitch.Step;
             }
         }
 
@@ -106,6 +145,7 @@ namespace PlayerX.Simulation
         private void Release(Frame last, Frame f, Controls input)
         {
             launch = last.Ball;
+            lift = input.Lift;
             receiver = -1;
             if (input.Action == Kick.Shot)
             {
@@ -118,7 +158,9 @@ namespace PlayerX.Simulation
             {
                 f.Mark(input.Action == Kick.Cross ? Moment.Cross : Moment.Pass);
                 receiver = Choose(last, input);
-                destination = (last.Position(receiver) + last.Velocity(receiver) * .25f).OnPitch;
+                // Keep the receiver's centre behind the first touch.
+                receiveAt = (last.Position(receiver) + last.Velocity(receiver) * .25f).OnPitch;
+                destination = (receiveAt + last.Heading(receiver) * .32f).OnPitch;
             }
             float speed = f.Event == Moment.Shot ? 23f : f.Event == Moment.Cross ? 11f : 15f;
             duration = Math.Max(2, (int)Math.Ceiling((destination - launch).Length / (speed * Pitch.Step)));
@@ -130,9 +172,12 @@ namespace PlayerX.Simulation
             float progress = t + (f.Event == Moment.Pass ? .19f : .035f) * t * (1 - t);
             f.Ball = launch + (destination - launch) * progress;
             float seconds = duration * Pitch.Step;
-            float rise = f.Event == Moment.Shot ? .82f * t : 0;
+            // Vertical launch speed is calibrated to the selected elevation at
+            // the target plane. Gravity acts over elapsed flight time.
+            float rise = f.Event == Moment.Shot ? (.82f + 1.68f * lift) * t : 0;
             f.Height = Pitch.Radius + rise + (f.Event == Moment.Pass ? 0 : 4.905f * seconds * seconds * t * (1 - t));
-            if (CheckDefenders(last, f) || t < 1) return;
+            if (f.Event == Moment.Shot) f.Keeper = last.Keeper.React(last, f);
+            if (ResolveContact(last, f) || t < 1) return;
             if (f.Event == Moment.Shot)
             {
                 bool inside = f.Ball.X >= Pitch.GoalLine &&
@@ -146,8 +191,10 @@ namespace PlayerX.Simulation
             f.Mark(Moment.Received);
         }
 
-        private static bool CheckDefenders(Frame last, Frame f)
+        private static bool ResolveContact(Frame last, Frame f)
         {
+            float first = f.Event == Moment.Shot ? Keeper.Contact(last, f) : float.PositiveInfinity;
+            Moment result = Moment.Saved;
             // Sweep relative motion. A fast shot can cross a boot between two frames.
             for (int i = Pitch.Attackers; i < Pitch.Count; i++)
             {
@@ -156,12 +203,16 @@ namespace PlayerX.Simulation
                 float t = Math.Clamp(-Point.Dot(start, delta) / Math.Max(.000001f, Point.Dot(delta, delta)), 0, 1);
                 float y = last.Height + t * (f.Height - last.Height);
                 if (y > 1.15f || (start + delta * t).Length > .65f) continue;
-                f.Ball = last.Ball + (f.Ball - last.Ball) * t;
-                f.Height = y;
-                f.Mark(Moment.Intercepted);
-                return true;
+                if (t >= first) continue;
+                first = t;
+                result = Moment.Intercepted;
             }
-            return false;
+            if (first > 1) return false;
+            f.Ball = last.Ball + (f.Ball - last.Ball) * first;
+            f.Height = last.Height + first * (f.Height - last.Height);
+            f.Keeper = Keeper.Between(last.Keeper, f.Keeper, first);
+            f.Mark(result);
+            return true;
         }
     }
 }

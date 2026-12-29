@@ -1,7 +1,7 @@
 using System;
 using PlayerX.Simulation;
 
-internal static class Program
+internal static partial class Program
 {
     static int checks;
     static void Check(bool condition, string name)
@@ -16,9 +16,9 @@ internal static class Program
         for (int i = 0; i < steps; i++) session.Advance(Pitch.Step, controls);
     }
 
-    static Frame KickAndWait(Session session, Kick kick, int receiver = 0, float aim = 0, float? yaw = null)
+    static Frame KickAndWait(Session session, Kick kick, int receiver = 0, float aim = 0, float? yaw = null, float lift = 0)
     {
-        session.Advance(Pitch.Step, new Controls(default, action: kick, receiver: receiver, aim: aim, shotYaw: yaw));
+        session.Advance(Pitch.Step, new Controls(default, action: kick, receiver: receiver, aim: aim, shotYaw: yaw, lift: lift));
         for (int i = 0; i < 80 && session.Live.Flying; i++) Run(session, 1);
         return session.Live;
     }
@@ -60,7 +60,7 @@ internal static class Program
             for (int i = 0; i < 80 && taps.Live.Flying; i++) Run(taps, 1);
             Check(Pitch.Number(taps.Live.Controlled) == 10, "queued pass retains its explicit recipient");
         }
-        Check(KickAndWait(new Session(), Kick.Shot, receiver: 9).Event == Moment.Goal, "shots ignore receiver");
+        Check(KickAndWait(new Session(), Kick.Shot, receiver: 9).Event == Moment.Saved, "shots ignore receiver");
     }
 
     static void Main()
@@ -72,12 +72,60 @@ internal static class Program
         Check(!s.Watching, "empty replay stays closed");
         var received = KickAndWait(s, Kick.Pass, 11);
         Check(received.Event == Moment.Received && Pitch.Number(received.Controlled) == 11, "#9 to #11");
-        Check(KickAndWait(s, Kick.Shot).Event == Moment.Goal, "#11 finishes");
+        float reach = (received.Ball - received.Position(received.Controlled)).Length;
+        Check(reach > .28f && reach < .37f, "first touch reaches boots in front of receiver");
+        Check(KickAndWait(s, Kick.Shot, aim: 2.25f).Event == Moment.Goal, "#11 finishes across the keeper");
         int end = s.Live.Tick;
         Run(s, 100);
         Check(s.Live.Tick == end, "terminal frame stays still");
         Check(KickAndWait(new Session(), Kick.Shot, aim: -4).Event == Moment.Wide, "outside the posts");
-        Check(KickAndWait(new Session(), Kick.Shot).Event == Moment.Goal, "straight shot");
+        Check(KickAndWait(new Session(), Kick.Shot).Event == Moment.Saved, "keeper holds a straight shot");
+        Check(KickAndWait(new Session(), Kick.Shot, aim: -2.25f).Event == Moment.Goal, "top stick corner from #9");
+        Check(KickAndWait(new Session(), Kick.Shot, aim: 2.25f).Event == Moment.Goal, "bottom stick corner from #9");
+        var over = KickAndWait(new Session(), Kick.Shot, lift: 1);
+        Check(over.Event == Moment.Wide && over.Height > Pitch.Crossbar, "loft clears gloves and crossbar");
+        Check(KickAndWait(new Session(), Kick.Shot, lift: .43f).Event == Moment.Saved, "keeper lifts both gloves");
+        var blocked = new Session();
+        KickAndWait(blocked, Kick.Pass, 7);
+        Check(KickAndWait(blocked, Kick.Shot).Event == Moment.Intercepted, "defender blocks before keeper");
+        var dive = new Session();
+        var saved = KickAndWait(dive, Kick.Shot, aim: -1.75f);
+        Check(saved.Event == Moment.Saved && saved.Keeper.Dive < -.9f && saved.Finished, "lateral diving save");
+        Check(Math.Abs(saved.Ball.X - Keeper.ContactPlane) < .001f && saved.Ball.X < Pitch.GoalLine,
+              "stop at swept contact before goal line");
+        var caught = saved.Keeper;
+        var spin = saved.Orientation;
+        var point = saved.Ball;
+        dive.ToggleReplay();
+        Run(dive, 8);
+        Check(dive.From.Keeper.Dive == 0 && dive.Live.Event == Moment.Saved, "no anticipation through reaction window");
+        Run(dive, 70);
+        Check(dive.Progress == 1 && dive.To.Keeper.Equals(caught) && dive.To.Ball.Equals(point) &&
+              dive.To.Event == Moment.Saved, "playback ends at actual save");
+        Check(dive.To.Orientation == spin && Math.Abs(spin.Length() - 1) < .0001f, "ball orientation survives replay");
+        dive.ToggleReplay();
+        Check(dive.Live.Keeper.Equals(caught) && dive.Live.Ball.Equals(point), "save unaffected by playback");
+        dive.Reset();
+        Check(dive.Live.Keeper.Equals(Keeper.Ready) && dive.Live.Orientation == System.Numerics.Quaternion.Identity, "restart resets keeper and ball spin");
+        var rolling = new Session();
+        rolling.Advance(Pitch.Step, new Controls(default, action: Kick.Pass, receiver: 11));
+        Run(rolling, 1);
+        var quarterStep = rolling.To.SpinFrom(rolling.From, .25f);
+        Check(quarterStep.X > 0 && quarterStep.Z < 0 && rolling.To.SpinFrom(rolling.From, 1) == rolling.Live.Orientation,
+              "diagonal pass turns around the correct horizontal axis through a full revolution");
+        var charge = new ShotButton();
+        charge.Press(23);
+        charge.Advance(.08f);
+        Check(!charge.Release(1, false) && charge.Held && charge.Release(23, false) && charge.Lift == 0,
+              "second thumb cannot release the first shot");
+        charge.Press(10);
+        for (int i = 0; i < 10; i++) charge.Advance(.1f);
+        Check(charge.Lift == 1 && charge.Release(10, false), "long press reaches maximum lift");
+        charge.Press(5);
+        Check(!charge.Release(5, true) && !charge.Held, "lost touch cancels shot");
+        charge.Press(4);
+        charge.Cancel();
+        Check(!charge.Release(4, false) && charge.Lift == 0, "cancel discards release after resume");
         Check(KickAndWait(new Session(), Kick.Pass, 10).Controlled == 3, "back pass to #10");
         var cross = new Session();
         cross.Advance(.005f, new Controls(default, action: Kick.Cross, receiver: 7));
@@ -142,11 +190,12 @@ internal static class Program
         Frame sideways = KickAndWait(new Session(), Kick.Shot, yaw: (float)Math.PI / 2);
         Check(sideways.Event == Moment.Wide && Math.Abs(sideways.Ball.Y - Pitch.Width) < .001f &&
               Math.Abs(sideways.Ball.X - 15.92f) < .001f, "sideways shot exits at near touchline");
-        Check(KickAndWait(new Session(), Kick.Shot, yaw: 0).Event == Moment.Goal, "eye view straight ahead scores");
+        Check(KickAndWait(new Session(), Kick.Shot, yaw: 0).Event == Moment.Saved, "eye view straight ahead reaches keeper");
         var fromWing = new Session();
         KickAndWait(fromWing, Kick.Pass, 11);
-        Check(KickAndWait(fromWing, Kick.Shot, yaw: ControlView.GoalYaw(fromWing.Live.Ball)).Event == Moment.Goal,
-              "aim at centre and finish from the wing");
+        Frame middle = KickAndWait(fromWing, Kick.Shot, yaw: ControlView.GoalYaw(fromWing.Live.Ball));
+        Check(middle.Event == Moment.Saved && middle.Ball.Y > 9.5f && middle.Ball.Y < 10.5f,
+              "wing shot toward centre crosses keeper plane");
 
         var inFlight = new Session();
         inFlight.Advance(.05f, new Controls(default, action: Kick.Cross, receiver: 7));
@@ -161,6 +210,7 @@ internal static class Program
         Check(inFlight.Live.Controlled == 2, "same recipient after replay");
         Check(!inFlight.Live.Flying, "flight ends after replay");
         CheckDirectedPasses();
+        VerifyRig();
         Console.WriteLine(checks + " checks passed");
     }
 }

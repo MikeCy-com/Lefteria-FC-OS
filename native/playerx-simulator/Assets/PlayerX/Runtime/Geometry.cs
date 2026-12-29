@@ -1,17 +1,16 @@
 using System.Collections.Generic;
+using PlayerX.Simulation;
 using UnityEngine;
 
 namespace PlayerX.Practice
 {
-    // One static ground and one reusable animated mesh. No per-bone objects,
-    // physics bodies or per-frame material copies on mobile.
+    // Shared draw buffers for the pitch, markings, contact shadows and ball.
     internal sealed class Geometry
     {
         private readonly List<Vector3> vertices = new List<Vector3>(12288);
         private readonly List<Color32> colours = new List<Color32>(12288);
         private readonly List<int> indices = new List<int>(18432);
         private static readonly Vector3 Sun = new Vector3(-.44f, .8f, -.4f).normalized;
-        private static readonly Vector2[] Octagon = Circle(8);
         private static readonly Vector2[] Ring = Circle(48);
 
         private static Vector2[] Circle(int count)
@@ -78,23 +77,61 @@ namespace PlayerX.Practice
             Quad(a + up, b + up, c + up, e + up, tint);
         }
 
-        // Tapered, capped sections form the kit, limbs, face and boots.
-        public void Section(Vector3 start, Vector3 end, float r0, float r1, int tint)
+        // A truncated icosahedron. Construct panel topology once, then rotate
+        // the same 12 pentagons and 20 hexagons with the sampled ball.
+        private static readonly Vector3[][] Panels = BuildPanels();
+        private static Vector3[][] BuildPanels()
         {
-            Vector3 axis = (end - start).normalized;
-            Vector3 right = Vector3.Cross(axis, Mathf.Abs(axis.y) > .93f ? Vector3.forward : Vector3.up).normalized;
-            Vector3 normal = Vector3.Cross(axis, right);
-            Vector3 previous = normal;
-            for (int i = 1; i < Octagon.Length; i++)
+            var points = new List<Vector3>(12);
+            const float phi = 1.618034f;
+            for (int a = -1; a <= 1; a += 2)
+            for (int b = -1; b <= 1; b += 2)
             {
-                Vector3 next = right * Octagon[i].x + normal * Octagon[i].y;
-                float light = .72f + .28f * Vector3.Dot((previous + next) * .5f, Sun);
-                Vector3 a = start + previous * r0, b = start + next * r0;
-                Vector3 c = end + next * r1, d = end + previous * r1;
-                Quad(a, b, c, d, tint, light);
-                if (r1 > 0) Quad(d, c, end, end, tint, .95f);
-                if (r0 > 0) Quad(b, a, start, start, tint, .60f);
-                previous = next;
+                points.Add(new Vector3(0, a, b * phi));
+                points.Add(new Vector3(a, b * phi, 0));
+                points.Add(new Vector3(b * phi, 0, a));
+            }
+            var panels = new List<Vector3[]>(32);
+            bool Near(Vector3 a, Vector3 b) => Mathf.Abs((a - b).sqrMagnitude - 4) < .001f;
+            Vector3 Cut(Vector3 a, Vector3 b) => (2 * a + b).normalized;
+            foreach (var a in points)
+            {
+                Vector3 x = Vector3.Cross(a, Vector3.up).normalized;
+                Vector3 y = Vector3.Cross(a.normalized, x);
+                float Angle(Vector3 b) => Mathf.Atan2(Vector3.Dot(y, b), Vector3.Dot(x, b));
+                var corners = new List<Vector3>(5);
+                foreach (var b in points) if (Near(a, b)) corners.Add(Cut(a, b));
+                corners.Sort((first, second) => Angle(first).CompareTo(Angle(second)));
+                panels.Add(corners.ToArray());
+            }
+            for (int i = 0; i < points.Count; i++)
+            for (int j = i + 1; j < points.Count; j++)
+            for (int k = j + 1; k < points.Count; k++)
+            {
+                Vector3 a = points[i], b = points[j], c = points[k];
+                if (Near(a, b) && Near(a, c) && Near(b, c))
+                    panels.Add(new[] { Cut(a,b), Cut(b,a), Cut(b,c), Cut(c,b), Cut(c,a), Cut(a,c) });
+            }
+            return panels.ToArray();
+        }
+
+        public void Football(Vector3 centre, Quaternion spin)
+        {
+            for (int i = 0; i < Panels.Length; i++)
+            {
+                var panel = Panels[i];
+                Vector3 normal = Vector3.zero;
+                foreach (var v in panel) normal += v;
+                normal = spin * normal.normalized;
+                Vector3 hub = centre + normal * Pitch.Radius;
+                float light = .77f + .23f * Vector3.Dot(normal, Sun);
+                Vector3 prev = centre + spin * panel[panel.Length - 1] * Pitch.Radius;
+                foreach (var v in panel)
+                {
+                    Vector3 next = centre + spin * v * Pitch.Radius;
+                    Quad(hub, prev, next, hub, i < 12 ? Ground.Ink : Ground.White, light);
+                    prev = next;
+                }
             }
         }
     }
