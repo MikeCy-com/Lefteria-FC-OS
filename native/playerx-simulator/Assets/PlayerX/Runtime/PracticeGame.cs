@@ -1,0 +1,165 @@
+using PlayerX.Simulation;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.EnhancedTouch;
+using FingerTouch = UnityEngine.InputSystem.EnhancedTouch.Touch;
+
+namespace PlayerX.Practice
+{
+    public sealed class PracticeGame : MonoBehaviour
+    {
+        private readonly Session game = new Session();
+        private readonly Hud hud = new Hud();
+        private MatchView view;
+        private const int NoPointer = -2, MousePointer = -1;
+        private int stick = NoPointer, look = NoPointer;
+        private Vector2 travel;
+        private float yaw;
+        private bool eye, paused, unfocused;
+        private Kick kick;
+        private int target;
+        private bool replay, reset, changeView;
+
+        private void Awake()
+        {
+            if (Application.isMobilePlatform) Application.targetFrameRate = 60;
+            view = new MatchView(transform);
+            view.Draw(game, false, 0);
+        }
+
+        private void OnEnable() => EnhancedTouchSupport.Enable();
+
+        private void OnDisable()
+        {
+            Cancel();
+            EnhancedTouchSupport.Disable();
+        }
+
+        private void OnDestroy() => view?.Dispose();
+        private void OnApplicationPause(bool value) { paused = value; Cancel(); }
+        private void OnApplicationFocus(bool value) { unfocused = !value; Cancel(); }
+
+        private void Cancel()
+        {
+            stick = look = NoPointer;
+            travel = Vector2.zero;
+            game.Interrupt();
+        }
+
+        private void Update()
+        {
+            if (unfocused || paused) return;
+            hud.Layout();
+            Keyboard keys = Keyboard.current;
+            bool Held(Key key) => keys != null && keys[key].isPressed;
+            bool Press(Key key) => keys != null && keys[key].wasPressedThisFrame;
+            float Axis(Key plus, Key minus) => (Held(plus) ? 1 : 0) - (Held(minus) ? 1 : 0);
+            float dt = Mathf.Min(.2f, Time.unscaledDeltaTime);
+            var touches = FingerTouch.activeTouches;
+            var mouse = Mouse.current;
+            bool mouseDown = mouse != null && mouse.leftButton.isPressed;
+            bool anyHeld = touches.Count != 0 || mouseDown || (keys != null && keys.anyKey.isPressed);
+
+            // No new capture until all old touches/keys have cleared. Replay has its own exit.
+            if (game.WaitingForNeutral && !game.Watching)
+            {
+                game.Advance(0, default, anyHeld);
+                return;
+            }
+
+            reset = Press(Key.R);
+            changeView = Press(Key.C);
+            replay = Press(Key.Tab);
+            target = 0;
+            kick = Press(Key.Space) ? Kick.Pass : Press(Key.X) ? Kick.Cross :
+                   Press(Key.F) ? Kick.Shot : Kick.None;
+
+            for (int i = 0; i < touches.Count; i++)
+            {
+                var touch = touches[i];
+                Pointer(touch.touchId, hud.Local(touch.screenPosition), touch.delta.x / hud.Scale, touch.began, touch.ended);
+            }
+            if (mouse != null && (mouseDown || mouse.leftButton.wasReleasedThisFrame || mouse.leftButton.wasPressedThisFrame))
+                Pointer(MousePointer, hud.Local(mouse.position.ReadValue()), mouse.delta.x.ReadValue() / hud.Scale,
+                        mouse.leftButton.wasPressedThisFrame, mouse.leftButton.wasReleasedThisFrame);
+
+            if (reset || (replay && game.CanWatch) || changeView)
+            {
+                if (reset) { game.Reset(); yaw = 0; }
+                else if (replay && game.CanWatch) game.ToggleReplay();
+                else { eye = !eye; FaceGoal(); }
+                Cancel();
+            }
+            else
+            {
+                Vector2 direction = new Vector2(Axis(Key.D, Key.A) + Axis(Key.RightArrow, Key.LeftArrow),
+                                                Axis(Key.W, Key.S) + Axis(Key.UpArrow, Key.DownArrow));
+                bool sprint = Held(Key.LeftShift) || Held(Key.RightShift);
+                if (stick != NoPointer) { direction = travel; sprint = travel.magnitude > .91f; }
+                direction = Vector2.ClampMagnitude(direction, 1);
+                if (eye) yaw += Axis(Key.E, Key.Q) * 2.45f * dt;
+                if (Press(Key.G)) FaceGoal();
+                Point move = eye ? ControlView.Direction(yaw, direction.x, direction.y)
+                                 : new Point(direction.x, -direction.y);
+                float aim = eye ? ControlView.ShotOffset(yaw, game.Live.Ball) : -direction.y * 2.25f;
+                game.Advance(dt, new Controls(move, sprint, kick, target, aim), anyHeld);
+            }
+            view.Draw(game, eye, yaw);
+        }
+
+        private void FaceGoal() => yaw = ControlView.GoalYaw(game.Watching ? view.Display.Ball : game.Live.Ball);
+
+        private void Pointer(int id, Vector2 p, float dx, bool began, bool ended)
+        {
+            if (began)
+            {
+                if (hud.Reset.Contains(p)) reset = true;
+                else if (hud.Replay.Contains(p)) replay = true;
+                else if (hud.Camera.Contains(p)) changeView = true;
+                else if (eye && hud.FaceGoal.Contains(p)) FaceGoal();
+                else if (hud.Map.Contains(p))
+                {
+                    if (!game.Watching)
+                    {
+                        target = hud.FindPass(view, p);
+                        if (target > 0) kick = Kick.Pass;
+                    }
+                }
+                else if (!game.Watching && !game.Live.Finished)
+                {
+                    if (hud.Pass.Contains(p)) kick = Kick.Pass;
+                    else if (hud.Cross.Contains(p)) kick = Kick.Cross;
+                    else if (hud.Shot.Contains(p)) kick = Kick.Shot;
+                    else if (stick == NoPointer && Vector2.Distance(p, hud.Stick) < 75) stick = id;
+                    else if (eye && look == NoPointer) look = id;
+                    else if (!eye)
+                    {
+                        target = hud.FindPass(view, p);
+                        if (target > 0) kick = Kick.Pass;
+                    }
+                }
+            }
+            if (stick == id)
+            {
+                if (ended) { stick = NoPointer; travel = default; }
+                else
+                {
+                    Vector2 drag = (p - hud.Stick) / 53;
+                    travel = drag.magnitude < .12f ? default : Vector2.ClampMagnitude(new Vector2(drag.x, -drag.y), 1);
+                }
+            }
+            if (look == id)
+            {
+                if (ended) look = NoPointer;
+                else if (!began) yaw += dx * .009f;
+            }
+        }
+
+        private void OnGUI()
+        {
+            if (view == null || Event.current.type != EventType.Repaint) return;
+            hud.Layout();
+            hud.Draw(game, view, eye, yaw, travel);
+        }
+    }
+}

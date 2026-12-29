@@ -1,0 +1,72 @@
+using System.IO;
+using PlayerX.Practice;
+using PlayerX.Simulation;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace PlayerX.Editor
+{
+    // Development players only. No signing configuration, upload or school credentials.
+    public static class PracticeBuild
+    {
+        private const string ScenePath = "Assets/PlayerX/Scenes/Practice.unity";
+        private const string PracticeId = "cy.lefteria.playerx.practice";
+
+        [MenuItem("PlayerX/Validate practice")]
+        public static void Validate()
+        {
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                throw new BuildFailedException("Practice check cancelled");
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var roots = scene.GetRootGameObjects();
+            if (roots.Length != 1 || !roots[0].TryGetComponent<PracticeGame>(out _))
+                throw new BuildFailedException("Missing practice component");
+            var shader = Resources.Load<Shader>("PlayerXMatch");
+            if (shader == null || ShaderUtil.ShaderHasError(shader))
+                throw new BuildFailedException("Missing or invalid practice shader");
+            var s = new Session();
+            s.Advance(Pitch.Step, new Controls(default, action: Kick.Pass, receiver: 11));
+            for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);
+            if (s.Live.Event != Moment.Received || Pitch.Number(s.Live.Controlled) != 11)
+                throw new BuildFailedException("Practice pass failed");
+            Debug.Log("PlayerX practice scene, shader and #9 to #11 passed.");
+        }
+
+        public static void Windows() => Build(BuildTarget.StandaloneWindows64, "Windows/PlayerXPractice.exe");
+        public static void Android() => Build(BuildTarget.Android, "Android/PlayerXPractice.apk");
+        public static void IOS() => Build(BuildTarget.iOS, "iOS");
+
+        private static void Build(BuildTarget platform, string path)
+        {
+            if (EditorUserBuildSettings.activeBuildTarget != platform)
+                throw new BuildFailedException("Start Unity with the requested -buildTarget");
+            Validate();
+            if (platform == BuildTarget.Android || platform == BuildTarget.iOS)
+            {
+                var target = platform == BuildTarget.Android ? NamedBuildTarget.Android : NamedBuildTarget.iOS;
+                if (PlayerSettings.GetApplicationIdentifier(target) != PracticeId)
+                    throw new BuildFailedException("Use only the separate PlayerX practice application identifier");
+                PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.IL2CPP);
+            }
+            if (platform == BuildTarget.Android)
+            {
+                PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+                EditorUserBuildSettings.buildAppBundle = false;
+            }
+            string destination = Path.Combine("Builds", path);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = destination,
+                target = platform,
+                options = BuildOptions.Development
+            });
+            if (result.summary.result != BuildResult.Succeeded)
+                throw new BuildFailedException("PlayerX practice build failed. Check the Unity log.");
+        }
+    }
+}

@@ -74,6 +74,8 @@ namespace PlayerX.Simulation
             // A tap may begin and end between fixed steps. Consume it once.
             if (command.Action != Kick.None && pending.Action == Kick.None && !Live.Flying)
                 pending = command;
+            // Waiting at the starting mark must not fill replay with idle frames.
+            if (Live.Event == Moment.Ready && pending.Action == Kick.None && command.Move.Length == 0) return;
             elapsed += dt;
             while (elapsed + 1e-8 >= Pitch.Step && !Live.Finished)
             {

@@ -43,7 +43,7 @@ internal static class Program
         cross.Advance(.005f, new Controls(default, action: Kick.Cross, receiver: 7));
         Run(cross, 9);
         Check(cross.Live.Flying && cross.Live.Height > .65f, "short tap queues an airborne cross");
-        while (cross.Live.Flying) Run(cross, 1);
+        for (int i = 0; i < 80 && cross.Live.Flying; i++) Run(cross, 1);
         Check(cross.Live.Controlled == 2, "cross reaches #7");
 
         var a = new Session();
@@ -59,31 +59,56 @@ internal static class Program
         Run(tackle, 100, new Controls(new Point(3.6f, -6.9f), true));
         Check(tackle.Live.Event == Moment.Intercepted, "carrying into the press loses possession");
         var replay = new Session();
-        Run(replay, 200);
+        Run(replay, 500);
+        Check(!replay.CanWatch && replay.Live.Tick == 0, "no idle footage before kick-off");
+        Run(replay, 40, new Controls(new Point(-1, 1), true));
+        Run(replay, 40, new Controls(new Point(-1, 0), true));
+        Run(replay, 120, new Controls(new Point(1, 0), true));
+        Check(replay.Live.Tick == 200 && !replay.Live.Finished, "live touchline run");
+        Point before = replay.Live.Ball;
         replay.Advance(.01f, new Controls(default, action: Kick.Shot));
         replay.ToggleReplay();
         Check(replay.From.Tick == 40, "ring retains the latest eight seconds");
         Run(replay, 20, move);
         Check(replay.From.Tick == 50 && replay.Live.Tick == 200, "half-speed playback without live movement");
         Run(replay, 400, new Controls(default, action: Kick.Shot));
-        Check(replay.Progress == 1 && replay.To.Tick == 200 && replay.Live.Event == Moment.Ready,
+        Check(replay.Progress == 1 && replay.To.Tick == 200 && replay.Live.Event == Moment.Running && replay.Live.Ball.Equals(before),
               "replay commands ignored and cursor bounded");
         replay.ToggleReplay();
         Run(replay, 3, move);
         Check(replay.Live.Tick == 200 && replay.WaitingForNeutral, "stale stick blocked on return");
         Run(replay, 2);
-        Check(replay.Live.Event == Moment.Ready && replay.Live.Tick == 201, "no deferred shot on resume");
+        Check(replay.Live.Event == Moment.Running && replay.Live.Tick == 201, "no deferred shot on resume");
         replay.Advance(.005f, new Controls(default, action: Kick.Pass));
         replay.Interrupt();
         replay.Advance(1, default, true);
         Run(replay, 2);
-        Check(replay.Live.Event == Moment.Ready, "focus loss clears queued pass");
+        Check(replay.Live.Event == Moment.Running && replay.Live.Ball.Equals(before), "focus loss clears queued pass");
         replay.Reset();
         Run(replay, 4, move);
         Check(!replay.CanWatch && replay.Live.Tick == 0 && replay.Live.Controlled == 0, "reset clears tape and blocks held input");
         Run(replay, 1);
         Run(replay, 1, move);
         Check(replay.Live.Position(0).X > 15.5f, "fresh stick works");
+        Point wing = new Point(23.7f, 5.8f);
+        float facing = ControlView.GoalYaw(wing);
+        Check(facing > 0 && Math.Abs(ControlView.ShotOffset(facing, wing)) < .001f, "face goal from wing, not parallel to touchline");
+        Point turn = ControlView.Direction((float)Math.PI / 2, 0, 1);
+        Check(Math.Abs(turn.X) < .001f && turn.Y > .999f, "turn right then move forward");
+        Check(ControlView.Direction(0, -1, 0).Y == -1, "strafe left in eye view");
+
+        var inFlight = new Session();
+        inFlight.Advance(.05f, new Controls(default, action: Kick.Cross, receiver: 7));
+        Run(inFlight, 5);
+        var midAir = inFlight.Live;
+        float altitude = midAir.Height;
+        inFlight.ToggleReplay();
+        Run(inFlight, 16, move);
+        inFlight.ToggleReplay();
+        Check(inFlight.Live == midAir && inFlight.Live.Height == altitude, "mid-cross playback preserves live flight");
+        Run(inFlight, 14);
+        Check(inFlight.Live.Controlled == 2, "same recipient after replay");
+        Check(!inFlight.Live.Flying, "flight ends after replay");
         Console.WriteLine(checks + " checks passed");
     }
 }
