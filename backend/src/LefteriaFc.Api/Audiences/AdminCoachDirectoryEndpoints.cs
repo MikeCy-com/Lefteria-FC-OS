@@ -49,6 +49,7 @@ public static class AdminCoachDirectoryEndpoints
             .Produces<WebAdminError>(401)
             .Produces<WebAdminError>(403)
             .Produces<WebAdminError>(503);
+        endpoints.MapAdminAcademyCoachPhotos();
         return endpoints;
     }
 }

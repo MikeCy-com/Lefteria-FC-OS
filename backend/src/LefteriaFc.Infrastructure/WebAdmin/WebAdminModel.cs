@@ -29,7 +29,7 @@ public static class WebAdminModel
         session.ToTable("admin_sessions", "identity", table =>
         {
             table.HasCheckConstraint("ck_admin_session_digests", "token_digest ~ '^[0-9a-f]{64}$' AND credential_digest ~ '^[0-9a-f]{64}$'");
-            table.HasCheckConstraint("ck_admin_session_expiry", "expires_at > created_at AND expires_at <= created_at + interval '90 days'");
+            table.HasCheckConstraint("ck_admin_session_expiry", "expires_at > created_at AND expires_at <= created_at + interval '2160 hours'");
             table.HasCheckConstraint("ck_admin_session_revocation", "revoked_at IS NULL OR revoked_at >= created_at");
         });
         session.HasKey(row => row.Id);

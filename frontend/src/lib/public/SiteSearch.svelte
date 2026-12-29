@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { createApiClient } from '../api/client';
   import { publicNavigation, publicSearch, type PublicNavigationItem } from './navigation';
   import type { PublicArticle, PublicGroup, PublicOrganization } from './types';
@@ -8,6 +8,9 @@
   let { groups = [], organization = 'lefteria_fc', navigation = publicNavigation }: { groups?: PublicGroup[]; organization?: PublicOrganization; navigation?: readonly PublicNavigationItem[] } = $props();
   let dialog: HTMLDialogElement; let input: HTMLInputElement;
   let query = $state(''); let news = $state<PublicArticle[]>([]); let loading = $state(false); let failed = $state(false);
+  // Server-rendered controls must not accept clicks before hydration.
+  let ready = $state(false);
+  onMount(() => { ready = true; });
   let revision = 0;
   let request: AbortController | null = null;
   let unlockScroll: (() => void) | null = null;
@@ -62,7 +65,7 @@
   onDestroy(() => { ++revision; request?.abort(); releaseScroll(); });
 </script>
 <svelte:window onkeydown={(event) => dialog?.open ? navigateResults(event) : shortcut(event)} />
-<button class="public-search-trigger" type="button" onclick={() => void open()} aria-label="Αναζήτηση" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" data-testid="public-search-open"><Icon name="search" size={19} /><span>Αναζήτηση</span><kbd>Ctrl K</kbd></button>
+<button class="public-search-trigger" type="button" disabled={!ready} onclick={() => void open()} aria-label="Αναζήτηση" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" data-testid="public-search-open"><Icon name="search" size={19} /><span>Αναζήτηση</span><kbd>Ctrl K</kbd></button>
 <dialog bind:this={dialog} class="public-dialog public-search-dialog" aria-labelledby="public-search-title" aria-describedby="public-search-description" data-testid="public-search-dialog" onclose={() => { ++revision; request?.abort(); request = null; loading = false; releaseScroll(); }} onclick={backdrop}>
   <div class="search-heading">
     <h2 id="public-search-title">Αναζήτηση</h2>

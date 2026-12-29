@@ -9,7 +9,11 @@ import {chromium} from 'playwright';
 
 const club='lefteria_fc',academy='lefteria_fc_academy';
 const price=(value)=>new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'}).format(value);
-const product=(owner,name,price,id='shared')=>({id,organization_id:owner,name,price,category:'Εμφάνιση',description:null,image_url:null,in_stock:true,product_type:'clothing',sizes:['M'],delivery_options:[]});
+const photos={
+  [club]:'/api/media/20000000-0000-4000-8000-000000000003/original',
+  [academy]:'/api/media/20000000-0000-4000-8000-000000000004/original'
+};
+const product=(owner,name,price,id='φανέλα.1')=>({id,organization_id:owner,name,price,category:'Εμφάνιση',description:null,image_url:photos[owner],in_stock:true,product_type:'clothing',sizes:['M'],delivery_options:[]});
 const ticket=(owner,name,price)=>({id:'ticket',organization_id:owner,name,price,ticket_type:'match',available:true,description:null,fixture_id:null,max_quantity:4});
 const sections={
   [club]:{organization_id:club,products:[product(club,'FC edition',45)],tickets:[ticket(club,'FC ticket',12)]},
@@ -49,13 +53,18 @@ try{
   browser=await chromium.launch();
   for(const viewport of [{width:390,height:844},{width:1440,height:900}])for(const member of [false,true]){
     const context=await browser.newContext({viewport,locale:'el-GR',serviceWorkers:'block'});context.setDefaultTimeout(30000);
-    const page=await context.newPage(),error=[],external=[],writes=[];
+    const page=await context.newPage(),error=[],external=[],writes=[],photoRequests=[];
     page.on('pageerror',e=>error.push(e.message));
     if(member)await context.addInitScript(()=>localStorage.setItem('mobile_token','scoped-shop-fan'));
     await context.route('**/*',async route=>{
       const req=route.request(),u=new URL(req.url());
       if(u.origin!==origin){external.push(u.origin);return route.abort();}
       if(!['GET','HEAD','OPTIONS'].includes(req.method()))writes.push(req.method()+' '+u.pathname);
+      if(Object.values(photos).includes(u.pathname)){
+        photoRequests.push(u.pathname);
+        const fill=u.pathname===photos[club]?'#255082':'#7726ab';
+        return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="'+fill+'"/></svg>'});
+      }
       if(u.pathname==='/api/mobile/auth/me'){
         assert.equal(req.headers().authorization,'Bearer scoped-shop-fan');
         return route.fulfill({json:{id:'11111111-1111-4111-8111-111111111111',phone:'+35799123456',role:'fan',name:'Synthetic fan',platform:'Web/PWA',created_at:'2026-12-19T10:00:00Z',last_login:'2026-12-19T10:00:00Z',available_roles:['fan'],current_role_available:true,avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]}});
@@ -71,9 +80,19 @@ try{
         await shell.waitFor();await shop.getByRole('heading',{name,exact:true}).waitFor();
         assert.equal(await shop.getByText(price(cost),{exact:true}).count(),1);
         assert.equal(await shop.getByText('Foreign disguised item',{exact:true}).count(),0);
+        if(name.endsWith('edition')){
+          const image=shop.getByRole('img',{name,exact:true});
+          assert.equal(await image.getAttribute('src'),photos[owner]);
+          await image.scrollIntoViewIfNeeded();
+          await image.evaluate(el=>el.decode());
+          assert.deepEqual([...new Set(photoRequests.splice(0))],[photos[owner]]);
+        }
         const label=owner===academy?'Ακαδημία':'Πρώτη ομάδα';
         assert.equal(await shop.getByTestId('mobile-shop-scope').textContent(),'Κατάλογος: '+label);
       };
+      failure=academy;requests.length=0;
+      await page.goto(url(club));await selected(club,'FC edition',45);
+      assert.deepEqual([...new Set(requests.filter(r=>r.path==='/api/public/sections').map(r=>r.owner))],[club]);
       failure=club;requests.length=0;
       await page.goto(url(academy));await selected(academy,'Academy edition',17);
       assert.ok(requests.some(r=>r.path==='/api/public/sections'&&r.owner===academy));
@@ -99,7 +118,7 @@ try{
       assert.ok(requests.filter(r=>r.path==='/api/public/sections').every(r=>r.owner===club));
       assert.ok(requests.every(r=>!r.authorization&&!r.cookie&&r.method==='GET'));
       assert.deepEqual(error,[]);assert.deepEqual(external,[]);assert.deepEqual(writes,[]);
-      results.push({viewport:viewport.width,member,checks:['selected price','scope and tabs','unrelated outage','selected unavailable and exact retry','wrong envelope','duplicate no widening','no external or writes']});
+      results.push({viewport:viewport.width,member,checks:['owner photo','selected price','scope and tabs','unrelated outage','selected unavailable and exact retry','wrong envelope','duplicate no widening','no external or writes']});
     }catch(e){console.error(JSON.stringify({viewport:viewport.width,member,url:page.url(),body:(await page.locator("body").innerText().catch(()=>"")).slice(0,2000),error,external,writes,requests:requests.slice(-12),output},null,2));throw e;}finally{await context.close();}
   }
   console.log(JSON.stringify({results,failures:[]},null,2));

@@ -552,6 +552,16 @@ test('official Reels keep exact Fan Bearer and Admin cookie routes',()=>{
   assert.equal(permits(contract,'PUT',mobile+'/bad/like'),false);assert.equal(entry('PUT',admin+'/bad'),false);
 });
 
+test('Academy coach portraits are private exact-ID routes with no public delivery alias',()=>{
+  const routes=entryRouteGroups(contract);
+  const permits=(method,path)=>routes.some(group=>group.method===method&&new RegExp(group.expression).test(path));
+  const photo='/api/admin/football/coaches/coach_123/photo';
+  for(const method of ['GET','POST','DELETE'])assert.equal(permits(method,photo),true);
+  for(const method of ['PUT','PATCH','HEAD'])assert.equal(permits(method,photo),false);
+  assert.equal(permits('GET','/api/admin/football/coaches/not/valid/photo'),false);
+  assert.equal(permits('GET',photo+'/extra'),false);
+});
+
 test('managed website images use exact reviewed preview paths and cookie-only draft reads',()=>{
   const read=new RegExp(reviewedWebsiteMedia(contract));
   const id='12345678-1234-1234-1234-123456789abc';

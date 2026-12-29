@@ -27,3 +27,12 @@ test('cashier terminal reuses live admin session and exact register component wi
  assert.match(link,/href="\/admin\/pos\/terminal" data-sveltekit-reload/);
  assert.ok(read('src/routes/admin/pos/+page.svelte').includes('<AdminPosTerminalLink/>'));
 });
+test('standalone POS keeps SMS verification and cancellation inside the cashier sign-in flow',()=>{
+ const terminal=read('src/routes/admin/pos/terminal/+page.svelte');
+ assert.match(terminal,/\$auth\.status==='sms'/);
+ assert.match(terminal,/autocomplete="one-time-code"/);
+ assert.match(terminal,/await auth\.verifySms\(smsCode\)/);
+ assert.match(terminal,/auth\.cancelSms\(\)/);
+ assert.match(terminal,/\$auth\.status==='authenticated'&&\$auth\.session\?\.user\.role==='cashier'&&owner/);
+ assert.doesNotMatch(terminal,/challenge_token|\/api\/admin\/auth\/sms/);
+});

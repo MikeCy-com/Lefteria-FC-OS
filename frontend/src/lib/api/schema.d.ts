@@ -977,6 +977,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/football/academy-group-profiles/{groupId}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadAdminAcademyGroupPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/football/academy-group-profiles/{groupId}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadAdminAcademyGroupPhoto"];
+        put: operations["SaveAdminAcademyGroupPhoto"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/football/academy-group-profiles/{groupId}/visibility": {
         parameters: {
             query?: never;
@@ -2268,6 +2300,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["PublishAdminWebsitePage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/website/shop-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListAdminShopProductImages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/website/shop-products/{id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SaveAdminShopProductImage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/website/shop-products/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadAdminShopProductMedia"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5390,6 +5470,9 @@ export interface components {
             /** Format: int32 */
             total: number | string;
         };
+        AdminSmsPendingLogin: {
+            challenge_token: string;
+        };
         AppAnnouncementMediaDownloadDto: {
             base64: string;
             content_type: string;
@@ -8353,6 +8436,7 @@ export interface components {
             password: null | string;
             /** Format: int32 */
             remember_days: null | number | string;
+            sms_capable?: boolean;
             username: null | string;
         };
         WebAdminOrganizationDto: {
@@ -9334,6 +9418,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebAdminSessionDto"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSmsPendingLogin"];
                 };
             };
             /** @description Bad Request */
@@ -11572,6 +11665,145 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    UploadAdminAcademyGroupPhoto: {
+        parameters: {
+            query: {
+                /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
+                organization_id: "lefteria_fc_academy";
+            };
+            header: {
+                /** @description Reuse the same UUID only when retrying the same upload. */
+                "Idempotency-Key": string;
+                "X-Lefteria-Admin": "1";
+            };
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    alt: string;
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
+        responses: {
+            /** @description Private staged image for this Academy group only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: string;
+                        content_type: string;
+                        /** Format: int32 */
+                        height: number;
+                        url: string;
+                        variant: string;
+                        variants: {
+                            /** Format: int32 */
+                            bytes: number;
+                            content_type: string;
+                            /** Format: int32 */
+                            height: number;
+                            name: string;
+                            /** Format: int32 */
+                            width: number;
+                        }[];
+                        /** Format: int32 */
+                        width: number;
+                    };
+                };
+            };
+        };
+    };
+    ReadAdminAcademyGroupPhoto: {
+        parameters: {
+            query: {
+                /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
+                organization_id: "lefteria_fc_academy";
+            };
+            header?: never;
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current private group photo selection, including its revision after removal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: null | string;
+                        group_id: string;
+                        /** @enum {string} */
+                        organization_id: "lefteria_fc_academy";
+                        /** Format: int64 */
+                        revision: number;
+                        variant: null | string;
+                    };
+                };
+            };
+        };
+    };
+    SaveAdminAcademyGroupPhoto: {
+        parameters: {
+            query: {
+                /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
+                organization_id: "lefteria_fc_academy";
+            };
+            header: {
+                "X-Lefteria-Admin": "1";
+            };
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Select an exact staged variant or clear the private photo with two nulls. */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    asset_id: null | string;
+                    /** Format: int64 */
+                    expected_revision: number;
+                    variant: null | string;
+                };
+            };
+        };
+        responses: {
+            /** @description Current private group photo selection, including its revision after removal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: null | string;
+                        group_id: string;
+                        /** @enum {string} */
+                        organization_id: "lefteria_fc_academy";
+                        /** Format: int64 */
+                        revision: number;
+                        variant: null | string;
+                    };
+                };
             };
         };
     };
@@ -16974,6 +17206,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebsitePageRecord"];
+                };
+            };
+        };
+    };
+    ListAdminShopProductImages: {
+        parameters: {
+            query: {
+                /** @description Exact current authorized FC or Academy owner; never a global feed. */
+                organization_id: "lefteria_fc" | "lefteria_fc_academy";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Existing merchandise and its current image revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        organization_id: "lefteria_fc" | "lefteria_fc_academy";
+                        products: {
+                            has_override: boolean;
+                            id: string;
+                            image_url: null | string;
+                            imported_image_url: null | string;
+                            name: string;
+                            /** Format: int64 */
+                            version: number;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    SaveAdminShopProductImage: {
+        parameters: {
+            query: {
+                /** @description Exact current authorized FC or Academy owner; never a global feed. */
+                organization_id: "lefteria_fc" | "lefteria_fc_academy";
+            };
+            header: {
+                "X-Lefteria-Admin": "1";
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Publish an exact staged variant or restore the original by sending both image fields as null. */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    asset_id: null | string;
+                    /** Format: int64 */
+                    expected_version: number;
+                    variant: null | string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved image revision. The override URL is null after restoration. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        has_override: boolean;
+                        image_url: null | string;
+                        /** @enum {string} */
+                        organization_id: "lefteria_fc" | "lefteria_fc_academy";
+                        product_id: string;
+                        /** Format: int64 */
+                        version: number;
+                    };
+                };
+            };
+        };
+    };
+    UploadAdminShopProductMedia: {
+        parameters: {
+            query: {
+                /** @description Exact current authorized FC or Academy owner; never a global feed. */
+                organization_id: "lefteria_fc" | "lefteria_fc_academy";
+            };
+            header: {
+                /** @description Reuse the same UUID only when retrying the same upload. */
+                "Idempotency-Key": string;
+                "X-Lefteria-Admin": "1";
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    alt: string;
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
+        responses: {
+            /** @description Private staged image. Save the merchandise image to publish this variant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: string;
+                        content_type: string;
+                        /** Format: int32 */
+                        height: number;
+                        url: string;
+                        variant: string;
+                        variants: {
+                            /** Format: int32 */
+                            bytes: number;
+                            content_type: string;
+                            /** Format: int32 */
+                            height: number;
+                            name: string;
+                            /** Format: int32 */
+                            width: number;
+                        }[];
+                        /** Format: int32 */
+                        width: number;
+                    };
                 };
             };
         };

@@ -4,10 +4,86 @@ using LefteriaFc.Domain.Identity;
 namespace LefteriaFc.Application.WebAdmin;
 
 public sealed class WebAdminService(IWebAdminSettings settings, IWebAdminRepository repository,
-    IWebAdminPasswordVerifier passwords, IWebAdminSecrets secrets)
+    IWebAdminPasswordVerifier passwords, IWebAdminSecrets secrets, WebAdminSmsSecondFactor? sms = null)
 {
-    public async Task<WebAdminLoginResult> LoginAsync(WebAdminLoginCommand command, string client,
+    public async Task<WebAdminLoginOutcome> LoginAsync(WebAdminLoginCommand command, string client,
         CancellationToken cancellationToken)
+    {
+        var (candidate,lifetime,subject) = await VerifyPasswordAsync(command,client,cancellationToken);
+        // Retain the existing password-login contract for accounts that are OFF.
+        if (candidate.SmsEnabled)
+        {
+            if (!command.SmsCapable)
+                throw new WebAdminException(403,"admin_sms_required","Confirm sign-in with your SMS code.");
+            return await Sms().BeginAfterPasswordAsync(candidate,client,lifetime,cancellationToken);
+        }
+        var token = secrets.NewToken();
+        var digest = secrets.TokenDigest(token);
+        if (!await repository.CreateSessionAsync(Guid.NewGuid(), candidate, digest,
+                secrets.CredentialDigest(candidate.PasswordHash!), lifetime, subject, cancellationToken))
+            throw Invalid();
+        var session = await CurrentAsync(token, cancellationToken) ?? throw Invalid();
+        return new WebAdminLoginResult(session, token);
+    }
+
+    public async Task<AdminSmsPendingLogin> BeginSmsLoginAsync(WebAdminLoginCommand command,string client,CancellationToken cancellationToken)
+    {
+        var (candidate,lifetime,_) = await VerifyPasswordAsync(command,client,cancellationToken);
+        if (!candidate.SmsEnabled) throw Invalid();
+        return await Sms().BeginAfterPasswordAsync(candidate,client,lifetime,cancellationToken);
+    }
+
+    public async Task<WebAdminLoginResult> CompleteSmsLoginAsync(string? challenge,string? code,string client,CancellationToken cancellationToken)
+    {
+        RequireEnabled();
+        var result=await Sms().CompleteAsync(challenge,code,client,cancellationToken);
+        var session=await CurrentAsync(result.SessionToken,cancellationToken) ?? throw Invalid();
+        return new(session,result.SessionToken);
+    }
+
+    public async Task<AdminSmsSetting> ReadOwnSmsSettingAsync(string? cookie,CancellationToken cancellationToken)
+    {
+        if (await CurrentAsync(cookie,cancellationToken) is null || cookie is null) throw Unauthenticated();
+        return await Sms().ReadOwnSettingAsync(cookie,cancellationToken);
+    }
+
+    public async Task<AdminSmsPendingLogin> BeginOwnSmsSettingChangeAsync(string? cookie,string? password,
+        bool enabled,string client,CancellationToken cancellationToken)
+    {
+        var session=await CurrentAsync(cookie,cancellationToken);
+        if (session is null || cookie is null) throw Unauthenticated();
+        if (password is not { Length: > 0 and <= 4096 })
+            throw new WebAdminException(422,"current_password_required","Enter your current password.");
+        var subject=secrets.Fingerprint("admin-sms-setting-subject",session.User.Id.ToString("D"));
+        if (!await repository.AcquireLoginRateAsync(secrets.Fingerprint("admin-sms-setting-client",client),subject,cancellationToken))
+            throw new WebAdminException(429,"login_rate_limited","Too many attempts. Try again later.");
+        var candidate=await repository.FindCredentialAsync(session.User.Username,cancellationToken);
+        var verified=await passwords.VerifyAsync(password,candidate?.PasswordHash,cancellationToken);
+        if (!verified || candidate is null || candidate.Id!=session.User.Id || !candidate.IsActive ||
+            candidate.InvitePending || candidate.Otp2faEnabled || candidate.PasswordHash is null ||
+            !AdminPermissions.IsKnownRole(candidate.Role))
+        {
+            await repository.AuditDeniedAsync(subject,"credentials_invalid",cancellationToken);
+            throw new WebAdminException(403,"current_password_invalid","Current password could not be verified.");
+        }
+        if (candidate.SmsEnabled==enabled)
+            throw new WebAdminException(422,"admin_sms_setting_unchanged","The SMS setting has already changed.");
+        return await Sms().BeginSettingChangeAsync(candidate,client,cookie,enabled,cancellationToken);
+    }
+
+    public async Task CompleteOwnSmsSettingChangeAsync(string? cookie,string? challenge,string? code,
+        bool enabled,string client,CancellationToken cancellationToken)
+    {
+        if (await CurrentAsync(cookie,cancellationToken) is null || cookie is null) throw Unauthenticated();
+        await Sms().CompleteSettingChangeAsync(challenge,code,client,cookie,enabled,cancellationToken);
+    }
+
+    private WebAdminSmsSecondFactor Sms() => sms ??
+        throw new WebAdminException(503,"admin_sms_unavailable","SMS verification is temporarily unavailable.");
+    private static WebAdminException Unauthenticated() => new(401,"not_authenticated","Sign in again.");
+
+    private async Task<(WebAdminCredential Account,TimeSpan Lifetime,string Subject)> VerifyPasswordAsync(
+        WebAdminLoginCommand command,string client,CancellationToken cancellationToken)
     {
         RequireEnabled();
         if (command.Username is not { Length: > 0 and <= 80 } username ||
@@ -31,13 +107,7 @@ public sealed class WebAdminService(IWebAdminSettings settings, IWebAdminReposit
             await repository.AuditDeniedAsync(subject, "two_factor_unavailable", cancellationToken);
             throw new WebAdminException(503, "two_factor_unavailable", "This account requires two-factor authentication, which is not configured here.");
         }
-        var token = secrets.NewToken();
-        var digest = secrets.TokenDigest(token);
-        if (!await repository.CreateSessionAsync(Guid.NewGuid(), candidate, digest,
-                secrets.CredentialDigest(candidate.PasswordHash!), lifetime, subject, cancellationToken))
-            throw Invalid();
-        var session = await CurrentAsync(token, cancellationToken) ?? throw Invalid();
-        return new(session, token);
+        return (candidate,lifetime,subject);
     }
 
     public async Task<WebAdminSessionDto?> CurrentAsync(string? token, CancellationToken cancellationToken)
