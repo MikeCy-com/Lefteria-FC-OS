@@ -29,7 +29,7 @@ RUN dotnet publish tools/LefteriaFc.RosterImport/LefteriaFc.RosterImport.csproj 
     --output /app/import \
     /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0 AS roster-import
+FROM mcr.microsoft.com/dotnet/runtime:11.0 AS roster-import
 # Npgsql 10 probes the native GSSAPI provider on PostgreSQL connections.
 # Microsoft .NET runtime images no longer guarantee this package is present.
 # Use only Ubuntu-signed metadata and packages. If Canonical's archive
