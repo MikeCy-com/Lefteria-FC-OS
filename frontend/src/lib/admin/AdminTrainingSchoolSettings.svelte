@@ -172,7 +172,7 @@
       {#if canReview}
         <a href="#hub-review"><strong>Ηλικίες, πρόσβαση & εγκρίσεις</strong><span>Ηλικιακές πολιτικές, εβδομαδιαίες ενότητες, στόχοι, προσωπικό και αυτόματος προγραμματισμός.</span></a>
         <a href="#hub-curriculum"><strong>Περιεχόμενο ανά αίθουσα</strong><span>Αντιστοίχιση εγκεκριμένων μαθημάτων σε θεματικές ενότητες.</span></a>
-        <a href="/admin/hub/player-quizzes"><strong>Ερωτήσεις & αξιολογήσεις</strong><span>Δημιουργία, έλεγχος και έγκριση εβδομαδιαίων κουίζ.</span></a>
+        <a href="/admin/hub/player-quizzes?organization_id=lefteria_fc_academy&amp;from=hub-settings"><strong>Ερωτήσεις & αξιολογήσεις</strong><span>Δημιουργία, έλεγχος και έγκριση εβδομαδιαίων κουίζ.</span></a>
       {/if}
       <a href="#hub-fans"><strong>Συνδρομές</strong><span>Ξεχωριστή πρόσβαση εκπαιδευτικού περιεχομένου φιλάθλων.</span></a>
     </div>

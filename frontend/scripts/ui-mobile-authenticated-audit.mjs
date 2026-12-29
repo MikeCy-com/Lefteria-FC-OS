@@ -17,7 +17,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {assertClubTypefaces} from './club-typeface-browser-check.mjs';
 import {clickRecordAction} from './record-actions-browser-helpers.mjs';
-import {clubPrimaryTabs,clubTab,allowedTabs,ROLE_NAMES,tabNameFor} from '../src/lib/mobile/navigation.ts';
+import {clubPrimaryTabs,clubTab,allowedTabs,menuTabs,ROLE_NAMES,tabNameFor} from '../src/lib/mobile/navigation.ts';
 import {verifyCoachTrainingClock} from './ui-mobile-training-clock-check.mjs';
 import {verifyRotationClock} from './ui-mobile-rotation-clock-check.mjs';
 import {verifyPostmatchReport} from './ui-mobile-postmatch-report-check.mjs';
@@ -546,7 +546,7 @@ try {
           buttons=>buttons.map(button=>button.getAttribute('data-testid').slice('desktop-tab-'.length)));
         // The sidebar groups tasks for discovery; membership and exact-once
         // coverage still come exclusively from the active role's allowlist.
-        assert.deepEqual([...secondaryTabs].sort(),allowedTabs(role)
+        assert.deepEqual([...secondaryTabs].sort(),menuTabs(role)
           .filter(tab=>clubTab(tab)&&!clubPrimaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications').sort());
         if(desktop){
           const rect=await shell.evaluate(el=>{
@@ -629,7 +629,13 @@ try {
         // avoids racing Svelte hydration with a second full-document request.
         if(viewport.width>=1024){
           const extra=page.getByTestId('desktop-tab-'+secondary);
-          if(await extra.count())await extra.click();
+          if(role==='player'&&secondary==='hub'){
+            assert.equal(await extra.count(),0,'The classroom is inside the single School destination');
+            await page.getByTestId('bottom-tab-traininghub').click();
+            const school=page.getByTestId('mobile-school-navigation');
+            await school.getByTestId('school-view-hub').click();
+            await school.locator('[data-testid="school-view-hub"][aria-current="page"]').waitFor();
+          }else if(await extra.count())await extra.click();
           else await page.getByTestId('bottom-tab-'+secondary).click();
           await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')===secondary);
         }else{
@@ -660,12 +666,14 @@ try {
         const workspaceLabel=(await workspace.innerText()).trim();
         // A squad deep link opens feedback. The desktop sidebar explicitly selects the roster.
         const roster=new URL(page.url()).searchParams.get('view')==='roster';
-        assert.equal(workspaceLabel,role==='coach'?(roster?'Ρόστερ':'Ιδιωτική ανατροφοδότηση'):tabNameFor(secondary,role));
+        // The classroom has its own heading inside the shared Training Hub workspace.
+        const workspaceTab=role==='player'&&secondary==='hub'?'traininghub':secondary;
+        assert.equal(workspaceLabel,role==='coach'?(roster?'Ρόστερ':'Ιδιωτική ανατροφοδότηση'):tabNameFor(workspaceTab,role));
         assert.equal((await roleLabel.textContent()).trim(),ROLE_NAMES[role]);
         await assertNoRoleSwitch(page);
         if(role==='player'||role==='management'){
           const heading=page.getByRole('main').getByRole('heading',{level:1,
-            name:role==='player'?workspaceLabel:'Ομάδες & Τμήματα',exact:true});
+            name:role==='player'?tabNameFor(secondary,role):'Ομάδες & Τμήματα',exact:true});
           await heading.waitFor({state:'attached'});
           // The player workspace keeps a heading for screen readers and
           // displays its title once in the sticky app header.
@@ -1675,6 +1683,16 @@ try {
       assert.equal(await reviewedExplanation.count(),0,'An open quiz must not show post-submit explanations');
       for(const [i,q] of answerSet.entries())
         await journey.getByRole('group',{name:i+1+'. '+q.prompt}).getByRole('radio',{name:q.choices[i===0?0:1]}).check();
+      assert.equal(await page.getByTestId('mobile-school-navigation').count(),0);
+      assert.equal(await page.getByTestId('training-progress-open').count(),0);
+      const stay=page.waitForEvent('dialog',{timeout:5000}).then(async dialog=>{
+        const type=dialog.type();
+        await dialog.dismiss();
+        assert.equal(type,'confirm');
+      });
+      await Promise.all([stay,page.getByTestId('mobile-notifications').click()]);
+      assert.equal(new URL(page.url()).searchParams.get('tab'),'traininghub');
+      assert.equal(await journey.locator('input[data-training-choice]:checked').count(),answerSet.length);
       await submit.click();
       await reminder.waitFor({state:'hidden'});
       await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).waitFor();

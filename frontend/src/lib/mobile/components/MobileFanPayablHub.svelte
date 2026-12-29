@@ -55,7 +55,7 @@
        }
      }
    }catch{
-     if(alive&&epoch===token)error='Δεν επαληθεύτηκε η συνδρομή HUB.';
+     if(alive&&epoch===token)error='Δεν επιβεβαιώθηκε η συνδρομή σου.';
    }finally{if(alive&&epoch===token)busy=false;}
  }
  async function readLesson(selected=audience){
@@ -96,7 +96,7 @@
 
 <section class="fan-hub" data-testid="fan-payabl-verified-hub" aria-labelledby="fan-hub-title">
  <header>
-  <h1 id="fan-hub-title">Εκπαιδευτικό Hub φιλάθλων</h1>
+  <h1 id="fan-hub-title">Συνδρομές και μαθήματα</h1>
  </header>
  <div class="toolbar" role="group" aria-label="Οργανισμός">
   <button type="button" class:chosen={organization==='lefteria_fc_academy'}
@@ -118,7 +118,7 @@
   {/if}
   <h2>{audience==='parent'?'Μαθήματα γονέων':'Εκπαίδευση παίκτη'}</h2>
   {#if academyPlayer}
-   <p>Στο Training Hub θα βρεις την προπόνησή σου, τις ασκήσεις Football IQ και τα μαθήματα της ποδοσφαιρικής τάξης.</p>
+   <p>Στη διαδρομή σου θα βρεις τα μαθήματα της τάξης και τις ασκήσεις Football IQ.</p>
    <button type="button" class="primary" onclick={()=>void onOpenTraining()}>Άνοιγμα προπόνησης και τάξης</button>
    {#if !legacyPlayerLessons}
     <details>

@@ -14,10 +14,11 @@
   import MobileTrainingPushPreference from './MobileTrainingPushPreference.svelte';
   import MobileFanTrainingPushPreference from './MobileFanTrainingPushPreference.svelte';
   import type {EducationCode} from '../training-achievements.ts';
+  import {confirmDiscardSchoolAnswers} from '../navigation.ts';
   import './mobile-theme.css';
-  let {controller,role,compact=false,learnerName='',onOpen,onLegacy,youthLesson}:{
+  let {controller,role,compact=false,learnerName='',onOpen,onTaskActive,youthLesson}:{
     controller:MobileAuthController;role:TrainingRole;compact?:boolean;learnerName?:string;youthLesson?:AcademyYouthLessonAccess;
-    onOpen:()=>void|Promise<void>;onLegacy:()=>void|Promise<void>;
+    onOpen?:()=>void|Promise<void>;onTaskActive?:(active:boolean,hasAnswers:boolean)=>void;
   }=$props();
   let enrollment=$state<TrainingEnrollment|null>(null),busy=$state(true);
   let unavailable=$state(false),error=$state(false);
@@ -26,10 +27,21 @@
   let playing=$state(false),lessonActive=$state(false);
   let lastRead=-Infinity;
   const interacting=()=>playing||lessonActive||autoBusy||readingInterrupted();
+  let assessing=$state(false);
+  let pendingAnswers=$state(false);
   function setPlaying(active:boolean){playing=active;}
+  function setAssessing(active:boolean,hasAnswers:boolean){assessing=active;pendingAnswers=hasAnswers;}
+  $effect(()=>{
+    const notify=onTaskActive, active=playing||assessing;
+    notify?.(active,pendingAnswers);
+    return ()=>{if(active)notify?.(false,false);};
+  });
   function openLearning(){playing=false;progressOpen=false;achievementsOpen=false;achievementTarget=undefined;}
   function openProgress(){playing=false;achievementsOpen=false;achievementTarget=undefined;progressOpen=true;}
-  function openAchievements(code?:EducationCode){playing=false;progressOpen=false;achievementTarget=code;achievementsOpen=true;}
+  function openAchievements(code?:EducationCode){
+    if(pendingAnswers&&!confirmDiscardSchoolAnswers())return;
+    playing=false;progressOpen=false;achievementTarget=code;achievementsOpen=true;
+  }
   let autoPreference=$state<TrainingAutoReleasePreference|null>(null),autoBusy=$state(false),autoError=$state(false);
   let preferenceEpoch=0;
   async function checkAutomaticRelease(wanted?:boolean){
@@ -100,7 +112,7 @@
       <span class="entry-icon" aria-hidden="true"><MobileIcon name="book" size={28}/></span>
       <div>
         <h2>Η ποδοσφαιρική σου σχολή</h2>
-        <button class="primary" type="button" disabled={busy} onclick={()=>void onOpen()}>Άνοιγμα Training Hub <MobileIcon name="arrow" size={18}/></button>
+        <button class="primary" type="button" disabled={busy} onclick={()=>void onOpen?.()}>Άνοιγμα Training Hub <MobileIcon name="arrow" size={18}/></button>
       </div>
     </section>
   {/if}
@@ -154,7 +166,7 @@
         <button class="primary" type="button" onclick={()=>void refresh(true)}>Έλεγχος εγκεκριμένης μεταφοράς</button>
       </div>
     {:else if enrollment?.status==='enrolled'}
-      {#if !playing}
+      {#if !playing&&!assessing}
         <nav class="school-nav" aria-label="Ενότητες σχολής">
           <button type="button" class:active={!progressOpen&&!achievementsOpen} aria-pressed={!progressOpen&&!achievementsOpen}
             data-testid="training-learning-open" onclick={openLearning}><MobileIcon name="book" size={21}/><span>Μάθηση</span></button>
@@ -176,7 +188,7 @@
         <div class="training-workspace" class:game-workspace={playing}>
           <div class="current-lesson">
             {#key enrollment.classification_changed}
-              <MobileTrainingJourney {controller} {youthLesson} onGameActive={setPlaying} onActivity={active=>lessonActive=active} onClassificationApplied={()=>void refresh(false,true)}/>
+              <MobileTrainingJourney {controller} {youthLesson} onGameActive={setPlaying} onActivity={active=>lessonActive=active} onAssessmentActive={setAssessing} onClassificationApplied={()=>void refresh(false,true)}/>
             {/key}
           </div>
           {#if !playing}
@@ -211,17 +223,12 @@
                 {/if}
                 {#if autoError}<p role="alert">Δεν επιβεβαιώθηκε η ρύθμιση της αυτόματης διάθεσης.</p>{/if}
                 <p class="enrollment-date"><MobileIcon name="calendar" size={17}/><span>Η διαδρομή σου από {date.format(new Date(enrollment.started_at))}</span></p>
-                <button type="button" class="quiet" onclick={()=>void refresh()}><MobileIcon name="refresh" size={17}/> Ανανέωση</button>
+                <button type="button" class="quiet" disabled={assessing} onclick={()=>void refresh()}><MobileIcon name="refresh" size={17}/> Ανανέωση</button>
               </section>
             </div>
           {/if}
         </div>
       {/if}
-    {/if}
-    {#if !playing}
-      <footer class="training-footer">
-        <button class="legacy quiet" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB <MobileIcon name="arrow" size={16}/></button>
-      </footer>
     {/if}
   </section>
 {/if}
@@ -251,7 +258,6 @@
   .classroom-list{display:grid;gap:0}.classroom-row{display:flex;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--lf-line);min-width:0}.classroom-row:first-child{padding-top:0}.classroom-row:last-child{border-bottom:0}.classroom-row>div{min-width:0}.classroom-row strong,.classroom-row span{display:block;overflow-wrap:anywhere}.classroom-row strong{font-size:14px}.classroom-row div>span{font-size:12px;color:var(--lf-muted);margin-top:3px}.topic-icon{display:inline-flex!important;align-items:center;justify-content:center;flex-shrink:0;width:38px;height:38px;border-radius:8px;background:var(--lf-elevated);color:var(--lf-accent)}
   .enrollment-date{display:flex;gap:8px;align-items:flex-start;color:var(--lf-muted);font-size:12px;border-top:1px solid var(--lf-line);padding-top:14px;margin-top:18px}.enrollment-date :global(svg){flex-shrink:0;margin-top:1px}
   .classification-note{margin:0;border-inline-start:3px solid var(--lf-accent);padding:10px 14px;background:var(--lf-surface)}
-  .training-footer{display:flex;justify-content:flex-end;padding-top:8px;border-top:1px solid var(--lf-line)}
   @media(min-width:780px) and (max-width:1023px), (min-width:1180px){.school-secondary{grid-template-columns:repeat(2,minmax(0,1fr))}.school-nav{max-width:600px}}
   @media(max-width:767px){.training-main{gap:10px}.school-heading{padding:10px;gap:10px}.school-heading h1{font-size:var(--lf-workspace-title)}.school-heading-copy>p:last-child{font-size:13px}.school-identity img{width:38px;height:48px}.school-nav button{flex-direction:column;gap:5px;min-height:58px;font-size:12px}.school-nav :global(svg){width:20px;height:20px}.school-panel{padding:16px}.school-state{padding:12px}.eyebrow{font-size:9px}.entry-icon{width:44px;height:44px}}
 </style>

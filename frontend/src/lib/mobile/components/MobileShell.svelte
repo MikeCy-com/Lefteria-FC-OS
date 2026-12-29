@@ -4,7 +4,7 @@
   import FootVersShell from '../footvers/FootVersShell.svelte';
   const client = getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
   import type { Snippet } from 'svelte';
-  import { ROLE_NAMES, TAB_NAMES, tabNameFor, clubPrimaryTabs, contextualBottomTabFor, desktopSecondaryTabs, clubTab } from '../navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, tabNameFor, clubPrimaryTabs, menuTabFor, contextualBottomTabFor, desktopSecondaryTabs, clubTab } from '../navigation.ts';
   import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
   import { guestSectionGroups, menuTaskMatches, mobileSectionGroups, normalizeSectionQuery as normalizedLabel, sectionLabelFor } from '../section-directory.ts';
   import ContextHint from '../../ui/ContextHint.svelte';
@@ -48,14 +48,15 @@
   let mainContent = $state<HTMLElement>();
   let keyboardDestination = $state<MobileTab | null>(null);
   let paintedTab: MobileTab | undefined;
-  const workspaceTitle = $derived(locationTitle ?? (activeTab === 'home' ? clubName : tabNameFor(activeTab, role)));
+  const activeMenuTab = $derived(guest ? activeTab : menuTabFor(activeTab, role));
+  const workspaceTitle = $derived(locationTitle ?? (activeTab === 'home' ? clubName : tabNameFor(activeMenuTab, role)));
   const tabs = $derived(guest ? GUEST_PRIMARY_TABS : clubPrimaryTabs(role));
   const desktopTabs = $derived(guest ? GUEST_PUBLIC_LINKS.map(link=>link.tab).filter(tab=>!GUEST_PRIMARY_TABS.includes(tab)) :
     desktopSecondaryTabs(role).filter(tab=>clubTab(tab) && !tabs.includes(tab)));
   const desktopGroups = $derived(guest ? guestSectionGroups() : mobileSectionGroups(role, 'desktop'));
   const selectedPrimaryTab = $derived.by(() => {
     if (role==='fan' && activeTab==='contact' && primaryDetail) return 'shop';
-    if (!guest && tabs.includes(activeTab)) return activeTab;
+    if (!guest && tabs.includes(activeMenuTab)) return activeMenuTab;
     if (!guest) return contextualBottomTabFor(activeTab, role);
     if (contextualBottomTabFor(activeTab, 'fan') === 'matches') return 'matches';
     return GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab) ? 'more' : null;
@@ -269,7 +270,7 @@
       <h2 id={groupId}>{group.title}</h2>
       {#each group.tabs as tab (tab)}
         <button type="button" data-menu-item onkeydown={moveInMenu}
-          aria-current={activeTab === tab ? 'page' : undefined} disabled={busy}
+          aria-current={activeTab === tab ? 'page' : activeMenuTab === tab ? 'location' : undefined} disabled={busy}
           onclick={(event) => void selectTab(tab, event.detail === 0)}
           data-testid={(compact ? 'drawer' : 'desktop') + '-tab-' + tab}>
           <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={20} /></span>
@@ -305,7 +306,7 @@
       <div class="header-actions">
         {#if !guest}
           <button type="button" class="header-action" disabled={busy} aria-label="Ενότητες συλλόγου" title="Ενότητες συλλόγου"
-            aria-current={activeTab === 'more' ? 'page' : selectedPrimaryTab === null && desktopTabs.includes(activeTab) ? 'location' : undefined}
+            aria-current={activeTab === 'more' ? 'page' : selectedPrimaryTab === null && desktopTabs.includes(activeMenuTab) ? 'location' : undefined}
             onclick={(event) => void selectTab('more', event.detail === 0)} data-mobile-directory
             data-testid={role === 'player' ? 'mobile-player-directory' : 'mobile-directory'}>
             <MobileIcon name="grid" size={21} />
@@ -355,7 +356,7 @@
     </div>
   </dialog>
 
-  <nav class="bottom-nav" class:secondary-current={desktopTabs.includes(activeTab)} bind:this={rail} aria-label="Κύρια πλοήγηση" data-testid="bottom-nav">
+  <nav class="bottom-nav" class:secondary-current={desktopTabs.includes(activeMenuTab)} bind:this={rail} aria-label="Κύρια πλοήγηση" data-testid="bottom-nav">
     <div class="rail-heading" data-testid="mobile-club-brand-logo">
       {@render railBrand()}
       {@render filterMenu(false)}

@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { allowedTabs, primaryTabs, clubTab, clubPrimaryTabs } from '../src/lib/mobile/navigation.ts';
+import { allowedTabs, clubTab, clubPrimaryTabs } from '../src/lib/mobile/navigation.ts';
 import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../src/lib/mobile/guest-navigation.ts';
+import { classroomTopics } from '../src/lib/mobile/player-classrooms.ts';
 import { achievementDefinitions } from '../src/lib/mobile/matchday.ts';
 import { verifyParentFinanceCap } from './parent-finance-cap-browser-check.mjs';
 
@@ -16,6 +17,8 @@ const viewports = [
 const bearer = 'synthetic-experience-navigation';
 const actorId = role => '44444444-4444-4444-8444-' + String(roles.indexOf(role) + 1).padStart(12, '0');
 const sorted = items => [...items].sort();
+const expectedEntries = role => allowedTabs(role).filter(tab =>
+  tab !== 'hub' || !['player', 'fan'].includes(role));
 function isAppLocation(value, origin) {
   const url = new URL(value);
   return url.origin === origin && (url.pathname === '/app' || url.pathname.startsWith('/app/'));
@@ -126,8 +129,30 @@ async function createApp(browser, origin, viewport, role, options = {}) {
       if (endpoint === '/api/mobile/fan-community/social/feed') return send(200, { items: [], next_offset: null });
       if (endpoint === '/api/mobile/fan-community/social/advertisements')
         return send(200, { items: [], server_time: new Date().toISOString(), refresh_after_seconds: 30 });
-      if (endpoint === '/api/mobile/hub/training-enrollment')
-        return send(200, { status: 'not_started', created: false });
+      if (endpoint === '/api/mobile/hub/fan-subscription')
+        return send(200, { organization_id: 'lefteria_fc_academy', status: 'age_review_required',
+          audience_player: false, audience_parent: false, expires_at: null, checkout_url: null });
+    }
+    if (['player', 'fan'].includes(state.role) && endpoint === '/api/mobile/hub/training-enrollment' && request.method() === 'GET')
+      return send(200, { status: 'not_started', created: false });
+    if (state.role === 'player' && request.method() === 'GET' && endpoint === '/api/mobile/player/coach-feedback')
+      return send(200, { items: [] });
+    if (state.role === 'player' && url.searchParams.get('organization_id') === 'lefteria_fc_academy') {
+      const owner = { organization_id: 'lefteria_fc_academy', audience: 'player' };
+      if (endpoint === '/api/mobile/hub/learning/next') return send(200, { ...owner, next: null });
+      if (endpoint === '/api/mobile/hub/learning/schedule' && request.method() === 'POST')
+        return send(200, { ...owner, started_at: '2026-01-01T00:00:00Z', next_due_at: '2026-01-08T00:00:00Z', cadence_days: 7 });
+      if (endpoint === '/api/mobile/hub/learning/deliveries') return send(200, { ...owner, items: [] });
+      if (endpoint === '/api/mobile/hub/player-classrooms') return send(200, {
+        ...owner, verified_position: 'all', lessons: { approved: 0, completed: 0, next_title: null, next_kind: null },
+        quizzes: { started: false, completed_weeks: 0, current_week: 1, next_quiz_title: null, next_quiz_topic: null },
+        subjects: classroomTopics.map(topic => ({ topic, published_quizzes: 0, completed_quizzes: 0,
+          correct_answers: 0, total_answers: 0, approved_lessons: 0, completed_lessons: 0 })) });
+      if (endpoint === '/api/mobile/hub/player-quizzes/next') return send(200, {
+        organization_id: owner.organization_id, started: true, quiz: {
+          id: actorId('player'), title: 'Δοκιμή κουίζ', topic: 'general', position: 'all', week_number: 1,
+          questions: [1, 2, 3].map(sequence => ({ id: '22222222-2222-4222-8222-22222222222' + sequence,
+            sequence, prompt: 'Τι επιλέγεις στο γήπεδο;', choices: ['Πάσα', 'Σουτ', 'Σέντρα', 'Κίνηση'] })) } });
     }
     if (endpoint === '/api/mobile/auth/logout') return send(200, {});
     state.unhandled.push({ method: request.method(), endpoint });
@@ -189,7 +214,7 @@ async function geometry(app, guest = false) {
   assert.equal(await extra.isVisible(), viewport.width >= 1024);
   const visibleSecondary = await extra.locator('[data-testid^="desktop-tab-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice('desktop-tab-'.length)));
   const expectedSecondary = guest ? GUEST_PUBLIC_LINKS.map(link => link.tab).filter(tab => !GUEST_PRIMARY_TABS.includes(tab))
-    : allowedTabs(state.role).filter(tab => clubTab(tab) && !clubPrimaryTabs(state.role).includes(tab) && tab !== 'profile' && tab !== 'notifications');
+    : expectedEntries(state.role).filter(tab => clubTab(tab) && !clubPrimaryTabs(state.role).includes(tab) && tab !== 'profile' && tab !== 'notifications');
   assert.deepEqual(sorted(visibleSecondary), sorted(expectedSecondary), 'Desktop hierarchy retains every allowed secondary destination');
   assert.equal(new Set(visibleSecondary).size, visibleSecondary.length);
   if (!guest) assert.equal(await page.locator('[data-mobile-directory]').count(), 1, 'Every signed-in role has one header directory entry');
@@ -432,7 +457,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       assert.equal(await descriptions.getAttribute('aria-pressed'), 'true');
       await descriptions.press('Space');
       assert.equal(state.requests.filter(request => request.method !== 'GET').length, writesBefore);
-      const expected = allowedTabs(role).filter(tab => clubTab(tab) && !['home', 'profile', 'more'].includes(tab));
+      const expected = expectedEntries(role).filter(tab => clubTab(tab) && !['home', 'profile', 'more'].includes(tab));
       const displayed = await directory.locator('[data-testid^="directory-tab-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice('directory-tab-'.length)));
       assert.deepEqual(sorted(displayed), sorted(expected), 'Complete directory covers the active role only');
       assert.equal(new Set(displayed).size, displayed.length);
@@ -444,8 +469,10 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         assert.equal(await school.getByRole('heading').textContent(), 'Σχολή Ποδοσφαίρου');
         const displayedSchool = await school.locator('[data-testid^="directory-tab-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice('directory-tab-'.length)));
         assert.deepEqual(sorted(displayedSchool), sorted(schoolTabs));
+        assert.equal(displayedSchool.length, 1, 'Only one School destination for the active role');
         if (viewport.width >= 1024)
-          assert.equal(await page.getByTestId('desktop-extra-nav').getByRole('heading', { name: 'Σχολή Ποδοσφαίρου', exact: true }).count(), 1);
+          assert.equal(await page.getByTestId('desktop-extra-nav').getByRole('heading', { name: 'Σχολή Ποδοσφαίρου', exact: true }).count(),
+            Number(!clubPrimaryTabs(role).includes(schoolTabs[0])));
       }
       const communications = directory.locator('[data-directory-group="communication"]');
       if (role === 'fan') {
@@ -459,7 +486,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       report.screenshots.push(await capture(app, artifacts, role + '-' + viewport.name, true));
       if (role === 'player') {
         assert.equal(await directory.getByTestId('directory-tab-traininghub').getAttribute('aria-label'), 'Training Hub');
-        assert.equal(await directory.getByTestId('directory-tab-hub').getAttribute('aria-label'), 'Εκπαίδευση παίκτη');
+        assert.equal(await directory.getByTestId('directory-tab-hub').count(), 0);
         const label = await page.getByTestId('bottom-tab-traininghub').locator('.nav-label').evaluate(node => ({
           text: node.textContent, width: node.clientWidth, contentWidth: node.scrollWidth, height: node.clientHeight, contentHeight: node.scrollHeight
         }));
@@ -556,6 +583,55 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       }
       assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'), role);
       assert.equal(state.switches, 0, 'Navigation must never change identity');
+    });
+  }
+  for (const viewport of viewports) for (const role of ['player', 'fan']) {
+    await check('school-' + role + '-' + viewport.name, viewport, role, {}, async app => {
+      const { page, state } = app;
+      const directory = page.getByTestId('mobile-more-workspace');
+      await page.getByTestId('mobile-directory-search').fill(role === 'player' ? 'Εκπαίδευση παίκτη' : 'συνδρομές');
+      await directory.getByTestId('directory-tab-traininghub').click();
+      const school = page.getByTestId('mobile-school-navigation');
+      const journey = school.getByTestId('school-view-traininghub');
+      const other = school.getByTestId('school-view-hub');
+      await page.getByTestId('training-hub-workspace').getByText('Έναρξη μάθησης').waitFor();
+      assert.equal(await journey.getAttribute('aria-current'), 'page');
+      assert.ok(state.requests.every(r => r.method === 'GET'), 'No background enrollment before choosing the classroom');
+      assert.equal(await school.getByRole('button').count(), 2);
+      for (const button of [journey, other]) {
+        const bounds = await button.boundingBox();
+        assert.ok(bounds && bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= viewport.width + 1);
+      }
+      const enrollmentReads = () => state.requests.filter(r => r.endpoint === '/api/mobile/hub/training-enrollment').length;
+      const reads = enrollmentReads();
+      await other.press('Enter');
+      await page.waitForURL(url => url.searchParams.get('tab') === 'hub');
+      assert.equal(await other.getAttribute('aria-current'), 'page');
+      assert.equal(await page.getByTestId('training-hub-workspace').count(), 0);
+      assert.equal(await page.getByTestId('training-hub-entry').count(), 0);
+      if (role === 'player') {
+        const answer = page.getByTestId('player-weekly-quiz').getByRole('radio').first();
+        await answer.check();
+        page.once('dialog', dialog => dialog.dismiss());
+        await journey.click();
+        assert.ok(await answer.isChecked(), 'Cancelling navigation preserves the private answer');
+        assert.equal(await page.getByTestId('bottom-tab-traininghub').getAttribute('aria-current'), 'location');
+        page.once('dialog', dialog => dialog.accept());
+      } else {
+        await page.getByTestId('fan-payabl-verified-hub').getByText(/χρειάζεται επαλήθευση/).waitFor();
+        assert.equal(await page.getByTestId('bottom-tab-traininghub').getAttribute('aria-current'), 'location');
+      }
+      assert.equal(enrollmentReads(), reads, 'Classroom and subscriptions never mount a second learner');
+      await geometry(app);
+      report.screenshots.push(await capture(app, artifacts, 'school-' + role + '-' + viewport.name, true));
+      await page.getByTestId('mobile-header-back').click();
+      await page.getByTestId('training-hub-workspace').waitFor();
+      assert.equal(await journey.getAttribute('aria-current'), 'page');
+      await page.getByTestId('mobile-header-back').click();
+      await directory.waitFor();
+      assert.equal(state.switches, 0);
+      assert.ok(state.requests.filter(r => r.method !== 'GET').every(r =>
+        role === 'player' && r.method === 'POST' && r.endpoint === '/api/mobile/hub/learning/schedule'));
     });
   }
   for (const viewport of viewports) await check('guest-' + viewport.name, viewport, 'fan', { guest: true }, async app => {

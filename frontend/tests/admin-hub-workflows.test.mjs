@@ -40,7 +40,11 @@ test('question progress and submission share the editor validation and protect u
 
 test('subscription view retains a granted selection, validates its aggregate and exposes no payment action',()=>{
   assert.deepEqual(compile(subscriptions,{generate:'client'}).warnings,[]);
-  assert.match(subscriptions,/actorId!==user\?\.id\|\|!owner\|\|!permitted\.includes\(owner\)/);
+  assert.match(subscriptions,/owner=\$derived\(hubRouteOrganization\(page\.url\.searchParams,permitted\)\)/);
+  assert.match(subscriptions,/destination\.searchParams\.set\('organization_id',next\)/);
+  assert.match(subscriptions,/if\(!browser\|\|!selected\|\|!permitted\.includes\(selected\)\)return/);
+  assert.match(subscriptions,/\{#if permitted\.length&&!owner\}/);
+  assert.match(subscriptions,/hubReturnHref\(\$auth\.session\?\.user\?\?null,owner,'hub-fans'\)/);
   assert.match(subscriptions,/overview&&overview\.organization_id===owner/);
   assert.match(subscriptions,/recorded_active-overview\.counts\.verified_active/);
   assert.doesNotMatch(subscriptions,/method:|\/checkout|localStorage|sessionStorage|@html/);

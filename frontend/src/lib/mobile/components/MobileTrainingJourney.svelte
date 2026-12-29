@@ -9,9 +9,10 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold,TrainingAssessmentFeedback,TrainingDelivery,TrainingGrade} from '../training-delivery.ts';
   import {sameYouthLesson,type AcademyYouthLessonAccess,type AcademyYouthLessonPair} from '../academy-youth-lesson.ts';
-  let {controller,onClassificationApplied,youthLesson,onGameActive,onActivity}:{
+  let {controller,onClassificationApplied,youthLesson,onGameActive,onAssessmentActive,onActivity}:{
     onActivity?:(active:boolean)=>void;
     controller:MobileAuthController;onClassificationApplied:()=>void;youthLesson?:AcademyYouthLessonAccess;onGameActive?:(active:boolean)=>void;
+    onAssessmentActive?:(active:boolean,hasAnswers:boolean)=>void;
   }=$props();
   let unstarted=$state<AcademyYouthLessonPair|null>(null);
   let lessonHeading=$state<HTMLHeadingElement>();
@@ -35,6 +36,11 @@
     const active=gameOpen&&!!unit,notify=onGameActive;
     notify?.(active);
     return()=>{if(active)notify?.(false);};
+  });
+  $effect(()=>{
+    // A background recheck temporarily clears the questions. Keep navigation
+    // out of the way until the current assessment has actually ended.
+    if(!busy)onAssessmentActive?.(questions.length>0,answered>0);
   });
   $effect(()=>{
     const notify=onActivity;
@@ -362,7 +368,7 @@
     window.addEventListener('focus',refreshLesson);
     const timer=window.setInterval(()=>{gameNow=Date.now();refreshLesson();},60000);
     return()=>{
-      alive=false;clear();unsubscribe();
+      alive=false;clear();unsubscribe();onAssessmentActive?.(false,false);
       document.removeEventListener('focusin',focused);
       document.removeEventListener('visibilitychange',visible);
       window.removeEventListener('pagehide',pagehide);

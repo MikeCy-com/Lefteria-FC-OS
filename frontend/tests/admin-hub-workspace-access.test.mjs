@@ -104,7 +104,7 @@ test('School-only page never mounts editorial panels or quiz navigation',()=>{
     assert.ok(panel,id);
     assert.ok(panel.guards.includes('canReadEditorial'),id+' must be unmounted without editorial access');
   }
-  const quiz=nodes.find(item=>attribute(item.node,'href')==='/admin/hub/player-quizzes');
+  const quiz=nodes.find(({node})=>node.name==='a'&&page.slice(node.start,node.end).includes("href={'/admin/hub/player-quizzes?organization_id='+organization}"));
   assert.ok(quiz?.guards.includes('canReadEditorial'));
   const settings=nodes.find(item=>item.node.name==='AdminTrainingSchoolSettings');
   assert.ok(settings);

@@ -143,7 +143,7 @@
   const humanDirty=$derived(!!humanTitle||!!humanBody||humanKind!=='article'||
     !humanParent||humanPlayer||humanAgeRestricted);
   const hasUnsavedWork=$derived($auth.status==='authenticated'&&canWrite&&(revisionDirty||humanDirty));
-  const mayLeaveHub=()=>!hasUnsavedWork||window.confirm('Να φύγετε από το Hub; Οι μη αποθηκευμένες αλλαγές θα χαθούν.');
+  const mayLeaveHub=()=>!hasUnsavedWork||window.confirm('Να φύγετε από τη σχολή; Οι μη αποθηκευμένες αλλαγές θα χαθούν.');
   let confirmedDestination:string|null=null;
   beforeNavigate(navigation=>{
     if(!browser||!hasUnsavedWork)return;
@@ -506,13 +506,13 @@
     finally{busy=false;}
   }
 </script>
-<svelte:head><title>Σχολή Ποδοσφαίρου · Training Hub | Lefteria FC</title></svelte:head>
+<svelte:head><title>Σχολή Ποδοσφαίρου | ΛΕΥΤΕΡΙΑ FC</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame active="hub" user={$auth.session.user} busy={$auth.busy||busy}
     onLogout={()=>{if(mayLeaveHub())void auth.logout();}}>
     <div class="hub-editor" data-testid="hub-editorial-workspace">
       <header class="admin-workspace-intro">
-        <h1 class:admin-repeat-title={!canSchoolSettings}>{canSchoolSettings?'Σχολή Ποδοσφαίρου · Training Hub':'Training Hub'}</h1>
+        <h1>Σχολή Ποδοσφαίρου</h1>
       </header>
       {#if permitted.length&&invalidOwner}
         <p class="error" role="alert">Ο οργανισμός στον σύνδεσμο δεν είναι διαθέσιμος για τον λογαριασμό σας.</p>
@@ -521,18 +521,18 @@
         <div class="toolbar">
           {#if permitted.length>1}
             <label>Οργανισμός<select data-testid="admin-hub-organization-select" value={organization??''} onchange={changeOrganization} disabled={busy}>
-              {#each permitted as org}<option value={org}>{org==='lefteria_fc'?'Λευτεριά FC · Πρώτη ομάδα':'Λευτεριά FC Academy'}</option>{/each}
+              {#each permitted as org}<option value={org}>{org==='lefteria_fc'?'ΛΕΥΤΕΡΙΑ FC · Πρώτη ομάδα':'ΛΕΥΤΕΡΙΑ FC Academy'}</option>{/each}
             </select></label>
-          {:else}<span class="admin-organization-context-label" data-testid="admin-hub-organization">{organization==='lefteria_fc'?'Lefteria FC':organization==='lefteria_fc_academy'?'Lefteria FC Academy':'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>{/if}
+          {:else}<span class="admin-organization-context-label" data-testid="admin-hub-organization">{organization==='lefteria_fc'?'ΛΕΥΤΕΡΙΑ FC · Πρώτη ομάδα':organization==='lefteria_fc_academy'?'ΛΕΥΤΕΡΙΑ FC Academy':'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>{/if}
 
         </div>
 
-        <nav class="admin-workspace-tabs" aria-label="Εργασίες εκπαιδευτικού HUB" data-testid="admin-hub-workspace-navigation">
+        <nav class="admin-workspace-tabs" aria-label="Εργασίες Σχολής Ποδοσφαίρου" data-testid="admin-hub-workspace-navigation">
           {#each sections as section}
             <a href={'#'+section} class:create-lesson={section==='hub-create'} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{sectionLabels[section]}</a>
           {/each}
           {#if canReadEditorial}
-            <a href="/admin/hub/player-quizzes" aria-label="Εβδομαδιαία κουίζ ποδοσφαίρου">Κουίζ ↗</a>
+            <a href={'/admin/hub/player-quizzes?organization_id='+organization} aria-label="Εβδομαδιαία κουίζ ποδοσφαίρου">Κουίζ</a>
           {/if}
         </nav>
         {#if success}<p class="success" role="status">{success}</p>{/if}
@@ -767,7 +767,7 @@
         {/if}
         <section id="hub-fans" data-workspace-panel hidden={activeSection!=='hub-fans'} class="panel fan-note" aria-labelledby="fan-title">
           <div class="toolbar">
-            <h2 id="fan-title">Συνδρομές HUB φιλάθλων</h2>
+            <h2 id="fan-title">Συνδρομές φιλάθλων</h2>
             <ContextHint label="Τι περιλαμβάνει η συνδρομή;" context={[$auth.session?.user.id,organization,activeSection].join(":")}>
             <p>Η επιλογή θεματολογίας γονέα ή αθλητή παρέχει πρόσβαση σε υλικό, <strong>όχι αλλαγή ρόλου ή εξουσιοδότηση κηδεμόνα.</strong></p>
             <p>Η επισκόπηση συνδρομών είναι διαθέσιμη μόνο σε Super Admin, χωρίς στοιχεία συνδρομητών. Η σελίδα δεν πραγματοποιεί επαναλαμβανόμενες χρεώσεις.</p>
@@ -775,7 +775,7 @@
           </div>
           {#if $auth.session.user.role==='super_admin'&&
             hasAdminPermission($auth.session.user.permissions,'finance:read')}
-            <p><a href="/admin/hub/subscriptions">Συγκεντρωτική επισκόπηση συνδρομών & επαληθευμένων πληρωμών</a></p>
+            <p><a href={'/admin/hub/subscriptions?organization_id='+organization}>Συγκεντρωτική επισκόπηση συνδρομών & επαληθευμένων πληρωμών</a></p>
           {/if}
           <p>Λειτουργεί μόνο η δοκιμαστική ροή Payabl. Μόνο οι επιβεβαιωμένες πληρωμές ενεργοποιούν συνδρομές.</p>
         </section>

@@ -4,13 +4,13 @@ import {hasAdminPermission} from './permissions.ts';
 import {footballNavigationFor} from './football-navigation.ts';
 import {canReadCoachingMethodology,methodologyHref} from './coaching-methodology.ts';
 import {academyArchiveHref,canOpenAcademyArchive} from './crm-archive-navigation.ts';
-import {hubEditorialOrganizations,schoolManagementOrganizations} from './hub-workspace-access.ts';
+import {academySchoolSettingsHref,grantedHubOrganizations,hubEditorialOrganizations,hubOrganizationHint,schoolManagementOrganizations} from './hub-workspace-access.ts';
 type User=WebAdminSession['user'];
 export type WorkspaceLink={id:string;name:string;href:string};
 export type WorkspaceArea={id:string;name:string;links:WorkspaceLink[]};
 type Link=WorkspaceLink;
 type Area=WorkspaceArea;
-export function workspaceDirectoryFor(user:User):Area[]{
+export function workspaceDirectoryFor(user:User,hubQuery?:Pick<URLSearchParams,'getAll'>):Area[]{
   if(user.role==='footvers_manager')return [];
   const catalog=adminSectionsFor(user);
   const links=new Map(catalog.flatMap(s=>s.modules).filter(m=>m.status==='live'&&m.href).map(m=>[m.id,m]));
@@ -69,10 +69,16 @@ export function workspaceDirectoryFor(user:User):Area[]{
   section('marketing','Marketing',[entry('pages'),entry('news'),
     custom(links.has('news'),'fan-reels','Επίσημα Reels','/admin/fan-reels'),entry('media'),entry('sponsors'),
     entry('campaigns'),entry('leads'),entry('referrals'),entry('website_contact')]);
-  section('education','Σχολή Ποδοσφαίρου',[entry('hub_editorial'),
-    custom(schoolManagementOrganizations(user).length>0,'school-settings','Ρυθμίσεις σχολής & παράδοσης μαθημάτων','/admin/hub?organization_id=lefteria_fc_academy#hub-settings'),
-    custom(hubEditorialOrganizations(user).length>0,'hub-quizzes','Εβδομαδιαία κουίζ ποδοσφαίρου','/admin/hub/player-quizzes'),
-    entry('hub_subscriptions')]);
+  // The School rail and search follow the current School page only. Settings
+  // always target the Academy, even when the editor is viewing the first team.
+  const editorial=hubEditorialOrganizations(user).length>0;
+  const owner=hubQuery?hubOrganizationHint(hubQuery,grantedHubOrganizations(user)):null;
+  const scope=owner?'?organization_id='+owner:'';
+  section('education','Σχολή Ποδοσφαίρου',[
+    editorial?entry('hub_editorial','Εκπαιδευτικό υλικό','/admin/hub'+scope):null,
+    custom(schoolManagementOrganizations(user).length>0,'school-settings','Ρυθμίσεις σχολής & παράδοσης μαθημάτων',academySchoolSettingsHref),
+    custom(editorial,'hub-quizzes','Εβδομαδιαία κουίζ ποδοσφαίρου','/admin/hub/player-quizzes'+scope),
+    entry('hub_subscriptions','Συνδρομές φιλάθλων','/admin/hub/subscriptions'+scope)]);
   section('app','Εφαρμογή & Επικοινωνία',[entry('communications'),entry('announcements'),entry('polls'),
     custom(user.role==='coach'&&has('messages:write_assigned')&&user.organizations.some(org=>org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'),
       'family-reports','Αναφορές προς οικογένειες','/admin/family-reports')]);

@@ -96,6 +96,16 @@ export function allowedTabs(role: MobileRole): readonly MobileTab[] {
   return MOBILE_ROLE_DEFINITIONS[role].allowedTabs;
 }
 
+// Keep both URLs addressable. When this role can open the learning journey,
+// its classroom or subscriptions are a view inside that same School entry.
+export function menuTabFor(tab: MobileTab, role: MobileRole): MobileTab {
+  return tab === 'hub' && allowedTabs(role).includes('traininghub') ? 'traininghub' : tab;
+}
+
+export function menuTabs(role: MobileRole): readonly MobileTab[] {
+  return allowedTabs(role).filter(tab => menuTabFor(tab, role) === tab);
+}
+
 export function canComposePost(role: MobileRole): boolean {
   return role === 'fan';
 }
@@ -261,5 +271,21 @@ export function contextualBottomTabFor(activeTab: MobileTab, role: MobileRole): 
 // changing the role's capabilities. Header account actions stay in the header.
 export function desktopSecondaryTabs(role: MobileRole): readonly MobileTab[] {
   const primary = primaryTabs(role);
-  return allowedTabs(role).filter(tab => !primary.includes(tab) && tab !== 'profile' && tab !== 'notifications');
+  return menuTabs(role).filter(tab => !primary.includes(tab) && tab !== 'profile' && tab !== 'notifications');
+}
+
+// Hash-only jumps keep the same form mounted. For a document unload the
+// browser supplies the prompt after cancellation, so never show a second one.
+export function protectSchoolAnswers(
+  navigation: import('$app/navigation').BeforeNavigate,
+  mayDiscard: () => boolean
+) {
+  const from = navigation.from?.url, to = navigation.to?.url;
+  if (!navigation.willUnload && from && to && from.origin === to.origin &&
+    from.pathname === to.pathname && from.search === to.search) return;
+  if (navigation.type === 'leave' || !mayDiscard()) navigation.cancel();
+}
+
+export function confirmDiscardSchoolAnswers() {
+  return window.confirm('Να φύγεις από το κουίζ; Οι απαντήσεις που δεν υπέβαλες θα χαθούν.');
 }
