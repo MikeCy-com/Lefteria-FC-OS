@@ -62,6 +62,25 @@ struct SchoolNotices {
         topic == .all && query.isEmpty && unread > 0 ? items.first?.id : nil
     }
 
+    struct Review {
+        let through: Int64
+        let count: Int
+        let date: String
+        fileprivate let actor: String
+        fileprivate let code: String
+
+        func matches(_ page: SchoolNotices, actor: String, code: String, topic: Topic, query: String) -> Bool {
+            self.actor == actor && self.code == code &&
+                page.readThrough(topic,query:query) == through && page.unread == count
+        }
+    }
+
+    func review(actor: String, code: String, topic: Topic, query: String) -> Review? {
+        guard !actor.isEmpty, !code.isEmpty, let through = readThrough(topic,query:query),
+              let first = items.first else { return nil }
+        return Review(through:through,count:unread,date:first.date,actor:actor,code:code)
+    }
+
     init?(_ data: [String:Any], code: String, through: Int64 = 0) {
         guard code.utf8.count == 15, code.range(of: #"^PX-[0-9A-F]{12}$"#, options: .regularExpression) != nil,
               data["school_code"] as? String == code, let rows = data["notices"] as? [[String:Any]], rows.count <= 30,

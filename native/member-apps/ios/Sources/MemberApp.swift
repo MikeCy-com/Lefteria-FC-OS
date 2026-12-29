@@ -383,6 +383,7 @@ private struct MemberView: View {
                 Text(item.title).font(.title3.bold())
                 note((ClubAgenda.owners[item.owner] ?? "")+" · "+item.name)
                 note(item.dateLabel)
+                note(page.unseen.contains(item.id) ? "Αδιάβαστη · Η κατάσταση αλλάζει μόνο με σήμανση." : "Αναγνωσμένη")
                 Text(detail.text).lineSpacing(4)
                 if page.unseen.contains(item.id) {
                     action("Σήμανση ως αναγνωσμένη",true) { model.markSeen() }
@@ -395,6 +396,7 @@ private struct MemberView: View {
                     Text("Αδιάβαστες · \(page.unread)"+(model.organizationFilter == nil ? "" : " σε αυτή τη σελίδα"))
                         .font(.headline).foregroundStyle(accent)
                     note("Σελίδα \(page.offset/30+1) · Ώρα Κύπρου")
+                    note("Αναγνωσμένες σε αυτή τη σελίδα · \(page.visible.count-page.unseen.count) από \(page.visible.count)")
                     Toggle("Μόνο αδιάβαστες · \(page.unseen.count) σε αυτή τη σελίδα", isOn: $model.unreadOnly)
                     let rows = page.visible.filter {
                         (!model.unreadOnly || page.unseen.contains($0.id)) && $0.matches(model.inboxQuery)
@@ -714,9 +716,15 @@ private struct MemberView: View {
     }
     @ViewBuilder private var schoolNotices: some View {
         heading("Ενημερώσεις συνδρομής")
-        if let page = model.schoolInbox {
+        if let review = model.schoolReview {
+            Text("Αδιάβαστες στις πρόσφατες · \(review.count)").font(.headline).foregroundStyle(accent)
+            note("Τελευταία ενημέρωση · "+review.date+" · Ώρα Κύπρου")
+            note("Θα σημειωθούν ως αναγνωσμένες και τυχόν παλαιότερες ενημερώσεις εκτός λίστας. Όσες φτάσουν αργότερα θα μείνουν αδιάβαστες.")
+            action("Ακύρωση") { model.cancelSchoolReview() }
+            action("Σήμανση όλων ως αναγνωσμένων",true) { model.schoolUpdates(mark:true) }
+        } else if let page = model.schoolInbox {
             note("Έως 30 πρόσφατες ενημερώσεις · Ώρα Κύπρου")
-            Toggle("Μόνο αδιάβαστες · \(page.unread)", isOn: $model.unreadOnly)
+            Toggle("Μόνο αδιάβαστες · \(page.unread) από \(page.items.count)", isOn: $model.unreadOnly)
             action("Ανανέωση") { model.schoolUpdates() }
             listFilter("Κατηγορία ενημερώσεων",options:SchoolNotices.Topic.allCases,selected:$model.schoolTopic) { topic in
                 topic.rawValue+" (\(page.filtered(topic,unreadOnly:model.unreadOnly).count))"
@@ -732,8 +740,7 @@ private struct MemberView: View {
                 Text(row.text).lineSpacing(4)
             }
             if page.readThrough(model.schoolTopic,query:model.inboxQuery) != nil {
-                note("Η σήμανση καλύπτει όλες τις ενημερώσεις έως την πιο πρόσφατη που φορτώθηκε.")
-                action("Σήμανση όλων ως αναγνωσμένων") { model.schoolUpdates(mark:true) }
+                action("Έλεγχος πριν από τη σήμανση όλων") { model.reviewSchoolUpdates() }
             }
         } else if !model.busy { action("Νέα προσπάθεια") { model.schoolUpdates() } }
     }

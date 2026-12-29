@@ -16,6 +16,16 @@ struct SchoolNoticeChecks {
         precondition(page?.items.first?.matches("ΣΥΝΔΡΟΜΗ 26/12") == true)
         precondition(page?.items.first?.matches("πληρωμή") == false)
         precondition(page?.unread == 1 && page?.items.first?.id == 12)
+        let review = page!.review(actor:"actor",code:code,topic:.all,query:"")!
+        precondition(review.count == 1 && review.through == 12)
+        precondition(review.matches(page!,actor:"actor",code:code,topic:.all,query:""))
+        precondition(!review.matches(page!,actor:"other",code:code,topic:.all,query:""))
+        precondition(!review.matches(page!,actor:"actor",code:"PX-000000000000",topic:.all,query:""))
+        precondition(!review.matches(page!,actor:"actor",code:code,topic:.all,query:"search"))
+        precondition(page?.review(actor:"actor",code:code,topic:.membership,query:"") == nil)
+        precondition(page?.review(actor:"",code:code,topic:.all,query:"") == nil)
+        let after = parse([row(13),row(12,seen:true)],through:review.through)!
+        precondition(after.unread == 1 && !review.matches(after,actor:"actor",code:code,topic:.all,query:""))
         let kinds = ["welcome","age_review","available","submitted","reviewing","declined","closed","withdrawn",
                      "pending","active","expires_soon","inactive"]
         let grouped = parse(kinds.enumerated().map { row(12-$0.offset,seen:$0.offset==3,kind:$0.element) })!

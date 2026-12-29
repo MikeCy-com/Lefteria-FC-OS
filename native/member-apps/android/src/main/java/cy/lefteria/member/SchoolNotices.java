@@ -77,6 +77,27 @@ final class SchoolNotices {
         return topic==Topic.ALL && query.isEmpty() && unread>0 ? items.get(0).id : 0;
     }
 
+    static final class Review {
+        final long through;
+        final int count;
+        final String date;
+        private final String actor,code;
+        private Review(SchoolNotices page,String actor,String code) {
+            this.actor=actor; this.code=code;
+            through=page.items.get(0).id;
+            count=page.unread;
+            date=page.items.get(0).date;
+        }
+        boolean matches(SchoolNotices page,String actor,String code,Topic topic,String query) {
+            return this.actor.equals(actor) && this.code.equals(code) &&
+                page.readThrough(topic,query)==through && page.unread==count;
+        }
+    }
+    Review review(String actor,String code,Topic topic,String query) {
+        if (actor.isEmpty() || code.isEmpty() || readThrough(topic,query)==0) return null;
+        return new Review(this,actor,code);
+    }
+
     SchoolNotices(Map<String,Object> data, String code, long through) {
         if (!code.matches("PX-[0-9A-F]{12}") || !code.equals(data.get("school_code")) ||
                 !(data.get("notices") instanceof List<?> rows) || rows.size()>30)

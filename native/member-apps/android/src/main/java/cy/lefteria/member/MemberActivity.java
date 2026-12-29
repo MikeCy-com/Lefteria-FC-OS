@@ -33,6 +33,7 @@ public final class MemberActivity extends Activity {
     private AlertDialog clubDialog;
     private Runnable removeClubBack;
     private boolean foreground, clubSubpage;
+    private Runnable dismissSchoolReview;
     private SessionVault vault;
     private String bearer, name = "";
     String role = "";
@@ -96,6 +97,7 @@ public final class MemberActivity extends Activity {
     @Override protected void onPause() {
         dismissClubDialog();
         foreground = false;
+        if (dismissSchoolReview!=null) dismissSchoolReview.run();
         unbindClubBack();
         ++exportVersion;
         client.foreground(false);
@@ -202,6 +204,7 @@ public final class MemberActivity extends Activity {
     void page(String title) { page(title, true); }
     private void page(String title, boolean subpage) {
         dismissClubDialog();
+        dismissSchoolReview=null;
         client.detach();
         if (summaryWork!=null) { summaryWork.cancel(true); summaryWork=null; }
         backToCalendar = null;
@@ -808,7 +811,7 @@ public final class MemberActivity extends Activity {
     private void renderSchoolNotices(SchoolNotices data, boolean onlyUnread, String query, SchoolNotices.Topic topic) {
         page("Ενημερώσεις συνδρομής");
         text("Έως 30 πρόσφατες ενημερώσεις · Ώρα Κύπρου");
-        accent("Αδιάβαστες · "+data.unread);
+        accent("Αδιάβαστες στις πρόσφατες · "+data.unread+" από "+data.items.size());
         InboxSearch search=new InboxSearch(query,"Αναζήτηση στις πρόσφατες ενημερώσεις");
         button(onlyUnread ? "Όλες οι ενημερώσεις" : "Μόνο αδιάβαστες",() -> renderSchoolNotices(data,!onlyUnread,search.query(),topic));
         listFilter("Κατηγορία ενημερώσεων",SchoolNotices.Topic.values(),topic,
@@ -823,10 +826,20 @@ public final class MemberActivity extends Activity {
             search.add(row::matches,date,label(row.text,16,MUTED,false));
         }
         if (data.unread>0 && topic==SchoolNotices.Topic.ALL) {
-            search.bulk.add(label("Η σήμανση καλύπτει όλες τις ενημερώσεις έως την πιο πρόσφατη που φορτώθηκε.",15,MUTED,false));
-            search.bulk.add(button("Σήμανση όλων ως αναγνωσμένων",() -> {
-                long through=data.readThrough(topic,search.query());
-                if (through>0) schoolNotices(through,onlyUnread,"",topic);
+            search.bulk.add(button("Έλεγχος πριν από τη σήμανση όλων",() -> {
+                SchoolNotices.Review review=data.review(identity,schoolCode,topic,search.query());
+                if (review==null || !foreground || recheck) return;
+                page("Σήμανση ως αναγνωσμένων");
+                TextView origin=message;
+                accent("Αδιάβαστες στις πρόσφατες · "+review.count);
+                text("Τελευταία ενημέρωση · "+review.date+" · Ώρα Κύπρου");
+                text("Θα σημειωθούν ως αναγνωσμένες και τυχόν παλαιότερες ενημερώσεις εκτός λίστας. Όσες φτάσουν αργότερα θα μείνουν αδιάβαστες.");
+                dismissSchoolReview=() -> renderSchoolNotices(data,onlyUnread,"",topic);
+                button("Ακύρωση",dismissSchoolReview);
+                primary("Σήμανση όλων ως αναγνωσμένων",() -> {
+                    if (origin==message && review.matches(data,identity,schoolCode,topic,search.query()))
+                        schoolNotices(review.through,onlyUnread,"",topic);
+                });
             }));
         }
         search.start();
@@ -849,6 +862,7 @@ public final class MemberActivity extends Activity {
             if (organizationFilter!=null) title(ClubAgenda.label(organizationFilter));
             accent("Αδιάβαστες · "+inbox.unread+(organizationFilter==null ? "" : " σε αυτή τη σελίδα"));
             text("Σελίδα "+(offset/30+1)+" · Ώρα Κύπρου");
+            text("Αναγνωσμένες σε αυτή τη σελίδα · "+(inbox.visible.size()-inbox.unseen.size())+" από "+inbox.visible.size());
             InboxSearch search=new InboxSearch(query,"Αναζήτηση σε αυτή τη σελίδα");
             button("Ανανέωση",() -> alerts(offset,onlyUnread,search.query()));
             button(onlyUnread ? "Όλες στη σελίδα" : "Μόνο αδιάβαστες · "+inbox.unseen.size()+" σε αυτή τη σελίδα",
@@ -880,6 +894,7 @@ public final class MemberActivity extends Activity {
             title(item.title);
             accent(ClubAgenda.label(item.owner)+" · "+item.name);
             text(item.dateLabel);
+            text(inbox.unseen.contains(item.id) ? "Αδιάβαστη · Η κατάσταση αλλάζει μόνο με σήμανση." : "Αναγνωσμένη");
             text(body);
             if (inbox.unseen.contains(item.id)) primary("Σήμανση ως αναγνωσμένη",() -> {
                 page("Ειδοποιήσεις");

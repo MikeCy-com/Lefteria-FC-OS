@@ -26,6 +26,16 @@ final class SchoolNoticeChecks {
         if (page.unread!=1 || !"26/12/2026 00:30".equals(page.items.get(0).date)) throw new AssertionError();
         if (!page.items.get(0).matches("ΣΥΝΔΡΟΜΗ 26/12") || page.items.get(0).matches("πληρωμή") ||
                 page.unread!=1 || page.items.get(0).id!=12) throw new AssertionError();
+        SchoolNotices.Review review=page.review("actor",CODE,SchoolNotices.Topic.ALL,"");
+        if (review==null || review.count!=1 || review.through!=12 ||
+            !review.matches(page,"actor",CODE,SchoolNotices.Topic.ALL,"") ||
+            review.matches(page,"other",CODE,SchoolNotices.Topic.ALL,"") ||
+            review.matches(page,"actor","PX-000000000000",SchoolNotices.Topic.ALL,"") ||
+            review.matches(page,"actor",CODE,SchoolNotices.Topic.ALL,"search") ||
+            page.review("actor",CODE,SchoolNotices.Topic.MEMBERSHIP,"")!=null ||
+            page.review("",CODE,SchoolNotices.Topic.ALL,"")!=null) throw new AssertionError();
+        SchoolNotices after=parse(List.of(row(13L),row(12,true,"active","2026-12-25T22:30:01Z")),CODE,review.through);
+        if (after.unread!=1 || review.matches(after,"actor",CODE,SchoolNotices.Topic.ALL,"")) throw new AssertionError();
         List<Object> events=new ArrayList<>();
         for (String kind:List.of("welcome","age_review","available","submitted","reviewing","declined","closed",
                 "withdrawn","pending","active","expires_soon","inactive"))

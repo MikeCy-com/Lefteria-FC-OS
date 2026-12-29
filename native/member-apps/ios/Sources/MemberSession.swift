@@ -51,6 +51,7 @@ final class MemberSession: ObservableObject {
     @Published private(set) var inbox: ClubDay.Inbox?
     @Published private(set) var alertDetail: (item:ClubAnnouncements.Notice,text:String)?
     @Published private(set) var schoolInbox: SchoolNotices?
+    @Published private(set) var schoolReview: SchoolNotices.Review?
     @Published var unreadOnly = false
     @Published var schoolTopic: SchoolNotices.Topic = .all
     @Published var feeFilter: ClubFinance.Filter = .all
@@ -116,6 +117,7 @@ final class MemberSession: ObservableObject {
         postgame = nil
         inbox = nil
         alertDetail = nil
+        schoolReview = nil
         schoolInbox = nil
         if view != screen || (view != .alerts && view != .schoolNotices) {
             unreadOnly = false
@@ -400,15 +402,27 @@ final class MemberSession: ObservableObject {
         }
     }
 
+    func reviewSchoolUpdates() {
+        guard screen == .schoolNotices, external, signedIn, !busy, !revisit,
+              let review = schoolInbox?.review(actor:identity,code:schoolCode,topic:schoolTopic,query:inboxQuery)
+        else { return }
+        schoolReview = review
+        agendaRevision += 1
+    }
+    func cancelSchoolReview() {
+        schoolReview = nil
+        agendaRevision += 1
+    }
     func schoolUpdates(mark: Bool = false) {
         guard external, signedIn, !identity.isEmpty, !schoolCode.isEmpty, !busy, !revisit,
               screen == .subscription || screen == .schoolNotices else { return }
         let expected = schoolCode, actor = identity
         var through: Int64 = 0
         if mark {
-            guard screen == .schoolNotices,
-                  let latest = schoolInbox?.readThrough(schoolTopic,query:inboxQuery) else { return }
-            through = latest
+            guard screen == .schoolNotices, let page = schoolInbox, let review = schoolReview,
+                  review.matches(page,actor:actor,code:expected,topic:schoolTopic,query:inboxQuery)
+            else { return }
+            through = review.through
         }
         let limit = through
         let body: Payload? = mark ? ["action":"seen", "through":limit] : nil
