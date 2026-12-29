@@ -2005,6 +2005,17 @@
         ],
         "type": "object"
       },
+      "AdminSmsPendingLogin": {
+        "properties": {
+          "challenge_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_token"
+        ],
+        "type": "object"
+      },
       "AppAnnouncementMediaDownloadDto": {
         "properties": {
           "base64": {
@@ -15067,6 +15078,9 @@
               "string"
             ]
           },
+          "sms_capable": {
+            "type": "boolean"
+          },
           "username": {
             "type": [
               "null",
@@ -16963,6 +16977,16 @@
               }
             },
             "description": "OK"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSmsPendingLogin"
+                }
+              }
+            },
+            "description": "Accepted"
           },
           "400": {
             "content": {

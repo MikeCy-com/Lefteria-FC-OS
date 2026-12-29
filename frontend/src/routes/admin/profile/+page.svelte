@@ -6,6 +6,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminProfilePhoto from '../../../lib/admin/AdminProfilePhoto.svelte';
+  import AdminSmsSecurity from '../../../lib/admin/AdminSmsSecurity.svelte';
   import {adminPhotoRevision} from '../../../lib/admin/photo-revision.ts';
   import {ADMIN_ROLE_NAMES,isAdminRole,adminCapabilityName} from '../../../lib/admin/permissions.ts';
 
@@ -339,6 +340,10 @@
         <section class="admin-panel" id="security" aria-labelledby="my-profile-security-heading" tabindex="-1">
           <h2 id="my-profile-security-heading">Ασφάλεια & σύνδεση</h2>
           <p>Η τρέχουσα σύνδεση λήγει <time datetime={$auth.session.expires_at}>{expiry}</time> (ώρα Κύπρου).</p>
+          {#key user.id}
+            <AdminSmsSecurity onInvalid={()=>auth.invalidateSession()}
+              onChanged={()=>auth.invalidateSession('Η ρύθμιση 2FA ενημερώθηκε. Συνδεθείτε ξανά.')}/>
+          {/key}
           <p class="admin-muted">Η αλλαγή κωδικού απαιτεί τον τρέχοντα κωδικό.
             Μετά την επιβεβαίωση αποσυνδέονται όλες οι συσκευές.</p>
           <form class="admin-self-form" onsubmit={savePassword} data-testid="admin-self-password-form">

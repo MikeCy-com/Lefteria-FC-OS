@@ -366,6 +366,9 @@ export const reviewedHiddenAdminEntries = [
   ['post','/api/admin/academy/office/guardians/revoke'],
   ['post','/api/admin/auth/profile/name'],
   ['post','/api/admin/auth/profile/password'],
+  ['get','/api/admin/auth/profile/sms-2fa'],
+  ['post','/api/admin/auth/profile/sms-2fa/request'],
+  ['post','/api/admin/auth/profile/sms-2fa/confirm'],
   // Future self-service contact address is still an admin-cookie operation;
   // it does not enable auth/recovery email use.
   ['get','/api/admin/auth/profile/contact-email'],
@@ -546,6 +549,10 @@ export function bearerRouteGroups(document) {
 
 // Explicit gated public intake, deliberately not part of the stable public contract yet.
 export const reviewedHiddenPublicEntries = [['post','/api/public/contact']];
+// First-party password/OTP-gated admin login entry points.
+export const reviewedHiddenAdminAuthEntries = [
+  ['post','/api/admin/auth/sms/login'], ['post','/api/admin/auth/sms/verify']
+];
 
 export function entryRouteGroups(document) {
   const groups = new Map();
@@ -579,7 +586,7 @@ export function entryRouteGroups(document) {
         throw new Error('Admin preview route security is not explicit.');
     }
   }
-  for(const [method,path] of [...reviewedHiddenAdminEntries,...reviewedHiddenPublicEntries]){
+  for(const [method,path] of [...reviewedHiddenAdminEntries,...reviewedHiddenPublicEntries,...reviewedHiddenAdminAuthEntries]){
     if(document?.paths?.[path]?.[method])
       throw new Error('Promote newly documented private route to approved contract list.');
     const expression=entryPattern(path);

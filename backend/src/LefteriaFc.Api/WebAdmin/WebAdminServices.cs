@@ -25,6 +25,8 @@ public static class WebAdminServices
         services.AddSingleton<IWebAdminPasswordVerifier, BoundedBcryptPasswordVerifier>();
         services.AddSingleton<WebAdminConnections>();
         services.AddScoped<IWebAdminRepository, PostgresWebAdminRepository>();
+        services.AddScoped<IWebAdminSmsChallengeStore, PostgresWebAdminSmsChallengeStore>();
+        services.AddScoped<WebAdminSmsSecondFactor>();
         services.AddScoped<WebAdminService>();
         services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, WebAdminAuthenticationHandler>(Scheme, _ => { });
         services.AddAuthorization(options => options.AddPolicy(Policy, policy => policy

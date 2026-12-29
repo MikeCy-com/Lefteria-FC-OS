@@ -5438,6 +5438,9 @@ export interface components {
             /** Format: int32 */
             total: number | string;
         };
+        AdminSmsPendingLogin: {
+            challenge_token: string;
+        };
         AppAnnouncementMediaDownloadDto: {
             base64: string;
             content_type: string;
@@ -8401,6 +8404,7 @@ export interface components {
             password: null | string;
             /** Format: int32 */
             remember_days: null | number | string;
+            sms_capable?: boolean;
             username: null | string;
         };
         WebAdminOrganizationDto: {
@@ -9382,6 +9386,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebAdminSessionDto"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSmsPendingLogin"];
                 };
             };
             /** @description Bad Request */
