@@ -107,6 +107,12 @@ public static class AdminAcademyGroupProfileEndpoints
         }).WithName("SetAdminAcademyGroupPublicity")
           .Accepts<AcademyGroupVisibilityCommand>("application/json");
 
+        group.MapGet("/{groupId}/photo",AdminAcademyGroupPhotoEndpoints.Read)
+            .WithName("ReadAdminAcademyGroupPhoto");
+        group.MapPut("/{groupId}/photo",AdminAcademyGroupPhotoEndpoints.Save)
+            .WithName("SaveAdminAcademyGroupPhoto");
+        group.MapPost("/{groupId}/media",LefteriaFc.Api.PublicContent.AdminWebsiteMediaEndpoints.UploadAcademyGroupPhoto)
+            .DisableAntiforgery().WithName("UploadAdminAcademyGroupPhoto");
         return app;
     }
 

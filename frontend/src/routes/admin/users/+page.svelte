@@ -511,7 +511,7 @@
                 {/each}
               </ul>
             {/if}
-            <nav class="access-pages" aria-label="Σελίδες λογαριασμών">
+            <nav class="admin-pager access-pages" aria-label="Σελίδες λογαριασμών">
               <span>{page.total===0?0:offset+1}–{Math.min(offset+page.accounts.length,page.total)} από {page.total}</span>
               <button type="button" class="admin-secondary" disabled={loading||resetBusy||offset===0}
                 onclick={()=>offset=Math.max(0,offset-pageSize)}>Προηγούμενη</button>

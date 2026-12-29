@@ -33,3 +33,41 @@ test('Hub keeps one authorized creation control and member communications count 
   assert.doesNotMatch(hub,/href="#hub-create"/);
   assert.match(page('communications'),/\{:else if counts\}[\s\S]*?<AdminStatTile [^>]+value=\{counts\.drafts\}[\s\S]*?<AdminStatTile [^>]+value=\{counts\.published\}/);
 });
+
+test('section shortcuts lead to unique focusable targets in the same workspace',()=>{
+  const component = name => readFileSync(new URL('../src/lib/admin/'+name+'.svelte',import.meta.url),'utf8');
+  const dashboard=component('AdminWorkspace');
+  assert.match(dashboard,/\{#if showCalendar\}<a href="#overview-calendar"/);
+  assert.match(dashboard,/\{#if organizations\.length\}<a href="#overview-metrics"/);
+  for(const source of [
+    dashboard+component('AdminRoleWorkboard'),page('academy/methodology'),page('onboarding'),page('settings/providers')
+  ]){
+    const nav=source.match(/<nav class="admin-section-links"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    assert.ok(nav);
+    const targets=Array.from(nav.matchAll(/href="#([\w-]+)"/g),match=>match[1]);
+    assert.ok(targets.length>=2);
+    assert.equal(new Set(targets).size,targets.length);
+    for(const id of targets){
+      const elements=source.match(new RegExp('<[^>]*\\bid="'+id+'"[^>]*>','g'));
+      assert.equal(elements?.length,1,id);
+      assert.match(elements[0],/tabindex="-1"/,id);
+    }
+  }
+});
+
+test('optional help stays separate from safety notices and permission restrictions',()=>{
+  const cases=[
+    ['academy/methodology','Επιλογή ηλικιακής ομάδας','δεν συνεχίζουμε άσκηση όταν δεν είναι ασφαλής'],
+    ['communications','Τρόποι συνομιλίας','Καμία προβολή ιδιωτικού ιστορικού'],
+    ['hub/subscriptions','Πώς επιβεβαιώνεται η συνδρομή','Δεν προσμετρώνται στην έγκυρη πρόσβαση'],
+    ['website-pages','Εξαιρέσεις από τις γενικές ρυθμίσεις','Αποθηκεύστε και εγκρίνετε'],
+    ['pos','Δεκαδικά ψηφία','Η αποθήκευση αντικαθιστά ολόκληρο τον κατάλογο'],
+    ['documents','Τύποι εγγράφων','σε καραντίνα μέχρι τον απαιτούμενο έλεγχο']
+  ];
+  for(const [route,label,notice] of cases){
+    const source=page(route);
+    assert.ok(source.includes('<ContextHint label="'+label+'" context='),route);
+    const inline=source.replace(/<ContextHint\b[^>]*\/>|<ContextHint\b[^>]*>[\s\S]*?<\/ContextHint>/g,'');
+    assert.ok(inline.includes(notice),route);
+  }
+});

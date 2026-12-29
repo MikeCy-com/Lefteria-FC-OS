@@ -295,6 +295,7 @@ app.MapAdminNews();
 app.MapAdminNewsDrafts();
 app.MapWebsitePages();
 app.MapAdminSponsorships();
+app.MapAdminShopProductImages();
 app.MapAdminPosCatalog();
 app.MapAdminPosCategories();
 app.MapAdminPosProducts();

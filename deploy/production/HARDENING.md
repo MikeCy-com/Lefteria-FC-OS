@@ -10,9 +10,13 @@ filesystem, `no-new-privileges`, all default Linux capabilities dropped, an
 init process, and rotated JSON logs (10 MiB × three files per service).
 Temporary writable locations use size-bounded `tmpfs` mounts.
 
-Caddy retains only `NET_BIND_SERVICE` to start its official binary while binding
-HTTP/HTTPS, and continues to persist its ACME state through the existing
-`caddy_data`/`caddy_config` volumes. The official PostgreSQL entrypoint retains
+Caddy retains only `NET_BIND_SERVICE` while binding HTTP/HTTPS and persists
+its ACME state through the existing `caddy_data`/`caddy_config` volumes.
+Its production image rebuilds the Caddy v2.11.9 source at the pinned
+commit with Go 1.27.5 and patched dependency versions; the final Alpine 3.25
+runtime contains no Go toolchain, git or curl. The runtime keeps the expected
+Caddy command, non-root UID 1000, MIME/CA/time-zone data and writable XDG
+directories. The official PostgreSQL entrypoint retains
 only `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID` and `SETUID`, with its
 existing durable database volume and dedicated writable temporary directories.
 The API and web run under their existing non-root Dockerfile users. The one-shot
@@ -91,3 +95,19 @@ Before a human-approved production deployment:
 
 Do **not** enable untested profiles, rotate credentials, modify the live source
 database or switch the main domain automatically as part of this PR.
+
+## Patched runtime-image candidate
+
+The proxy build checks the source commit against the expected SHA before
+rebuilding Caddy. It does not verify a tag signature. The Alpine runtime runs
+the rebuilt binary as UID and GID 1000. PostgreSQL uses the official 18.7
+Alpine image with build-time package upgrades and retains its entrypoint,
+major version, data-volume layout and runtime permissions.
+
+Before rollout, verify on a disposable restore that UID and GID 1000 can
+read existing certificate state and write to the mounted `/data` and
+`/config` directories. Image ownership applies only to fresh volumes.
+If access fails, stop and plan a backed-up permissions migration and rollback.
+No live volume has been inspected or migrated.
+
+Explicitly build both local images using `docker compose --env-file <approved-env> build --pull --no-cache proxy postgres` before an independently authorized release; the local tags deliberately use pull_policy: never. Record upstream and built image digests, scan the exact candidate and verify restore/migration on disposable data before production. Existing isolated PostgreSQL 18.6 integration/restore coverage remains; the new scan workflow separately exercises backup/restore on the patched 18.7 candidate. Alpine upgrades cannot repair compiled Go dependencies in Caddy. High/critical scan results remain release blockers and must not be bypassed. The preview's distinct pinned Caddy/database images are unchanged.

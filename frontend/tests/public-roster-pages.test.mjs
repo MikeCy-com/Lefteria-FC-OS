@@ -34,6 +34,9 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
   let sportingStatus=503, sportingResponse=officialRecord, sportingHang=false, sportingClosed=false;
   const requests = [];
   const server = createServer((request,response) => {
+    // Synchronous SSR compilation can outlive an idle loopback socket under load.
+    // Use a fresh connection per request without changing the loader's deadlines.
+    response.setHeader('Connection','close');
     const url = new URL(request.url,'http://fixture.test'); requests.push({url,cookie:request.headers.cookie,authorization:request.headers.authorization});
     response.setHeader('content-type','application/json');
     if(url.pathname==='/api/public/academy/player-statistics') {
@@ -219,6 +222,8 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
       {id:'academy-season',organization_id:'lefteria_fc_academy',name:'Academy season sentinel',is_current:true,is_archived:false,competitions:[]}
     ];
     const seasonHtml=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team'))}}).body;
+    assert.match(seasonHtml,/<button\b(?=[^>]*data-testid="public-search-open")(?=[^>]*\sdisabled\b)[^>]*>/,
+      'SSR must not advertise an interactive search button before its click handler is bound');
     assert.match(seasonHtml,/data-testid="team-current-season"/);
     assert.match(seasonHtml,/Σεζόν 2026\/27/);
     assert.doesNotMatch(seasonHtml,/2024\/25|Academy season sentinel/);

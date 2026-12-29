@@ -59,6 +59,8 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(shop,'pos',user.role==='cashier'?'Το ταμείο μου':'POS','/admin/pos'),
     custom(shop&&(admin||user.role==='cashier'),'pos-install','Εγκατάσταση εφαρμογής POS','/admin/pos/terminal'),
     custom(shop&&manager,'pos-catalog','Κατηγορίες & προϊόντα','/admin/pos#pos-products-heading'),
+    custom(shop&&manager&&has('shop:read')&&has('shop:write')&&user.organizations.some(o=>o.id==='lefteria_fc'||o.id==='lefteria_fc_academy'),
+      'shop-images','Εικόνες ηλεκτρονικού καταστήματος','/admin/shop-images'),
     custom(links.has('orders'),'pos-sites','Σημεία πώλησης & ταμεία',
       admin?'/admin/pos#pos-sites':'/admin/pos?organization_id=lefteria_fc_academy#pos-sites'),
     custom(shop&&manager&&has('shop:write'),'pos-shifts','Βάρδιες ταμείων','/admin/pos#pos-shifts'),

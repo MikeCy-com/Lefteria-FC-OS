@@ -65,7 +65,7 @@ REVOKE ALL PRIVILEGES ON SCHEMA identity, club, audit FROM :"app_role";
 GRANT USAGE ON SCHEMA identity, club, audit, public_content TO :"app_role";
 -- Public media is readable only through the published-page projection.
 GRANT USAGE ON SCHEMA media TO :"app_role";
-GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text), media.read_published_club_image_asset(uuid,text) TO :"app_role";
+GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text), media.read_published_club_image_asset(uuid,text), media.read_published_shop_product_asset(uuid,text), media.read_published_shop_product_images(text) TO :"app_role";
 
 REVOKE ALL PRIVILEGES ON TABLE
   identity.mobile_identities, identity.mobile_avatars, identity.admin_accounts,
@@ -82,6 +82,12 @@ REVOKE ALL PRIVILEGES ON TABLE
   club.calendar_responses,migration.calendar_source_documents,migration.calendar_import_issues,
   public_content.documents,public_content.import_state,migration.public_content_import_evidence,migration.public_content_source_documents,
   identity.admin_sessions,identity.admin_auth_rate_buckets,public_content.edits,
+  identity.admin_sms_enrollments,
+  identity.admin_sms_preferences,
+  identity.admin_sms_challenges,
+  identity.admin_sms_session_evidence,
+  identity.admin_sms_operator_events,
+  identity.admin_sms_operator_reviews,
   identity.family_invitations,identity.family_invitation_events,
   identity.family_delegated_player_grants
 FROM PUBLIC, :"app_role";
@@ -110,6 +116,12 @@ BEGIN
       ('club','calendar_responses'),('migration','calendar_source_documents'),('migration','calendar_import_issues'),
       ('public_content','documents'),('public_content','import_state'),('migration','public_content_import_evidence'),
       ('migration','public_content_source_documents'),('identity','admin_sessions'),('identity','admin_auth_rate_buckets'),('public_content','edits'),
+      ('identity','admin_sms_enrollments'),
+      ('identity','admin_sms_preferences'),
+      ('identity','admin_sms_challenges'),
+      ('identity','admin_sms_session_evidence'),
+      ('identity','admin_sms_operator_events'),
+      ('identity','admin_sms_operator_reviews'),
       ('identity','family_invitations'),('identity','family_invitation_events'),
       ('identity','family_delegated_player_grants'))
   LOOP
@@ -122,6 +134,10 @@ BEGIN
 END
 $columns$;
 
+-- SMS operator procedures must never be executable by the mobile runtime.
+REVOKE ALL ON FUNCTION identity.require_admin_sms_operator(),
+  identity.operator_admin_sms_status(uuid),
+  identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean) FROM PUBLIC, :"app_role";
 -- Read-only release-schema proof: the application has no permission to
 -- inspect the private EF migration history directly. A SECURITY DEFINER
 -- function returns only yes/no for the compiled migration baseline.

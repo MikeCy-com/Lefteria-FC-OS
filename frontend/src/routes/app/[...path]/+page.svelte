@@ -149,6 +149,9 @@
     await replaceCalendarParameter('player_id',playerId);
   }
   let directoryQuery = $state('');
+  let showDescriptions = $state(false);
+  const searchingDirectory = $derived(!!directoryQuery.trim());
+  const showDirectoryHints = $derived(searchingDirectory || showDescriptions);
   let directorySearch = $state<HTMLInputElement>();
   const directory = $derived.by(()=>{
     const groups = role ? mobileSectionGroups(role) : [];
@@ -159,8 +162,8 @@
   const filteredDirectory = $derived(filterSectionGroups(directory, directoryQuery, role ?? undefined));
   const directoryCount = $derived(sectionDestinationCount(filteredDirectory));
   const directoryScope = $derived(JSON.stringify([user?.id, role, $controller.organization?.organization_id]));
-  $effect(() => { void directoryScope; directoryQuery = ''; });
-  $effect(() => { if (activeTab !== 'more') directoryQuery = ''; });
+  $effect(() => { void directoryScope; directoryQuery = ''; showDescriptions = false; });
+  $effect(() => { if (activeTab !== 'more') { directoryQuery = ''; showDescriptions = false; } });
   async function clearDirectorySearch() {
     directoryQuery = '';
     await tick();
@@ -946,40 +949,59 @@
       {:else if activeTab === 'more'}
         <section class="app-destination more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace">
           <h1 id="more-title" class="shell-title">{TAB_NAMES.more}</h1>
-          <div class="directory-toolbar">
-            <label class="directory-search">
-              <span class="directory-search-label">Αναζήτηση ενότητας</span>
-              <span class="directory-search-field app-search-frame">
-                <MobileIcon name="search" size={21}/>
-                <input type="search" bind:this={directorySearch} bind:value={directoryQuery} maxlength="100"
-                  placeholder="Αναζήτηση" autocomplete="off" data-testid="mobile-directory-search"
-                  onkeydown={event => { if (event.key === 'Escape') { event.preventDefault(); void clearDirectorySearch(); } }}/>
-                {#if directoryQuery}
-                  <button type="button" class="directory-clear" aria-label="Καθαρισμός αναζήτησης" data-testid="mobile-directory-clear"
-                    onclick={() => void clearDirectorySearch()}><MobileIcon name="close" size={18}/></button>
-                {/if}
-              </span>
-            </label>
-            <p class="directory-count" role="status" data-testid="mobile-directory-count">{directoryCount === 1 ? '1 ενότητα' : directoryCount + ' ενότητες'}</p>
+          <div class="directory-controls">
+            <div class="directory-toolbar">
+              <label class="directory-search">
+                <span class="directory-search-label">Αναζήτηση ενότητας</span>
+                <span class="directory-search-field app-search-frame">
+                  <MobileIcon name="search" size={21}/>
+                  <input type="search" bind:this={directorySearch} bind:value={directoryQuery} maxlength="100"
+                    placeholder="Αναζήτηση" autocomplete="off" data-testid="mobile-directory-search"
+                    onkeydown={event => { if (event.key === 'Escape') { event.preventDefault(); void clearDirectorySearch(); } }}/>
+                  {#if directoryQuery}
+                    <button type="button" class="directory-clear" aria-label="Καθαρισμός αναζήτησης" data-testid="mobile-directory-clear"
+                      onclick={() => void clearDirectorySearch()}><MobileIcon name="close" size={18}/></button>
+                  {/if}
+                </span>
+              </label>
+            </div>
+            <div class="directory-options">
+              <p class="directory-count" role="status" data-testid="mobile-directory-count">{directoryCount === 1 ? '1 ενότητα' : directoryCount + ' ενότητες'}</p>
+              {#if !searchingDirectory}
+                <button type="button" class="secondary directory-toggle" aria-pressed={showDescriptions}
+                  aria-controls="more-sections" data-testid="mobile-directory-descriptions"
+                  onclick={() => showDescriptions = !showDescriptions}>
+                  <span class="directory-switch" aria-hidden="true"></span>Περιγραφές
+                </button>
+              {/if}
+            </div>
           </div>
-          <nav class="more-links" aria-label="Ενότητες εφαρμογής">
+          <nav id="more-sections" class="more-links" class:expanded={showDirectoryHints} aria-label="Ενότητες εφαρμογής">
             {#each filteredDirectory as group (group.id)}
               <section class="directory-group" aria-labelledby={`more-group-${group.id}`} data-directory-group={group.id}>
                 <h2 id={`more-group-${group.id}`}>{group.title}</h2>
                 <div>
                   {#each group.tabs as tab (tab)}
                     <button class="secondary directory-entry" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}
-                      aria-label={sectionLabelFor(tab, role)} data-testid={`directory-tab-${tab}`}>
+                      aria-label={sectionLabelFor(tab, role)} data-testid={`directory-tab-${tab}`}
+                      aria-describedby={showDirectoryHints ? `description-${tab}` : undefined}>
                       <span class="directory-icon"><MobileIcon name={role === 'fan' && tab === 'notifications' ? 'users' : mobileTabIcon(tab)} size={22} /></span>
-                      <span class="directory-entry-copy"><strong>{sectionLabelFor(tab, role)}</strong><small>{sectionDescriptionFor(tab, role)}</small></span>
+                      <span class="directory-entry-copy">
+                        <strong>{sectionLabelFor(tab, role)}</strong>
+                        {#if showDirectoryHints}<small id={`description-${tab}`}>{sectionDescriptionFor(tab, role)}</small>{/if}
+                      </span>
                       <MobileIcon name="arrow" size={17} />
                     </button>
                   {/each}
                   {#if footVers && role==='fan' && group.communityMessages}
                     <button class="secondary directory-entry" type="button" aria-label="Μηνύματα · επαφές κοινότητας" disabled={$controller.busy}
+                      aria-describedby={showDirectoryHints ? 'description-community-messages' : undefined}
                       onclick={()=>void navigateFromApp(socialHref('friends'))} data-testid="directory-community-messages">
                       <span class="directory-icon"><MobileIcon name="messages" size={22}/></span>
-                      <span class="directory-entry-copy"><strong>Μηνύματα</strong><small>Οι επαφές σου στην κοινότητα</small></span><MobileIcon name="arrow" size={17}/>
+                      <span class="directory-entry-copy">
+                        <strong>Μηνύματα</strong>
+                        {#if showDirectoryHints}<small id="description-community-messages">Οι επαφές σου στην κοινότητα</small>{/if}
+                      </span><MobileIcon name="arrow" size={17}/>
                     </button>
                   {/if}
                 </div>
@@ -1101,7 +1123,8 @@
   .club-mobile-contact-links { display:flex; flex-wrap:wrap; gap:8px; }
   .club-mobile-contact-links p, .club-mobile-contact-links span { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-accent-bright); overflow-wrap:anywhere; }
   .more-workspace { margin-bottom:16px; gap:16px; }
-  .directory-toolbar { display:flex; align-items:center; gap:10px; }
+  .directory-controls { display:grid; gap:8px; }
+  .directory-toolbar { display:flex; align-items:center; gap:10px; min-width:0; }
   .directory-search { display:grid; flex:1; min-width:0; max-width:560px; gap:8px; }
   .directory-search-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .directory-search-field { padding-inline-end:0; }
@@ -1112,9 +1135,15 @@
   .directory-search-field .directory-clear { display:grid; place-items:center; flex:none; min-width:44px; min-height:44px; margin-right:4px; padding:0; border:0; background:transparent; color:var(--lf-muted); }
   .directory-search-field .directory-clear:hover { color:var(--lf-text); background:var(--lf-elevated); }
   .directory-count { margin:0; flex:none; color:var(--lf-muted); font:600 14px/1.3 var(--lf-heading); }
+  .directory-options { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; min-height:44px; }
+  .directory-options .directory-toggle { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 10px; background:transparent; color:var(--lf-text); border:1px solid var(--lf-line); }
+  .directory-toggle[aria-pressed="true"] { border-color:var(--lf-brand-edge); color:var(--lf-accent); }
+  .directory-switch { display:flex; align-items:center; width:30px; height:18px; padding:3px; border-radius:12px; background:var(--lf-muted); }
+  .directory-switch::before { content:''; width:12px; height:12px; border-radius:50%; background:var(--lf-bg); }
+  .directory-toggle[aria-pressed="true"] .directory-switch { justify-content:flex-end; background:var(--lf-accent); }
   .more-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,288px),1fr)); align-items:start; gap:16px; }
   .directory-group { display:grid; min-width:0; gap:8px; align-content:start; }
-  .directory-group h2 { margin:0; color:var(--lf-muted); font:700 14px/1.3 var(--lf-heading); }
+  .directory-group h2 { margin:0; color:var(--lf-accent); font:700 14px/1.3 var(--lf-heading); }
   .directory-group > div { border-top:1px solid var(--lf-line); }
   .directory-group .directory-entry { display:grid; grid-template-columns:40px minmax(0,1fr) 18px; align-items:center; gap:10px; width:100%; min-height:66px; margin:0; padding:8px 4px; border:0; border-bottom:1px solid var(--lf-line); border-radius:0; background:transparent; color:var(--lf-text); text-align:start; }
   .directory-group .directory-entry:hover:not(:disabled) { background:var(--lf-surface); }
@@ -1165,7 +1194,9 @@
     .directory-entry > :global(svg) { display:none; }
     .directory-icon { width:28px; height:28px; border:none; background:var(--lf-accent-wash); }
     .directory-entry-copy strong { font-size:15px; text-wrap:balance; }
-    .directory-entry-copy small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .more-links.expanded .directory-group > div { grid-template-columns:1fr; }
+    .more-links.expanded .directory-group .directory-entry { display:grid; grid-template-columns:28px minmax(0,1fr) 18px; gap:10px; min-height:60px; padding:10px; text-align:start; }
+    .more-links.expanded .directory-entry > :global(svg) { display:block; }
     .directory-empty { padding:16px; }
     .more-account-actions { padding-top:10px; gap:8px; }
     .notification-columns,.notification-columns > div,.member-hub-columns,.member-hub-columns > div,.game-options { gap:10px; }
@@ -1174,12 +1205,18 @@
   }
   @media(min-width:380px) and (max-width:1023px) {
     .directory-group > div { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .more-links:not(.expanded) .directory-group > div:has(> :nth-child(2):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .directory-group .directory-entry:last-child:nth-child(3n+1) { grid-column:1/-1; min-height:54px; flex-direction:row; justify-content:start; text-align:start; gap:10px; padding:8px 10px; }
-    .directory-entry:last-child:nth-child(3n+1) .directory-entry-copy small { position:static; width:auto; height:auto; clip-path:none; }
     .directory-entry:last-child:nth-child(3n+1) > :global(svg) { display:block; margin-inline-start:auto; }
   }
   @media(min-width:730px) and (max-width:1023px) {
     .more-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+  @media(min-width:1024px) {
+    .directory-controls { grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:16px; }
+    .directory-options { gap:16px; }
+    .more-links:not(.expanded) .directory-entry { min-height:52px; padding-block:6px; }
+    .more-links:not(.expanded) .directory-icon { width:32px; height:32px; }
   }
   .app-guide { margin-top:16px; }
   .app-guide :global(.setup) { border-color:var(--lf-line); background:var(--lf-surface); color:var(--lf-text); }

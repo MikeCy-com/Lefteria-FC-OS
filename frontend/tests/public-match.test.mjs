@@ -40,6 +40,9 @@ test('public match resolves both explicit organizations, preserves legacy IDs, d
   let wrongHydratedOwner = false;
   const requests = [];
   const server = createServer((request,response) => {
+    // Synchronous SSR compilation can outlive an idle loopback socket under load.
+    // Use a fresh connection per request without changing the loader's deadlines.
+    response.setHeader('Connection','close');
     const url = new URL(request.url,'http://fixture.test');
     requests.push({ path:url.pathname,org:url.searchParams.get('organization_id'),selector:url.searchParams.get('selector'),cookie:request.headers.cookie,authorization:request.headers.authorization });
     response.setHeader('content-type','application/json');

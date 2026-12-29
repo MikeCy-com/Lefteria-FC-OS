@@ -149,6 +149,9 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/finance/payabl/training-fees/{feeId}/sms'],
   ['get','/api/admin/football/academy-group-profiles/{groupId}'],
   ['put','/api/admin/football/academy-group-profiles/{groupId}'],
+  ['get','/api/admin/football/academy-group-profiles/{groupId}/photo'],
+  ['put','/api/admin/football/academy-group-profiles/{groupId}/photo'],
+  ['post','/api/admin/football/academy-group-profiles/{groupId}/media'],
   ['put','/api/admin/football/academy-group-profiles/{groupId}/visibility'],
   ['put','/api/admin/football/assignments'],
   ['get','/api/admin/football/audiences'],
@@ -220,6 +223,9 @@ export const reviewedAdminEntries = [
   ['put','/api/admin/website/pages/{slug}'],
   ['post','/api/admin/website/pages/{slug}/publication'],
   ['post','/api/admin/website/pages/{slug}/media'],
+  ['get','/api/admin/website/shop-products'],
+  ['put','/api/admin/website/shop-products/{id}/image'],
+  ['post','/api/admin/website/shop-products/{id}/media'],
   // Exact sponsor/partner draft and manager-publication APIs. Never wildcard.
   ['get','/api/admin/website/sponsorships'],
   ['post','/api/admin/website/sponsorships/draft'],
@@ -267,6 +273,10 @@ export const reviewedHiddenAdminEntries = [
   ['get','/api/admin/football/players/{playerId}/private-profile/photo'],
   ['post','/api/admin/football/players/{playerId}/private-profile/photo'],
   ['delete','/api/admin/football/players/{playerId}/private-profile/photo'],
+  // Private Academy coach portraits; no public gallery or avatar delivery.
+  ['get','/api/admin/football/coaches/{staffId}/photo'],
+  ['post','/api/admin/football/coaches/{staffId}/photo'],
+  ['delete','/api/admin/football/coaches/{staffId}/photo'],
   ['get','/api/admin/auth/profile/photo'],
   ['post','/api/admin/auth/profile/photo'],
   ['delete','/api/admin/auth/profile/photo'],
@@ -368,6 +378,9 @@ export const reviewedHiddenAdminEntries = [
   ['post','/api/admin/academy/office/guardians/revoke'],
   ['post','/api/admin/auth/profile/name'],
   ['post','/api/admin/auth/profile/password'],
+  ['get','/api/admin/auth/profile/sms-2fa'],
+  ['post','/api/admin/auth/profile/sms-2fa/request'],
+  ['post','/api/admin/auth/profile/sms-2fa/confirm'],
   // Future self-service contact address is still an admin-cookie operation;
   // it does not enable auth/recovery email use.
   ['get','/api/admin/auth/profile/contact-email'],
@@ -400,6 +413,9 @@ function entryPattern(path,operation) {
       const parameter=(variable??pdf)[1];
       if(operation&&!params.some(p=>p?.in==='path'&&p.name===parameter&&p.required===true))
         throw new Error('Reviewed entry route requires a declared path parameter');
+      if((path==='/api/admin/football/academy-group-profiles/{groupId}/photo'||path==='/api/admin/football/academy-group-profiles/{groupId}/media')&&parameter==='groupId')return '[A-Za-z0-9_-]{1,128}';
+      if(path==='/api/admin/football/coaches/{staffId}/photo'&&parameter==='staffId')return '[^/]{1,128}';
+      if((path==='/api/admin/website/shop-products/{id}/media'||path==='/api/admin/website/shop-products/{id}/image')&&parameter==='id')return '[^/]{1,128}';
       if(path==='/api/admin/pos/products/{id}/media'&&parameter==='id')return '[A-Za-z0-9_-]{1,80}';
       if(path==='/api/admin/club/media/{slot}'&&parameter==='slot')return '(?:logo|stadium)';
       if(path==='/api/admin/website/pages/{slug}/media'&&parameter==='slug')return '[a-z0-9]+(?:-[a-z0-9]+)*';
@@ -547,6 +563,10 @@ export function bearerRouteGroups(document) {
 
 // Explicit gated public intake, deliberately not part of the stable public contract yet.
 export const reviewedHiddenPublicEntries = [['post','/api/public/contact']];
+// First-party password/OTP-gated admin login entry points.
+export const reviewedHiddenAdminAuthEntries = [
+  ['post','/api/admin/auth/sms/login'], ['post','/api/admin/auth/sms/verify']
+];
 
 export function entryRouteGroups(document) {
   const groups = new Map();
@@ -580,7 +600,7 @@ export function entryRouteGroups(document) {
         throw new Error('Admin preview route security is not explicit.');
     }
   }
-  for(const [method,path] of [...reviewedHiddenAdminEntries,...reviewedHiddenPublicEntries]){
+  for(const [method,path] of [...reviewedHiddenAdminEntries,...reviewedHiddenPublicEntries,...reviewedHiddenAdminAuthEntries]){
     if(document?.paths?.[path]?.[method])
       throw new Error('Promote newly documented private route to approved contract list.');
     const expression=entryPattern(path);

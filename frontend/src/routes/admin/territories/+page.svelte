@@ -389,9 +389,7 @@
       {#if requestedGroup && organization==='lefteria_fc_academy'}
         <section class="admin-panel territory-setup-callout" data-testid="territory-complete-group-setup">
           <h2>Ολοκλήρωση νέου τμήματος</h2>
-          <p>Επιλέξτε ή δημιουργήστε πόλη, έπειτα τοποθεσία και τέλος
-            αναθέστε το νέο τμήμα. Αντίπαλοι και γήπεδα αγώνων ανήκουν στην <strong>πόλη</strong>,
-            ενώ βάσεις προπόνησης, προπονητές και τμήματα στην <strong>τοποθεσία</strong>.</p>
+          <p>Επιλέξτε ή δημιουργήστε πόλη και τοποθεσία. Έπειτα αναθέστε το νέο τμήμα.</p>
           <p class="admin-muted">Το τμήμα παραμένει μη ανατεθειμένο μέχρι ο διακομιστής να επιβεβαιώσει την ανάθεση.</p>
         </section>
       {:else if requestedTeam && organization==='lefteria_fc'}
@@ -412,7 +410,7 @@
           </label>{:else}<span class="admin-muted">{owners.length===0?'Δεν υπάρχει εξουσιοδοτημένος οργανισμός':organization==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</span>{/if}
           <button type="button" class="admin-secondary" disabled={loading||saving}
             onclick={()=>revision++}>Ανανέωση καταλόγου</button>
-            <ContextHint label="Οργάνωση καταλόγων" context={[$auth.session?.user.id,organization].join(":")} text="Οι αντίπαλοι και τα γήπεδα αγώνων της Ακαδημίας ανήκουν στην πόλη. Οι βάσεις προπονήσεων, τα τμήματα και οι αγώνες ανήκουν στην τοποθεσία. Η πρώτη ομάδα έχει απολύτως ανεξάρτητους καταλόγους."/>
+            <ContextHint label="Οργάνωση καταλόγων" context={[$auth.session?.user.id,organization].join(":")} text="Οι αντίπαλοι και τα γήπεδα αγώνων της Ακαδημίας ανήκουν στην πόλη. Οι βάσεις προπονήσεων, τα τμήματα, οι προπονητές και οι αγώνες ανήκουν στην τοποθεσία. Η πρώτη ομάδα έχει απολύτως ανεξάρτητους καταλόγους."/>
         </div>
       </section>
 
