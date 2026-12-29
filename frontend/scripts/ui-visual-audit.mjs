@@ -1444,7 +1444,11 @@ async function verifyAdminRoleHeadings(browser, base, session, artifacts) {
       }
       if (footVers) {
         await page.waitForURL(base+'/footvers-admin');
-        await page.getByTestId('footvers-admin').locator('.cards a[href="?section=settings"]').waitFor();
+        const settingsLink = page.getByTestId('footvers-admin')
+          .getByRole('region',{name:'Έλεγχοι και λειτουργίες',exact:true})
+          .getByRole('link',{name:/Ενεργές λειτουργίες/});
+        await settingsLink.waitFor();
+        assert.equal(await settingsLink.getAttribute('href'),'?section=settings');
         assert.equal(await dashboard.innerText(),'Επισκόπηση');
         assert.equal(await page.getByTestId('admin-dashboard-heading').count(),0);
       }
