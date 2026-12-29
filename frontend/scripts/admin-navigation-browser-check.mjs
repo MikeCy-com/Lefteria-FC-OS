@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
+import {verifyAdminDashboards} from './admin-dashboard-browser-check.mjs';
 
 /** Actual /admin routes with isolated API fixtures; no credentials or real providers. */
 export async function verifyAdminNavigation(browser,base,artifacts) {
@@ -404,6 +405,9 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       record('session expiry clears admin navigation without writes or unexpected requests');
     }catch(error){await capture('failure');throw new Error('Admin navigation '+viewport.name+': '+error.stack+'; '+JSON.stringify({errors,unexpected,url:page.url()}),{cause:error});}
     finally{await context.close();}
+    const dashboards=await verifyAdminDashboards(browser,base,artifacts,viewport);
+    checks.push(...dashboards.checks);
+    screenshots.push(...dashboards.screenshots);
   }
   return {checks,screenshots};
 }

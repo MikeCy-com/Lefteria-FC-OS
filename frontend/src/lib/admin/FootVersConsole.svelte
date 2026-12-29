@@ -115,7 +115,8 @@
       const sent=performance.now(),wall=Date.now();
       const response=await api.GET('/api/admin/footvers/world',options());
       const data=result(response);
-      if(!Array.isArray(data.businesses)||data.businesses.some(b=>!b||!Array.isArray(b.campaigns))){
+      if(!Array.isArray(data.businesses)||data.businesses.some(b=>!b?.id||!b.state||!Array.isArray(b.campaigns)||
+        b.campaigns.some(c=>!c?.id||!c.state||!c.kind))){
         throw Error('Δεν επαληθεύτηκαν τα στοιχεία των επιχειρήσεων.');
       }
       if(!denied){
@@ -235,17 +236,19 @@
       {:else if current==='content'}<AdminFanContentReview {auth} footVers/>
       {:else if stored && draft}
         {#if current==='overview'}
-          <AdminDashboardSummary title="Έλεγχοι και λειτουργίες"
-            context={businesses?'Έως 200 σελίδες και 30 προβολές ανά σελίδα · μόνο όσα φορτώθηκαν':undefined}>
-            <AdminStatTile icon="bag" label="Σελίδες προς έλεγχο" value={pendingPages} highlight={!!pendingPages}
-              href="?section=business&status=pending" reload={false}/>
-            <AdminStatTile icon="pin" label="Νέα αιτήματα προβολής" value={pendingCampaigns} highlight={!!pendingCampaigns}
-              href="?section=campaigns&status=pending" reload={false}/>
-            <AdminStatTile icon="scale" label="Παραστατικά προς έλεγχο" value={delivery?.invoices.size??null}
-              highlight={!!delivery?.invoices.size} href="?section=campaigns&status=funding" reload={false}/>
-            <AdminStatTile icon="more" label="Ενεργές λειτουργίες" href="?section=settings" reload={false}
-              value={keys.filter(([key])=>stored?.[key]).length+' / '+keys.length}/>
-          </AdminDashboardSummary>
+          {#if !busy}
+            <AdminDashboardSummary title="Έλεγχοι και λειτουργίες"
+              context={businesses?'Έως 200 σελίδες και 30 προβολές ανά σελίδα · μόνο όσα φορτώθηκαν':undefined}>
+              <AdminStatTile icon="bag" label="Σελίδες προς έλεγχο" value={pendingPages} highlight={!!pendingPages}
+                href="?section=business&status=pending" reload={false}/>
+              <AdminStatTile icon="pin" label="Νέα αιτήματα προβολής" value={pendingCampaigns} highlight={!!pendingCampaigns}
+                href="?section=campaigns&status=pending" reload={false}/>
+              <AdminStatTile icon="scale" label="Παραστατικά προς έλεγχο" value={delivery?.invoices.size??null}
+                highlight={!!delivery?.invoices.size} href="?section=campaigns&status=funding" reload={false}/>
+              <AdminStatTile icon="more" label="Ενεργές λειτουργίες" href="?section=settings" reload={false}
+                value={keys.filter(([key])=>stored?.[key]).length+' / '+keys.length}/>
+            </AdminDashboardSummary>
+          {/if}
           {#if commerceError}
             <p class="admin-error" role="alert">{commerceError}</p>
             <button type="button" class="admin-secondary" disabled={busy} onclick={()=>void refreshCommerce()}>Νέα φόρτωση επιχειρήσεων</button>

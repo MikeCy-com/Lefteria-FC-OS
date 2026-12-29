@@ -33,7 +33,7 @@
       grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
     }
   }
-  @container (max-width:18rem) {
+  @container (max-width:16rem) {
     .summary .admin-stat-grid,.summary .admin-stat-grid:has(>:global(:nth-child(6))) {grid-template-columns:minmax(0,1fr)}
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import {untrack} from 'svelte';
+  import AdminFilterBar from './AdminFilterBar.svelte';
   import {activityLinks} from './daily-workspace.ts';
   import {academyCoachWeek} from './academy-schedule.ts';
   import {calendarLabels,dashboardAgenda,dashboardCalendarOwners,eventNames,moveMonth,ownerNames,readDashboardMonth,
@@ -33,14 +34,23 @@
   const trainingCount=$derived(active.filter(row=>row.kind==='training').length);
   const matchCount=$derived(active.filter(row=>row.kind==='match').length);
   const nextDay=$derived(agenda.activeDays.find(day=>day>selected));
+  const views=[{id:'month',label:'Ημερολόγιο'},{id:'agenda',label:'Λίστα μήνα'}] as const;
+  let view=$state<'month'|'agenda'>('month');
+  const pageSize=6;
+  let start=$state(0);
+  const rows=$derived(view==='month'?detail:agenda.visible.slice(start,start+pageSize));
+  const shortDate=new Intl.DateTimeFormat('el-GR',{day:'numeric',month:'short',timeZone:'UTC'});
 
   function filterCalendar(value:CalendarOwner|'',activity:DashboardEvent['kind']|''){
+    start=0;
     owner=value;kind=activity;
     preferEvent=loading;
     if(!detail.length)selected=agenda.activeDays.find(day=>day>=today)
       ??agenda.activeDays[0]??days.find(cell=>cell.entries.length)?.day??selected;
   }
   function changeMonth(delta:number){
+    start=0;
+    if(delta===0)view='month';
     preferEvent=delta!==0;
     month=delta?moveMonth(month,delta):today.slice(0,7);
     selected=month===today.slice(0,7)?today:month+'-01';
@@ -60,7 +70,7 @@
     if(previousScope!==key){previousScope=key;owner='';kind='';preferEvent=true;}
     const sources=untrack(()=>owners);
     const coach=untrack(()=>user.role==='coach');
-    result=[];loading=sources.length>0;problem='';
+    result=[];start=0;loading=sources.length>0;problem='';
     if(!sources.length)return;
     const controller=new AbortController();
     const current=()=>!controller.signal.aborted&&key===scope&&requested===month;
@@ -100,6 +110,9 @@
       <button type="button" aria-label="Επόμενος μήνας" disabled={month>='2100-12'} onclick={()=>changeMonth(1)}>›</button>
     </div>
   </header>
+  <div class="view">
+    <AdminFilterBar label="Προβολή ημερολογίου" items={views} selected={view} onSelect={id=>{view=id;start=0;}}/>
+  </div>
   {#if owners.length>1}
     <div class="filters" role="group" aria-label="Οργανισμός">
       <button type="button" aria-pressed={!owner} onclick={()=>filterCalendar('',kind)}>Όλα</button>
@@ -118,6 +131,7 @@
       {/if}
     {/each}
   </div>
+  {#if view==='month'}
   <div class="dates" aria-busy={loading}>
     {#each ['Δ','Τ','Τ','Π','Π','Σ','Κ'] as weekday}<span aria-hidden="true">{weekday}</span>{/each}
     {#each days as cell}
@@ -134,32 +148,53 @@
       {:else}<span></span>{/if}
     {/each}
   </div>
+  {/if}
   <div class="agenda" aria-live="polite">
     {#if loading}<p role="status">Φόρτωση ημερολογίου…</p>
     {:else if problem}
       <p role="alert">{problem}</p><button class="retry" type="button" onclick={()=>retry++}>Δοκίμασε ξανά</button>
     {:else}
-      <div class="day-heading">
-        <h3>{dateFormat.format(new Date(selected))}</h3>
-        {#if nextDay}
-          <button type="button" class="jump" onclick={()=>{preferEvent=false;if(nextDay)selected=nextDay;}}
-            aria-label={'Επόμενη ημέρα με δραστηριότητα, '+dateFormat.format(new Date(nextDay))}>
-            Επόμενη ημέρα · {Number(nextDay.slice(-2))}/{Number(nextDay.slice(5,7))} →
-          </button>
+      {#if view==='month'}
+        <div class="day-heading">
+          <h3>{dateFormat.format(new Date(selected))}</h3>
+          {#if nextDay}
+            <button type="button" class="jump" onclick={()=>{preferEvent=false;if(nextDay)selected=nextDay;}}
+              aria-label={'Επόμενη ημέρα με δραστηριότητα, '+dateFormat.format(new Date(nextDay))}>
+              Επόμενη ημέρα · {Number(nextDay.slice(-2))}/{Number(nextDay.slice(5,7))} →
+            </button>
+          {/if}
+        </div>
+        {#if detail.length}
+          <p class="daily-counts">
+            {#if selected===today}<strong>Σήμερα</strong>{/if}
+            {#if trainingCount}<span>Προπονήσεις · {trainingCount}</span>{/if}
+            {#if matchCount}<span>Αγώνες · {matchCount}</span>{/if}
+            {#if active.length>trainingCount+matchCount}<span>Εκδηλώσεις · {active.length-trainingCount-matchCount}</span>{/if}
+            {#if active.length<detail.length}<span>Ακυρώσεις · {detail.length-active.length}</span>{/if}
+          </p>
         {/if}
-      </div>
-      {#if detail.length}
-        <p class="daily-counts">
-          {#if selected===today}<strong>Σήμερα</strong>{/if}
-          {#if trainingCount}<span>Προπονήσεις · {trainingCount}</span>{/if}
-          {#if matchCount}<span>Αγώνες · {matchCount}</span>{/if}
-          {#if active.length>trainingCount+matchCount}<span>Εκδηλώσεις · {active.length-trainingCount-matchCount}</span>{/if}
-          {#if active.length<detail.length}<span>Ακυρώσεις · {detail.length-active.length}</span>{/if}
-        </p>
+      {:else if rows.length}
+        <div class="day-heading">
+          <h3>Δραστηριότητες · {start+1}–{start+rows.length} από {agenda.visible.length}</h3>
+          {#if agenda.visible.length>pageSize}
+            <div class="pager">
+              <button type="button" class="jump" disabled={!start} onclick={()=>start=Math.max(0,start-pageSize)}>Προηγούμενες</button>
+              <button type="button" class="jump" disabled={start+pageSize>=agenda.visible.length} onclick={()=>start+=pageSize}>Επόμενες</button>
+            </div>
+          {/if}
+        </div>
       {/if}
-      {#each detail as event}
+      {#each rows as event}
         <article>
-          <time datetime={event.day}>{event.day===selected?event.time??'—':'Συν.'}</time>
+          {#if view==='agenda'}
+            <div class="when">
+              <time datetime={event.day}>{shortDate.format(new Date(event.day))}</time>
+              {#if event.end_day!==event.day}<time datetime={event.end_day}>έως {shortDate.format(new Date(event.end_day))}</time>{/if}
+              {#if event.time}<span>{event.time}</span>{/if}
+            </div>
+          {:else}
+            <time datetime={event.day}>{event.day===selected?event.time??'—':'Συν.'}</time>
+          {/if}
           <div>
             <strong>{event.title}</strong>
             <p>{eventNames[event.kind]}{event.is_cancelled?' · Ακυρώθηκε':''}{!owner&&owners.length>1&&event.groups.length?' · '+ownerNames[event.owner]:''}{event.location?' · '+event.location:''}</p>
@@ -176,7 +211,7 @@
           </div>
         </article>
       {:else}
-        <p>{agenda.visible.length?'Δεν υπάρχουν δραστηριότητες αυτή την ημέρα.':
+        <p>{view==='month'&&agenda.visible.length?'Δεν υπάρχουν δραστηριότητες αυτή την ημέρα.':
           kind||owner?'Δεν υπάρχουν δραστηριότητες με αυτά τα φίλτρα αυτόν τον μήνα.':'Δεν υπάρχουν δραστηριότητες αυτόν τον μήνα.'}</p>
         {#if !agenda.visible.length&&(kind||owner)}
           <button type="button" class="retry" onclick={()=>filterCalendar('','')}>Καθαρισμός φίλτρων</button>
@@ -197,14 +232,20 @@
   button { padding:0; min-height:40px; border:1px solid transparent; border-radius:6px; background:transparent; color:inherit; font:500 .875rem var(--admin-type); cursor:pointer; }
   button:hover { background:var(--admin-elevated); }
   button:focus-visible { outline:2px solid var(--admin-gold); outline-offset:-2px; }
-  .steps button { min-width:38px; min-height:44px; }
+  .steps button { min-width:44px; min-height:44px; }
+  .view {margin:8px 0}
+  .pager {display:flex;flex-wrap:wrap;gap:8px}
+  .pager button:disabled {color:var(--admin-muted);opacity:.65}
+  .when {display:grid;align-content:start;color:var(--admin-accent);font-variant-numeric:tabular-nums}
+  .when span {color:var(--admin-muted)}
+  article:has(.when) {grid-template-columns:4.5rem minmax(0,1fr)}
   .steps button[aria-label] { font-size:1.35rem; }
   .steps button:disabled { opacity:.5; }
   .filters { gap:3px; margin-block:6px 10px; }
-  .filters button { padding-inline:9px; font-size:.8125rem; }
+  .filters button { padding-inline:9px; font-size:.8125rem; min-height:44px; }
   .types { padding-top:6px; border-top:1px solid var(--admin-line); }
   .day-heading { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; justify-content:space-between; }
-  .jump { color:var(--admin-gold); font-weight:650; padding-inline:5px; }
+  .jump { color:var(--admin-gold); font-weight:650; padding-inline:5px; min-height:44px; }
   .filters button[aria-pressed=true],.retry { color:var(--admin-gold); background:var(--admin-tint); }
   .retry { padding-inline:10px; }
   .dates { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; text-align:center; font-variant-numeric:tabular-nums; }
