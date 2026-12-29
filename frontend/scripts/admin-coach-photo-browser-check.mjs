@@ -7,6 +7,7 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
   const owner='lefteria_fc_academy';
   const group={id:'fixture-group',name:'U12',kind:'academy_group',active_players:0};
   const coach={id:'fixture-coach',name:'Δοκιμή',job_role:'Head Coach',group_ids:[group.id]};
+  const sibling={...coach,id:'fixture-second',name:'Δεύτερος προπονητής'};
   const results=[];
   for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
     const context=await browser.newContext({viewport,locale:'el-GR',reducedMotion:'reduce',serviceWorkers:'block'});
@@ -31,13 +32,17 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
         if(url.origin!==base){errors.push('external request');return route.abort();}
         if(!url.pathname.startsWith('/api/'))return route.continue();
         const send=(status,json)=>route.fulfill({status,json});
+        if(url.pathname==='/api/admin/auth/setup')return send(200,{available:false});
+        if(url.pathname==='/api/admin/auth/me'&&mode==='expired')return send(401,{});
         if(url.pathname==='/api/admin/auth/me')return send(200,{user:{
           id:'fixture-manager',username:'fixture',name:'Δοκιμή',role:'manager',permissions:['academy:write','academy:read'],
           organizations:[{id:owner,name:'Lefteria FC Academy'}]},expires_at:'2090-01-01T00:00:00Z'});
         if(url.pathname==='/api/admin/auth/profile/photo')return send(404,{});
         if(url.pathname==='/api/admin/football/audiences')return send(200,{organization_id:owner,ready:true,groups:[group]});
         if(url.pathname==='/api/admin/football/coaches')return send(200,{organization_id:owner,ready:true,
-          offset:0,limit:20,total:1,coaches:[coach]});
+          offset:0,limit:20,total:2,coaches:[coach,sibling]});
+        if(url.pathname==='/api/admin/football/coaches/'+sibling.id+'/photo'&&req.method()==='GET'&&url.searchParams.get('organization_id')===owner)
+          return route.fulfill({status:200,headers:{'X-Photo-Revision':'1'},contentType:'image/jpeg',body:jpeg});
         if(url.pathname==='/api/admin/football/coaches/'+coach.id+'/photo'&&url.searchParams.get('organization_id')===owner){
           if(req.method()!=='GET'){
             writes.push([req.method(),req.headers()['if-match'],req.headers()['x-lefteria-admin']]);
@@ -50,6 +55,7 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
             mode=req.method()==='POST'?'saved':'empty';
             return send(200,{organization_id:owner,staff_id:coach.id,revision:++revision,has_photo:mode==='saved'});
           }
+          if(mode==='expired')return send(401,{});
           if(mode==='denied')return send(403,{});
           const headers={'X-Photo-Revision':String(revision)};
           if(mode==='empty')return route.fulfill({status:404,headers});
@@ -60,7 +66,8 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
         errors.push(req.method()+' '+url.pathname);return send(503,{});
       });
       await page.goto(base+'/admin/staff',{waitUntil:'domcontentloaded',timeout:60000});
-      const panel=page.getByTestId('admin-academy-coach-private-photo');
+      const panels=page.getByTestId('admin-academy-coach-private-photo');
+      const panel=panels.first();
       const button=name=>panel.getByRole('button',{name,exact:true});
       const refresh=button('Ανανέωση φωτογραφίας'),remove=button('Αφαίρεση φωτογραφίας');
       const input=panel.locator('input[type=file]');
@@ -104,7 +111,21 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
       await remove.click();
       await panel.getByText('Η φωτογραφία αφαιρέθηκε.').waitFor();
       mode='saved';revision=6;await refresh.click();await photo.waitFor();
-      mode='denied';await refresh.click();await assertLocked();
+      const recheck=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/admin/auth/me'&&r.status()===200);
+      mode='denied';await refresh.click();await recheck;await assertLocked();
+      mode='saved';
+      await refresh.click();await photo.waitFor();
+      const other=panels.nth(1);
+      await other.getByRole('button',{name:'Φωτογραφία προπονητή',exact:true}).click();
+      await other.getByAltText('Ιδιωτική φωτογραφία προπονητή').waitFor();
+      const portraits=page.getByAltText('Ιδιωτική φωτογραφία προπονητή');
+      assert.equal(await portraits.count(),2);
+      mode='expired';await refresh.click();
+      await page.waitForURL(url=>url.pathname==='/admin/login');
+      await page.getByTestId('admin-login-page').waitFor();
+      assert.equal(await portraits.count(),0,'session expiry must remove every private image');
+      assert.equal(await panels.count(),0,'session expiry must unmount all coach panels');
+      assert.equal(await page.getByTestId('admin-coaches-list').count(),0);
       assert.deepEqual(uploads,[jpeg,replacement,replacement]);
       assert.deepEqual(writes,[['DELETE','"2"','1'],['POST','"3"','1'],['POST','"3"','1'],['POST','"3"','1'],['DELETE','"4"','1']]);
       assert.deepEqual(errors,[]);
