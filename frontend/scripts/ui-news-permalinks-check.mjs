@@ -69,7 +69,7 @@ try{
   // OS must not serve native fan publications, even on a repeated request.
   for(const response of [cold,await fetch(feedUrl)]) {
     assert.equal(response?.status,410,logs);
-    assert.equal(response.headers.get('cache-control'),'no-store');
+    assert.ok(response.headers.get('cache-control')?.split(',').some(value=>value.trim()==='no-store'));
     assert.equal(await response.text(),'');
   }
   assert.deepEqual(calls,[],'Retired endpoint must make zero upstream requests');

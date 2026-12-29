@@ -94,10 +94,20 @@ export async function load({url}) {
 }`);
     await writeFile(join(folder,'+page.svelte'),`<script>
   import {setContext} from 'svelte';
+  import {beforeNavigate} from '$app/navigation';
   import {FOOTVERS_CONTEXT} from '../../lib/mobile/footvers/client';
   import MobileGuestHome from '../../lib/mobile/components/MobileGuestHome.svelte';
   let {data}=$props();
   setContext(FOOTVERS_CONTEXT,{club_name:'ΛΕΥΤΕΡΙΑ FC'});
+  // Only the redundant canonical rewrite of this temporary URL would unmount
+  // the guest component. Leave all user clicks and other destinations intact.
+  beforeNavigate(({type,to,from,cancel})=>{
+    const target=to?.url;
+    const match=from?.url.searchParams.get('match');
+    if(type==='goto' && data.tab==='matches' && match &&
+      target?.pathname==='/app' && target.searchParams.get('tab')==='matches' &&
+      target.searchParams.get('match')===match) cancel();
+  });
 </script>
 <MobileGuestHome activeTab={data.tab} brand={null} publicView={data.publicView}>
   {#snippet footVersEntry()}{/snippet}
