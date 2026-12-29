@@ -7,7 +7,6 @@ The motion data comes from the [Carnegie Mellon University Graphics Lab Motion C
 | Walk | [16_15](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/016/16_15.bvh) | 133–271 | 20 looping |
 | Jog | [16_35](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/016/16_35.bvh) | 49–145 | 24 looping |
 | Soccer kick | [10_03](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/010/10_03.bvh) | 117–177 | 21 at 40 Hz, impact aligned to frame 141 |
-
 | Run | [127_07](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/127/127_07.bvh) | 33–112 | 32 looping |
 | Run side step left | [127_13](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/127/127_13.bvh) | 39–111 | 25 clamped |
 | Run side step right | [127_14](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/127/127_14.bvh) | 48–120 | 25 clamped |
