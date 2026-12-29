@@ -1,5 +1,12 @@
 // Coordinates in the original head's bind space follow the weighted vertices.
 // The atlas stops before the hair and ears. No camera-space projection.
+float2 eyeDirection(float2 location, float gaze)
+{
+    float iris = (1.0 - smoothstep(.16,.42,abs(abs(location.x) - 1.0))) *
+                 (1.0 - smoothstep(.045,.109,abs(location.y)));
+    return location + float2(.071*gaze*iris,0.0);
+}
+
 float2 portraitUV(float2 location, float4 landmarks)
 {
     float2 xy = location * landmarks.zw;
@@ -11,8 +18,22 @@ float2 portraitUV(float2 location, float4 landmarks)
     return float2(pixel.x / 1774.0, 1.0 - pixel.y / 887.0);
 }
 
+float3 hairColour(float2 uv, float pigment, float3 normalDir, float3 viewDir, float3 dye)
+{
+    float3 n = normalize(normalDir);
+    float3 view = normalize(viewDir);
+    float3 key = normalize(float3(-.44,.80,-.40));
+    float strandPhase = uv.x * 32.0 + uv.y * 1.7 + pigment * 19.0;
+    float fibre = .14 * sin(strandPhase) * saturate(1.0 - fwidth(strandPhase) * .32);
+    float wrap = saturate(dot(n,key) * .75 + .25);
+    float shine = pow(saturate(dot(n,normalize(key+view))),17.0);
+    float rim = pow(1.0 - saturate(dot(n,view)),3.0);
+    float light = (.48 + .68 * wrap + fibre) * (.66 + .42 * uv.y);
+    return dye * pigment * light + float3(.97,.91,.85) * (.094*shine + .032*rim);
+}
+
 float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 viewDir,
-                      float3 skin, float3 detail, float blink)
+                      float3 skin, float3 detail, float blink, float3 expression)
 {
     float3 n = normalize(normalDir);
     float3 eye = normalize(viewDir);
@@ -27,6 +48,19 @@ float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 
     float closed = lid * smoothstep(0.0,.37,blink) * (1.0 - smoothstep(edge,edge+.028,location.y));
     float crease = 1.0 - smoothstep(.005,.021,abs(location.y - edge));
     detail = lerp(detail,skin * (.79 - .48 * crease),closed);
+    // The jaw and cheek vertices move in the mesh. Shade the opening at
+    // the lip seam, preserving the original albedo on both moving lips.
+    float span = abs(location.x);
+    float mouth = saturate(1.0 - span * span * 1.42);
+    float lipY = location.y - 1.0 - .024*span*span + .029*expression.z*span*span;
+    float gap = .077 * expression.x * mouth;
+    float cavity = (1.0 - smoothstep(gap,gap+.013,abs(lipY))) *
+                   smoothstep(.015,.16,mouth) * smoothstep(.07,.22,expression.x);
+    float teeth = (1.0 - smoothstep(-.004,.012,lipY + .23*gap)) * smoothstep(.27,.75,expression.x);
+    detail = lerp(detail,lerp(float3(.101,.033,.027),float3(.74,.691,.613),teeth),cavity);
+    float brow = (1.0 - smoothstep(.018,.19,abs(location.y+.096))) *
+                 (1.0 - smoothstep(.31,.77,socket));
+    detail *= 1.0 - .156*expression.y*brow;
     float blend = smoothstep(.0,.99,coverage);
     float temple = smoothstep(1.47,1.98,abs(location.x)) * (1.0 - smoothstep(.27,.44,abs(location.y)));
     float3 pigment = lerp(skin * float3(.928,.897,.88),detail,blend * (1.0 - temple));
@@ -43,7 +77,7 @@ float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 
 // The normal and view vectors arrive in world space. Work in the same
 // display-referred palette for linear and gamma colour-space projects.
 float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 normalDir, float3 viewDir,
-                 float4 skin, float4 hair, float ink, float3 shirt, float3 trim, float3 boot, float keeper)
+                 float4 skin, float4 hair, float ink, float3 shirt, float3 trim, float3 boot, float keeper, float3 drape, float3 dye)
 {
     float3 n = normalize(normalDir);
     float3 eye = normalize(viewDir);
@@ -56,7 +90,12 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
     if (slot < 1.5)
     {
         base = skin.rgb * float3(1.0,.962,.918);
-        if (slot > .5 && keeper > .5) base = float3(.95,.969,.855);
+        if (slot > .5 && keeper > .5)
+        {
+            base = float3(.95,.969,.855);
+            if (height > .777 || height < .665) base = trim;
+            if (abs(height - .79) < .006 || abs(height - .685) < .008) base = shirt;
+        }
         skinWrap = .17;
         shine = .10;
         exponent = 34.0;
@@ -69,11 +108,14 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
         float hem = 1.0 - smoothstep(.925,.992,height);
         float band = abs(frac(uv.x * 7.0) - .5);
         float piping = 1.0 - smoothstep(.013,.029,band);
-        float ripple = sin(height * 94.0 + 1.87 * sin(panel.x * 24.0 + height * 8.0) + panel.y * 13.0);
+        float freedom = 1.0 - smoothstep(1.12,1.385,height);
+        float sway = (3.0*drape.x + 2.2*drape.z + panel.y*drape.y*17.0) * freedom;
+        float ripple = sin(height * 94.0 + 1.87 * sin(panel.x * 24.0 + height * 8.0) + panel.y * 13.0 + sway);
         float weave = sin(uv.x * 864.0) * sin(uv.y * 1054.0);
         float filterWidth = length(fwidth(uv)) * 118.0;
         float fibre = .032 * weave * saturate(1.0 - filterWidth);
-        float fold = ripple * (.029 + .049 * (1.0 - smoothstep(1.00,1.24,height)));
+        float fold = ripple * (.029 + freedom*(.036+.069*abs(drape.z))) -
+                     .076*freedom*drape.y*pow(.5+.5*ripple,5.0);
         if (slot < 3.5)
         {
             float side = abs(panel.x);
@@ -126,8 +168,8 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
     }
     else if (slot < 6.5)
     {
-        base = hair.rgb * .69;
-        base += saturate((hair.a - .29) * 2.0) * max(0.0,hair.r - .20) * float3(.30,.094,.018);
+        float grain = saturate(hair.r*1.72);
+        base = dye * (.49 + .45*grain) + hair.rgb * .076;
         shine = .046;
     }
     else if (slot < 7.5)

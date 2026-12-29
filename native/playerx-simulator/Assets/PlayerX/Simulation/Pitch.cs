@@ -73,6 +73,9 @@ namespace PlayerX.Simulation
     // Public readers see snapshots. Only the simulator assembly can write them.
     public sealed class Frame
     {
+        internal readonly KitMotion[] Kits = new KitMotion[Pitch.Count + 1];
+        public KitMotion KitAt(int slot) => Kits[slot];
+        public KeeperLanding Landing { get; internal set; }
         internal readonly Duel[] Duels = new Duel[Pitch.Count];
         public Duel DuelAt(int slot) => Duels[slot];
         public GoalNet Net { get; internal set; }

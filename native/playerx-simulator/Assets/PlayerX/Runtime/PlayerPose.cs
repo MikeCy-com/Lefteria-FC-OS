@@ -5,7 +5,7 @@ namespace PlayerX.Practice
 {
     // All pose inputs are recorded samples. The same instant produces the
     // same foot plant and keeper reach in live play and half-speed replay.
-    public sealed class PlayerPose
+    public sealed partial class PlayerPose
     {
         public readonly struct Rotation
         {
@@ -67,6 +67,7 @@ namespace PlayerX.Practice
 
         public void Outfield(Frame a, Frame b, float t, int slot)
         {
+            Bank = 0;
             Point facing = a.Heading(slot) * (1 - t) + b.Heading(slot) * t;
             Yaw = 90 + MathF.Atan2(facing.Y, facing.X) / Rad;
             float speed = Mix(a.Velocity(slot).Length, b.Velocity(slot).Length, t);
@@ -225,46 +226,6 @@ namespace PlayerX.Practice
                 Local[arm + 1] = new Rotation(elbow - 12 * brace);
                 Local[arm + 2] = new Rotation(7 - 12 * jog + .10f * forward,
                     side * (9 + 12 * jog), side * (4 * stepOut - 7 * strike));
-            }
-        }
-
-        public void InGoal(Keeper keeper, float tick = 0)
-        {
-            Blink = EyeClosure(tick, Pitch.Count);
-            Local[14] = default;
-            Build build = Build.For(Pitch.Count);
-            float dive = keeper.Dive;
-            float extension = MathF.Abs(dive);
-            float high = Sat((keeper.Hands - .95f) / .86f);
-            float low = Sat((.9f - keeper.Hands) / .62f);
-            Yaw = -90;
-            Drop = .146f - .11f * high + .20f * low + .155f * extension;
-            float lean = 49 * dive;
-            Local[0] = new Rotation(0, 0, lean);
-            Local[1] = new Rotation(6, 0, -.62f * lean);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                Leg(side < 0 ? 8 : 11, -.075f - .12f * extension, .02f * extension,
-                    14 * side + 24 * dive, 3 * extension);
-                int arm = side < 0 ? 2 : 5;
-                // Rotate the observed catch point back into the leaning torso.
-                float across = (-.71f * dive + side * (.14f - .05f * extension)) / build.Scale;
-                float up = keeper.Hands / build.Scale - (.925f - Drop);
-                float c = MathF.Cos(lean * Rad), s = MathF.Sin(lean * Rad);
-                float x = across * c + up * s - side * (.216f + build.Shoulder);
-                float y = up * c - across * s - .46f;
-                // Yaw the arm toward the contact point, then bend in that
-                // vertical plane. The glove extends 8 cm beyond the wrist.
-                const float reach = .26f, upper = .29f, lower = .35f;
-                float ahead = MathF.Sqrt(x * x + reach * reach);
-                float distance = Math.Clamp(MathF.Sqrt(ahead * ahead + y * y), .10f, upper + lower);
-                float elbow = MathF.Acos(Math.Clamp((distance * distance - upper * upper - lower * lower) /
-                                                  (2 * upper * lower), -1, 1));
-                float shoulder = MathF.Atan2(lower * MathF.Sin(elbow), upper + lower * MathF.Cos(elbow));
-                float pitch = shoulder - MathF.Atan2(ahead, -y);
-                Local[arm] = new Rotation(pitch / Rad, MathF.Atan2(x, reach) / Rad);
-                Local[arm + 1] = new Rotation(-elbow / Rad);
-                Local[arm + 2] = new Rotation(5, 0, -side * 9);
             }
         }
     }

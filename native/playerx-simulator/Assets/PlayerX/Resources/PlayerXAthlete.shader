@@ -10,6 +10,9 @@ Shader "PlayerX/Athlete"
         _Features ("Eyes and mouth in atlas", Vector) = (224,169,68,152)
         _Finish ("Skin and hair tone", Vector) = (1,1,0,0)
         _Blink ("Lid closure", Range(0,1)) = 0
+        _HairColour ("Locks",Color) = (.12,.11,.09,1)
+        _Expression ("Breath, focus, smile", Vector) = (0,0,0,0)
+        _Drape ("Cross, drag, ripple", Vector) = (0,0,0,0)
         _Jersey ("Jersey", Color) = (0.25,1,0.07,1)
         _Trim ("Trim", Color) = (0.08,0.15,0.16,1)
         _Boot ("Boots", Color) = (0.85,0.9,0.9,1)
@@ -65,6 +68,7 @@ Shader "PlayerX/Athlete"
             sampler2D _Skin, _Hair, _Print, _Faces;
             float4 _Features, _Finish;
             half _Blink;
+            half4 _HairColour, _Expression, _Drape;
             fixed4 _Jersey, _Trim, _Boot;
             half _Keeper;
             struct Varyings
@@ -90,16 +94,29 @@ Shader "PlayerX/Athlete"
             fixed4 frag(Varyings i) : SV_Target
             {
                 float slot = i.surface.x;
+                float3 dye = _HairColour.rgb;
+                #ifndef UNITY_COLORSPACE_GAMMA
+                dye = LinearToGammaSpace(dye);
+                #endif
+                if (slot > 10.5)
+                {
+                    float3 strand = hairColour(i.uv,i.surface.y,i.normal,i.view,dye);
+                    #ifndef UNITY_COLORSPACE_GAMMA
+                    strand = GammaToLinearSpace(strand);
+                    #endif
+                    return fixed4(strand,1);
+                }
                 float4 skin = tex2D(_Skin, i.uv);
                 if (slot > 9.5)
                 {
-                    float4 detail = tex2D(_Faces, portraitUV(i.panel, _Features));
+                    float2 gaze = eyeDirection(i.panel, _Expression.w);
+                    float4 detail = tex2D(_Faces, portraitUV(gaze, _Features));
                     #ifndef UNITY_COLORSPACE_GAMMA
                     detail.rgb = LinearToGammaSpace(detail.rgb);
                     skin.rgb = LinearToGammaSpace(skin.rgb);
                     #endif
                     float3 face = portraitColour(i.panel, i.surface.y, i.normal, i.view,
-                                                 skin.rgb * _Finish.x, detail.rgb, _Blink);
+                                                 skin.rgb * _Finish.x, detail.rgb, _Blink, _Expression.xyz);
                     #ifndef UNITY_COLORSPACE_GAMMA
                     face = GammaToLinearSpace(face);
                     #endif
@@ -120,7 +137,7 @@ Shader "PlayerX/Athlete"
                 skin.rgb *= _Finish.x;
                 hair.rgb *= _Finish.y;
                 float3 rgb = kitColour(slot, i.uv, i.surface.y, i.panel, i.normal, i.view,
-                                       skin, hair, ink, shirt, trim, boot, _Keeper);
+                                       skin, hair, ink, shirt, trim, boot, _Keeper, _Drape.xyz, dye);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 rgb = GammaToLinearSpace(rgb);
                 #endif

@@ -14,6 +14,8 @@ namespace PlayerX.Simulation
         {
             f.Tick = f.Controlled = 0;
             Array.Clear(f.Duels, 0, Pitch.Count);
+            Array.Clear(f.Kits, 0, f.Kits.Length);
+            f.Landing = default;
             f.Tackler = -1;
             f.Net = default;
             f.Mark(Moment.Ready);
@@ -133,7 +135,7 @@ namespace PlayerX.Simulation
             f.Tackler = last.Tackler;
             f.Controlled = last.Controlled;
             f.Net = last.Net;
-            f.Keeper = last.Keeper.Track(last.Ball);
+            f.Keeper = last.Event == Moment.Saved ? last.Keeper : last.Keeper.Track(last.Ball);
             for (int i = 0; i < Pitch.Count; i++)
             {
                 Point v = Duels.Steer(last, f, i, default, default);

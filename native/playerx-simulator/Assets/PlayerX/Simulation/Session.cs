@@ -7,6 +7,7 @@ namespace PlayerX.Simulation
     public sealed class Session
     {
         public const int Capacity = 161; // Eight seconds plus the starting frame.
+        public const int SaveTicks = 22;
         private readonly Frame[] history = new Frame[Capacity];
         private readonly Frame[] finish = new Frame[32];
         private int extra;
@@ -88,6 +89,15 @@ namespace PlayerX.Simulation
             return false;
         }
 
+        private static void RecordPresentation(Frame previous, Frame current)
+        {
+            KitMotion.Record(previous,current);
+            bool released = current.Tick == current.EventTick &&
+                            (current.Event == Moment.Parried || current.Event == Moment.Goal);
+            bool reset = current.Flying || current.Event == Moment.Saved || current.Tick - previous.Landing.Tick > SaveTicks;
+            current.Landing = released ? new KeeperLanding(current) : reset ? default : previous.Landing;
+        }
+
         public void Advance(float seconds, Controls command, bool anyHeld = false)
         {
             // Discard suspended time. Never catch up a whole background interval.
@@ -123,16 +133,21 @@ namespace PlayerX.Simulation
                 int next = (head + 1) % Capacity;
                 var input = pending.Action != Kick.None || pending.Cut ? pending : new Controls(command.Move, command.Sprint, preparing: command.Preparing);
                 practice.Step(Live, history[next], input);
+                RecordPresentation(Live,history[next]);
                 pending = default;
                 head = next;
                 count = Math.Min(count + 1, Capacity);
-                if (Live.Net.Active || Live.Tackler >= 0)
+                if (Live.Net.Active || Live.Tackler >= 0 || Live.Event == Moment.Saved)
                 {
-                    extra = Live.Net.Active ? finish.Length : 16;
+                    extra = Live.Net.Active ? finish.Length : Live.Event == Moment.Saved ? SaveTicks : 16;
                     // Continue the normal one-tick interpolation delay.
                     tail = Math.Min(extra, elapsed / Pitch.Step - 1);
                     for (int i = 0; i < extra; i++)
-                        Practice.FollowThrough(i == 0 ? Live : finish[i - 1], finish[i]);
+                    {
+                        Frame before = i == 0 ? Live : finish[i - 1];
+                        Practice.FollowThrough(before,finish[i]);
+                        RecordPresentation(before,finish[i]);
+                    }
                 }
             }
         }

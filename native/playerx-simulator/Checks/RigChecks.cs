@@ -65,13 +65,15 @@ internal static partial class Program
         session.Advance(Pitch.Step, new Controls(default, action: Kick.Shot, aim: -1.75f));
         pose.Outfield(session.From, session.To, 1, 0);
         Check(pose.Local[11].X < pose.Local[8].X, "striking leg leads the planted leg");
-        Run(session, 30);
-        pose.InGoal(session.Live.Keeper);
+        for (int i = 0; i < 40 && session.Live.Flying; i++) Run(session,1);
+        Run(session,1);
+        pose.InGoal(KeeperPose.Sample(session.From,session.To,session.Blend));
         var live = (PlayerPose.Rotation[])pose.Local.Clone();
-        Check(live[0].Z < -30 && live[3].X <= 0 && live[6].X <= 0, "keeper leans into the catch");
+        float bank = pose.Bank;
+        Check(bank + live[0].Z < -30 && live[3].X <= 0 && live[6].X <= 0, "keeper leans into the catch");
         session.ToggleReplay();
-        Run(session, 80);
-        pose.InGoal(Keeper.Between(session.From.Keeper, session.To.Keeper, session.Blend));
-        Check(pose.Local.SequenceEqual(live), "recorded dive reproduces the same joints");
+        Run(session, 2 * session.Live.Tick);
+        pose.InGoal(KeeperPose.Sample(session.From,session.To,session.Blend));
+        Check(bank == pose.Bank && pose.Local.SequenceEqual(live), "recorded dive reproduces the same joints");
     }
 }

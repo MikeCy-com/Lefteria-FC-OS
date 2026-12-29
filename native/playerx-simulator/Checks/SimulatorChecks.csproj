@@ -11,6 +11,9 @@
     <Compile Include="../Assets/PlayerX/Runtime/Anatomy.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/Portrait.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/BootContact.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/KeeperPose.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/AthleteDetail.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/HairMesh.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/TurfPattern.cs" />
     <Compile Include="../Assets/PlayerX/Editor/CaptureScan.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/ShirtPrint.cs" />

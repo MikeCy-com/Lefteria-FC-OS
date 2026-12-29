@@ -1,0 +1,109 @@
+using System;
+using System.Numerics;
+using PlayerX.Simulation;
+
+namespace PlayerX.Practice
+{
+    // One cached set of displacement fields per close mesh. A renderer owns
+    // only its weights, so two players sharing a build can react independently.
+    internal readonly struct AthleteDetail
+    {
+        public const int Count = 8;
+        public readonly float Breath, Focus, Smile, Gaze;
+        private readonly float cross, drag, ripple;
+
+        private static float Sat(float value) => Math.Clamp(value,0,1);
+        private static float Soft(float value)
+        {
+            float t = Sat(value);
+            return t*t*(3-2*t);
+        }
+        private static float Bell(float d) => Soft(1 - MathF.Abs(d));
+
+        public AthleteDetail(Frame a, Frame b, float t, int slot)
+        {
+            float tick = a.Tick + (b.Tick - a.Tick)*t;
+            bool keeper = slot == Pitch.Count;
+            Point facing = keeper ? new Point(-1,0) : (a.Heading(slot)*(1-t) + b.Heading(slot)*t).Unit;
+            Point origin = keeper ? new Point(Keeper.Line,Keeper.Between(a.Keeper,b.Keeper,t).Y) :
+                                    a.Position(slot)*(1-t) + b.Position(slot)*t;
+            Point sight = (a.Ball*(1-t) + b.Ball*t - origin).Unit;
+            Gaze = Math.Clamp(1.6f*Point.Dot(new Point(-facing.Y,facing.X),sight),-1,1) *
+                   Soft(.6f + Point.Dot(facing,sight));
+            float age = (tick-b.EventTick)*Pitch.Step;
+            float effort = keeper ? MathF.Abs(Keeper.Between(a.Keeper,b.Keeper,t).Dive) :
+                (a.Velocity(slot)*(1-t) + b.Velocity(slot)*t).Length / 7.5f;
+            float tackle = keeper ? 0 : a.DuelAt(slot).Reach*(1-t) + b.DuelAt(slot).Reach*t;
+            float feint = keeper ? 0 : MathF.Abs(a.DuelAt(slot).Shift*(1-t) + b.DuelAt(slot).Shift*t);
+            bool strike = b.Controlled == slot && b.Flying;
+            float hit = strike ? Bell((age-.05f)/.22f) * Soft((age + Pitch.Step)/Pitch.Step) : 0;
+            float held = keeper && b.Event == Moment.Saved ? Soft(age/.31f) : 0;
+            float attack = slot < Pitch.Attackers ? 1 : 0;
+            float goal = b.Event == Moment.Goal ? Soft((age-.08f)/.45f) : 0;
+            float breath = .5f + .5f*MathF.Sin(tick*.31f + slot*1.41f);
+            Smile = Sat(goal * attack + held*.38f);
+            Focus = Sat(.10f + .56f*effort + .61f*feint + .74f*tackle + .56f*hit +
+                        goal*(.58f-attack) - .38f*held);
+            Breath = Sat(.03f + .12f*breath + effort*(.24f+.42f*breath) + .57f*hit +
+                         .29f*tackle + .48f*goal + .11f*held);
+            KitMotion start = a.KitAt(slot), end = b.KitAt(slot);
+            Vector3 top = Vector3.Lerp(start.Chest,end.Chest,t);
+            Vector3 edge = Vector3.Lerp(start.Hem,end.Hem,t);
+            cross = Math.Clamp(edge.X/.031f,-1,1);
+            drag = Sat(edge.Z/.031f);
+            ripple = Math.Clamp((edge.Y - top.Y + .44f*(edge.Z-top.Z))/.021f,-1,1);
+        }
+
+        public float Weight(int i) => i switch
+        {
+            0 => Breath, 1 => Focus, 2 => Smile,
+            3 => Sat(cross), 4 => Sat(-cross), 5 => drag,
+            6 => Sat(ripple), 7 => Sat(-ripple),
+            _ => throw new ArgumentOutOfRangeException(nameof(i))
+        };
+
+        // Deltas act in bind space. The same geometry drives both shading
+        // and the silhouette pass, including the number on the moving kit.
+        public static Vector3 Delta(int shape, byte surface, Vector3 p)
+        {
+            float x = MathF.Abs(p.X);
+            float y = p.Y;
+            if (shape <= 2)
+            {
+                if (surface != 0 || y < 1.515f || p.Z < .088f) return default;
+                float front = Soft((p.Z - .088f)/.045f);
+                if (shape == 0)
+                {
+                    float jaw = Soft((1.576f-y)/.015f)*Bell(x/.069f)*front;
+                    return new Vector3(0,-.010f*jaw,-.004f*jaw);
+                }
+                if (shape == 1)
+                {
+                    float brow = Bell((y-1.653f)/.017f)*Bell((x-.021f)/.035f)*front;
+                    return new Vector3(-Math.Sign(p.X)*.0016f*brow,-.0045f*brow,.0022f*brow);
+                }
+                float cheek = Bell((y-1.59f)/.043f)*Bell((x-.034f)/.034f)*front;
+                float corner = Bell((y-1.568f)/.017f)*Bell((x-.023f)/.016f)*front;
+                return new Vector3(Math.Sign(p.X)*.0032f*corner,.0034f*corner+.0022f*cheek,.002f*cheek);
+            }
+            if (surface < 2 || surface > 4 || y < .65f) return default;
+            float wave = MathF.Sin(83*y + p.X*22 + p.Z*12);
+            float side = Math.Sign(p.X);
+            float face = Math.Clamp(p.Z/.06f,-1,1);
+            float sign = shape == 4 || shape == 7 ? -1 : 1;
+            if (surface == 2)
+            {
+                // Pin collar, shoulder seams and the tucked waistband.
+                float free = Soft((y-.922f)/.073f)*Soft((1.375f-y)/.215f);
+                if (shape < 5) return new Vector3(.012f*sign,.005f*side*sign,.004f*sign*wave)*free;
+                if (shape == 5) return new Vector3(.003f*side,.006f,-.012f+.006f*face)*free;
+                return new Vector3(.003f*side*wave,.006f*wave,.008f*face*wave)*sign*free;
+            }
+            // Let the sleeve cuffs and shorts hems trail their pinned seams.
+            float cuff = surface == 3 ? Soft((1.35f-y)/.127f) : Soft((.865f-y)/.18f);
+            if (shape < 5) return new Vector3(.006f*sign,.003f*side*sign,0)*cuff;
+            if (shape == 5) return new Vector3(0,.004f,-.008f)*cuff;
+            return new Vector3(.004f*side*wave,.004f*wave,.006f*face*wave)*sign*cuff;
+        }
+    }
+}

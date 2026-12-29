@@ -228,6 +228,8 @@ internal static partial class Program
         Check(!inFlight.Live.Flying, "flight ends after replay");
         CheckDirectedPasses();
         VerifyRig();
+        VerifyAthleteDetail();
+        VerifyKeeps();
         CheckRebounds();
         CheckDuels();
         CheckNet();

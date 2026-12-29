@@ -2,6 +2,21 @@ using System;
 
 namespace PlayerX.Simulation
 {
+    // Keep the moment of release for the landing animation, even after
+    // the loose ball or the keeper's coverage has moved elsewhere.
+    public readonly struct KeeperLanding
+    {
+        public readonly int Tick;
+        public readonly float Dive, Across, Height;
+        internal KeeperLanding(Frame contact)
+        {
+            Tick = contact.Tick;
+            Dive = contact.Keeper.Dive;
+            Across = contact.Keeper.Y - contact.Ball.Y;
+            Height = contact.Height;
+        }
+    }
+
     // One keeper defends the attacking end. Positive dive moves towards the near
     // touchline. Both body and gloves are sampled on the same clock as the ball.
     public readonly struct Keeper

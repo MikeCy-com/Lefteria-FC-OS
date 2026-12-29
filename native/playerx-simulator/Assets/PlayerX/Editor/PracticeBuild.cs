@@ -53,6 +53,12 @@ namespace PlayerX.Editor
             s.Advance(Pitch.Step, new Controls(default, action: Kick.Shot));
             for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);
             if (s.Live.Event != Moment.Saved) throw new BuildFailedException("Central shot was not saved");
+            int contact = s.Live.Tick;
+            for (int i = 0; i <= Session.SaveTicks; i++) s.Advance(Pitch.Step,default);
+            KeeperPose caught = KeeperPose.Sample(s.From,s.To,s.Blend);
+            if (!caught.Held || s.Live.Tick != contact || s.From.Tick != contact + Session.SaveTicks ||
+                Mathf.Abs(caught.Bank) > 1 || caught.Height < .8f)
+                throw new BuildFailedException("The central save must settle upright at the chest");
             s = new Session();
             s.Advance(Pitch.Step, new Controls(default, action: Kick.Shot, aim: -2.25f / Mathf.Sqrt(2)));
             for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);

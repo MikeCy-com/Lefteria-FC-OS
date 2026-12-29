@@ -177,6 +177,26 @@ namespace PlayerX.Editor
             Render("07-striker", squad, portrait: 0);
             Render("08-wing", squad, portrait: 1);
             Render("09-keeper", squad, portrait: Pitch.Count);
+            for (int i = 0; i < 12; i++)
+                squad.Advance(Pitch.Step, new Controls(new Point(1,-1),true));
+            Render("10-effort", squad, portrait: 0);
+
+            foreach (bool hold in new[] { true, false })
+            {
+                var save = new Session();
+                save.Advance(Pitch.Step,new Controls(default,action: Kick.Shot,aim: hold ? -1.75f : 2f));
+                for (int i = 0; i < 40 && save.Live.Flying; i++) save.Advance(Pitch.Step,default);
+                if (save.Live.Event != (hold ? Moment.Saved : Moment.Parried))
+                    throw new BuildFailedException("Unexpected keeper contact.");
+                int contact = save.Live.Tick;
+                if (!hold)
+                    for (int i = 0; i < 5; i++) save.Advance(Pitch.Step,default);
+                save.ToggleReplay();
+                for (int i = 0; i < 2 * contact; i++) save.Advance(Pitch.Step,default);
+                if (hold) Render("11-catch",save,close: true);
+                for (int i = 0; i < (hold ? 14 : 4); i++) save.Advance(Pitch.Step,default);
+                Render(hold ? "12-landing" : "13-parry",save,close: true);
+            }
         }
 
         private static void Write(ZipArchive zip, string name, byte[] data)

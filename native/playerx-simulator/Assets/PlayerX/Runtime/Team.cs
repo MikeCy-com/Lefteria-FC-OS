@@ -21,6 +21,9 @@ namespace PlayerX.Practice
             public readonly Transform[] Bones;
             public readonly PlayerPose Pose = new PlayerPose();
             private static readonly int Blink = Shader.PropertyToID("_Blink");
+            private static readonly int Expression = Shader.PropertyToID("_Expression");
+            private static readonly int Drape = Shader.PropertyToID("_Drape");
+            private readonly MeshRenderer hair;
 
             public Athlete(Transform parent, FootballerData model, Shader shader, int slot, ViewAssets assets, Texture grass)
             {
@@ -75,20 +78,70 @@ namespace PlayerX.Practice
                 Kit.SetColor("_Boot", slot % 2 == 0 ? Tint(0xecefe1) : Tint(0x162332));
                 Kit.SetFloat("_Keeper", keeper ? 1 : 0);
                 Skin.sharedMaterial = Kit;
+                hair = MakeHair(slot,assets);
             }
 
-            public void Place(Vector3 position, Mesh mesh, bool visible)
+            private MeshRenderer MakeHair(int slot, ViewAssets assets)
+            {
+                var locks = new HairMesh(slot);
+                var go = new GameObject("Hair",typeof(MeshFilter),typeof(MeshRenderer));
+                go.transform.SetParent(Bones[1],false);
+                var mesh = assets.Keep(new Mesh { name = "PlayerX hair " + slot });
+                var vertices = new Vector3[locks.Points.Length];
+                var normals = new Vector3[vertices.Length];
+                var uv = new Vector2[vertices.Length];
+                var surface = new Vector2[vertices.Length];
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    var p = locks.Points[i];
+                    var n = locks.Normals[i];
+                    var s = locks.Strand[i];
+                    vertices[i] = new Vector3(p.X,p.Y,p.Z);
+                    normals[i] = new Vector3(n.X,n.Y,n.Z);
+                    uv[i] = new Vector2(s.X,s.Y);
+                    surface[i] = new Vector2(11,s.Z);
+                }
+                mesh.vertices = vertices;
+                mesh.normals = normals;
+                mesh.uv = uv;
+                mesh.uv2 = surface;
+                mesh.triangles = locks.Triangles;
+                mesh.UploadMeshData(true);
+                go.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = go.GetComponent<MeshRenderer>();
+                renderer.enabled = false;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                Kit.SetColor("_HairColour",Tint(locks.Tint));
+                renderer.sharedMaterial = Kit;
+                return renderer;
+            }
+
+            public void Place(Vector3 position, Mesh mesh, bool visible, bool close, AthleteDetail detail)
             {
                 Skin.enabled = visible;
+                hair.enabled = visible && close;
                 if (!visible) return;
-                Kit.SetFloat(Blink, Pose.Blink);
                 if (Skin.sharedMesh != mesh)
                 {
                     Skin.sharedMesh = mesh;
-                    Skin.localBounds = new Bounds(Vector3.up * .94f, new Vector3(3.2f, 2.9f, 3.2f));
+                    if (!close) Kit.SetVector(Drape,Vector4.zero);
+                    Skin.localBounds = new Bounds(Vector3.up * .94f, new Vector3(3.2f, 3.4f, 3.2f));
                 }
-                Root.localPosition = position - Vector3.up * (Pose.Drop * scale);
-                Root.localRotation = Quaternion.Euler(0, Pose.Yaw, 0);
+                if (close)
+                {
+                    for (int k = 0; k < AthleteDetail.Count; k++)
+                        Skin.SetBlendShapeWeight(k,100*detail.Weight(k));
+                    Kit.SetFloat(Blink,Pose.Blink);
+                    Kit.SetVector(Expression,new Vector4(detail.Breath,detail.Focus,detail.Smile,detail.Gaze));
+                    Kit.SetVector(Drape,new Vector4(detail.Weight(3) - detail.Weight(4),detail.Weight(5),
+                                                    detail.Weight(6) - detail.Weight(7),0));
+                }
+                // Rotate both hip sockets around the same pelvis, including
+                // the independent left/right leg roots during a keeper dive.
+                Root.localRotation = Quaternion.Euler(0,Pose.Yaw,0) * Quaternion.AngleAxis(Pose.Bank,Vector3.forward);
+                Root.localPosition = position + scale * (Vector3.up*(.925f - Pose.Drop) -
+                                                         Root.localRotation * (Vector3.up*.925f));
                 for (int j = 0; j < Bones.Length; j++)
                 {
                     var rotation = Pose.Local[j];
@@ -176,6 +229,20 @@ namespace PlayerX.Practice
             mesh.boneWeights = weights;
             mesh.bindposes = poses;
             mesh.triangles = data.Triangles;
+            if (close)
+            {
+                var delta = new Vector3[vertices.Length];
+                for (int shape = 0; shape < AthleteDetail.Count; shape++)
+                {
+                    for (int i = 0; i < vertices.Length; i++)
+                    {
+                        Vector3 p = vertices[i];
+                        var d = AthleteDetail.Delta(shape,data.Surface[i],new System.Numerics.Vector3(p.x,p.y,p.z));
+                        delta[i] = new Vector3(d.X,d.Y,d.Z);
+                    }
+                    mesh.AddBlendShapeFrame("PlayerX " + shape,100,delta,null,null);
+                }
+            }
             mesh.UploadMeshData(true);
             return mesh;
         }
@@ -184,14 +251,16 @@ namespace PlayerX.Practice
         {
             var athlete = athletes[slot];
             athlete.Pose.Outfield(a, b, t, slot);
-            athlete.Place(position, (close ? detail : distance)[Build.Profile(slot)], !hidden);
+            athlete.Place(position, (close ? detail : distance)[Build.Profile(slot)], !hidden, close,
+                          close && !hidden ? new AthleteDetail(a,b,t,slot) : default);
         }
 
-        public void Goalkeeper(Vector3 position, Keeper keeper, bool close, float tick)
+        public void Goalkeeper(Vector3 position, KeeperPose keeper, bool close, Frame a, Frame b, float t)
         {
             var athlete = athletes[Pitch.Count];
-            athlete.Pose.InGoal(keeper, tick);
-            athlete.Place(position, (close ? detail : distance)[Build.Profile(Pitch.Count)], true);
+            athlete.Pose.InGoal(keeper);
+            athlete.Place(position, (close ? detail : distance)[Build.Profile(Pitch.Count)], true, close,
+                          close ? new AthleteDetail(a,b,t,Pitch.Count) : default);
         }
 
         internal void FrameHead(Camera camera, int slot)
@@ -204,7 +273,7 @@ namespace PlayerX.Practice
             camera.fieldOfView = 23;
             float angle = slot % 2 == 0 ? .29f : -.32f;
             camera.transform.position = head.TransformPoint(angle, .104f, 1.078f);
-            camera.transform.LookAt(head.TransformPoint(0, .057f, .103f));
+            camera.transform.LookAt(head.TransformPoint(0, .076f, .085f));
         }
 
         public void Shadows(Geometry g, Transform pitch)
@@ -212,7 +281,8 @@ namespace PlayerX.Practice
             foreach (var athlete in athletes)
             {
                 if (!athlete.Skin.enabled) continue;
-                g.Contact(athlete.Root.localPosition, .51f, .43f, .20f);
+                Vector3 hips = pitch.InverseTransformPoint(athlete.Bones[0].position);
+                g.Contact(hips, .51f, .43f, .20f);
                 for (int j = 10; j <= 13; j += 3)
                 {
                     Vector3 sole = pitch.InverseTransformPoint(athlete.Bones[j].TransformPoint(0,-.074f,.046f));

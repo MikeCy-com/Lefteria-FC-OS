@@ -133,8 +133,9 @@ namespace PlayerX.Practice
             shape.Clear();
             for (int i = 0; i < Pitch.Count; i++)
                 positions[i] = Vector3.Lerp(World(a.Position(i)), World(b.Position(i)), t);
-            Keeper goalie = Keeper.Between(a.Keeper, b.Keeper, t);
-            KeeperPosition = new Vector3(Keeper.Line, 0, -goalie.Y);
+            KeeperPose goalie = KeeperPose.Sample(a,b,t);
+            KeeperPosition = new Vector3(Keeper.Line, 0, -goalie.Centre);
+            if (goalie.Held) Ball = World(goalie.Ball) + Vector3.up * goalie.Height;
             FrameCamera(firstPerson, yaw, tracking);
             nearStand.enabled = portrait >= 0 || !lens.orthographic;
             Vector3 eye = lens.transform.position;
@@ -144,7 +145,7 @@ namespace PlayerX.Practice
                 bool hidden = firstPerson && i == Display.Controlled;
                 team.Outfield(i, positions[i], a, b, t, hidden, portrait == i || Close(positions[i]));
             }
-            team.Goalkeeper(KeeperPosition, goalie, portrait == Pitch.Count || Close(KeeperPosition), Mathf.Lerp(a.Tick,b.Tick,t));
+            team.Goalkeeper(KeeperPosition, goalie, portrait == Pitch.Count || Close(KeeperPosition), a,b,t);
             if (portrait >= 0) team.FrameHead(lens, portrait);
             if (portrait < 0 && !firstPerson && !CloseReplay && Display.Controlled >= 0)
                 shape.Hoop(positions[Display.Controlled] + Vector3.up * .027f, .52f, .61f, Ground.Lime);
