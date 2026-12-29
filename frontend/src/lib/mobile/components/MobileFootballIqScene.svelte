@@ -245,7 +245,7 @@
   @media(max-width:610px){
     .practice .surface{height:clamp(310px,49svh,520px)}
     .practice .cameras{flex:1 1 190px}
-    .practice .cameras button{flex:1 0 29%;padding:5px 2px;min-height:40px}
+    .practice .cameras button{flex:1 0 29%;padding:5px 2px;min-height:44px}
   }
   @media(max-height:520px) and (orientation:landscape){.practice .surface{height:calc(100svh - 68px);min-height:238px}}
   .scene-loading,.pause-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(150deg,#111e18,#080c0a);color:var(--lf-text);pointer-events:none}
@@ -257,7 +257,7 @@
   .pause-overlay strong{font:700 24px/1 var(--lf-heading)}
   .pitch-hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:calc(100% - 24px);text-align:center;pointer-events:none;padding:6px 11px;border:1px solid #ffffff25;border-radius:20px;background:#08080891;color:#fff;font:500 10px/1.4 var(--lf-body)}
   .fallback-note{margin:0;padding:12px;font-size:12px;color:var(--lf-muted)}
-  @media(max-width:600px){.view-bar{gap:7px;padding:3px 6px}.scene-label{display:none}.cameras{width:auto;flex:1}.cameras button{flex:1;min-width:40px;padding:8px 4px;font-size:11px}.graphics-quality span{display:none}.graphics-quality select{min-width:86px;padding:6px 5px}.surface{height:clamp(360px,calc(100svh - 330px),640px)}.pitch-hint{top:9px;font-size:9px;padding:5px 9px}}
+  @media(max-width:600px){.view-bar{gap:7px;padding:3px 6px}.scene-label{display:none}.cameras{width:auto;flex:1}.cameras button{flex:1;min-width:44px;padding:8px 4px;font-size:11px}.graphics-quality span{display:none}.graphics-quality select{min-width:86px;padding:6px 5px}.surface{height:clamp(360px,calc(100svh - 330px),640px)}.pitch-hint{top:9px;font-size:9px;padding:5px 9px}}
   @media(max-width:400px){.cameras{flex-basis:100%}.graphics-quality{margin-inline-start:auto}}
   @media(orientation:landscape) and (max-height:600px){.view-bar{padding:2px 10px}.surface{height:clamp(250px,calc(100svh - 120px),560px)}.pitch-hint{top:8px}}
   @media(prefers-reduced-motion:reduce){.surface *{scroll-behavior:auto}}
