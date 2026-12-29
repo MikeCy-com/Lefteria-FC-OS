@@ -14,6 +14,18 @@ loopback in both address families (`PREVIEW_BIND=127.0.0.1` and
 no outbound provider network; SMS and the legacy token bridge are disabled.
 The existing local test/preview host and its fixed OTP are never deployed here.
 
+## Preview database startup
+
+Ship `postgres-start.sh` with `compose.yaml`. The read-only check runs before
+the standard PostgreSQL entrypoint. A new volume may be empty. An existing
+cluster must be the sole cluster in `18/docker` with a readable `PG_VERSION`
+of 18. The check never creates, renames or removes database files.
+
+If startup refuses a volume, stop the preview and verify its mount and backup
+before retrying with the matching image. Do not initialize a second cluster
+or delete the volume. Reverting this change restores the prior 18.6 launcher.
+A major upgrade requires a separate, tested migration and restore.
+
 ## Prepare an exact release
 
 `.github/workflows/preview-images.yml` builds only a main push whose complete

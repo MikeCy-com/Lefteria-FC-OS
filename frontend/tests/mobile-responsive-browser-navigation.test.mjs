@@ -89,6 +89,9 @@ test('compact app drawer and desktop rail share the same role-scoped destination
 test('menu search uses visible role labels, clears on Escape, and never opens an ambiguous destination',()=>{
  const shell=readFileSync(new URL('../src/lib/mobile/components/MobileShell.svelte',import.meta.url),'utf8');
  assert.match(shell,/\[\.\.\.tabs, \.\.\.desktopTabs\]\.filter\(tab => normalizedLabel\(menuLabel\(tab\)\)/);
+ assert.match(shell,/if \(guest \|\| direct\.length \|\| !menuFilter\) return direct;\s*return menuTaskMatches/);
+ assert.match(shell,/ContextHint label="Αναζήτηση στο μενού"/);
+ assert.match(shell,/aria-label="Καθαρισμός αναζήτησης"/);
  assert.match(shell,/\{@render filterMenu\(true\)\}/);
  assert.match(shell,/\{@render filterMenu\(false\)\}/);
  assert.match(shell,/event\.key === 'Escape' && menuQuery[\s\S]*?event\.stopPropagation\(\);\s*menuQuery = ''/);

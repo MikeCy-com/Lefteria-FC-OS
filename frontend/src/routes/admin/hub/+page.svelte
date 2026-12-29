@@ -583,7 +583,7 @@
             <label>Περιεχόμενο (μέχρι 20.000 χαρακτήρες)
               <textarea bind:value={humanBody} disabled={busy} maxlength="20000" rows="5" placeholder="Κείμενο προς ανθρώπινο έλεγχο"></textarea>
             </label>
-            <p class="hint">Γράψτε το κείμενο σε μία παράγραφο, χωρίς αλλαγές γραμμής.</p>
+            <p class="hint">Μία παράγραφος, χωρίς αλλαγές γραμμής.</p>
             <div class="fields">
               <label class="check"><input type="checkbox" bind:checked={humanParent} disabled={busy}/> Θεματολογία γονέων</label>
               <label class="check"><input type="checkbox" bind:checked={humanPlayer} disabled={busy}/> Θεματολογία αθλητών</label>
@@ -646,8 +646,11 @@
                 <button type="button" disabled={busy} onclick={refreshLibrary}>Ανανέωση</button>
               </div>
               {#if items.length===0}
-                <p role="status" data-testid="hub-library-empty">Δεν υπάρχουν καταχωρίσεις.</p>
-                <p class="hint">Τα αρχεία προετοιμασίας χρειάζονται καταχώριση και έλεγχο.</p>
+                <div class="admin-hint-row">
+                  <p role="status" data-testid="hub-library-empty">Δεν υπάρχουν καταχωρίσεις.</p>
+                  <ContextHint label="Καταχώριση υλικού" context={[$auth.session?.user.id,organization,activeSection].join(':')}
+                    text="Τα αρχεία προετοιμασίας χρειάζονται καταχώριση και έλεγχο."/>
+                </div>
               {:else}
                 <p class="hint" role="status">{filteredItems.length} από {items.length} εγγραφές · έως 100 πιο πρόσφατες</p>
                 {#if statusFilter!=='all'}
