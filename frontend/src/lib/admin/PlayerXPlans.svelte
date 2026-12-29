@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount,tick} from 'svelte';
+  import AdminFilteredList from './AdminFilteredList.svelte';
   import AdminRecordsTable from './AdminRecordsTable.svelte';
   import AdminDashboardSummary from './AdminDashboardSummary.svelte';
   import AdminStatTile from './AdminStatTile.svelte';
@@ -131,22 +132,40 @@
     {:else}<p>Η τιμή αφορά 30 ημέρες. Το προσχέδιο δεν αλλάζει τις ενεργές συνδρομές.</p>{/if}
     </div>
     {#if !live}<p>Δεν έχει δημοσιευτεί πρόγραμμα από το PlayerX. Η υπάρχουσα ρύθμιση της Ακαδημίας παραμένει ως έχει.</p>{/if}
-    <ul>
-      {#each board.offers as item (item.id)}
-        <li class:live={item.state==='published'}>
-          <div class="line">
-            <div class="info"><small>{item.state==='published'?'Δημοσιευμένο':'Προσχέδιο'}</small>
-              <strong>{item.label} · {euro(item.price_cents)}</strong></div>
-            <div class="actions">
-              {#each item.state==='published'?['pause'] as const:['publish','archive'] as const as action}
-                <button class="admin-secondary" type="button" disabled={busy||!!pending} onclick={event=>choose(action,item,event.currentTarget)}>{actions[action]}</button>
+    {#if board.offers.length}
+      <h3>Κατάλογος προγραμμάτων</h3>
+      {#key board.offers}
+        <AdminFilteredList rows={board.offers} label="Φίλτρα προγραμμάτων" searchLabel="Αναζήτηση προγράμματος"
+          statusLabel="Προβολή προγραμμάτων" text={row=>row.label} disabled={busy||!!pending}
+          filters={[
+            {label:'Δημοσιευμένα',matches:row=>row.state==='published'},
+            {label:'Προσχέδια',matches:row=>row.state==='draft'}
+          ]} orders={[
+            {label:'Όνομα',by:row=>row.label},
+            {label:'Χαμηλότερη τιμή',by:row=>row.price_cents},
+            {label:'Υψηλότερη τιμή',by:row=>row.price_cents,descending:true}
+          ]}>
+          {#snippet children(rows:Offer[])}
+            <ul aria-label="Προγράμματα PlayerX">
+              {#each rows as item (item.id)}
+                <li class:live={item.state==='published'}>
+                  <div class="line">
+                    <div class="info"><small>{item.state==='published'?'Δημοσιευμένο':'Προσχέδιο'}</small>
+                      <strong>{item.label} · {euro(item.price_cents)}</strong></div>
+                    <div class="actions">
+                      {#each item.state==='published'?['pause'] as const:['publish','archive'] as const as action}
+                        <button class="admin-secondary" type="button" disabled={busy||!!pending} onclick={event=>choose(action,item,event.currentTarget)}>{actions[action]}</button>
+                      {/each}
+                    </div>
+                  </div>
+                  {@render confirm(item.id)}
+                </li>
               {/each}
-            </div>
-          </div>
-          {@render confirm(item.id)}
-        </li>
-      {/each}
-    </ul>
+            </ul>
+          {/snippet}
+        </AdminFilteredList>
+      {/key}
+    {/if}
     <h3>Αιτήματα πληρωμής · {board.queue_size}</h3>
     <p>Ο έλεγχος ενημερώνει τον μαθητή. Δεν χρεώνει κάρτα και δεν ενεργοποιεί συνδρομή.</p>
     {#if board.queue_size>40}<p>Εμφανίζονται τα 40 παλαιότερα ανοιχτά αιτήματα. Καθώς κλείνουν, εμφανίζονται τα επόμενα.</p>{/if}

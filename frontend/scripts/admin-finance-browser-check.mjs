@@ -17,6 +17,17 @@ export async function verifyFinanceTables(browser,base,artifacts,{name,width,hei
     revision:i%2?1:2,created_at:'2026-12-01T08:00:00Z',current_offer:true}));
   const payments=Array.from({length:23},(_,i)=>({kind:i%2?'ad':'listing',reference:'FV-'+(100+i),
     amount_cents:(i+1)*100,method:i%2?'card':'bank_transfer',reversed:i===3,paid_at:'2026-12-01T10:00:00Z'}));
+  const offers=[{id:id(70),label:'Σχολή',version:1,price_cents:1200,state:'published'},
+    {id:id(71),label:'Θερινό 12',version:1,price_cents:650,state:'draft'},
+    {id:id(72),label:'Θερινό 2',version:1,price_cents:2450,state:'draft'}];
+  const catalogue=offers.map((offer,i)=>({plan_id:offer.id,name:offer.label,amount_cents:offer.price_cents,revision:1,
+    duration_days:30+i,status:i===2?'paused':offer.state,interested_count:i===0?10:0,updated_at:'2026-12-01T10:00:00Z'}));
+  const sales=Array.from({length:5},(_,i)=>({sale_id:id(i),register_id:'desk'+i,
+    register_label:i===0?'Κυλικείο':'Κερκίδα '+i,created_at:'2026-12-0'+(i+1)+'T10:00:00Z',total_cents:[900,55,2080,670,780][i],
+    status:['paid','partially_paid','awaiting_payment','voided','paid'][i],paid_at:i===0||i===4?'2026-12-06T11:00:00Z':null,
+    receipt_number:i===0?301:null,receipt_id:i===0?id(50):null}));
+  const posLink=i=>'/admin/pos?organization_id='+academy+'&pos_location_id=shop&sale_id='+id(i)+'#pos-sites';
+  const site={pos_location_id:'shop',city_name:'Λεμεσός',name:'Γήπεδο',academy_city_id:id(87),academy_location_id:id(86)};
   let response='full';
   const capture=async (label,section)=>{
     await page.evaluate(()=>document.fonts.ready);
@@ -42,7 +53,12 @@ export async function verifyFinanceTables(browser,base,artifacts,{name,width,hei
         ready:false,editing_available:false,test_send_available:false});
       if(pathname==='/api/admin/settings/providers/playerx')return send(200,{payabl_enabled:false,sandbox_ready:false,revision:1});
       if(pathname==='/api/admin/settings/providers/playerx/plans')return send(200,{revision:1,queue_size:46,requests,
-        offers:[{id:id(70),label:'Σχολή',version:1,price_cents:1200,state:'published'}]});
+        offers});
+      if(pathname==='/api/admin/footvers/finance/subscription-plans')return send(200,{plans:catalogue});
+      if(pathname==='/api/admin/pos/catalog')return send(200,{organization_id:academy,categories:[],products:[]});
+      if(pathname==='/api/admin/pos/sites')return send(200,{organization_id:academy,sites:[site,{...site,pos_location_id:'kiosk',name:'Γραμματεία'}]});
+      if(pathname==='/api/admin/pos/sites/shop/sales')return send(200,{organization_id:academy,pos_location_id:'shop',limit:50,sales});
+      if(pathname==='/api/admin/pos/sites/kiosk/sales')return send(200,{organization_id:academy,pos_location_id:'kiosk',limit:50,sales:[]});
       if(pathname==='/api/admin/footvers/finance'){
         if(response==='unavailable')return send(503,{});
         return send(200,{revision:1,card:false,bank_transfer:false,members:38,businesses:2,shared_matches:6,
@@ -104,9 +120,23 @@ export async function verifyFinanceTables(browser,base,artifacts,{name,width,hei
     await plans.getByLabel('Όνομα προγράμματος').fill('Δοκιμή');
     await plans.getByLabel(/Τιμή 30/).fill('12,50');
     await plans.getByText(/Αποθήκευση ως προσχέδιο/).waitFor();
+    const offersList=plans.getByRole('list',{name:'Προγράμματα PlayerX'});
+    const filter=plans.getByRole('group',{name:'Φίλτρα προγραμμάτων'});
+    await filter.getByRole('searchbox').fill('θερινο');
+    await filter.getByLabel('Ταξινόμηση').selectOption({label:'Υψηλότερη τιμή'});
+    assert.equal(await offersList.locator('li').count(),2);
+    assert.match(await offersList.locator('li').first().innerText(),/Θερινό 2/);
+    const publish=button(offersList.locator('li').first(),'Δημοσίευση');
+    await publish.press('Enter');
+    const offerConfirmation=plans.getByRole('group',{name:'Επιβεβαίωση αλλαγής'});
+    await offerConfirmation.getByText(/Αντικαθιστά το «Σχολή»/).waitFor();
+    assert.ok(await filter.getByRole('searchbox').isDisabled());
+    await button(offerConfirmation,'Ακύρωση').click();
+    assert.ok(await publish.evaluate(el=>el===document.activeElement));
+    assert.equal(await plans.getByLabel('Όνομα προγράμματος').inputValue(),'Δοκιμή');
     await button(plans,/Νέα στη λίστα/).click();
     assert.equal(await plans.getByLabel('Κατάσταση').inputValue(),'submitted');
-    const search=plans.getByRole('searchbox');
+    const search=plans.getByRole('searchbox',{name:'Κωδικός μαθητή ή πρόγραμμα'});
     await search.fill('PX-000000000003');await search.press('Enter');
     assert.equal(await plans.locator('tbody tr').count(),1);
     const review=button(plans,'Έναρξη ελέγχου');
@@ -144,6 +174,71 @@ export async function verifyFinanceTables(browser,base,artifacts,{name,width,hei
     assert.equal(await finance.getByRole('table').count(),0);
     response='empty';await button(finance,'Ανανέωση').click();
     await finance.getByText(/Δεν υπάρχουν καταχωρισμένες/).waitFor();
+    await go('/admin/footvers?tab=subscriptions');
+    const fv=page.getByTestId('footvers-subscription-plans');
+    const catalogFilter=fv.getByRole('group',{name:'Φίλτρα πλάνων'});
+    await catalogFilter.getByLabel('Προβολή πλάνων').selectOption({label:'Σε παύση (1)'});
+    const edit=button(fv,'Επεξεργασία Θερινό 2');
+    assert.equal(await fv.locator('ul li').count(),1);
+    await edit.press('Enter');
+    const field=fv.getByLabel('Όνομα πλάνου');
+    await field.fill('Σχολή');
+    assert.ok(await catalogFilter.getByLabel('Ταξινόμηση').isDisabled());
+    await button(fv,'Αποθήκευση αλλαγών').click();
+    await fv.getByText('Υπάρχει ήδη πλάνο με αυτό το όνομα.').waitFor();
+    assert.ok(await field.evaluate(el=>el===document.activeElement));
+    page.once('dialog',dialog=>dialog.dismiss());
+    await button(fv,'Ακύρωση').click();
+    assert.equal(await field.inputValue(),'Σχολή');
+    page.once('dialog',dialog=>dialog.accept());
+    await button(fv,'Ακύρωση').click();
+    await fv.locator('form').waitFor({state:'detached'});
+    assert.ok(await edit.evaluate(el=>el===document.activeElement));
+    await button(catalogFilter,'Καθαρισμός').click();
+    await catalogFilter.getByLabel('Ταξινόμηση').selectOption({label:'Μεγαλύτερη διάρκεια'});
+    assert.match(await fv.locator('ul li').first().innerText(),/Θερινό 2/);
+    await capture('footvers-catalogue',fv.locator('.admin-panel').last());
+    user.role='manager';user.permissions=['shop:read','finance:read'];user.organizations=user.organizations.slice(0,1);
+    await go(posLink(1));
+    const pos=page.getByTestId('admin-pos-site-sales-history');
+    const posQuery=pos.getByRole('searchbox');
+    const selected=pos.locator('tr.reviewed:focus');
+    await selected.waitFor();
+    assert.match(await selected.innerText(),/Κερκίδα 1/);
+    await posQuery.fill('301 κυλικειο');
+    assert.equal(await pos.locator('tbody tr').count(),1);
+    assert.ok(await posQuery.evaluate(el=>el===document.activeElement));
+    await posQuery.fill('άγνωστο');
+    await pos.getByText(/Δεν βρέθηκαν αποτελέσματα/).waitFor();
+    // Same-site client navigation must reveal a different order behind the previous filter.
+    const follow=target=>page.evaluate(href=>{
+      const link=document.createElement('a');link.href=href;document.body.append(link);link.click();link.remove();
+    },target);
+    await follow(posLink(2));
+    await pos.locator('tr.reviewed:focus').filter({hasText:'Κερκίδα 2'}).waitFor();
+    assert.equal(await posQuery.inputValue(),'');
+    await pos.getByLabel('Προβολή πωλήσεων').selectOption({label:'Εκκρεμείς (2)'});
+    await pos.getByLabel('Ταξινόμηση').selectOption({label:'Μεγαλύτερο ποσό'});
+    assert.equal(await pos.locator('tbody tr').count(),2);
+    assert.match(await pos.locator('tbody tr').first().innerText(),/Κερκίδα 2/);
+    await capture('pos-history',pos);
+    await pos.getByLabel('Προβολή πωλήσεων').selectOption({label:'Εξοφλημένες χωρίς απόδειξη (1)'});
+    assert.match(await pos.locator('tbody tr').first().innerText(),/Κερκίδα 4/);
+    assert.equal(await pos.getByText(/δεν βρίσκεται στις πρόσφατες/).count(),0);
+    await follow(posLink(28));
+    await pos.getByText(/δεν βρίσκεται στις πρόσφατες/).waitFor();
+    const sites=page.getByTestId('admin-pos-site-finances');
+    await sites.getByLabel('Πόλη και τοποθεσία').selectOption('kiosk');
+    await pos.waitFor({state:'detached'});
+    await button(sites,'Πωλήσεις & παραγγελίες').click();
+    await pos.getByText(/Δεν υπάρχουν πραγματικές συναλλαγές/).waitFor();
+    assert.equal(await pos.locator('tbody tr').count(),0);
+    user.permissions=['shop:read'];
+    const siteReads=reads.filter(r=>r.includes('/pos/sites')).length;
+    await go(posLink(1));
+    await page.getByText(/Δεν έχετε πρόσβαση στα σημεία πώλησης/).waitFor();
+    assert.equal(reads.filter(r=>r.includes('/pos/sites')).length,siteReads);
+    assert.equal(await pos.count(),0);
     user.role='accountant';user.permissions=['finance:read'];
     const before=reads.filter(r=>r.endsWith('footvers/finance')).length;
     await go('/admin/footvers');

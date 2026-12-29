@@ -4,6 +4,7 @@
   import { createApiClient } from '../api/client';
   import type { AdminAuthController } from './controller';
   import { canOperateFootVers } from './permissions';
+  import AdminFilteredList from './AdminFilteredList.svelte';
   import IconAction from '../public/IconAction.svelte';
   import RecordActions from '../public/RecordActions.svelte';
   import { checkFields, planFields, planLimit, readPlans, savePlan, transitionPlan,
@@ -53,25 +54,29 @@
   const abandon = () => !changed || confirm('Να απορριφθούν οι μη αποθηκευμένες αλλαγές;');
 
   function reset() {
-    editor=null;
+    editor=null;editOrigin=undefined;
     fields=planFields(null);
     attempted=false;
   }
 
-  async function edit(original:Plan|null) {
+  let editOrigin:HTMLElement|undefined;
+  async function edit(original:Plan|null,origin:HTMLElement) {
     if (locked || editor || !plans || (!original && plans.length>=planLimit) ||
         (original && (original.status==='published' || !plans.includes(original)))) return;
     notice=''; error='';
+    editOrigin=origin;
     editor={id:original?.plan_id??crypto.randomUUID(),original};
     fields=planFields(original);
     await tick();
     form?.querySelector('input')?.focus();
   }
 
-  function cancelEdit() {
+  async function cancelEdit() {
     if (locked || !abandon()) return;
+    const origin=editOrigin;
     reset(); error='';
-    heading?.focus();
+    await tick();
+    (origin?.isConnected ? origin : heading)?.focus();
   }
 
   async function save(event:SubmitEvent) {
@@ -162,7 +167,7 @@
         </button>
         {#if plans && !editor}
           <button type="button" class="admin-primary" disabled={locked || plans.length>=planLimit}
-            onclick={()=>void edit(null)}>Νέο πλάνο</button>
+            onclick={event=>void edit(null,event.currentTarget)}>Νέο πλάνο</button>
         {/if}
       </div>
     {/if}
@@ -241,49 +246,68 @@
       {/if}
       {#if plans.length}
         <p>Βλέπεις μόνο το πλήθος δηλώσεων ανά πλάνο. Οι ώρες είναι σε ώρα Κύπρου.</p>
-        <ul aria-label="Πλάνα Dedicated">
-          {#each plans as plan (plan.plan_id)}
-            <li>
-              <div class="identity">
-                <strong>{plan.name}</strong>
-                <span class="badge" data-state={plan.status}>{status[plan.status]}</span>
-                <small>Ενημέρωση <time datetime={plan.updated_at}>{dates.format(new Date(plan.updated_at))}</time></small>
-              </div>
-              <div class="amount">
-                <strong>{price(plan.amount_cents)}</strong>
-                <small>για {term(plan.duration_days)}</small>
-              </div>
-              <div class="interest">
-                {#if plan.status==='published'}
-                  <b>{plan.interested_count}</b> {plan.interested_count===1 ? 'δήλωση ενδιαφέροντος' : 'δηλώσεις ενδιαφέροντος'}
-                {:else}
-                  Κρυφό από τα μέλη
-                {/if}
-              </div>
-              <div class="actions">
-                <RecordActions label={plan.name} context={[actor,plan.plan_id,plan.revision,plan.status].join('/')} disabled={locked || !!editor}>
-                  {#snippet primary()}
-                    {#if plan.status!=='published'}
-                      <IconAction action="edit" label={'Επεξεργασία '+plan.name} disabled={locked || !!editor}
-                        onclick={()=>void edit(plan)}/>
-                    {/if}
-                  {/snippet}
-                  {#snippet more()}
-                    {#if plan.status==='published'}
-                      <button type="button" data-danger disabled={locked || !!editor}
-                        onclick={()=>transition(plan,'pause')}>Παύση δημοσίευσης</button>
-                    {:else}
-                      <button type="button" disabled={locked || !!editor}
-                        onclick={()=>transition(plan,'publish')}>Δημοσίευση</button>
-                      <button type="button" data-danger disabled={locked || !!editor}
-                        onclick={()=>transition(plan,'archive')}>Αρχειοθέτηση</button>
-                    {/if}
-                  {/snippet}
-                </RecordActions>
-              </div>
-            </li>
-          {/each}
-        </ul>
+        {#key plans}
+          <AdminFilteredList rows={plans} label="Φίλτρα πλάνων" searchLabel="Αναζήτηση πλάνου"
+            statusLabel="Προβολή πλάνων" text={row=>row.name} disabled={locked||!!editor}
+            filters={[
+              {label:'Δημοσιευμένα',matches:row=>row.status==='published'},
+              {label:'Προσχέδια',matches:row=>row.status==='draft'},
+              {label:'Σε παύση',matches:row=>row.status==='paused'}
+            ]} orders={[
+              {label:'Όνομα',by:row=>row.name},
+              {label:'Χαμηλότερη τιμή',by:row=>row.amount_cents},
+              {label:'Υψηλότερη τιμή',by:row=>row.amount_cents,descending:true},
+              {label:'Μεγαλύτερη διάρκεια',by:row=>row.duration_days,descending:true},
+              {label:'Περισσότερες δηλώσεις',by:row=>row.interested_count,descending:true},
+              {label:'Πρόσφατη αλλαγή',by:row=>Date.parse(row.updated_at),descending:true}
+            ]}>
+            {#snippet children(rows:Plan[])}
+              <ul aria-label="Πλάνα Dedicated">
+                {#each rows as plan (plan.plan_id)}
+                  <li>
+                    <div class="identity">
+                      <strong>{plan.name}</strong>
+                      <span class="badge" data-state={plan.status}>{status[plan.status]}</span>
+                      <small>Ενημέρωση <time datetime={plan.updated_at}>{dates.format(new Date(plan.updated_at))}</time></small>
+                    </div>
+                    <div class="amount">
+                      <strong>{price(plan.amount_cents)}</strong>
+                      <small>για {term(plan.duration_days)}</small>
+                    </div>
+                    <div class="interest">
+                      {#if plan.status==='published'}
+                        <b>{plan.interested_count}</b> {plan.interested_count===1 ? 'δήλωση ενδιαφέροντος' : 'δηλώσεις ενδιαφέροντος'}
+                      {:else}
+                        Κρυφό από τα μέλη
+                      {/if}
+                    </div>
+                    <div class="actions">
+                      <RecordActions label={plan.name} context={[actor,plan.plan_id,plan.revision,plan.status].join('/')} disabled={locked || !!editor}>
+                        {#snippet primary()}
+                          {#if plan.status!=='published'}
+                            <IconAction action="edit" label={'Επεξεργασία '+plan.name} disabled={locked || !!editor}
+                              onclick={event=>void edit(plan,event.currentTarget)}/>
+                          {/if}
+                        {/snippet}
+                        {#snippet more()}
+                          {#if plan.status==='published'}
+                            <button type="button" data-danger disabled={locked || !!editor}
+                              onclick={()=>transition(plan,'pause')}>Παύση δημοσίευσης</button>
+                          {:else}
+                            <button type="button" disabled={locked || !!editor}
+                              onclick={()=>transition(plan,'publish')}>Δημοσίευση</button>
+                            <button type="button" data-danger disabled={locked || !!editor}
+                              onclick={()=>transition(plan,'archive')}>Αρχειοθέτηση</button>
+                          {/if}
+                        {/snippet}
+                      </RecordActions>
+                    </div>
+                  </li>
+                {/each}
+              </ul>
+            {/snippet}
+          </AdminFilteredList>
+        {/key}
       {:else}
         <p role="status">Δεν υπάρχουν ακόμη πλάνα. Αποθήκευσε ένα προσχέδιο για να ελέγξεις τους όρους πριν από τη δημοσίευση.</p>
       {/if}
