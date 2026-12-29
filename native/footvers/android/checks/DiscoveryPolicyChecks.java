@@ -134,6 +134,12 @@ public final class DiscoveryPolicyChecks {
     public static void main(String[] args) throws Exception {
         topics();
         clips();
+        expect(rememberClip(true, false, false, 2, 3));
+        expect(!rememberClip(true, false, false, -1, 3));
+        expect(!rememberClip(true, false, false, 3, 3));
+        expect(!rememberClip(true, false, true, 0, 3));
+        expect(!rememberClip(true, true, false, 0, 3));
+        expect(!rememberClip(false, false, false, 0, 3));
         chat();
         System.out.println("Discovery, profile, video and messaging checks passed: " + checked);
     }

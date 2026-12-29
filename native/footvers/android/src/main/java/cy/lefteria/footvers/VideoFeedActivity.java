@@ -111,6 +111,10 @@ public final class VideoFeedActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        // Keep only the selection in memory. Resume fetches the source page
+        // again and checks the author, revision and path before showing it.
+        if (DiscoveryPolicy.rememberClip(foreground, isFinishing(), returningTo != null, position, clips.size())
+                && sameAccount()) returningTo = select(this, channel, clips.get(position));
         foreground = false;
         muted = true;
         clear();
@@ -119,6 +123,7 @@ public final class VideoFeedActivity extends Activity {
 
     @Override protected void onDestroy() {
         clear();
+        returningTo = null;
         queue.shutdownNow();
         super.onDestroy();
     }

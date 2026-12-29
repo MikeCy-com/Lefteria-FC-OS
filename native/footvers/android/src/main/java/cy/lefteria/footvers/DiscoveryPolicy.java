@@ -102,6 +102,10 @@ final class DiscoveryPolicy {
         } catch (IllegalArgumentException malformed) { return false; }
     }
 
+    static boolean rememberClip(boolean foreground, boolean finishing, boolean hasSelection, int position, int count) {
+        return foreground && !finishing && !hasSelection && position >= 0 && position < count;
+    }
+
     static boolean selected(FeedPolicy.Post row, String videoPath, String post, int revision, String expectedPath,
                             String author) {
         return row != null && row.regular && row.id.equals(post) && row.revision == revision
