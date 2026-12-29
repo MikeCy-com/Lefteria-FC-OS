@@ -452,6 +452,9 @@ internal sealed partial class TestDatabase
         const string newsCount="""SELECT count(*)::int AS "Value" FROM public_content.news_slug_current""";
         var newsBefore=await context.Database.SqlQueryRaw<int>(newsCount).SingleAsync();
         Check.True(newsBefore>0,"A populated upgrade must preserve existing public news.");
+        // Only in this rollback-only fixture, detach the newer match projection
+        // before replaying the old permalink migration. Keep the World ledger intact.
+        await context.Database.ExecuteSqlRawAsync("DROP VIEW footvers.matches");
         await ExecuteMigrationOperationsAsync(context,"PublicMatchPermalinks",true);
         // Model the older installation: fixture data exists before its first
         // permalink registration. Remove only this synthetic current route.
@@ -482,6 +485,8 @@ internal sealed partial class TestDatabase
         Check.True(plan?.Contains("Index Cond",StringComparison.Ordinal)==true && plan.Contains(id,StringComparison.Ordinal),
             "Fixture selector must be eligible for an exact indexed predicate.");
         await tx.RollbackAsync(); // Test-only replay preserves the runtime grants and registry contents.
+        Check.True(await context.Database.SqlQueryRaw<bool>("SELECT to_regclass('footvers.matches') IS NOT NULL AS \"Value\"").SingleAsync(),
+            "Rollback did not restore the World match view.");
     }
 
     public async Task SeedRetiredAcademyMatchAliasAsync(string id)
