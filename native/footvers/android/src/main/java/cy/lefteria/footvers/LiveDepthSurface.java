@@ -37,12 +37,13 @@ final class LiveDepthSurface {
                 .put(((rgb >> 8) & 255) / 255f).put((rgb & 255) / 255f);
     }
 
-    void finish(long stamp) {
+    void finish(long stamp, int step, LivePointMap.Plane raw, LivePointMap.Plane confidence) {
         for (int row = 1; row < height; row++) {
             for (int col = 1; col < width; col++) {
                 int d = row * width + col, c = d - 1, b = d - width, a = b - 1;
                 // Require a complete measured quad. No triangles across holes or sharp depth steps.
                 if (depth[a] == 0 || depth[b] == 0 || depth[c] == 0 || depth[d] == 0) continue;
+                if (step > 1 && !supported(a, (col-1)*step, (row-1)*step, step, raw, confidence)) continue;
                 triangle(a, b, c);
                 triangle(c, b, d);
             }
@@ -50,6 +51,23 @@ final class LiveDepthSurface {
         vertices.rewind();
         indices.flip();
         timestamp = stamp;
+    }
+
+    // A downsampled grid can otherwise span a hole or an object between its four corners.
+    private boolean supported(int a, int x, int y, int step, LivePointMap.Plane raw, LivePointMap.Plane confidence) {
+        float tl = depth[a], tr = depth[a+1], bl = depth[a+width], br = depth[a+width+1];
+        for (int dy = 0; dy <= step; dy++) {
+            for (int dx = 0; dx <= step; dx++) {
+                if (confidence.at(x+dx, y+dy) < 128) return false;
+                float z = raw.millimetres(x+dx, y+dy) * .001f;
+                float u = (float) dx / step, v = (float) dy / step;
+                float expected = dx + dy <= step
+                        ? tl + u*(tr-tl) + v*(bl-tl)
+                        : br + (1-u)*(bl-br) + (1-v)*(tr-br);
+                if (Math.abs(z - expected) > Math.min(.05f, expected * .025f)) return false;
+            }
+        }
+        return true;
     }
 
     private void triangle(int a, int b, int c) {

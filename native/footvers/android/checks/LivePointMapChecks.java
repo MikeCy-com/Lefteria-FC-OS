@@ -90,10 +90,23 @@ public final class LivePointMapChecks {
                 float u = 160 + (i % 2) * (pass == 3 ? 100 : 3);
                 cloud.depth(u,120 + i / 2 * 3,mm,quality,lens,null,eye,patch,i);
             }
-            patch.finish(t);
+            patch.finish(t, 1, null, null);
             check(patch.indices.remaining() == (pass == 0 ? 6 : 0));
             check(patch.visible(t) == (pass == 0));
             check(!patch.visible(t - 1) && !patch.visible(t + 400_000_000L));
+        }
+        // The middle pixel is absent from the decimated grid, but must still support the triangle.
+        ByteBuffer millimetres = ByteBuffer.allocate(18).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer quality = ByteBuffer.allocate(9);
+        for (int pass = 0; pass < 3; pass++) {
+            patch.begin(2, 2);
+            for (int i = 0; i < 9; i++) {
+                millimetres.putShort(i*2, (short) (pass == 1 && i == 4 ? 4000 : 2000));
+                quality.put(i, (byte) (pass == 2 && i == 4 ? 0 : 190));
+            }
+            for (int i = 0; i < 4; i++) patch.sample(i, 2, i%2*.03f, i/2*.03f, -2, 0xffffff);
+            patch.finish(t, 2, new LivePointMap.Plane(millimetres, 6, 2), new LivePointMap.Plane(quality, 3, 1));
+            check(patch.visible(t) == (pass == 0));
         }
         patch.clear();
         check(!patch.visible(t));

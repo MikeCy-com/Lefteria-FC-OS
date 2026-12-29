@@ -89,7 +89,7 @@ final class LiveFrameSampler {
                         measured |= points.depth(imageXY[p], imageXY[p+1], mm.millimetres(x, y), certainty.at(x, y),
                                 lens, color, localFromCamera, surface, p / 2);
                 }
-                surface.finish(frame.getAndroidCameraTimestamp());
+                surface.finish(frame.getAndroidCameraTimestamp(), step, mm, certainty);
                 return measured;
             }
         } catch (NotYetAvailableException waiting) {
