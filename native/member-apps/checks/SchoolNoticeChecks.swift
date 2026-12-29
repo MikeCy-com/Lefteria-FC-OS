@@ -1,0 +1,25 @@
+import Foundation
+
+@main
+struct SchoolNoticeChecks {
+    static func main() {
+        let code = "PX-A1B2C3D4E5F6"
+        func row(_ id: Any, seen: Any = false, kind: String = "active", date: String = "2026-12-25T22:30:01.123456Z") -> [String:Any] {
+            ["id":id, "kind":kind, "seen":seen, "occurred_at":date]
+        }
+        func parse(_ rows: [[String:Any]], owner: String? = nil, through: Int64 = 0) -> SchoolNotices? {
+            SchoolNotices(["notices":rows, "school_code":owner ?? code],code:code,through:through)
+        }
+        precondition(parse([])?.unread == 0)
+        let page = parse([row(12),row(10,seen:true,kind:"welcome",date:"2026-12-25T20:00:00+00:00")],through:10)
+        precondition(page?.unread == 1 && page?.items.first?.date == "26/12/2026 00:30")
+        precondition(parse([row(10)],through:10) == nil)
+        precondition(parse([row(10)],owner:"PX-111111111111") == nil)
+        precondition(parse([row(10),row(10)]) == nil && parse([row(2),row(3)]) == nil)
+        precondition(parse([row("1")]) == nil && parse([row(true)]) == nil && parse([row(0)]) == nil)
+        precondition(parse([row(1,kind:"unexpected")]) == nil && parse([row(1,seen:"true")]) == nil)
+        precondition(parse([row(1,date:"invalid")]) == nil)
+        precondition(parse((1...31).reversed().map { row($0) }) == nil)
+        print("PlayerX notice checks passed on Swift")
+    }
+}

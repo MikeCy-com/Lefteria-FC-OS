@@ -688,32 +688,77 @@ public final class MemberActivity extends Activity {
         });
     }
 
-    private void alerts(int offset) {
+    void schoolNoticesEntry() {
+        if (SCHOOL && "fan".equals(role) && !schoolCode.isEmpty())
+            button("Ενημερώσεις συνδρομής",() -> schoolNotices(0,false));
+    }
+    private void schoolNotices(long through, boolean onlyUnread) {
+        if (!SCHOOL || !"fan".equals(role) || busy || recheck || !foreground ||
+                bearer==null || identity.isEmpty() || schoolCode.isEmpty()) return;
+        String actor=identity, expected=schoolCode;
+        page("Ενημερώσεις συνδρομής");
+        button("Ανανέωση",() -> schoolNotices(0,onlyUnread));
+        TextView origin=message;
+        Consumer<JSONObject> consume=response -> {
+            if (origin!=message || recheck || bearer==null || !"fan".equals(role) ||
+                    !actor.equals(identity) || !expected.equals(schoolCode)) return;
+            renderSchoolNotices(new SchoolNotices(fields(response),expected,through),onlyUnread);
+        };
+        if (through>0) post(PX+"subscription/center",object("action","seen","through",through),consume);
+        else get(PX+"subscription/center",consume);
+    }
+    private void renderSchoolNotices(SchoolNotices data, boolean onlyUnread) {
+        page("Ενημερώσεις συνδρομής");
+        text("Έως 30 πρόσφατες ενημερώσεις · Ώρα Κύπρου");
+        accent("Αδιάβαστες · "+data.unread);
+        button(onlyUnread ? "Όλες οι ενημερώσεις" : "Μόνο αδιάβαστες",() -> renderSchoolNotices(data,!onlyUnread));
+        button("Ανανέωση",() -> schoolNotices(0,onlyUnread));
+        if (onlyUnread && data.unread==0) text("Δεν υπάρχουν αδιάβαστες ενημερώσεις.");
+        else if (data.items.isEmpty()) text("Δεν υπάρχουν ακόμη ενημερώσεις.");
+        for (SchoolNotices.Item row:data.items) {
+            if (onlyUnread && row.seen) continue;
+            if (row.seen) text(row.date); else accent("Νέα · "+row.date);
+            text(row.text);
+        }
+        if (data.unread>0) button("Σήμανση όλων ως αναγνωσμένων",
+            () -> schoolNotices(data.items.get(0).id,onlyUnread));
+    }
+
+    private void alerts(int offset) { alerts(offset,false); }
+    private void alerts(int offset, boolean onlyUnread) {
         if (!agendaReady() || offset<0 || offset>100000 || offset%30!=0) return;
         page("Ειδοποιήσεις");
-        button("Ανανέωση",() -> alerts(offset));
-        clubRequest("/api/mobile/app/notifications?offset="+offset,null,r -> {
-            ClubDay.Inbox inbox=new ClubDay.Inbox(fields(r),offset,role,management,organizationFilter);
-            if (!inbox.enabled) text("Οι ειδοποιήσεις είναι απενεργοποιημένες. Οι ανακοινώσεις παραμένουν διαθέσιμες.");
-            else {
-                if (organizationFilter!=null) title(ClubAgenda.label(organizationFilter));
-                accent("Αδιάβαστες · "+inbox.unread+(organizationFilter==null ? "" : " σε αυτή τη σελίδα"));
-                text("Σελίδα "+(offset/30+1)+" · Ώρα Κύπρου");
-                if (inbox.visible.isEmpty()) text("Δεν υπάρχουν ειδοποιήσεις σε αυτή τη σελίδα.");
-                for (ClubAnnouncements.Notice item:inbox.visible) {
-                    text(ClubAgenda.label(item.owner)+" · "+item.name+" · "+item.dateLabel);
-                    button((inbox.unseen.contains(item.id) ? "Νέα · " : "")+item.title,() -> openAlert(inbox,item));
-                }
-                if (offset>0) button("Νεότερες",() -> alerts(offset-30));
-                if (inbox.next>0) button("Παλαιότερες",() -> alerts(inbox.next));
+        button("Ανανέωση",() -> alerts(offset,onlyUnread));
+        clubRequest("/api/mobile/app/notifications?offset="+offset,null,r ->
+            renderAlerts(new ClubDay.Inbox(fields(r),offset,role,management,organizationFilter),onlyUnread));
+    }
+    private void renderAlerts(ClubDay.Inbox inbox, boolean onlyUnread) {
+        int offset=inbox.offset;
+        page("Ειδοποιήσεις");
+        button("Ανανέωση",() -> alerts(offset,onlyUnread));
+        if (!inbox.enabled) text("Οι ειδοποιήσεις είναι απενεργοποιημένες. Οι ανακοινώσεις παραμένουν διαθέσιμες.");
+        else {
+            if (organizationFilter!=null) title(ClubAgenda.label(organizationFilter));
+            accent("Αδιάβαστες · "+inbox.unread+(organizationFilter==null ? "" : " σε αυτή τη σελίδα"));
+            text("Σελίδα "+(offset/30+1)+" · Ώρα Κύπρου");
+            button(onlyUnread ? "Όλες στη σελίδα" : "Μόνο αδιάβαστες · "+inbox.unseen.size()+" σε αυτή τη σελίδα",
+                () -> renderAlerts(inbox,!onlyUnread));
+            if (onlyUnread && inbox.unseen.isEmpty()) text("Δεν υπάρχουν αδιάβαστες ειδοποιήσεις σε αυτή τη σελίδα.");
+            else if (inbox.visible.isEmpty()) text("Δεν υπάρχουν ειδοποιήσεις σε αυτή τη σελίδα.");
+            for (ClubAnnouncements.Notice item:inbox.visible) {
+                if (onlyUnread && !inbox.unseen.contains(item.id)) continue;
+                text(ClubAgenda.label(item.owner)+" · "+item.name+" · "+item.dateLabel);
+                button((inbox.unseen.contains(item.id) ? "Νέα · " : "")+item.title,() -> openAlert(inbox,item,onlyUnread));
             }
-        });
+            if (offset>0) button("Νεότερες",() -> alerts(offset-30,onlyUnread));
+            if (inbox.next>0) button("Παλαιότερες",() -> alerts(inbox.next,onlyUnread));
+        }
         button("Όλες οι ανακοινώσεις",() -> notices(0));
     }
-    private void openAlert(ClubDay.Inbox inbox,ClubAnnouncements.Notice item) {
+    private void openAlert(ClubDay.Inbox inbox,ClubAnnouncements.Notice item,boolean onlyUnread) {
         if (!item.alert || !inbox.visible.contains(item)) return;
         page("Ειδοποίηση");
-        backToCalendar=() -> alerts(inbox.offset);
+        backToCalendar=() -> alerts(inbox.offset,onlyUnread);
         button("Επιστροφή στις ειδοποιήσεις",backToCalendar);
         clubRequest(item.path(),null,r -> {
             JSONArray rows=array(r,"announcements");
@@ -725,11 +770,11 @@ public final class MemberActivity extends Activity {
             text(body);
             if (inbox.unseen.contains(item.id)) primary("Σήμανση ως αναγνωσμένη",() -> {
                 page("Ειδοποιήσεις");
-                button("Ανανέωση",() -> alerts(inbox.offset));
+                button("Ανανέωση",() -> alerts(inbox.offset,onlyUnread));
                 clubRequest(item.seenPath(),object(),ack -> {
                     if (!item.id.equals(ack.opt("announcement_id")) || !Boolean.TRUE.equals(ack.opt("seen")))
                         throw new SecurityException();
-                    alerts(inbox.offset);
+                    alerts(inbox.offset,onlyUnread);
                 });
             });
         });

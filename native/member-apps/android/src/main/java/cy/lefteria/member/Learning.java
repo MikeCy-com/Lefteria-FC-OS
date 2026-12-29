@@ -35,6 +35,7 @@ final class Learning {
                 ui.text(String.format(Locale.forLanguageTag("el-CY"),"%.2f € / μήνα",r.optInt("monthly_price_cents")/100.0));
             if ("active".equals(state)) menu(true);
             else ui.text("Για ενεργοποίηση ή ανανέωση επικοινώνησε με τη σχολή.");
+            ui.schoolNoticesEntry();
             ui.button("Ανανέωση κατάστασης",this::subscription);
             ui.button("Αποσύνδεση",ui::logout);
         });

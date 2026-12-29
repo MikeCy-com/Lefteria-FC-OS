@@ -6,7 +6,7 @@ import UIKit
 final class MemberSession: ObservableObject {
     enum Screen: Equatable {
         case signIn, register, sms, identities, consent, home, checking, blocked
-        case alerts, finance, report
+        case alerts, finance, report, schoolNotices
         case calendar, announcements, subscription, lesson, classroom, weekly, enrollment, unit, questions, score
         #if PLAYER_X
         case reading(ReadingPage)
@@ -48,6 +48,8 @@ final class MemberSession: ObservableObject {
     @Published private(set) var postgame: (id:String,owner:String,lines:[String])?
     @Published private(set) var inbox: ClubDay.Inbox?
     @Published private(set) var alertDetail: (item:ClubAnnouncements.Notice,text:String)?
+    @Published private(set) var schoolInbox: SchoolNotices?
+    @Published var unreadOnly = false
     @Published private(set) var wallet: ClubFinance?
     @Published private(set) var childFilter: String?
     @Published private(set) var receiptData: Data?
@@ -109,6 +111,8 @@ final class MemberSession: ObservableObject {
         postgame = nil
         inbox = nil
         alertDetail = nil
+        schoolInbox = nil
+        if view != screen || (view != .alerts && view != .schoolNotices) { unreadOnly = false }
         wallet = nil
         childFilter = nil
         receiptData = nil
@@ -377,6 +381,28 @@ final class MemberSession: ObservableObject {
             guard screen == origin, agendaRevision == key, agendaReady, signedIn, !revisit,
                   actor == identity, viewer == role, scope == organization, filter == organizationFilter else { return }
             try then(data)
+        }
+    }
+
+    func schoolUpdates(mark: Bool = false) {
+        guard external, signedIn, !identity.isEmpty, !schoolCode.isEmpty, !busy, !revisit,
+              screen == .subscription || screen == .schoolNotices else { return }
+        let expected = schoolCode, actor = identity
+        var through: Int64 = 0
+        if mark {
+            guard screen == .schoolNotices, let page = schoolInbox, page.unread > 0,
+                  let latest = page.items.first else { return }
+            through = latest.id
+        }
+        let limit = through
+        let body: Payload? = mark ? ["action":"seen", "through":limit] : nil
+        show(.schoolNotices)
+        send(MemberAPI.playerx+"subscription/center",mark ? "POST" : "GET",body) { [self] response in
+            guard screen == .schoolNotices, external, signedIn, !revisit,
+                  actor == identity, schoolCode == expected else { return }
+            guard let page = SchoolNotices(response.values,code:expected,through:limit)
+            else { throw ApiError.transport }
+            schoolInbox = page
         }
     }
 

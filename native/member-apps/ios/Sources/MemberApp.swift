@@ -186,6 +186,7 @@ private struct MemberView: View {
         case .finance: finance
         case .announcements: announcements
         case .subscription: subscription
+        case .schoolNotices: schoolNotices
         #if PLAYER_X
         case .reading(let step): ReadingView(model:model,step:step)
         #endif
@@ -375,8 +376,13 @@ private struct MemberView: View {
                     Text("Αδιάβαστες · \(page.unread)"+(model.organizationFilter == nil ? "" : " σε αυτή τη σελίδα"))
                         .font(.headline).foregroundStyle(accent)
                     note("Σελίδα \(page.offset/30+1) · Ώρα Κύπρου")
-                    if page.visible.isEmpty { note("Δεν υπάρχουν ειδοποιήσεις σε αυτή τη σελίδα.") }
-                    ForEach(page.visible) { item in
+                    Toggle("Μόνο αδιάβαστες · \(page.unseen.count) σε αυτή τη σελίδα", isOn: $model.unreadOnly)
+                    let rows = page.visible.filter { !model.unreadOnly || page.unseen.contains($0.id) }
+                    if rows.isEmpty {
+                        note(model.unreadOnly ? "Δεν υπάρχουν αδιάβαστες ειδοποιήσεις σε αυτή τη σελίδα." :
+                             "Δεν υπάρχουν ειδοποιήσεις σε αυτή τη σελίδα.")
+                    }
+                    ForEach(rows) { item in
                         note((ClubAgenda.owners[item.owner] ?? "")+" · "+item.name+" · "+item.dateLabel)
                         action((page.unseen.contains(item.id) ? "Νέα · " : "")+item.title) { model.openAlert(item) }
                     }
@@ -649,8 +655,30 @@ private struct MemberView: View {
         }
         if page["status"] == "active" { menu }
         else { note("Για ενεργοποίηση ή ανανέωση επικοινώνησε με τη σχολή.") }
+        if model.external && !model.schoolCode.isEmpty {
+            action("Ενημερώσεις συνδρομής") { model.schoolUpdates() }
+        }
         action("Ανανέωση κατάστασης") { model.home() }
         action("Αποσύνδεση") { model.logout() }
+    }
+    @ViewBuilder private var schoolNotices: some View {
+        heading("Ενημερώσεις συνδρομής")
+        if let page = model.schoolInbox {
+            note("Έως 30 πρόσφατες ενημερώσεις · Ώρα Κύπρου")
+            Toggle("Μόνο αδιάβαστες · \(page.unread)", isOn: $model.unreadOnly)
+            action("Ανανέωση") { model.schoolUpdates() }
+            let rows = page.items.filter { !model.unreadOnly || !$0.seen }
+            if rows.isEmpty {
+                note(model.unreadOnly ? "Δεν υπάρχουν αδιάβαστες ενημερώσεις." : "Δεν υπάρχουν ακόμη ενημερώσεις.")
+            }
+            ForEach(rows) { row in
+                note((row.seen ? "" : "Νέα · ")+row.date)
+                Text(row.text).lineSpacing(4)
+            }
+            if page.unread > 0 {
+                action("Σήμανση όλων ως αναγνωσμένων") { model.schoolUpdates(mark:true) }
+            }
+        } else if !model.busy { action("Νέα προσπάθεια") { model.schoolUpdates() } }
     }
     @ViewBuilder private var classroom: some View {
         if let owner = model.classroomOwner {

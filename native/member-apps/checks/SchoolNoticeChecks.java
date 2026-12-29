@@ -1,0 +1,40 @@
+package cy.lefteria.member;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+final class SchoolNoticeChecks {
+    private static final String CODE="PX-A1B2C3D4E5F6";
+    private static final String DATE="2026-12-25T22:30:01.123456Z";
+
+    private static Map<String,Object> row(Object id, Object seen, String kind, String date) {
+        return Map.of("id",id,"kind",kind,"seen",seen,"occurred_at",date);
+    }
+    private static Map<String,Object> row(Object id) { return row(id,false,"active",DATE); }
+
+    private static SchoolNotices parse(List<?> rows, String owner, long through) {
+        return new SchoolNotices(Map.of("notices",rows,"school_code",owner),CODE,through);
+    }
+    private static void reject(List<?> rows, String owner, long through) {
+        try { parse(rows,owner,through); throw new AssertionError("Invalid notice accepted"); }
+        catch (IllegalArgumentException | java.time.DateTimeException expected) { }
+    }
+    public static void main(String[] args) {
+        if (parse(List.of(),CODE,0).unread!=0) throw new AssertionError();
+        SchoolNotices page=parse(List.of(row(12L),row(10,true,"welcome","2026-12-25T20:00:00+00:00")),CODE,10);
+        if (page.unread!=1 || !"26/12/2026 00:30".equals(page.items.get(0).date)) throw new AssertionError();
+        reject(List.of(row(10)),CODE,10);
+        reject(List.of(row(10)),"PX-111111111111",0);
+        reject(List.of(row(10),row(10)),CODE,0);
+        reject(List.of(row(2),row(3)),CODE,0);
+        for (Object bad:List.of("1",true,0)) reject(List.of(row(bad)),CODE,0);
+        reject(List.of(row(1,false,"unexpected",DATE)),CODE,0);
+        reject(List.of(row(1,"true","welcome",DATE)),CODE,0);
+        reject(List.of(row(1,false,"welcome","invalid")),CODE,0);
+        List<Object> oversized=new ArrayList<>();
+        for (int i=31;i>0;i--) oversized.add(row(i));
+        reject(oversized,CODE,0);
+        System.out.println("PlayerX notice checks passed on Java");
+    }
+}
