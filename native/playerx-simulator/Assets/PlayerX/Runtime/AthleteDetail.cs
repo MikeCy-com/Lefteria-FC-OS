@@ -8,9 +8,10 @@ namespace PlayerX.Practice
     // only its weights, so two players sharing a build can react independently.
     internal readonly struct AthleteDetail
     {
-        public const int Count = 8;
+        public const int HandStart = 8, Count = 12;
         public readonly float Breath, Focus, Smile, Gaze;
         private readonly float cross, drag, ripple;
+        private readonly float left, right, leftThumb, rightThumb;
 
         private static float Sat(float value) => Math.Clamp(value,0,1);
         private static float Soft(float value)
@@ -52,6 +53,17 @@ namespace PlayerX.Practice
             cross = Math.Clamp(edge.X/.031f,-1,1);
             drag = Sat(edge.Z/.031f);
             ripple = Math.Clamp((edge.Y - top.Y + .44f*(edge.Z-top.Z))/.021f,-1,1);
+            // Fingers are procedural. A forward swing tightens the hand a
+            // little before the thumb follows. Release for balance on turns.
+            // Keeper glove contact is authored by the separate wrist solve.
+            float phase = keeper ? 0 : a.Phase(slot)*(1-t) + b.Phase(slot)*t;
+            float grip = .27f + .55f*effort - .32f*feint - .23f*tackle - .17f*hit;
+            float swing = .14f*effort*MathF.Sin(phase-.48f);
+            float delayed = .11f*effort*MathF.Sin(phase-.88f);
+            left = keeper ? 0 : Sat(grip + swing);
+            right = keeper ? 0 : Sat(grip - swing);
+            leftThumb = keeper ? 0 : Sat(.88f*grip + delayed);
+            rightThumb = keeper ? 0 : Sat(.88f*grip - delayed);
         }
 
         public float Weight(int i) => i switch
@@ -59,12 +71,73 @@ namespace PlayerX.Practice
             0 => Breath, 1 => Focus, 2 => Smile,
             3 => Sat(cross), 4 => Sat(-cross), 5 => drag,
             6 => Sat(ripple), 7 => Sat(-ripple),
+            8 => left, 9 => right, 10 => leftThumb, 11 => rightThumb,
             _ => throw new ArgumentOutOfRangeException(nameof(i))
         };
 
+        // Rotate from the fingertip back to the palm. Smooth the influence
+        // over each joint and use its original height for all three masks.
+        private static void Hinge(ref Vector3 p, ref Vector3 n, float y, float axis, float joint, float radians)
+        {
+            float angle = radians * Soft(.5f + (joint-y)/.035f);
+            float c = MathF.Cos(angle), s = MathF.Sin(angle);
+            float x = p.X-axis, v = p.Y-joint;
+            p.X = axis + c*x + s*v;
+            p.Y = joint + c*v - s*x;
+            n = new Vector3(c*n.X + s*n.Y, c*n.Y - s*n.X, n.Z);
+        }
+
+        private static Vector3 Hand(int shape, Build build, Vector3 bind, Vector3 normal, out Vector3 deltaNormal)
+        {
+            deltaNormal = default;
+            int sign = (shape & 1) == 0 ? -1 : 1;
+            if (sign*bind.X <= 0 || bind.Y >= .782f) return default;
+            Vector3 p = new Vector3(sign*bind.X-build.Shoulder,bind.Y,bind.Z);
+            Vector3 n = new Vector3(sign*normal.X,normal.Y,normal.Z);
+            float web = Soft((p.Z-.018f)/.010f) * Soft((.193f-p.X)/.022f) * Soft((p.Y-.696f)/.014f);
+            if (shape >= HandStart+2)
+            {
+                if (web <= .5f) return default;
+                float angle = .62f*Soft(2*web-1)*Soft((.782f-p.Y)/.045f);
+                float c = MathF.Cos(angle), s = MathF.Sin(angle);
+                float x = p.X-.191f, z = p.Z-.023f;
+                p.X = .191f + c*x - s*z;
+                p.Z = .023f + s*x + c*z;
+                n = new Vector3(c*n.X-s*n.Z,n.Y,s*n.X+c*n.Z);
+            }
+            else
+            {
+                if (web >= .5f || p.Y >= .751f) return default;
+                // The four rays have different lengths and knuckle heights.
+                // Use a continuous field across the webs to avoid hard seams.
+                // Account for the splay. The ring fingertip would otherwise
+                // pick up the shorter little finger's joint centres.
+                float down = MathF.Max(0,.700f-p.Y);
+                float middle = Soft((.001f-.22f*down-p.Z)/.008f);
+                float ring = Soft((-.026f-.33f*down-p.Z)/.009f);
+                float little = Soft((-.055f-.44f*down-p.Z)/.020f);
+                float baseY = .718f + .002f*middle + .001f*ring + .002f*little;
+                float baseX = .204f + .012f*middle + .006f*ring;
+                float length = .087f + .008f*middle - .016f*ring - .025f*little;
+                float bend = (1-Soft(2*web))*(.77f + .14f*middle + .12f*ring + .06f*little);
+                Hinge(ref p,ref n,bind.Y,baseX-.024f,baseY-.72f*length,.41f*bend);
+                Hinge(ref p,ref n,bind.Y,baseX-.013f,baseY-.43f*length,.76f*bend);
+                Hinge(ref p,ref n,bind.Y,baseX,baseY,.59f*bend);
+            }
+            deltaNormal = new Vector3(sign*n.X,n.Y,n.Z)-normal;
+            return new Vector3(sign*(p.X+build.Shoulder),p.Y,p.Z)-bind;
+        }
+
+        public static Vector3 Delta(int shape, byte surface, Vector3 p, Vector3 normal, Build build, out Vector3 deltaNormal)
+        {
+            deltaNormal = default;
+            if (shape >= HandStart) return surface == 1 ? Hand(shape,build,p,normal,out deltaNormal) : default;
+            return BodyDelta(shape,surface,p);
+        }
+
         // Deltas act in bind space. The same geometry drives both shading
         // and the silhouette pass, including the number on the moving kit.
-        public static Vector3 Delta(int shape, byte surface, Vector3 p)
+        private static Vector3 BodyDelta(int shape, byte surface, Vector3 p)
         {
             float x = MathF.Abs(p.X);
             float y = p.Y;

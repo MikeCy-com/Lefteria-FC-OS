@@ -10,9 +10,9 @@ namespace PlayerX.Practice
 
         internal readonly struct Side
         {
-            public readonly float Forward, Lift, Toe, Arm, Spread, Elbow;
+            public readonly float Forward, Lift, Toe, Arm, Spread, Elbow, Across;
 
-            public Side(float forward, float lift, float toe, float arm, float spread, float elbow)
+            public Side(float forward, float lift, float toe, float arm, float spread, float elbow, float across = 0)
             {
                 Forward = forward;
                 Lift = lift;
@@ -20,11 +20,13 @@ namespace PlayerX.Practice
                 Arm = arm;
                 Spread = spread;
                 Elbow = elbow;
+                Across = across;
             }
 
             internal static Side Between(Side a, Side b, float t) => new Side(
                 Lerp(a.Forward, b.Forward, t), Lerp(a.Lift, b.Lift, t), Lerp(a.Toe, b.Toe, t),
-                Lerp(a.Arm, b.Arm, t), Lerp(a.Spread, b.Spread, t), Lerp(a.Elbow, b.Elbow, t));
+                Lerp(a.Arm, b.Arm, t), Lerp(a.Spread, b.Spread, t), Lerp(a.Elbow, b.Elbow, t),
+                Lerp(a.Across, b.Across, t));
         }
 
         internal readonly struct Pose
@@ -47,17 +49,41 @@ namespace PlayerX.Practice
                 Lerp(a.Roll, b.Roll, t), Side.Between(a.Left, b.Left, t), Side.Between(a.Right, b.Right, t));
         }
 
-        private static Pose Loop(Pose[] poses, float cycle)
+        // Uniform Catmull-Rom. The incoming and outgoing velocities agree
+        // at each measured sample, including the last-to-first interval.
+        private static Pose Smooth(Pose prev, Pose a, Pose b, Pose next, float t)
         {
-            float frame = (cycle - MathF.Floor(cycle)) * poses.Length;
-            int index = (int)frame;
-            return Pose.Between(poses[index % poses.Length], poses[(index + 1) % poses.Length], frame - index);
+            Pose middle = Pose.Between(a, b, t);
+            Pose left = Pose.Between(Pose.Between(prev, a, 1 + t), middle, (1 + t) * .5f);
+            Pose right = Pose.Between(middle, Pose.Between(b, next, t - 1), t * .5f);
+            return Pose.Between(left, right, t);
         }
 
-        internal static Pose Stride(float phase, float jog)
+        private static Pose Loop(Pose[] poses, float cycle)
+        {
+            int n = poses.Length;
+            float frame = (cycle - MathF.Floor(cycle)) * n;
+            int index = (int)frame;
+            return Smooth(poses[(index+n-1)%n], poses[index%n], poses[(index+1)%n], poses[(index+2)%n], frame-index);
+        }
+
+        internal static Pose Stride(float phase, float jog, float run = 0)
         {
             float cycle = phase / (2 * MathF.PI);
-            return Pose.Between(Loop(WalkSamples, cycle), Loop(JogSamples, cycle), jog);
+            if (run >= 1) return Loop(RunSamples, cycle);
+            if (jog <= 0) return Loop(WalkSamples, cycle);
+            Pose gait = Loop(JogSamples, cycle);
+            if (run > 0) return Pose.Between(gait, Loop(RunSamples, cycle), run);
+            return jog >= 1 ? gait : Pose.Between(Loop(WalkSamples, cycle), gait, jog);
+        }
+
+        internal static Pose Sidestep(int direction, float progress)
+        {
+            var poses = direction < 0 ? LeftCutSamples : RightCutSamples;
+            int last = poses.Length - 1;
+            float frame = Math.Clamp(progress, 0, 1) * last;
+            int i = Math.Min((int)frame, last-1);
+            return Smooth(poses[Math.Max(0,i-1)], poses[i], poses[i+1], poses[Math.Min(last,i+2)], frame-i);
         }
 
         internal static Pose Strike(float seconds)

@@ -76,6 +76,7 @@ namespace PlayerX.Practice
             Blink = EyeClosure(tick, slot);
             float jog = Ease(Sat((speed - 1.15f) / 2.1f));
             float sprint = Sat((speed - 3.25f) / 4.25f);
+            float run = Ease(Sat((speed - 3.4f) / 3.3f));
             float motion = Ease(Sat(speed / 1.2f));
             Duel from = a.DuelAt(slot), to = b.DuelAt(slot);
             float bend = Mix(from.Lean, to.Lean, t);
@@ -106,12 +107,23 @@ namespace PlayerX.Practice
                 time = age < 0 ? (swing - 1) * MathF.Max(.05f, .20f * a.Backswing) : age * Pitch.Step;
                 if (b.Event != Moment.Shot) strike *= .78f;
             }
-            var gait = CapturedMotion.Stride(phase, jog);
+            var gait = CapturedMotion.Stride(phase, jog, run);
+            // Compress the measured transfer into the active cut. Blend out
+            // on a lost ball as well as on the normal recovery, even on seek.
+            bool cancelled = to.CutTick == 0;
+            float progress = Mix(from.CutTick, cancelled ? from.CutTick : to.CutTick, t) * .10f;
+            float transfer = Ease(Sat(progress*4)) * Ease(Sat((1-progress)*4)) *
+                             (cancelled ? 1-Ease(t) : 1) * (1-strike);
+            int direction = cancelled ? from.Side : to.Side;
+            // The right take lands later (about 7/8 vs 5/8). Align the
+            // loaded ankle with the same exit beat on both sides.
+            float takeTime = direction > 0 ? progress*(2-progress) : progress;
+            var redirect = transfer > 0 ? CapturedMotion.Sidestep(direction,takeTime) : default;
             var shot = CapturedMotion.Strike(time);
             float cadence = Pitch.StrideHz(speed);
             float stature = Build.For(slot).Scale;
             float stride = speed / (cadence * stature);
-            float scale = stride / Mix(1.31f, 2.25f, jog);
+            float scale = stride / Mix(Mix(1.31f, 2.25f, jog), 2.882f, run);
             Point right = new Point(-facing.Y, facing.X).Unit;
             Point travel = (a.Velocity(slot) * (1 - t) + b.Velocity(slot) * t).Unit;
             Point ball = (a.Ball - a.Position(slot)) * (1 - t) + (b.Ball - b.Position(slot)) * t;
@@ -120,13 +132,17 @@ namespace PlayerX.Practice
                                  b.Controlled == slot && b.CanKick ? 1 : 0, t);
             float attention = Point.Dot(right, ball.Unit) * Sat(.58f + .78f * Point.Dot(facing, ball.Unit));
             float breath = MathF.Sin(.119f * tick + 1.67f * slot) * (1 - motion);
-            float drop = Mix(.029f, Math.Clamp(.001f * gait.Drop + .026f * sprint, .01f, .125f), motion);
+            float drop = Mix(.029f, Math.Clamp(Mix(.001f,.00059f,run) * gait.Drop + .018f * sprint, .01f, .125f), motion);
+            drop = Mix(drop,redirect.Drop * .00058f,.55f * transfer);
             Drop = Mix(drop, Math.Clamp(shot.Drop * .00048f, .045f, .135f), strike) + .038f * receive;
             Drop = Mix(Drop + .052f * load + .03f * brace, .205f, stepOut);
 
-            float lean = Mix(Mix(5, gait.Lean + 5 * sprint, motion), shot.Lean + 4, strike);
+            float lean = Mix(Mix(5, gait.Lean * Mix(1,.51f,run) + 3 * sprint, motion), shot.Lean + 4, strike);
             float turn = Mix(gait.Turn * motion, shot.Turn * .74f, strike);
             float roll = Mix(gait.Roll * motion, shot.Roll, strike) - 9 * bend;
+            lean = Mix(lean,redirect.Lean * .61f,.48f * transfer);
+            turn = Mix(turn,redirect.Turn,.56f * transfer);
+            roll += .55f * transfer * redirect.Roll;
             // Keep the hips over the planted foot while the chest sells the
             // dummy or absorbs the shoulder. The eyes lead the exit.
             lean += 6 * load + 12 * stepOut + 10 * back + .91f * breath;
@@ -142,11 +158,12 @@ namespace PlayerX.Practice
             for (int side = -1; side <= 1; side += 2)
             {
                 var step = side < 0 ? gait.Left : gait.Right;
+                var weightShift = side < 0 ? redirect.Left : redirect.Right;
                 var kick = side < 0 ? shot.Left : shot.Right;
                 float z = Mix(.001f * scale * step.Forward, .001f * kick.Forward, strike);
-                float height = Mix(step.Lift * .001f * motion * (1 + .21f * sprint), kick.Lift * .001f, strike);
+                float height = Mix(step.Lift * .001f * motion * (1 - .12f * run), kick.Lift * .001f, strike);
                 float toe = Math.Clamp(Mix(step.Toe * motion, kick.Toe, strike), -32, 63);
-                // Contact windows are measured in the two source cycles.
+                // Align the three cycles at the same mid-stance.
                 // Move opposite to the recorded ground travel in metres, not
                 // the actor's original stride. This also survives replay seeks.
                 float cycle = phase / (2 * MathF.PI) - (side > 0 ? .5f : 0) - Mix(.27f,.14f,jog);
@@ -188,6 +205,10 @@ namespace PlayerX.Practice
                 // The outside boot opens to receive the lateral touch. During
                 // a challenge the far foot supports the extended tackling leg.
                 float touch = Math.Max(0, cut * side) * (1 - support);
+                float free = transfer * (1 - flat);
+                across += free * Math.Clamp(.00028f * (weightShift.Across - side*132), -.046f, .046f);
+                height = Mix(height, MathF.Max(0,weightShift.Lift * .00075f), .46f * free);
+                toe = Mix(toe, weightShift.Toe, .46f * free);
                 z = Mix(z, .27f, touch);
                 height = Mix(height, .024f, touch);
                 toe = Mix(toe, -7, touch);
@@ -219,7 +240,10 @@ namespace PlayerX.Practice
                 int arm = side < 0 ? 2 : 5;
                 float forward = Mix(Mix(9, step.Arm, motion), kick.Arm, strike);
                 float spread = Mix(step.Spread * motion, kick.Spread, strike);
-                float elbow = Mix(Mix(-17, step.Elbow * .86f, motion), kick.Elbow, strike);
+                float elbow = Mix(Mix(-17, step.Elbow * Mix(.86f,.78f,run), motion), kick.Elbow, strike);
+                forward = Mix(forward, weightShift.Arm, .68f * transfer);
+                spread = Mix(spread, weightShift.Spread, .82f * transfer);
+                elbow = Mix(elbow, weightShift.Elbow * .81f, .68f * transfer);
                 forward = Mix(forward, reaching ? 27 : -35, stepOut) - side * 16 * cut;
                 float balance = 21 * plant + 13 * brace + 10 * MathF.Abs(bend);
                 Local[arm] = new Rotation(forward, -side * 8, side * (7 + 4 * sprint + balance) + .7f * spread);

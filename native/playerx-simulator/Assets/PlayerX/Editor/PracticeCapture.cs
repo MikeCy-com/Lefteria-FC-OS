@@ -107,7 +107,8 @@ namespace PlayerX.Editor
         private static void Capture(MatchView view, Report report, ZipArchive archive)
         {
             var samples = new List<byte[]>();
-            void Render(string name, Session s, bool eye = false, bool close = false, int portrait = -1)
+            void Render(string name, Session s, bool eye = false, bool close = false, int portrait = -1,
+                        DetailView framing = DetailView.Head)
             {
                 Camera lens = view.Lens;
                 int width = eye ? 1560 : 1600, height = eye ? 720 : 900;
@@ -120,7 +121,7 @@ namespace PlayerX.Editor
                 {
                     lens.targetTexture = buffer;
                     lens.aspect = width / (float)height;
-                    view.Draw(s, eye, s.CameraYaw, close, portrait);
+                    view.Draw(s, eye, s.CameraYaw, close, portrait, framing);
                     lens.Render();
                     RenderTexture.active = buffer;
                     image = new Texture2D(width, height, TextureFormat.RGBA32, false);
@@ -130,7 +131,8 @@ namespace PlayerX.Editor
                         file = name + ".png", width = width, height = height, tick = view.Display.Tick,
                         moment = view.Display.Event.ToString(), netSeconds = s.NetTime
                     };
-                    var scan = new CaptureScan(image.GetRawTextureData(), width, height, portrait >= 0);
+                    bool skin = portrait >= 0 && framing != DetailView.Stride;
+                    var scan = new CaptureScan(image.GetRawTextureData(), width, height, skin);
                     foreach (var previous in samples)
                         if (!scan.Distinct(previous)) throw new BuildFailedException("Repeated frame " + name);
                     samples.Add(scan.Preview);
@@ -197,6 +199,15 @@ namespace PlayerX.Editor
                 for (int i = 0; i < (hold ? 14 : 4); i++) save.Advance(Pitch.Step,default);
                 Render(hold ? "12-landing" : "13-parry",save,close: true);
             }
+            var run = new Session();
+            Render("14-rest-hand",run,portrait: 0,framing: DetailView.Hand);
+            for (int i = 0; i < 18; i++)
+                run.Advance(Pitch.Step,new Controls(new Point(1,0),true));
+            if (run.From.Velocity(0).Length < 6.7f) throw new BuildFailedException("Expected full running cycle.");
+            Render("15-run-hand",run,portrait: 0,framing: DetailView.Hand);
+            for (int i = 0; i < 2; i++)
+                run.Advance(Pitch.Step,new Controls(new Point(1,0),true));
+            Render("16-stride",run,portrait: 0,framing: DetailView.Stride);
         }
 
         private static void Write(ZipArchive zip, string name, byte[] data)

@@ -4,6 +4,8 @@ using UnityEngine.Rendering;
 
 namespace PlayerX.Practice
 {
+    internal enum DetailView { Head, Hand, Stride }
+
     internal sealed class MatchView : System.IDisposable
     {
         private readonly Geometry shape = new Geometry();
@@ -100,7 +102,8 @@ namespace PlayerX.Practice
 
         private static Vector3 World(Point p) => new Vector3(p.X, 0, -p.Y);
 
-        public void Draw(Session game, bool firstPerson, float yaw, bool closeReplay = false, int portrait = -1)
+        public void Draw(Session game, bool firstPerson, float yaw, bool closeReplay = false, int portrait = -1,
+                         DetailView framing = DetailView.Head)
         {
             if (portrait >= 0 && (portrait > Pitch.Count || firstPerson || closeReplay))
                 throw new System.ArgumentException("Use a visible subject in a dedicated camera check.");
@@ -146,7 +149,7 @@ namespace PlayerX.Practice
                 team.Outfield(i, positions[i], a, b, t, hidden, portrait == i || Close(positions[i]));
             }
             team.Goalkeeper(KeeperPosition, goalie, portrait == Pitch.Count || Close(KeeperPosition), a,b,t);
-            if (portrait >= 0) team.FrameHead(lens, portrait);
+            if (portrait >= 0) team.FrameDetail(lens, portrait, framing);
             if (portrait < 0 && !firstPerson && !CloseReplay && Display.Controlled >= 0)
                 shape.Hoop(positions[Display.Controlled] + Vector3.up * .027f, .52f, .61f, Ground.Lime);
             shape.Write(markers);

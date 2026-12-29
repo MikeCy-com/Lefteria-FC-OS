@@ -69,15 +69,21 @@ internal static partial class Program
             Anatomy.Refine(surface,Build.For(0),ref p,ref normal);
             for (int k = 0; k < moved.Length; k++)
             {
-                var change = AthleteDetail.Delta(k,surface,p);
+                var change = AthleteDetail.Delta(k,surface,p,normal,Build.For(0),out var dn);
                 if (change == Vector3.Zero) continue;
                 moved[k]++;
+                if (k >= AthleteDetail.HandStart)
+                {
+                    pinned &= surface == 1 && p.Y < .782f && change.Length() < .115f &&
+                              ((k & 1) == 0 ? p.X < 0 : p.X > 0) && Math.Abs((normal+dn).Length()-1) < .001f;
+                    continue;
+                }
                 pinned &= change.Length() <= .021f && (k < 3 ? surface == 0 && p.Y > 1.51f :
                     surface == 2 && p.Y > .922f && p.Y < 1.375f ||
                     surface == 3 && p.Y < 1.35f || surface == 4 && p.Y < .865f && p.Y > .65f);
             }
         }
-        Check(pinned && moved.All(n => n > 0), "eight active shapes preserve eyes, collar, waistband and studs");
+        Check(pinned && moved.All(n => n > 0), "twelve active shapes preserve eyes, wrists, collar, waistband and studs");
         var goal = new Session();
         KickAndWait(goal,Kick.Shot,aim:2.25f);
         Run(goal,15);

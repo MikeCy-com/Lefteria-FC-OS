@@ -32,13 +32,33 @@ float3 hairColour(float2 uv, float pigment, float3 normalDir, float3 viewDir, fl
     return dye * pigment * light + float3(.97,.91,.85) * (.094*shine + .032*rim);
 }
 
+// Approximate shallow scattering with a wider red terminator. All directions
+// are world-space, in the same daylight as the projected pitch shadows.
+float3 skinLight(float3 colour, float3 n, float3 eye, float ao, float oil, float thin)
+{
+    float3 key = normalize(float3(-.44,.80,-.40));
+    float facing = dot(n,key);
+    float3 direct = saturate((facing + .16)/1.16) * float3(.493,.465,.434);
+    float warmth = saturate((facing + .51)/1.51) - saturate((facing + .16)/1.16);
+    float3 sky = lerp(float3(.417,.403,.375),float3(.666,.702,.751),.5+.5*n.y);
+    float3 bounce = float3(.118,.164,.071) * saturate(-n.y);
+    float edge = 1.0 - saturate(dot(n,eye));
+    float fresnel = edge*edge*edge*edge;
+    float alignment = saturate(dot(n,normalize(key+eye)));
+    float gloss = pow(alignment,24.0);
+    float coat = gloss * (.041 + .115*oil*gloss*gloss) * saturate(facing*4.0+.12);
+    float transmission = thin * saturate(-facing) * saturate(.34-dot(eye,key));
+    float3 indirect = warmth * float3(.247,.103,.059) + transmission * float3(.183,.034,.014);
+    float3 shine = coat * float3(1.0,.963,.902) + fresnel * float3(.044,.058,.075);
+    return (colour * (sky+bounce+direct+indirect) + shine) * ao;
+}
+
 float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 viewDir,
                       float3 skin, float3 detail, float blink, float3 expression)
 {
     float3 n = normalize(normalDir);
     float3 eye = normalize(viewDir);
     float3 key = normalize(float3(-.44,.80,-.40));
-    float wrap = saturate((dot(n,key) + .32) / 1.32);
     float socket = abs(abs(location.x) - 1.0);
     float lid = (1.0 - smoothstep(.065,.105,abs(location.y))) *
                 (1.0 - smoothstep(.36,.60,socket));
@@ -66,12 +86,46 @@ float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 
     float3 pigment = lerp(skin * float3(.928,.897,.88),detail,blend * (1.0 - temple));
     float neck = 1.0 - smoothstep(1.40,2.20,location.y);
     float hairline = 1.0 - smoothstep(-1.16,-.58,location.y);
-    float3 sky = float3(.672,.684,.699) + n.y * .052;
-    float3 diffuse = sky + wrap * float3(.366,.327,.278);
-    float specular = pow(saturate(dot(n,normalize(key + eye))),37.0);
-    float rim = pow(1.0 - saturate(dot(n,eye)),4.0) * (.034 + .04 * wrap);
-    return pigment * diffuse * (.72 + .28 * neck) * (1.0 - .255 * hairline) + specular * (.043 + lid * .18 * (1.0 - closed))
-           + rim * float3(.84,.923,1.0);
+    float forehead = smoothstep(.16,.42,-location.y) * (1.0-smoothstep(.86,1.65,span));
+    float nose = (1.0-smoothstep(.12,.48,span)) * (1.0-smoothstep(.26,.64,abs(location.y-.32)));
+    float cheek = 1.0-smoothstep(.12,.55,length(float2(span-1.11,1.7*(location.y-.39))));
+    float wet = saturate(.22+.56*forehead+.75*nose+.37*cheek+.11*expression.x) * (1.0-cavity);
+    // Skin grain is stationary in the atlas. Suppress it before a fragment
+    // spans a pore so it cannot sparkle when the camera recedes.
+    float2 grainUV = location*float2(94.0,198.0);
+    float fine = saturate(1.0-length(fwidth(grainUV))*.57);
+    float grain = sin(grainUV.x+2.7*sin(grainUV.y)) * sin(grainUV.y+.65*grainUV.x);
+    pigment *= 1.0 + .029 * grain * fine * blend;
+    float occlusion = (.72+.28*neck) * (1.0-.27*hairline) * (1.0-.069*brow);
+    float ears = smoothstep(1.91,2.13,span)*(1.0-smoothstep(.4,.96,abs(location.y-.13)));
+    float glint = pow(saturate(dot(n,normalize(key+eye))),74.0) * lid * (1.0-closed);
+    return skinLight(pigment,n,eye,occlusion,wet,ears) + float3(.18,.19,.20)*glint;
+}
+
+// Close hands store the facing of the back of the hand and the transverse
+// coordinate before flexion. Keep the nail beds off the underside and webs.
+float3 handDetail(float3 colour, float height, float2 panel)
+{
+    float z = panel.y;
+    float back = smoothstep(2.21,2.77,panel.x);
+    float resolved = saturate(1.0 - 165.0*(fwidth(height)+fwidth(z)));
+    float indexBed = length(float2((z-.004)/.0064,(height-.644)/.008));
+    float middleBed = length(float2((z+.035)/.0066,(height-.637)/.0088));
+    float ringBed = length(float2((z+.066)/.0061,(height-.653)/.0075));
+    float littleBed = length(float2((z+.081)/.0048,(height-.691)/.0065));
+    float edge = min(min(indexBed,middleBed),min(ringBed,littleBed));
+    float nail = (1.0-smoothstep(.70,1.04,edge))*back*resolved;
+    float outline = (1.0-smoothstep(.03,.24,abs(edge-1.0)))*back*resolved;
+    float3 nailTint = lerp(colour,float3(.97,.724,.628),.33);
+    colour = lerp(colour,nailTint,nail) * (1.0-.123*outline);
+    // Knuckles follow the arch from the index toward the little finger.
+    float arch = smoothstep(.024,.082,-z);
+    float folded = height - .018*arch + .0013*sin(z*332.0);
+    float joint = min(abs(folded-.683),abs(folded-.718));
+    float crease = (1.0-smoothstep(.0004,.0022,joint))*resolved;
+    float tendons = cos((z + .019 + (height-.73)*z*3.1)*227.0);
+    float ridge = (1.0-smoothstep(.008,.045,abs(height-.752)))*back;
+    return colour * (1.0 - crease*(.11-.064*back) + .048*tendons*ridge*resolved);
 }
 
 // The normal and view vectors arrive in world space. Work in the same
@@ -86,7 +140,6 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
     float shine = .042;
     float exponent = 21.0;
     float ao = 1.0;
-    float skinWrap = 0.0;
     if (slot < 1.5)
     {
         base = skin.rgb * float3(1.0,.962,.918);
@@ -96,12 +149,15 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
             if (height > .777 || height < .665) base = trim;
             if (abs(height - .79) < .006 || abs(height - .685) < .008) base = shirt;
         }
-        skinWrap = .17;
-        shine = .10;
-        exponent = 34.0;
-        // Warm bounce under the face, reduced exposure beneath the chin.
-        ao = .84 + .16 * smoothstep(1.48,1.595,height);
-        if (height < 1.34) ao = .96;
+        else
+        {
+            float neckShade = height < 1.34 ? .99 : .79+.21*smoothstep(1.48,1.595,height);
+            float fingers = slot > .5 ? 1.0-smoothstep(.69,.78,height) : 0.0;
+            float joints = slot > .5 ? 1.0-smoothstep(.002,.012,abs(height-.717)) : 0.0;
+            if (slot > .5 && panel.x > .9) base = handDetail(base,height,panel);
+            base *= float3(1.0,1.0-.055*joints,1.0-.075*joints);
+            return skinLight(base,n,eye,neckShade,.18+.12*joints,fingers);
+        }
     }
     else if (slot < 4.5)
     {
@@ -192,7 +248,7 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
     {
         base = lerp(float3(.083,.064,.043),float3(.85,.82,.77),smoothstep(.15,.21,length(uv-.5)));
     }
-    float light = saturate((dot(n,key) + skinWrap) / (1.0 + skinWrap));
+    float light = saturate(dot(n,key));
     float3 sky = float3(.475,.515,.579) + n.y * .104;
     float3 bounce = float3(.098,.135,.048) * saturate(-n.y);
     float specular = pow(saturate(dot(n,normalize(key + eye))),exponent) * shine;

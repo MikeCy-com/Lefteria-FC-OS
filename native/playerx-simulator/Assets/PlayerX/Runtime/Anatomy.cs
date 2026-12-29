@@ -58,8 +58,9 @@ namespace PlayerX.Practice
                 {
                     // Tuck the flared base of the neck under the shirt.
                     float throat = Smooth((1.521f - y) / .036f);
-                    p.X *= 1 - .49f * throat;
-                    p.Z -= throat * (p.Z - .020f) * .145f;
+                    float tendon = Band(x,.033f+(y-1.48f)*.38f,.016f) * Smooth((p.Z-.033f)/.037f);
+                    p.X *= 1 - (.46f - .15f*(build.Muscle-1)) * throat;
+                    p.Z += throat * (.004f*tendon - (p.Z - .020f) * .125f);
                 }
                 if (surface == 6)
                 {
@@ -83,7 +84,11 @@ namespace PlayerX.Practice
                 // Bend from the knuckles towards the palm. Leave the thumb
                 // opposed, preserve the wrist and keep keeper gloves open.
                 float fingers = Smooth((.776f - y) / .083f) * Smooth((x - .154f) / .033f);
-                float bend = fingers * (build.Scale > 1.04f ? .18f : .89f);
+                float bend = fingers * .18f;
+                float dorsal = build.Scale == Build.For(Pitch.Count).Scale ? 0 : Smooth((side*n.X-.18f)/.72f);
+                float ridge = Band(y,.727f,.016f) * dorsal;
+                p.X += side*(.0028f*ridge - .0018f*dorsal*Band(y,.683f,.011f));
+                n.Y += .18f*ridge*(y-.727f)/.016f;
                 float c = MathF.Cos(bend), s = side * MathF.Sin(bend);
                 float u = p.X - side * (.209f + build.Shoulder);
                 float v = y - .734f;
@@ -100,13 +105,30 @@ namespace PlayerX.Practice
                 float muscle = .103f * calf + .085f * quad + .05f * Band(y, .507f, .049f);
                 p.X += side * (x - .101f) * muscle;
                 p.Z += (p.Z + .024f) * muscle - .008f * calf + .006f * quad;
+                float outer = Smooth(.5f + (x-.101f)/.065f);
+                float front = Smooth((p.Z+.01f)/.06f);
+                float inside = Band(y,.559f,.067f)*(1-outer)*front;
+                float sweep = Band(y,.625f,.102f)*outer;
+                float knee = Band(y,.493f,.037f)*Band(x,.101f,.044f)*front;
+                float shin = Band(y,.351f,.128f)*Band(x,.107f,.029f)*front;
+                p.X += side*(.009f*sweep - .006f*inside);
+                p.Z += .009f*inside + .007f*knee + .004f*shin - .006f*(1-front)*calf;
+                n.X += .11f*side*(sweep-inside);
+                n.Y += .16f*knee*(y-.493f)/.037f + .12f*inside*(y-.559f)/.067f;
                 n.Y *= 1 + muscle;
             }
             else if (surface == 0 && y > .83f && y < 1.25f)
             {
-                float volume = .17f * Band(y, 1.164f, .079f) + .145f * Band(y, 1.023f, .126f);
+                float front = Smooth((p.Z+.028f)/.077f);
+                float flexor = Band(y,1.176f,.073f)*front;
+                float triceps = Band(y,1.193f,.107f)*(1-front);
+                float radius = Band(y,1.027f,.134f);
+                float volume = .19f*flexor + .165f*triceps + .155f*radius;
                 p.X += side * (x - .216f - build.Shoulder) * volume;
-                p.Z += (p.Z - .014f) * volume;
+                float outside = Smooth(.5f + (x-.216f-build.Shoulder)/.061f);
+                p.X += side * (.005f*radius*outside - .003f*Band(y,.91f,.08f)*(1-outside));
+                p.Z += (p.Z - .014f)*volume + .006f*flexor - .005f*triceps + .004f*radius*outside;
+                n.Y += .20f*radius*(y-1.027f)/.134f + .16f*flexor*(y-1.176f)/.073f;
                 n.Y *= 1 + volume;
             }
             else if (surface == 2 || surface == 3)
@@ -118,6 +140,13 @@ namespace PlayerX.Practice
                 float front = Smooth((p.Z - .041f) / .056f);
                 p.X *= 1 + .043f * ribs;
                 p.Z += front * (.01f * ribs * Band(x, .081f, .088f) - .009f * Band(y, 1.111f, .117f));
+                float deltoid = Band(x,.213f+build.Shoulder,.075f)*Band(y,1.353f,.108f);
+                float blade = Band(x,.105f,.080f)*Band(y,1.332f,.116f)*(1-front);
+                float collar = Band(y,1.412f+.16f*x,.028f)*Band(x,.09f,.084f)*front;
+                p.X += side * (.009f*deltoid + .005f*blade);
+                p.Z += .008f*deltoid*(2*front-1) - .011f*blade + .006f*collar;
+                n.Y += .14f*deltoid*(y-1.353f)/.108f + .12f*collar;
+                n.X += .12f*side*blade;
             }
             n = Vector3.Normalize(n);
         }

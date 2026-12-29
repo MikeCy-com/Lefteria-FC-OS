@@ -8,11 +8,23 @@ The motion data comes from the [Carnegie Mellon University Graphics Lab Motion C
 | Jog | [16_35](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/016/16_35.bvh) | 49–145 | 24 looping |
 | Soccer kick | [10_03](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/010/10_03.bvh) | 117–177 | 21 at 40 Hz, impact aligned to frame 141 |
 
+| Run | [127_07](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/127/127_07.bvh) | 33–112 | 32 looping |
+| Run side step left | [127_13](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/127/127_13.bvh) | 39–111 | 25 clamped |
+| Run side step right | [127_14](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/127/127_14.bvh) | 48–120 | 25 clamped |
+
 ## Retargeting
 
-Frame indices start at zero and include the reference pose at index zero. The project embeds only reduced joint targets in `CapturedMotion.Samples.cs`. No source files, images, player identities or root trajectories are required at runtime.
+Frame indices start at zero and include the reference pose at index zero. The project embeds only reduced joint targets in `CapturedMotion.Samples.cs` and `CapturedMotion.Runs.cs`. No source files, images, player identities or root trajectories are required at runtime.
 
 - Apply the hierarchy offsets and intrinsic Z, Y, X rotations, project into the horizontal direction of travel and scale the leg length to 0.85 m.
 - Obtain torso pitch and roll from the hips-to-neck vector and yaw from the shoulder line. For each side, measure the ankle relative to the hips, floor clearance, toe direction, upper arm orientation relative to the chest and elbow flexion.
-- Smooth the channels with a Gaussian of 1.35 source frames, sample evenly over each range, average the endpoints of the cycles and discard the duplicate endpoint. Shift the jog by half a cycle to align left foot contact. Round distances to millimetres and angles to degrees.
-- Blend the cycles by speed and adapt stride length, cadence, arm clearance and toe lift to the PlayerX skeleton. Extend the jog for sprint speeds. The kick blends into the moving pose with a shorter swing for passes. The game clock and the user's release determine contact time. The keeper uses a separate procedural reach solver.
+- Smooth the channels with a Gaussian of 1.35 source frames, sample evenly over each range, average the endpoints of the cycles and discard the duplicate endpoint. Shift the jog and run by half a cycle to align left foot contact. Round distances to millimetres and angles to degrees.
+- Blend the cycles by speed and adapt stride length, cadence, arm clearance and toe lift to the PlayerX skeleton. The added run has a 2.882 m reference stride. It fades in from 3.4 to 6.7 m/s, sharing the contact clock with the jog. Catmull-Rom interpolation matches sample velocities at loop boundaries. Ankle support, toe clearance and ball contact take precedence over the measured swing.
+- Use the signed cut direction to select an independent lateral recording. The right recording loads the lead foot later, so its sampling clock advances faster at the start. Map the transfers to the first ten 50 ms ticks, blending over the entry and exit. Only the free foot takes the additional lateral displacement. The arms and chest follow the weight transfer.
+- The kick blends into the moving pose with a shorter swing for passes. The game clock and the user's release determine contact time. The keeper uses a separate procedural reach solver.
+
+## Reproducing the three added takes
+
+Keep the original bytes of the three linked subject 127 BVH files in a local directory. From the project root run `python3 Tools/bake_runs.py /path/to/recordings --check` with Python 3.9 or newer, NumPy and SciPy installed. The tool verifies each Git blob ID and sample rate, evaluates the joint hierarchy and compares the rebuilt C# file byte for byte. Omit `--check` to regenerate the file. The two sidesteps include the transverse ankle channels in millimetres. Neither Unity nor the player builds require Python or the BVH files.
+
+The recordings capture general running and lateral transfers. Timing, lean and stride are adapted for the exercise. The hands, face, keeper and ball interactions use procedural animation. No dedicated football performance or finger capture was recorded for this change.

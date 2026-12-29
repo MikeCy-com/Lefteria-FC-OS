@@ -33,7 +33,7 @@ namespace PlayerX.Editor
                 throw new InvalidDataException("Missing pitch or blank render.");
             if (portrait)
             {
-                // Sample where the camera frames eyes, cheeks and nose. Reject
+                // Sample where the camera frames a face or hand. Reject
                 // an empty view of sky, pitch, kit or the source grey backdrop.
                 // This is a framing check for these three known materials.
                 int warm = 0, count = 0, min = 255, max = 0;

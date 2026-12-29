@@ -229,6 +229,7 @@ internal static partial class Program
         CheckDirectedPasses();
         VerifyRig();
         VerifyAthleteDetail();
+        VerifyRunAndHands();
         VerifyKeeps();
         CheckRebounds();
         CheckDuels();

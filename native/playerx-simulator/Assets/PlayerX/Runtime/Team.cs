@@ -209,6 +209,10 @@ namespace PlayerX.Practice
                 uv[i] = new Vector2(data.UV[u], data.UV[u + 1]) / model.uvScale;
                 surfaces[i] = new Vector2(data.Surface[i], vertices[i].y);
                 panel[i] = new Vector2(pos.X, pos.Z);
+                // Encode the dorsal direction only on close hands. This
+                // follows flexion without having to reconstruct a tangent.
+                if (close && data.Surface[i] == 1)
+                    panel[i] = new Vector2(2 + Mathf.Sign(pos.X)*norm.X,rest.Z);
                 if (face)
                 {
                     var location = Portrait.Register(rest.X, rest.Y);
@@ -236,15 +240,19 @@ namespace PlayerX.Practice
             if (close)
             {
                 var delta = new Vector3[vertices.Length];
+                var normalDelta = new Vector3[vertices.Length];
                 for (int shape = 0; shape < AthleteDetail.Count; shape++)
                 {
                     for (int i = 0; i < vertices.Length; i++)
                     {
                         Vector3 p = vertices[i];
-                        var d = AthleteDetail.Delta(shape,data.Surface[i],new System.Numerics.Vector3(p.x,p.y,p.z));
+                        Vector3 n = normals[i];
+                        var d = AthleteDetail.Delta(shape,data.Surface[i],new System.Numerics.Vector3(p.x,p.y,p.z),
+                            new System.Numerics.Vector3(n.x,n.y,n.z),build,out var dn);
                         delta[i] = new Vector3(d.X,d.Y,d.Z);
+                        normalDelta[i] = new Vector3(dn.X,dn.Y,dn.Z);
                     }
-                    mesh.AddBlendShapeFrame("PlayerX " + shape,100,delta,null,null);
+                    mesh.AddBlendShapeFrame("PlayerX " + shape,100,delta,shape >= AthleteDetail.HandStart ? normalDelta : null,null);
                 }
             }
             mesh.UploadMeshData(true);
@@ -267,13 +275,28 @@ namespace PlayerX.Practice
                           close ? new AthleteDetail(a,b,t,Pitch.Count) : default);
         }
 
-        internal void FrameHead(Camera camera, int slot)
+        internal void FrameDetail(Camera camera, int slot, DetailView framing)
         {
             var athlete = athletes[slot];
             if (!athlete.Skin.enabled || athlete.Skin.sharedMesh != detail[Build.Profile(slot)])
                 throw new System.InvalidOperationException("Portrait requires the visible, detailed athlete.");
-            Transform head = athlete.Bones[1];
             camera.orthographic = false;
+            if (framing == DetailView.Hand)
+            {
+                Transform wrist = athlete.Bones[7];
+                camera.fieldOfView = 29;
+                camera.transform.position = wrist.TransformPoint(.43f,-.12f,.15f);
+                camera.transform.LookAt(wrist.TransformPoint(-.019f,-.098f,-.018f));
+                return;
+            }
+            if (framing == DetailView.Stride)
+            {
+                camera.fieldOfView = 35;
+                camera.transform.position = athlete.Root.TransformPoint(-3.3f,1.01f,.4f);
+                camera.transform.LookAt(athlete.Root.TransformPoint(0,.94f,0));
+                return;
+            }
+            Transform head = athlete.Bones[1];
             camera.fieldOfView = 23;
             float angle = slot % 2 == 0 ? .29f : -.32f;
             camera.transform.position = head.TransformPoint(angle, .104f, 1.078f);
