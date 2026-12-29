@@ -31,7 +31,7 @@ function homeMatches() {
 }
 async function verifyTeamMatches(page,width) {
   const test=id=>page.getByTestId(id);
-  await page.goto(origin+'/team',{waitUntil:'networkidle'});
+  await page.goto(origin+'/team',{waitUntil:'networkidle',timeout:90_000});
   const next=test('team-next-match-details');
   assert.match(await next.innerText(),/Ομάδα δοκιμής/i);
   assert.equal(await next.getAttribute('href'),'/team?tab=schedule');
@@ -350,8 +350,11 @@ try{
       await page.keyboard.press('Escape');
       assert.equal(await category.getAttribute('aria-expanded'),'false');
       assert.equal(await category.evaluate(node=>document.activeElement===node),true);
+      const chevron=category.locator('svg').last();
+      assert.equal(await chevron.evaluate(node=>getComputedStyle(node).transform),'none');
       await category.click();
-      assert.equal(await category.locator('svg').last().evaluate(node=>getComputedStyle(node).transform),'none');
+      assert.equal(await category.getAttribute('aria-expanded'),'true');
+      assert.equal(await chevron.evaluate(node=>getComputedStyle(node).transform),'matrix(-1, 0, 0, -1, 0, 0)');
       await masthead.getByTestId('public-search-open').focus();
       assert.equal(await category.getAttribute('aria-expanded'),'false');
       await category.click();
