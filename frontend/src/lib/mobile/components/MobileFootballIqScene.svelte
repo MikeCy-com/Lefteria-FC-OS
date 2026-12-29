@@ -6,10 +6,10 @@
   import type {FootballCamera,FootballScene,FootballPick,FootballViewBasis} from '../football-iq-scene-types.ts';
   import {parseFootballGraphicsQuality,readFootballGraphicsQuality,saveFootballGraphicsQuality,type FootballGraphicsQuality} from '../../football/graphics-quality.ts';
 
-  let {scenario,frame,film=null,practiceCamera,practiceQuality,cut=null,onManualCamera=()=>{},paused=false,interactive=false,reviewMode=false,reviewFocus=null,selectedTarget=null,controls,
+  let {scenario,frame,film=null,practiceCamera,practiceZoom=1,practiceQuality,cut=null,onManualCamera=()=>{},paused=false,interactive=false,reviewMode=false,reviewFocus=null,selectedTarget=null,controls,
     onPick=()=>{},onFallback=()=>{},onKeyDown=()=>{},onKeyUp=()=>{},onFocusLeave=()=>{},
     onCameraChange=()=>{},onViewBasis=()=>{}}:{
-    scenario:PassingScenario;frame:PassingFrame;practiceCamera?:FootballCamera;practiceQuality?:FootballGraphicsQuality;film?:FilmFrame|null;cut?:FootballCamera|null;onManualCamera?:()=>void;paused?:boolean;interactive?:boolean;reviewMode?:boolean;reviewFocus?:number|null;
+    scenario:PassingScenario;frame:PassingFrame;practiceCamera?:FootballCamera;practiceZoom?:number;practiceQuality?:FootballGraphicsQuality;film?:FilmFrame|null;cut?:FootballCamera|null;onManualCamera?:()=>void;paused?:boolean;interactive?:boolean;reviewMode?:boolean;reviewFocus?:number|null;
     selectedTarget?:number|null;controls?:Snippet;
     onPick?:(pick:FootballPick)=>void;onFallback?:()=>void;onKeyDown?:(event:KeyboardEvent)=>void;
     onKeyUp?:(event:KeyboardEvent)=>void;onFocusLeave?:()=>void;onCameraChange?:()=>void;
@@ -116,7 +116,9 @@
     const current=frame,held=paused,enabled=interactive,mode=practiceCamera??camera,quality=practiceQuality??graphicsQuality,ready=renderState,target=selectedTarget,focus=reviewMode?reviewFocus:undefined;
     if(ready!=='ready'||!scene)return;
     if(film)scene.showFilm(film);else scene.updateFrame(current,focus??undefined);
-    scene.setPaused(held);scene.setInteractive(enabled&&!reviewMode);scene.setCamera(cut??mode);scene.setSelectedTarget(target);scene.setQuality(quality);
+    scene.setPaused(held);scene.setInteractive(enabled&&!reviewMode);scene.setCamera(cut??mode);
+    if(practiceCamera&&film?.controlled!=null)scene.setPracticeZoom?.(practiceZoom);
+    scene.setSelectedTarget(target);scene.setQuality(quality);
   });
   onMount(()=>{
     alive=true;

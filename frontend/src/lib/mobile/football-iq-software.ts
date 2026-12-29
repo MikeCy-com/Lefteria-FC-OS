@@ -26,7 +26,7 @@ export function softwarePractice(canvas:HTMLCanvasElement,pitch:PassingScenario,
   const goal=footballGoal(pitch.width/100,pitch.height/100);
   const models=new Map<number,FootballAthlete>();
   let id=0,alive=true,interactive=false,selected:number|null=null,sample:FilmFrame|null=null;
-  let mode:FootballCamera='broadcast',quality:FootballGraphicsQuality='auto',yaw=0,tilt=0;
+  let mode:FootballCamera='broadcast',quality:FootballGraphicsQuality='auto',zoom=1,yaw=0,tilt=0;
   let drag:{id:number;x:number;y:number}|null=null;
   let runningBudget=920000,slowDraws=0,priorAt=-1;
   let width=0,height=0,background:ImageData,buffer:ImageData,depth:Float32Array,cached='';
@@ -50,7 +50,7 @@ export function softwarePractice(canvas:HTMLCanvasElement,pitch:PassingScenario,
     let centre=models.get(frame.focus)!.group.position;
     if(!owner&&mode!=='player')centre=ball;
     const pose=mode==='touchline'?practiceCloseView(frame,pitch,width/height,yaw,tilt):
-      practiceCameraPose(mode,pitch,{x:centre.x*100+pitch.width/2,y:centre.z*100+pitch.height/2},width/height,yaw,tilt);
+      practiceCameraPose(mode,pitch,{x:centre.x*100+pitch.width/2,y:centre.z*100+pitch.height/2},width/height,yaw,tilt,zoom);
     camera.position.copy(pose.position);look.copy(pose.target);
     camera.aspect=width/height;camera.fov=pose.fov;camera.updateProjectionMatrix();
     if(mode!=='player'&&mode!=='tactical')guardTouchline(camera.position,look,ball,camera.aspect,pose.fov);
@@ -200,6 +200,7 @@ export function softwarePractice(canvas:HTMLCanvasElement,pitch:PassingScenario,
   return {
     showFilm(next){if(sample!==next){sample=next;queue();}},
     updateFrame(){/* Free play only. Assessed scenes retain their own fallback. */},
+    setPracticeZoom(value){if(value!==zoom){clear();zoom=value;queue();}},
     setCamera(next){if(mode!==next){clear();yaw=tilt=0;mode=next;queue();}},
     setQuality(next){if(quality!==next){quality=next;resize();}},
     setInteractive(next){if(interactive!==next){interactive=next;clear();queue();}},

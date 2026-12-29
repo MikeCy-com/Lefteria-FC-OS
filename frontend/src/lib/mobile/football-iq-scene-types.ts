@@ -22,6 +22,7 @@ export interface FootballScene {
   showFilm(moment:FilmFrame):void;
   updateFrame(frame:PassingFrame,reviewFocus?:number):void;
   setCamera(mode:FootballCameraMode):void;
+  setPracticeZoom?(value:number):void;
   setSelectedTarget(id:number|null):void;
   setPaused(paused:boolean):void;
   setInteractive(enabled:boolean):void;

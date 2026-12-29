@@ -105,15 +105,41 @@ export function footballCameraPose(mode:FootballCamera,scenario:Pick<PassingScen
     target:{x:centre.x+dx*4,y:.6-Math.tan(tilt)*5,z:centre.z+dz*4}};
 }
 
-/** Look toward the attacking end on narrow screens. Both touch aiming
- * and steering use the resulting view, with the goal in the upper half. */
+/** Free play shares one lens between rendering and touch projection.
+ * A phone looks down the attack. Keep the two wings and the player behind
+ * the ball in reach. The wide preset keeps the stadium's TV composition. */
 export function practiceCameraPose(mode:FootballCamera,scenario:Pick<PassingScenario,'width'|'height'>,
-  focus:Point,aspect:number,yaw=0,pitch=0):FootballCameraPose{
-  if(mode==='broadcast'&&aspect<1.17){
-    const c=scenarioToWorld(focus,scenario);
-    const dist=Math.max(24,18/Math.max(.38,aspect));
-    const x=Math.max(-4,Math.min(5,c.x*.42+1.6)),z=c.z*.4;
-    return {fov:51,position:{x:x-dist*.697,y:dist*.701,z:z+dist*.15},target:{x,y:.35,z}};
+  focus:Point,aspect:number,yaw=0,pitch=0,zoom=1):FootballCameraPose{
+  if(mode!=='broadcast')return footballCameraPose(mode,scenario,focus,aspect,yaw,pitch);
+  const ratio=Number.isFinite(aspect)&&aspect>0?aspect:1;
+  const centre=scenarioToWorld(focus,scenario);
+  const magnification=Number.isFinite(zoom)?Math.max(1,Math.min(1.5,zoom)):1;
+  const pose=footballCameraPose(mode,scenario,focus,ratio);
+  if(ratio<1.42){
+    // Blend the heading on tablets so a resize never swings by 60 degrees.
+    const transition=Math.max(0,(ratio-.9)/.52);
+    const blend=transition*transition*(3-2*transition);
+    const mix=(near:number,wide:number)=>near+(wide-near)*blend;
+    const dx=pose.target.x-pose.position.x,dz=pose.position.z-pose.target.z;
+    const dy=pose.position.y-pose.target.y;
+    const distance=mix(Math.max(19,13.55/ratio+1.9),Math.hypot(dx,dy,dz));
+    const angle=mix(.045,Math.atan2(dz,dx));
+    const elevation=mix(.61,.64),reach=distance*Math.sqrt(1-elevation*elevation);
+    const x=mix(centre.x*.68+1.3,pose.target.x),z=mix(centre.z*.74-.94,pose.target.z);
+    const y=mix(.35,pose.target.y);
+    pose.fov=mix(51,pose.fov);
+    pose.target={x,y,z};
+    pose.position={x:x-reach*Math.cos(angle),y:y+distance*elevation,z:z+reach*Math.sin(angle)};
   }
-  return footballCameraPose(mode,scenario,focus,aspect,yaw,pitch);
+  // With less space outside the centre, follow the play more closely.
+  const follow=(magnification-1)*1.6;
+  // Leave room to aim upfield while moving the point of focus. Taper
+  // the lead as the ball approaches the net.
+  const lead=Math.max(0,Math.min(4.5,(scenario.width/200-centre.x)*.35));
+  const dx=(centre.x+lead-pose.target.x)*follow,dz=(centre.z-pose.target.z)*follow;
+  pose.target.x+=dx;pose.position.x+=dx;
+  pose.target.z+=dz;pose.position.z+=dz;
+  const fit=ratio>2?Math.min(1.38,ratio/2):1;
+  if(magnification*fit>1)pose.fov=Math.atan(Math.tan(pose.fov*Math.PI/360)/(magnification*fit))*360/Math.PI;
+  return pose;
 }

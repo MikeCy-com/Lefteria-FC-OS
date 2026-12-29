@@ -55,7 +55,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   const fieldWidth=scenario.width/100,fieldDepth=scenario.height/100;
   let alive=true,failed=false,paused=false,interactive=true,mode:FootballCamera='broadcast';
   let graphicsQuality:FootballGraphicsQuality=options.quality??'auto';
-  let yaw=0,pitch=0,previousTime=0,transitionAt=0,lastTick=-1,activeCarrier=scenario.initial_carrier;
+  let practiceZoom=1,yaw=0,pitch=0,previousTime=0,transitionAt=0,lastTick=-1,activeCarrier=scenario.initial_carrier;
   let film:FilmFrame|null=null;
   let currentFrame:PassingFrame|null=null,ballCarrier:number|null=scenario.initial_carrier;
   let selectedTarget:number|null=null,viewBasis:FootballViewBasis|null=null;
@@ -94,7 +94,8 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       focus.x=point.x*100+scenario.width/2;focus.y=point.z*100+scenario.height/2;
     }
     const pose=closePractice&&film?practiceCloseView(film,scenario,camera.aspect,yaw,pitch):
-      (film?.controlled!=null?practiceCameraPose:footballCameraPose)(mode,scenario,focus,camera.aspect,yaw,pitch);
+      film?.controlled!=null?practiceCameraPose(mode,scenario,focus,camera.aspect,yaw,pitch,practiceZoom):
+      footballCameraPose(mode,scenario,focus,camera.aspect,yaw,pitch);
     desiredCamera.set(pose.position.x,pose.position.y,pose.position.z);desiredLook.set(pose.target.x,pose.target.y,pose.target.z);
     if(film&&mode==='touchline'&&!closePractice){
       // Lift with a cross. Keep the receiver's feet in view as it comes down.
@@ -467,6 +468,10 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       setQuality(next){
         if(!alive||failed||graphicsQuality===next)return;
         graphicsQuality=next;resize();
+      },
+      setPracticeZoom(value){
+        if(!alive||failed||practiceZoom===value)return;
+        practiceZoom=value;releasePointer();cameraSettled=false;cameraTarget();runLoop();
       },
       setCamera(next){
         if(!alive||failed||next===mode)return;

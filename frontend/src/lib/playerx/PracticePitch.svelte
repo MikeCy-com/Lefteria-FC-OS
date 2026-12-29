@@ -15,7 +15,7 @@
   import {readFootballGraphicsQuality,saveFootballGraphicsQuality,type FootballGraphicsQuality} from '../football/graphics-quality.ts';
   import type {Point} from '../mobile/football-iq-engine.ts';
 
-  let {standalone=false}:{standalone?:boolean}=$props();
+  let {standalone=false,onExit}:{standalone?:boolean;onExit?:()=>void}=$props();
   const scenario=practiceScenario();
   const team=scenario.actors.filter(a=>a.attacker).map(a=>a.id);
   const gaits:Record<PracticeGait,string>={walk:'Βάδισμα',jog:'Χαλαρό τρέξιμο',run:'Τρέξιμο',sprint:'Σπριντ'};
@@ -31,7 +31,7 @@
   let original=$state.raw<{
     inbox:PracticeNotice[];
     run:PracticeTake;recording:PracticeTake;decision:number;at:number;isolate:number|null;
-    showcase:boolean;rate:number;repeat:boolean;manual:boolean;camera:FootballCamera;
+    showcase:boolean;rate:number;repeat:boolean;manual:boolean;camera:FootballCamera;zoom:number;
     lastAction:string;lastActionTime:number;
   }|null>(null);
   let view=$state<'ready'|'live'|'paused'|'over'|'replay'>('ready');
@@ -44,7 +44,7 @@
   let pending:FieldCommand|undefined,raf=0,from=0,debt=0,reviewTimer=0,coastUntil=0;
   let scrub:{id:number;x:number;at:number;width:number}|null=null;
   let lastAction=$state(''),lastActionTime=-Infinity;
-  let camera=$state<FootballCamera>('broadcast');
+  let camera=$state<FootballCamera>('broadcast'),zoom=$state(1);
   let chosen=$state(11),power=$state(65),aim=$state(0),pace=$state<PracticeGait>('jog'),close=$state(false);
   let autoReview=$state(true),autoPace=$state(true),quality=$state<FootballGraphicsQuality>('auto');
   const controlling=$derived(current.practice.controlled);
@@ -64,6 +64,7 @@
   const time=(ms:number)=>(Math.max(0,ms)/1000).toFixed(2).replace('.',',')+'″';
   const director=$derived(directReplay(events,at));
   const automatic=$derived(view==='replay'&&!manual&&!reduced&&!fallback);
+  const lens=$derived(automatic?'auto':camera==='broadcast'&&zoom>1?'broadcast-'+zoom:camera);
   const cut=$derived<FootballCamera|null>(automatic?director.camera:null);
   const playback=createFootballPlayback(ms=>{at=ms;image=sampleFilm(tape,ms);},()=>rolling=false);
   const guiding=$derived(feedback?.drive);
@@ -101,7 +102,7 @@
     stop();
     // Only one alternate run is retained. The source stays frozen even
     // when the learner watches the new run or retries the same touch.
-    original??={inbox,run:live,recording,decision:point,at,isolate,showcase,rate,repeat,manual,camera,lastAction,lastActionTime};
+    original??={inbox,run:live,recording,decision:point,at,isolate,showcase,rate,repeat,manual,camera,zoom,lastAction,lastActionTime};
     inbox=[];recording=live=branch;current=branch.current;image=branch.frames[0];
     tape=[];view='ready';panel=null;isolate=null;showcase=false;repeat=false;at=0;
     lastAction='';lastActionTime=-Infinity;
@@ -112,7 +113,7 @@
     const saved=original;original=null;
     inbox=saved.inbox;live=saved.run;current=live.current;recording=saved.recording;
     tape=recording.frames.slice();panel=null;view='replay';
-    ({showcase,rate,repeat,manual,camera,isolate,lastAction,lastActionTime}=saved);
+    ({showcase,rate,repeat,manual,camera,zoom,isolate,lastAction,lastActionTime}=saved);
     seek(saved.at);
   }
   function direction(){
@@ -243,13 +244,25 @@
   }
   function setCamera(id:string){
     release();manual=id!=='auto';
-    if(manual)camera=id as FootballCamera;
+    if(!manual)return;
+    const [mode,factor]=id.split('-');
+    camera=mode as FootballCamera;
+    zoom=factor==='1.5'?1.5:factor==='1.25'?1.25:1;
+  }
+  function toggleLarge(){
+    release();panel=null;large=!large;
   }
   function keydown(e:KeyboardEvent){
-    if(e.key!=='Escape'||!container?.contains(e.target as Node))return;
-    if(panel)panel=null;else if(large)large=false;else if(view==='replay')returnLive();else pause();
+    if(e.key!=='Escape'||e.defaultPrevented||!container)return;
+    if(e.target!==document.body&&!container.contains(e.target as Node))return;
+    if(panel)panel=null;
+    else if(large)toggleLarge();
+    else if(view==='replay')returnLive();
+    else if(view==='live')pause();
+    else onExit?.();
   }
   onMount(()=>{
+    if(onExit)container?.focus({preventScroll:true});
     quality=readFootballGraphicsQuality();tuning=readTuning();
     const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
     const update=()=>{reduced=motion.matches;if(reduced){autoReview=false;clearTimeout(reviewTimer);if(!rate)rate=.5;}};
@@ -262,25 +275,37 @@
 </script>
 
 <svelte:window onkeydown={keydown} onblur={pause} onpagehide={pause} onresize={release}/>
-<section bind:this={container} aria-label="Ελεύθερο παιχνίδι" class="practice" class:large class:standalone data-testid="practice-pitch" data-mode={view}>
+<section bind:this={container} tabindex="-1" aria-label="Ελεύθερο παιχνίδι" class="practice" class:large data-testid="practice-pitch" data-mode={view}>
   <header>
+    {#if onExit}
+      <button class="leave" aria-label="Επιστροφή στη σχολή" title="Επιστροφή στη σχολή" onclick={onExit}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        <span>Σχολή</span>
+      </button>
+    {/if}
     <div class="identity">
       {#if standalone}<img src="/playerx/wordmark.webp" width="118" height="58" alt="PlayerX"/>{/if}
       <h2>{view==='replay'?showcase?'Παράδειγμα':'Επανάληψη':'Ελεύθερο παιχνίδι'}</h2>
     </div>
     {#if original}
-      <button class="branch" onclick={returnOriginal} title="Επιστροφή στην αρχική επανάληψη">Αρχική φάση</button>
+      <button class="branch" onclick={returnOriginal} title="Επιστροφή στην αρχική επανάληψη" aria-label="Αρχική φάση">Αρχική<span>φάση</span></button>
     {:else if view==='replay'}
       <button class="branch accent" disabled={decision===null} onclick={takeOver}
-        title={decision===null?'Η αρχή της ενέργειας δεν είναι στην επανάληψη':'Πάρε τον έλεγχο πριν από την επαφή'}>Παίξε από εδώ</button>
+        title={decision===null?'Η αρχή της ενέργειας δεν είναι στην επανάληψη':'Πάρε τον έλεγχο πριν από την επαφή'} aria-label="Παίξε από εδώ">Παίξε<span>από εδώ</span></button>
     {/if}
     <div class="tools">
       {#if fallback}<span class="reduced">Τακτική</span>{:else}
         <label class="camera">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="m15 10 6-3v10l-6-3z"/></svg>
-          <select aria-label="Κάμερα" value={automatic?'auto':camera} onchange={e=>setCamera(e.currentTarget.value)}>
+          <select aria-label="Κάμερα" value={lens} onchange={e=>setCamera(e.currentTarget.value)}>
             {#if view==='replay'&&!reduced}<option value="auto">Αυτόματη</option>{/if}
-            {#each Object.entries(cameras) as [id,name]}<option value={id}>{name}</option>{/each}
+            {#each Object.entries(cameras) as [id,name]}
+              <option value={id}>{name}</option>
+              {#if id==='broadcast'}
+                <option value="broadcast-1.25">Κοντά · 1,25×</option>
+                <option value="broadcast-1.5">Κοντά · 1,5×</option>
+              {/if}
+            {/each}
           </select>
         </label>
       {/if}
@@ -294,13 +319,13 @@
         </button>
       {/if}
       <button onclick={()=>showPanel('help')} aria-expanded={panel==='help'} aria-label="Οδηγίες χειρισμού" title="Οδηγίες χειρισμού">?</button>
-      <button aria-pressed={large} aria-label={large?'Έξοδος από μεγάλη προβολή':'Μεγάλη προβολή'} title="Μεγάλη προβολή" onclick={()=>{release();large=!large;}}>
+      <button aria-pressed={large} aria-label={large?'Έξοδος από μεγάλη προβολή':'Μεγάλη προβολή'} title="Μεγάλη προβολή" onclick={toggleLarge}>
         <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d={large?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6'}/></svg>
       </button>
     </div>
   </header>
   <div class="field" use:gestures>
-    <MobileFootballIqScene bind:this={field} {scenario} frame={image.frame} film={image} {cut} practiceCamera={camera} practiceQuality={quality}
+    <MobileFootballIqScene bind:this={field} {scenario} frame={image.frame} film={image} {cut} practiceCamera={camera} practiceZoom={automatic?1:zoom} practiceQuality={quality}
       interactive={free&&!panel} selectedTarget={free?feedback?.target??(panel==='actions'?target:null):null}
       reviewMode={view==='replay'} onPick={p=>{if(p.kind==='ground'&&free&&!panel)go(p.point);}}
       onFallback={()=>{release();fallback=true;}} onCameraChange={release} onViewBasis={v=>basis=v}>
@@ -409,7 +434,10 @@
       <div class="transport">
         <button onclick={returnLive}>Πίσω</button>
         <button onclick={()=>seek(adjacentSample(at,first,end,step,-1))} disabled={at<=first} aria-label="Προηγούμενο καρέ">−1</button>
-        <button class="accent" onclick={runFilm}>{rolling?'Παύση':'Προβολή'}</button>
+        <button class="accent play-film" aria-label={rolling?'Παύση':'Προβολή'} onclick={runFilm}>
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d={rolling?'M4 3h4v14H4zm8 0h4v14h-4z':'M4 2v16l13-8Z'}/></svg>
+          <span>{rolling?'Παύση':'Προβολή'}</span>
+        </button>
         <button onclick={()=>seek(adjacentSample(at,first,end,step,1))} disabled={at>=end} aria-label="Επόμενο καρέ">+1</button>
         <button aria-label="Βρόχος" title="Βρόχος" aria-pressed={repeat} onclick={()=>repeat=!repeat}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10V8a3 3 0 013-3h12l-3-3m3 3-3 3m4 6v2a3 3 0 01-3 3H5l3 3m-3-3 3-3"/></svg>
@@ -453,9 +481,27 @@
   {/if}
 </section>
 <style>
-  .practice{position:relative;color:var(--lf-text);background:var(--lf-bg);font:500 1rem/1.35 var(--lf-body);container-type:inline-size;outline:none;width:100%;margin:auto;min-width:0;box-sizing:border-box}
+  /* The pitch owns the viewport. Only real, measured controls reserve space. */
+  .practice{
+    position:fixed;inset:0;z-index:1000;isolation:isolate;
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
+    height:100vh;height:100dvh;max-width:2100px;margin:0 auto;
+    min-width:0;overflow:hidden;overscroll-behavior:contain;container-type:inline-size;
+    color:var(--lf-text);background:var(--lf-bg);font:500 1rem/1.35 var(--lf-body);
+    box-sizing:border-box;outline:none;
+    --gutter:clamp(10px,2.1vw,32px);
+    padding:env(safe-area-inset-top) max(var(--gutter),env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--gutter),env(safe-area-inset-left));
+  }
   .practice :where(*,button,select){box-sizing:border-box}
-  .practice.large{position:fixed;inset:0;isolation:isolate;z-index:1000;overflow:auto;overscroll-behavior:contain;padding:0 max(env(safe-area-inset-left),12px) env(safe-area-inset-bottom) max(env(safe-area-inset-right),12px);width:auto}
+  header,.field,footer,.review{grid-column:1;min-width:0}
+  header{grid-row:1}footer,.review{grid-row:3}
+  .field{grid-row:2;min-height:0;position:relative;isolation:isolate}
+  .field :global(.scene-shell.practice){height:100%;min-height:0;border:1px solid #ffffff20;border-radius:15px;box-sizing:border-box}
+  .field :global(.scene-shell.practice .surface){height:100%;min-height:0;user-select:none;-webkit-touch-callout:none}
+  .leave+.identity{margin-right:auto}
+  .leave,.tools{flex-shrink:0}
+  .tools{margin-left:auto}
+  .play-film svg{display:none}
   header,.tools,.camera,.identity,.row,footer,.transport,.events,.track,.hud,.title,label{display:flex;align-items:center;gap:8px}
   header,footer,.hud,.track,.title,label{justify-content:space-between}
   header{min-height:70px;gap:12px;padding:4px 0}
@@ -475,20 +521,6 @@
   .moments{display:grid;gap:6px}
   .moments button{justify-content:space-between}
   .moments .new{color:var(--lf-accent);border-color:var(--lf-brand-edge)}
-  @container(max-width:455px){header:has(.bell):has(.branch) .identity{display:none}}
-  @container(max-width:365px){header:has(.bell) .identity{display:none}header:has(.bell) .tools{gap:2px}}
-  .camera{padding:0 0 0 12px;gap:4px}
-  .camera select{max-width:157px;min-height:42px;border:0;padding-left:4px}
-  button:hover:not(:disabled),button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--lf-accent);outline-offset:1px}
-  button:disabled{opacity:.42;cursor:default}
-  button[aria-pressed=true],button[aria-expanded=true]{background:var(--lf-accent-wash);color:var(--lf-accent-bright);border-color:var(--lf-brand-edge)}
-  button.accent{background:var(--lf-accent);color:var(--lf-on-accent);border-color:transparent;padding-inline:21px}
-  .demo svg,.hud b{color:var(--lf-accent)}
-  article{position:absolute;inset:8px 8px auto auto;z-index:4;display:grid;gap:13px;width:min(410px,calc(100% - 16px));max-height:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;background:#0a0c0af7;border:1px solid var(--lf-line);padding:16px;border-radius:14px;box-shadow:0 10px 24px #0004}
-  .title button{font-size:1.5rem;line-height:1}
-  article .row{flex-wrap:wrap}
-  .branch{margin-left:auto}
-  .branch+.tools{margin-left:4px}
   .identity:has(+.branch) img+h2{display:none}
   .charge{position:relative;overflow:hidden}
   .charge i{display:block;position:absolute;inset:auto auto 0 0;height:4px;background:var(--lf-accent)}
@@ -500,11 +532,6 @@
   dt{font-weight:700;color:var(--lf-accent-bright);margin-bottom:3px}
   dd{margin-bottom:14px}
   dd,article p,footer p{color:#d8dbd8}
-  .field{position:relative;min-width:0;isolation:isolate}
-  .field :global(.scene-shell){border-radius:15px;border-color:#ffffff20}
-  .field :global(.scene-shell.practice .surface){height:clamp(340px,65svh,865px);user-select:none;-webkit-touch-callout:none}
-  .standalone .field :global(.scene-shell.practice .surface),.large .field :global(.scene-shell.practice .surface){height:calc(100dvh - 156px - env(safe-area-inset-bottom));min-height:325px}
-  .practice[data-mode=replay] .field :global(.scene-shell.practice .surface){height:calc(100dvh - 242px - env(safe-area-inset-bottom));min-height:278px}
   .field :global(.scene-shell.practice .surface canvas){cursor:grab!important}
   .field :global(.scene-shell.practice .surface canvas:active){cursor:grabbing!important}
   .hud{position:absolute;inset:14px 14px auto;pointer-events:none;color:white;font-size:1rem;font-weight:700;font-variant-numeric:tabular-nums}
@@ -529,48 +556,69 @@
   .events button{flex:0 0 auto;background:transparent;border-color:transparent;gap:9px}
   .events button[aria-pressed=true]{border-color:var(--lf-brand-edge);background:var(--lf-accent-wash)}
   .events time,.reduced{color:var(--lf-muted)}
+  @container(max-width:850px){
+    .identity h2,.leave span{display:none}
+    .play-film span{display:none}
+    .play-film svg{display:block}
+    .transport button.play-film{padding:7px;min-width:44px}
+  }
   @container(max-width:740px){
-    .identity img+h2{display:none}
-    .identity img{width:96px;height:50px}
+    .leave+.identity,.identity:has(+.branch){display:none}
+    .tools,.row{gap:5px}
     .camera{padding:0;border:none;position:relative;justify-content:center}
     .camera select{position:absolute;inset:0;width:44px;opacity:0}
     .camera:focus-within{outline:2px solid var(--lf-accent)}
-    .tools{gap:5px}header{min-height:60px}
-    footer{gap:10px;display:grid;grid-template-columns:auto auto;justify-content:space-between}
-    footer p{grid-row:2;grid-column:span 2;font-size:.94rem}
-    footer .row:last-child{justify-self:end}
-    .row{gap:5px}
-    button,button.accent{font-size:.875rem;padding:8px}
-    select{font-size:.875rem;padding:8px 29px 8px 10px}
+    .row button,.branch,.branch.accent{font-size:.875rem;padding:8px}
     .hud{font-size:.9rem;inset:8px 8px auto}.hud span{padding:6px 9px}
-    .transport{gap:4px}.transport select{max-width:101px;padding-inline:6px 21px;background-position:right 5px center}
-    .standalone .field :global(.scene-shell.practice .surface),.large .field :global(.scene-shell.practice .surface){height:calc(100dvh - 184px - env(safe-area-inset-bottom))}
-    .practice[data-mode=replay] .field :global(.scene-shell.practice .surface){height:calc(100dvh - 253px - env(safe-area-inset-bottom))}
-  }
-  @container(max-width:480px){
-    header:has(.branch){gap:5px}
-    .branch,.branch.accent{font-size:.875rem;min-height:44px;padding-inline:8px}
-    .identity:has(+.branch) img{width:74px}
-    .tools{flex-shrink:0}
+    button,select{font-size:.875rem}
     fieldset label{display:grid;gap:4px;justify-content:stretch}
     fieldset select{max-width:none;width:100%}
-  }
-  @container(max-width:365px){
-    .identity:has(+.branch){display:none}
-    .branch{margin-left:0}
-    footer{column-gap:4px}
-    footer .row button{padding-inline:6px}
+    header{min-height:52px;padding:2px 6px}
+    .identity img{width:96px;height:44px}
+    footer{min-height:52px;padding:4px 6px}
+    .review{padding:2px 6px 4px;gap:2px}
+    /* Keep live directions available to readers without moving the pitch between touches. */
+    footer p{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .field :global(.scene-shell.practice){border:0;border-radius:0}
     .transport{gap:3px}
-    .transport button{min-width:40px;padding-inline:6px}
-    .transport select{max-width:84px;font-size:.81rem;padding-inline:4px 17px;background-position:right 3px center}
+    .transport button{padding-inline:6px}
+    .transport select{max-width:90px;padding-inline:5px 18px;background-position:right 4px center}
+    .track{gap:7px}.scrub{min-width:0}
   }
+  @container(max-width:380px){
+    header:has(.branch),footer{gap:4px}
+    .branch span{display:none}
+    footer .row button{padding-inline:6px}
+    .tools{gap:3px}
+    .review{padding-inline:3px}
+    .transport select{max-width:76px;font-size:.81rem}
+  }
+  @container(max-width:335px){
+    .transport{gap:2px}
+    .transport button,.transport button.play-film{min-width:40px;padding-inline:4px}
+    .transport select{max-width:72px}
+    .row{gap:3px}
+    footer .row button{padding-inline:5px}
+    header,footer{padding-inline:3px}
+  }
+  @media(max-width:760px),(max-height:520px){.practice{--gutter:0px}}
+  /* In landscape, paint the stand behind the top row and the near touchline
+     behind the bottom row. Only the controls themselves intercept a touch. */
   @media(max-height:520px) and (orientation:landscape){
-    header,footer{min-height:49px;padding:2px 0}
+    .field{grid-row:1/4}
+    .practice[data-mode=replay] .field{grid-row:1/3}
+    .field :global(.scene-shell.practice){border:0;border-radius:0}
+    header,footer{position:relative;z-index:2;pointer-events:none;min-height:49px;padding:2px 9px}
+    header{background:linear-gradient(#000c,transparent)}
+    footer{background:linear-gradient(transparent,#000b)}
+    header button,.tools label,footer button{pointer-events:auto}
+    .hud{inset:51px 9px auto;font-size:.81rem}
+    .hud span{padding:4px 7px}
+    .result{bottom:51px}
+    article{inset:51px 6px auto auto;max-height:calc(100% - 104px)}
     .identity img{width:84px;height:44px}
-    footer{display:flex;gap:7px}footer p{display:none}
-    .standalone .field :global(.scene-shell.practice .surface),.large .field :global(.scene-shell.practice .surface){height:calc(100dvh - 106px);min-height:195px}
-    .review{gap:1px;padding:0}
-    .practice[data-mode=replay] .field :global(.scene-shell.practice .surface){height:calc(100dvh - 198px - env(safe-area-inset-bottom));min-height:120px}
+    .identity h2,footer p{display:none}
+    .review{gap:1px;padding:0 7px}
     .events{gap:4px}
     .events button{padding-inline:8px;gap:5px;font-size:.875rem}
     .events time{font-size:.8125rem}
@@ -580,7 +628,16 @@
       .track{gap:6px}
       .scrub{min-width:0}
       .events{grid-column:1/-1}
-      .practice[data-mode=replay] .field :global(.scene-shell.practice .surface){height:calc(100dvh - 162px - env(safe-area-inset-bottom))}
     }
   }
+  .large{--gutter:0px;max-width:none}
+  .practice.large .field{grid-row:1/4}
+  .large .field :global(.scene-shell.practice){border:0;border-radius:0}
+  .large header,.large footer,.large .review{position:relative;z-index:2;pointer-events:none;background:none;min-height:0;padding:7px}
+  .large button,.large select{pointer-events:auto}
+  .large header>:not(.tools),.large .tools>:not(:last-child),.large .row:last-child,.large footer p,
+  .large .row button+button,.large .events,.large .track,.large .transport>:not(.play-film){display:none}
+  .large .review{grid-template-columns:1fr}
+  .large .hud{inset:10px 68px auto 10px}
+  .large .result{bottom:61px}
 </style>
