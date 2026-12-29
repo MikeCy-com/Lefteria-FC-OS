@@ -401,6 +401,25 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       await assertRenderedDestination(page,role,'more');
       const directory = page.getByTestId('mobile-more-workspace');
       const search = page.getByTestId('mobile-directory-search');
+      const descriptions = directory.getByTestId('mobile-directory-descriptions');
+      const hints = directory.locator('.directory-entry small');
+      assert.equal(await descriptions.getAttribute('aria-pressed'), 'false');
+      assert.equal(await hints.count(), 0);
+      if (viewport.width < 1024) await descriptions.tap();
+      else await descriptions.press('Space');
+      assert.equal(await hints.count(), await directory.locator('.directory-entry').count());
+      assert.ok(await hints.evaluateAll(nodes => nodes.every(node =>
+        node.clientHeight >= 12 && node.scrollWidth <= node.clientWidth + 1 &&
+        node.closest('button')?.getAttribute('aria-describedby') === node.id)));
+      await search.fill('πρόγραμμα');
+      assert.equal(await descriptions.count(), 0);
+      await search.press('Escape');
+      assert.equal(await descriptions.getAttribute('aria-pressed'), 'true');
+      await descriptions.click();
+      await search.fill('πρόγραμμα');
+      await hints.first().waitFor();
+      await directory.getByTestId('mobile-directory-clear').click();
+      assert.equal(await hints.count(), 0);
       const createPost = directory.getByTestId('mobile-create-post');
       assert.equal(await createPost.count(), Number(role === 'player'), 'Only players have a contextual post action in the directory');
       if (role === 'player') {

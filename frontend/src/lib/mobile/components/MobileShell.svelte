@@ -3,7 +3,8 @@
   import type { Snippet } from 'svelte';
   import { ROLE_NAMES, TAB_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
   import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
-  import { guestSectionGroups, mobileSectionGroups, sectionLabelFor } from '../section-directory.ts';
+  import { guestSectionGroups, menuTaskMatches, mobileSectionGroups, sectionLabelFor } from '../section-directory.ts';
+  import ContextHint from '../../ui/ContextHint.svelte';
   import type { MobileRole, MobileTab } from '../navigation.ts';
   import type { UiAction } from './component-types.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -60,7 +61,16 @@
   const selectedPrimaryTab = $derived(guest ? (GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab)?'more':null) : contextualBottomTabFor(activeTab, role));
   const initial = $derived(userName.trim().slice(0, 1).toLocaleUpperCase('el-GR') || '?');
   const menuFilter = $derived(normalizedLabel(menuQuery));
-  const matches = $derived([...tabs, ...desktopTabs].filter(tab => normalizedLabel(menuLabel(tab)).includes(menuFilter)));
+  const matches = $derived.by(() => {
+    const direct = [...tabs, ...desktopTabs].filter(tab => normalizedLabel(menuLabel(tab)).includes(menuFilter));
+    if (guest || direct.length || !menuFilter) return direct;
+    return menuTaskMatches(role, [...tabs, ...desktopTabs], menuQuery);
+  });
+
+  function clearMenuSearch(button: HTMLButtonElement) {
+    menuQuery = '';
+    button.parentElement?.querySelector('input')?.focus({ preventScroll: true });
+  }
 
   function menuLabel(tab: MobileTab) {
     if (guest && tab === 'more') return 'Σύλλογος';
@@ -171,12 +181,21 @@
 {/snippet}
 
 {#snippet filterMenu(compact: boolean)}
-  <label class="menu-filter app-search-frame">
-    <MobileIcon name="search" size={17} />
-    <input type="search" autocomplete="off" placeholder="Βρες ενότητα" aria-label="Αναζήτηση στο μενού"
-      data-testid={compact ? 'drawer-menu-search' : 'rail-menu-search'} maxlength="60"
-      bind:value={menuQuery} onkeydown={filterKey} />
-  </label>
+  <div class="menu-search">
+    <div class="menu-filter app-search-frame">
+      <MobileIcon name="search" size={17} />
+      <input type="search" autocomplete="off" placeholder="Βρες ενότητα" aria-label="Αναζήτηση στο μενού"
+        data-testid={compact ? 'drawer-menu-search' : 'rail-menu-search'} maxlength="60"
+        bind:value={menuQuery} onkeydown={filterKey} />
+      {#if menuQuery}
+        <button type="button" class="menu-clear" aria-label="Καθαρισμός αναζήτησης"
+          onclick={event => clearMenuSearch(event.currentTarget)}><MobileIcon name="close" size={18}/></button>
+      {/if}
+    </div>
+    <ContextHint label="Αναζήτηση στο μενού" context={`${guest}:${role}:${activeTab}:${menuOpen}`}
+      text={guest ? 'Γράψε το όνομα μιας ενότητας. Με Enter ανοίγεις το μοναδικό αποτέλεσμα και με Esc καθαρίζεις την αναζήτηση.'
+        : 'Αναζήτησε ενότητα ή εργασία με μια λέξη. Με Enter ανοίγεις το μοναδικό αποτέλεσμα και με Esc καθαρίζεις την αναζήτηση.'}/>
+  </div>
   {#if menuFilter}
     <p class="filter-results" role="status">{matches.length ? `Αποτελέσματα: ${matches.length}` : 'Δεν βρέθηκε ενότητα.'}</p>
   {/if}
@@ -449,7 +468,12 @@
   .drawer-close { position:absolute; inset:calc(8px + env(safe-area-inset-top,0px)) 8px auto auto; }
   .rail-brand { display:grid; justify-items:center; gap:5px; padding:2px 6px 10px; text-align:center; font:700 var(--lf-workspace-section)/1.12 var(--lf-heading); overflow-wrap:anywhere; }
   .rail-brand img { object-fit:contain; }
-  .menu-filter { margin:0 0 6px; color:var(--lf-muted); }
+  .menu-search { display:flex; align-items:center; gap:4px; margin:0 0 6px; }
+  .menu-search :global(button.lf-hint-trigger) { width:44px; height:44px; }
+  .menu-search .menu-filter { flex:1; padding-inline-end:0; color:var(--lf-muted); }
+  .menu-filter input::-webkit-search-cancel-button { display:none; }
+  .menu-filter .menu-clear { display:grid; place-items:center; flex:none; width:44px; height:44px; margin:0; padding:0; border:0; background:transparent; color:var(--lf-muted); }
+  .menu-filter .menu-clear:hover { color:var(--lf-accent); }
   .menu-filter input { padding:0; border:none; background:none; color:var(--lf-text); font:500 16px/1.2 var(--lf-heading); }
   .menu-filter input::placeholder { color:var(--lf-muted); }
   .menu-filter input:focus-visible { outline:none; box-shadow:none; }
@@ -463,6 +487,7 @@
   .section-items button:not([aria-current]):hover:not(:disabled) { background:var(--lf-elevated); }
   .section-items button[aria-current='location'] { color:var(--lf-accent); }
   .section-items button[aria-current='page'] { background:var(--lf-accent); color:var(--lf-on-accent); }
+  .app-drawer .section-items button[aria-current] .nav-label { color:inherit; }
   .section-items .nav-label { white-space:normal; font-size:16px; }
   .section-items .nav-icon { flex:0 0 26px; }
   .skip-link { position:fixed; z-index:100; top:8px; left:12px; padding:10px 14px; transform:translateY(-150%); border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }

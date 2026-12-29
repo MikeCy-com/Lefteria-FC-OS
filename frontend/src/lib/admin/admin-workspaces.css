@@ -205,3 +205,97 @@
 }
 
 .admin-app [data-workspace-panel][hidden] {display:none!important}
+
+@media screen {
+  .admin-app .admin-content .admin-hint-row {
+    display:flex;
+    align-items:center;
+    gap:4px;
+    min-width:0;
+  }
+  .admin-app .admin-content .admin-hint-row > :is(h2,h3,p) {margin:0}
+  .admin-app .admin-content .admin-hint-row .lf-hint-trigger {
+    min-width:44px;
+    min-height:44px;
+  }
+
+  /* Same-page links are distinct from tabs that switch the working panel. */
+  .admin-app .admin-section-links {
+    display:flex;
+    flex-wrap:wrap;
+    gap:4px 12px;
+    align-items:center;
+    margin-block-end:6px;
+    border-bottom:1px solid var(--admin-line);
+  }
+  .admin-app .admin-section-links a {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:7px;
+    min-height:44px;
+    padding-inline:6px;
+    font:600 .9375rem/1.2 var(--admin-display);
+    color:var(--admin-text);
+    text-decoration:none;
+    border-radius:var(--admin-radius);
+  }
+  .admin-app .admin-section-links a::after {
+    content:'';
+    width:6px;
+    height:6px;
+    margin-top:-3px;
+    border:solid var(--admin-gold);
+    border-width:0 2px 2px 0;
+    transform:rotate(45deg);
+  }
+  .admin-app .admin-section-links a:hover {background:var(--admin-tint)}
+  .admin-app .admin-content .admin-pager:not(:empty) {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    flex-wrap:wrap;
+    margin-block-start:12px;
+    padding-block-start:10px;
+    border-block-start:1px solid var(--admin-line);
+    font-variant-numeric:tabular-nums;
+  }
+  .admin-app .admin-content .admin-pager > span {
+    order:-1;
+    margin-inline-end:auto;
+    color:var(--admin-muted);
+  }
+  .admin-app .admin-content .admin-pager > button {
+    min-height:44px;
+    min-width:0;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    text-wrap:balance;
+  }
+  .admin-app .admin-section-target {scroll-margin-block-start:calc(var(--admin-header-height) + 16px)}
+  .admin-app :is(.admin-section-target,.admin-section-links a):focus-visible {
+    outline:2px solid var(--admin-gold);
+    outline-offset:3px;
+  }
+
+  .admin-app .admin-content .admin-workspace-tabs {
+    align-items:stretch;
+    scroll-margin-block-start:calc(var(--admin-header-height) + 12px);
+  }
+  .admin-app .admin-content .admin-workspace-tabs > :is(a,button) {
+    min-height:44px;
+    text-wrap:balance;
+  }
+  .admin-app .admin-content .admin-workspace-tabs:not(.crm-workspace-tabs) > :is(a,button):is([aria-pressed=true],[aria-current=page]) {
+    background:var(--admin-gold);
+    color:var(--admin-ink);
+  }
+  @media (max-width:640px) {
+    .admin-app .admin-content .admin-pager > span {flex-basis:100%;text-align:center}
+    .admin-app .admin-content .admin-pager > button {flex:1 1 0;padding-inline:5px}
+    .admin-app .admin-section-links {gap:2px}
+    .admin-app .admin-section-links a {flex:1 0 auto;padding-inline:3px;font-size:.875rem}
+    .admin-app .admin-content .admin-workspace-tabs > :is(a,button) {flex-grow:1}
+  }
+}

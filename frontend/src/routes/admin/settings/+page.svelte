@@ -119,8 +119,11 @@
           </section>
         {/if}
         <section class="admin-panel" id="personal-settings" tabindex="-1">
-          <h2>Προφίλ & ασφάλεια</h2>
-          <p>Τα στοιχεία του δικού σας λογαριασμού δεν εμφανίζονται στον πίνακα εργασιών.</p>
+          <div class="personal-heading">
+            <h2>Προφίλ & ασφάλεια</h2>
+            <ContextHint label="Προφίλ & ασφάλεια" context={$auth.session?.user.id}
+              text="Τα στοιχεία του δικού σας λογαριασμού δεν εμφανίζονται στον πίνακα εργασιών."/>
+          </div>
           <a class="admin-settings-link" href="/admin/profile">Άνοιγμα προσωπικού προφίλ <span aria-hidden="true">↗</span></a>
         </section>
       </div>
@@ -142,6 +145,8 @@
   .admin-settings-grid .admin-panel:focus{outline:2px solid var(--admin-gold);outline-offset:3px}
 
   .admin-settings-grid h2{margin:0}
+  .personal-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .personal-heading :global(button.lf-hint-trigger){width:44px;height:44px}
   .admin-settings-grid p{margin:0;line-height:1.55;color:var(--admin-muted)}
   .admin-settings-grid .admin-settings-link{display:flex;align-items:center;justify-content:space-between;gap:12px;
     min-height:44px;padding:7px 3px;border-block-start:1px solid var(--admin-line);

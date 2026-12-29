@@ -113,3 +113,10 @@ export function filterSectionGroups(sections: readonly MobileSectionGroup[], que
 export function sectionDestinationCount(sections: readonly MobileSectionGroup[]): number {
   return sections.reduce((count, group) => count + group.tabs.length + Number(!!group.communityMessages), 0);
 }
+
+/** When no menu label matches, reuse the directory's vocabulary without adding destinations. */
+export function menuTaskMatches(role: MobileRole, visible: readonly MobileTab[], query: string): MobileTab[] {
+  const groups = filterSectionGroups(mobileSectionGroups(role), query, role);
+  const found = new Set(groups.flatMap(group => group.tabs));
+  return visible.filter(tab => found.has(tab));
+}
