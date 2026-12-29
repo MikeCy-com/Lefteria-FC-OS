@@ -592,7 +592,9 @@
     .publication a:hover .caption :global(svg), .publication a:focus-visible .caption :global(svg) { transform:translateX(3px); }
   }
   .feed-window.immersive{display:block;min-block-size:0;block-size:auto}
-  .immersive .feed-viewport{container-type:normal;margin-top:0}
+  /* The immersive window is a block, so its viewport needs the measured
+     stage height even when the non-immersive flex layout supports cqh. */
+  .immersive .feed-viewport.club-stage{container-type:normal;margin-top:0;block-size:var(--slide-height)}
   .immersive .feed-heading{margin:0 0 8px;align-items:center}
   .immersive .feed-heading h1{font-size:var(--lf-workspace-title)}
   .fan-feed:has(.immersive){width:min(100%,39rem)}

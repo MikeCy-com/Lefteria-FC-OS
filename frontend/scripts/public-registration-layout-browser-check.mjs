@@ -88,6 +88,11 @@ const fixture=createServer((req,res)=>{
   const json=(body,status=200)=>{
     res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(body));
   };
+  if(req.method==='GET' && url.pathname==='/api/public/website/pages' && [club,academy].includes(owner)){
+    assert.equal(req.headers.cookie,undefined);
+    assert.equal(req.headers.authorization,undefined);
+    return json([]);
+  }
   if(url.pathname==='/api/public/academy/registration' && req.method==='GET'){
     assert.equal(req.headers.cookie,undefined);
     assert.equal(req.headers.authorization,undefined);
