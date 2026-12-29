@@ -19,6 +19,8 @@
         android:label="FootVers" android:icon="@mipmap/footvers_launcher"
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!-- Live 3D is optional. The ordinary map and photo workflow stay available. -->
+        <meta-data android:name="com.google.ar.core" android:value="optional" />
         <!-- Initialize only after a signed-in fan explicitly saves an opt-in. -->
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" tools:node="remove" />
         <service android:name="com.google.firebase.messaging.FirebaseMessagingService" tools:node="remove" />

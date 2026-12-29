@@ -34,7 +34,7 @@ import java.util.function.BooleanSupplier;
 
 import javax.net.ssl.HttpsURLConnection;
 
-/** One deliberate three-frame contribution. The picker never accesses camera or location. */
+/** Local video preview and three-photo contributions have separate consent and lifetimes. */
 final class WorldScans {
     static final int PICK = 547;
     private static final String[] FORMATS = {"image/jpeg", "image/png", "image/heic", "image/heif"};
@@ -43,6 +43,8 @@ final class WorldScans {
     private volatile boolean cancelled;
     boolean picking;
     private boolean requesting, live;
+    private boolean requestingVideo, openingVideo;
+    private LiveScanController video;
     private ScanCamera camera;
     private Payload selection;
     private final List<TextView> details = new ArrayList<>();
@@ -111,6 +113,15 @@ final class WorldScans {
                 page.paragraph("Εδώ μπορείς να αποσύρεις εκκρεμείς λήψεις, ακόμη κι αν δεν έχεις πλέον πρόσβαση στον χάρτη.");
                 if (status.allowed) page.paragraph("Για νέα αποστολή επίλεξε «Σάρωση 4K» στον Χάρτη 3D.");
             } else if (status.allowed) {
+                if (status.canLocate) {
+                    page.paragraph("Δες την όψη μπροστά σου να σχηματίζεται σε 3D από ζωντανό βίντεο. Στη συσκευή σου, χωρίς εγγραφή ή αποστολή.");
+                    Button videoMode = page.action("Ζωντανή σάρωση 3D", () -> setupVideo(""));
+                    videoMode.setFilterTouchesWhenObscured(true);
+                    videoMode.setBackgroundColor(CommunityActivity.GOLD);
+                    videoMode.setTextColor(CommunityActivity.INK);
+                    page.fields.addView(videoMode, -1, -2);
+                    world.heading("Ξεχωριστή αποστολή 3 φωτογραφιών");
+                }
                 page.paragraph("Στείλε τρεις φωτογραφίες για ιδιωτικό έλεγχο. Η σκηνή δεν αλλάζει αυτόματα.");
                 if (status.canLocate) {
                     page.paragraph("Στην περιοχή του Τσιρείου μπορείς να τραβήξεις τρεις νέες λήψεις με GPS για ιδιωτική αντιστοίχιση 3D.");
@@ -183,8 +194,76 @@ final class WorldScans {
         requesting = false;
         if (!page.sameAccount()) { page.finish(); return; }
         // Permission results must never start capture or restore previous consent.
-        setupCamera(ScanCamera.permitted(page) ? "Οι άδειες δόθηκαν. Έλεγξε τις επιλογές πριν ξεκινήσεις."
-                : "Χρειάζονται και οι δύο άδειες. Δοκίμασε ξανά ή έλεγξε τις ρυθμίσεις της εφαρμογής.");
+        String message = ScanCamera.permitted(page) ? "Οι άδειες δόθηκαν. Έλεγξε τις επιλογές πριν ξεκινήσεις."
+                : "Χρειάζονται και οι δύο άδειες. Δοκίμασε ξανά ή έλεγξε τις ρυθμίσεις της εφαρμογής.";
+        boolean forVideo = requestingVideo;
+        requestingVideo = false;
+        if (forVideo) setupVideo(message);
+        else setupCamera(message);
+    }
+
+    private void permissions(boolean forVideo) {
+        Button permissions = page.action("Άδεια κάμερας και ακριβούς θέσης", () -> {
+            if (requesting || cancelled || !page.hasWindowFocus()) return;
+            requesting = true;
+            requestingVideo = forVideo;
+            try { ScanCamera.request(page); }
+            catch (RuntimeException unavailable) { permissionResult(); }
+        });
+        permissions.setFilterTouchesWhenObscured(true);
+        page.fields.addView(permissions, -1, -2);
+    }
+
+    long videoDeadline() throws Exception {
+        Status current = status();
+        check();
+        if (!current.canLocate || current.clock == null) return 0;
+        return current.clock.snapshotEnd() * 1_000_000L;
+    }
+
+    private void setupVideo(String message) {
+        if (cancelled || live || picking || requesting || openingVideo || video != null) return;
+        clearDetails();
+        page.fields.removeAllViews();
+        page.scroll.scrollTo(0, 0);
+        page.message(message);
+        world.heading("Ζωντανή σάρωση 3D · Τσίρειο");
+        page.paragraph("Η κάμερα δείχνει ζωντανά τα σημεία 3D. Το GPS ενημερώνει το κελί της κάμερας στον χάρτη. Το FootVers δεν καταγράφει βίντεο ή διαδρομή και δεν ανεβάζει λήψεις, θέσεις ή μοντέλα από αυτή τη λειτουργία.");
+        page.paragraph("Η κάμερα ανοίγει μόλις το GPS επιβεβαιώσει ακριβή θέση στο Τσίρειο. Το τοπικό μοντέλο διαγράφεται με τη διακοπή, την έξοδο ή μετά από 3 λεπτά. Ο δημόσιος χάρτης δεν αλλάζει.");
+        page.paragraph("Στάσου σε ασφαλές δημόσιο σημείο. Κίνησε αργά μόνο τη συσκευή. Απόφυγε πρόσωπα, παιδιά, πινακίδες και ιδιωτικούς χώρους.");
+        world.heading("Google Play Services for AR");
+        page.paragraph("Η λειτουργία χρησιμοποιεί τις Υπηρεσίες Google Play για AR (ARCore) της Google. Η συλλογή και η επεξεργασία δεδομένων από την Google διέπονται από την Πολιτική απορρήτου της Google.");
+        page.button("Πολιτική απορρήτου της Google", () -> {
+            String url = "https://policies.google.com/privacy?hl=el";
+            try { page.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+            catch (RuntimeException unavailable) { page.message(url); }
+        });
+        if (!ScanCamera.permitted(page)) permissions(true);
+        else {
+            CheckBox adult = consent("Είμαι ενήλικος και συναινώ στη ζωντανή σάρωση 3D με την κάμερα στη συσκευή μου.");
+            CheckBox position = consent("Επιτρέπω την ακριβή θέση GPS όσο είναι ανοιχτή η ζωντανή σάρωση.");
+            Button start = page.action("Έναρξη βίντεο 3D", () -> {
+                if (cancelled || openingVideo || video != null || !page.hasWindowFocus() ||
+                        !adult.isChecked() || !position.isChecked()) return;
+                if (!ScanCamera.permitted(page)) { setupVideo("Έλεγξε τις άδειες της εφαρμογής."); return; }
+                openingVideo = true;
+                page.run(this::videoDeadline, until -> {
+                    if (until <= SystemClock.elapsedRealtimeNanos() || !page.sameAccount() || !page.hasWindowFocus()) {
+                        stopCamera("Η πρόσβαση στη ζωντανή σάρωση δεν επιβεβαιώθηκε.");
+                        return;
+                    }
+                    video = new LiveScanController(page, this, until);
+                    openingVideo = false;
+                    video.open();
+                });
+            });
+            start.setEnabled(false);
+            start.setFilterTouchesWhenObscured(true);
+            adult.setOnCheckedChangeListener((box, on) -> start.setEnabled(on && position.isChecked()));
+            position.setOnCheckedChangeListener((box, on) -> start.setEnabled(on && adult.isChecked()));
+            page.fields.addView(start, -1, -2);
+        }
+        page.button("Επιστροφή στις σαρώσεις", this::reload);
     }
 
     private void setupCamera(String message) {
@@ -198,16 +277,8 @@ final class WorldScans {
         page.paragraph("Διάλεξε τρία ασφαλή σημεία σε απαλό τόξο γύρω από την ίδια όψη. Μην κοιτάς την οθόνη περπατώντας. Στάσου για κάθε λήψη, κράτησε ίδια κλίση και ύψος και άφησε πάνω από το μισό κάδρο κοινό.");
         page.paragraph("Το GPS λειτουργεί μόνο όσο η κάμερα είναι ανοιχτή. Κρατάμε τη θέση της κάμερας σε κάθε λήψη με ακρίβεια έως 10 μ. Δεν καταγράφουμε διαδρομή.");
         page.paragraph("Θα ελέγξεις τις τρεις φωτογραφίες πριν σταλούν. Η ιδιωτική αντιστοίχιση στον χάρτη είναι εκτίμηση. Οι λήψεις, οι θέσεις και το αποτέλεσμα διαγράφονται με την απόσυρση ή σε 24 ώρες.");
-        if (!ScanCamera.permitted(page)) {
-            Button permissions = page.action("Άδεια κάμερας και ακριβούς θέσης", () -> {
-                if (requesting || !page.hasWindowFocus()) return;
-                requesting = true;
-                try { ScanCamera.request(page); }
-                catch (RuntimeException unavailable) { permissionResult(); }
-            });
-            permissions.setFilterTouchesWhenObscured(true);
-            page.fields.addView(permissions, -1, -2);
-        } else {
+        if (!ScanCamera.permitted(page)) permissions(false);
+        else {
             CheckBox adult = consent("Είμαι ενήλικος και συναινώ στην ιδιωτική ανακατασκευή 3D.");
             CheckBox location = consent("Συναινώ στη χρήση της ακριβούς θέσης κάθε λήψης για αντιστοίχιση στον χάρτη του Τσιρείου.");
             Button start = page.action("Έναρξη σάρωσης", () -> {
@@ -242,7 +313,8 @@ final class WorldScans {
 
     void lostFocus() {
         clearDetails();
-        if (live) stopCamera("Η σάρωση έκλεισε και οι τοπικές λήψεις διαγράφηκαν.");
+        if (openingVideo || video != null) stopCamera("Η ζωντανή σάρωση έκλεισε και το μοντέλο διαγράφηκε.");
+        else if (live) stopCamera("Η σάρωση έκλεισε και οι τοπικές λήψεις διαγράφηκαν.");
     }
 
     void stopCamera(String reason) {
@@ -254,6 +326,10 @@ final class WorldScans {
     }
 
     boolean cameraError(Exception error) {
+        if (openingVideo || video != null) {
+            stopCamera("Η ζωντανή σάρωση δεν ήταν διαθέσιμη. Έλεγξε τη σύνδεση και τις άδειες.");
+            return true;
+        }
         if (!live || error instanceof ClubApi.Denied) return false;
         if (error instanceof ClubApi.Changed || error instanceof ClubApi.Limited)
             stopCamera("Έλεγξε τις εκκρεμείς λήψεις και το όριο αποστολών.");
@@ -452,6 +528,9 @@ final class WorldScans {
     void cancel() {
         clearDetails();
         cancelled = true;
+        openingVideo = false;
+        if (video != null) video.close();
+        video = null;
         live = false;
         if (camera != null) camera.close();
         camera = null;
