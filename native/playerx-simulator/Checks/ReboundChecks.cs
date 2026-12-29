@@ -39,6 +39,20 @@ internal static partial class Program
         Check(direct.Live.Event == Moment.Recovered && direct.Live.Ball.Equals(recovered.Ball) &&
               direct.Live.Keeper.Equals(recovered.Keeper) && direct.Live.Orientation == recovered.Orientation,
               "live recovery matches uninterrupted play after replay");
+        foreach (int delay in new[] { 0, 1 })
+        {
+            var rebound = new Session();
+            var deflected = KickAndWait(rebound,Kick.Shot,aim:diagonal);
+            Run(rebound,recovered.Tick - deflected.Tick + delay);
+            var before = KeeperPose.Sample(rebound.From,rebound.To,1);
+            Run(rebound,1,new Controls(default,action:Kick.Shot,aim:2.25f));
+            var after = KeeperPose.Sample(rebound.From,rebound.To,0);
+            Check(rebound.Live.Flying && before.Bank < -15 && !after.Held && before.Equals(after),
+                  $"number 11 shooting after {delay} ticks preserves the entire keeper pose");
+            Run(rebound,5);
+            Check(Math.Abs(KeeperAt(rebound).Bank) < 3 && !KeeperAt(rebound).Held,
+                  "first landing decays as the second shot travels");
+        }
         Run(s, 1);
         Check(s.Live.Event == Moment.Recovered && s.Live.Backswing == 0, "discard pass and shot taps made while loose");
         var second = KickAndWait(s, Kick.Shot, aim: 2.25f);

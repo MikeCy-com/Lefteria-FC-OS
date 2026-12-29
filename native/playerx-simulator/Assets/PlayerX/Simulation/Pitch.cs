@@ -76,6 +76,7 @@ namespace PlayerX.Simulation
         internal readonly KitMotion[] Kits = new KitMotion[Pitch.Count + 1];
         public KitMotion KitAt(int slot) => Kits[slot];
         public KeeperLanding Landing { get; internal set; }
+        public float KeeperVelocity { get; internal set; }
         internal readonly Duel[] Duels = new Duel[Pitch.Count];
         public Duel DuelAt(int slot) => Duels[slot];
         public GoalNet Net { get; internal set; }

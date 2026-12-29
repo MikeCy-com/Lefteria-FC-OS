@@ -16,6 +16,7 @@ namespace PlayerX.Simulation
             Array.Clear(f.Duels, 0, Pitch.Count);
             Array.Clear(f.Kits, 0, f.Kits.Length);
             f.Landing = default;
+            f.KeeperVelocity = 0;
             f.Tackler = -1;
             f.Net = default;
             f.Mark(Moment.Ready);

@@ -92,9 +92,12 @@ namespace PlayerX.Simulation
         private static void RecordPresentation(Frame previous, Frame current)
         {
             KitMotion.Record(previous,current);
+            current.KeeperVelocity = (current.Keeper.Y - previous.Keeper.Y) / Pitch.Step;
             bool released = current.Tick == current.EventTick &&
                             (current.Event == Moment.Parried || current.Event == Moment.Goal);
-            bool reset = current.Flying || current.Event == Moment.Saved || current.Tick - previous.Landing.Tick > SaveTicks;
+            // A second kick can happen before the keeper has even risen.
+            // Only a new impact or expiry supersedes that landing.
+            bool reset = current.Event == Moment.Saved || current.Tick - previous.Landing.Tick > SaveTicks;
             current.Landing = released ? new KeeperLanding(current) : reset ? default : previous.Landing;
         }
 

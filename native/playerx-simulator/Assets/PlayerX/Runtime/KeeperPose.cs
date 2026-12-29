@@ -26,7 +26,7 @@ namespace PlayerX.Practice
             bool held = b.Event == Moment.Saved;
             bool loose = b.Landing.Tick > 0;
             float seconds = (tick - (loose ? b.Landing.Tick : b.EventTick)) * Pitch.Step;
-            float shuffle = (b.Keeper.Y - a.Keeper.Y) / Pitch.Step;
+            float shuffle = Mix(a.KeeperVelocity,b.KeeperVelocity,t);
             bool contact = held || b.Event == Moment.Parried;
             bool reacting = !a.Flying || b.Tick - a.EventTick > Keeper.ReactionTicks;
             float weight = contact && reacting ? Smooth(1 + seconds / Pitch.Step) : 0;
@@ -63,7 +63,7 @@ namespace PlayerX.Practice
             float settle = tuck*(1-fall);
             Power = takeoff * (1 - rise*land) * (1 - settle);
             Landing = land;
-            Rise = rise;
+            Rise = land > 0 ? rise : 0;
             Bank = Mix(bank*(1-settle),rollSide * (83 - 80*rise),land);
             Lean = Mix(lean*(1-settle),rollSide * (87 - 80*rise),land);
             Hip = Mix(Mix(hip,.715f,settle),.269f + .412f*rise,land);
