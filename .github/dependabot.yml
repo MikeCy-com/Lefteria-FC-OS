@@ -1,0 +1,61 @@
+# Version-update proposals only. Security alerts/security updates are separate
+# repository settings. Every update still needs reviewed exact-head CI.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /frontend
+      - /tools/api-client
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      npm-compatible:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: nuget
+    directories:
+      - /backend/src/LefteriaFc.Api
+      - /backend/src/LefteriaFc.Application
+      - /backend/src/LefteriaFc.Domain
+      - /backend/src/LefteriaFc.Infrastructure
+      - /backend/tests/LefteriaFc.Identity.IntegrationTests
+      - /backend/tests/LefteriaFc.PolicyChecks
+      - /backend/tools/LefteriaFc.MobilePreview
+      - /backend/tools/LefteriaFc.RosterImport
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      nuget-compatible:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+  - package-ecosystem: docker
+    directories:
+      - /backend
+      - /frontend
+      - /ops/drill-video
+      - /ops/fan-video
+      - /ops/fan-moderation
+      - /deploy/production/images/proxy
+      - /deploy/production/images/postgres
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /deploy/preview
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+  - package-ecosystem: gradle
+    directory: /wear
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1

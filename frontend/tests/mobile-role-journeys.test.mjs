@@ -51,7 +51,7 @@ test('player search is confined to the loaded inbox and fan actions retain dedic
   for(const surface of ['directory','desktop']){
     const groups=mobileSectionGroups('fan',surface);
     for(const tab of ['traininghub','hub']){
-      assert.deepEqual(groups.filter(group=>group.tabs.includes(tab)).map(group=>group.id),['learning']);
+      assert.deepEqual(groups.filter(group=>group.tabs.includes(tab)).map(group=>group.id),tab==='traininghub'?['learning']:[]);
       assert.equal(games.includes("openTab('"+tab+"')"),false);
     }
   }

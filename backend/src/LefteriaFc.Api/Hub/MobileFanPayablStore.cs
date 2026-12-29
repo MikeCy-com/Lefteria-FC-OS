@@ -99,6 +99,25 @@ public sealed class MobileFanPayablStore(
         catch(PostgresException){throw Unavailable();}
     }
 
+    public async Task<bool> PlayerXCheckoutAvailableAsync(CancellationToken ct)
+    {
+        if (configuration["PlayerX:Enabled"] != "true" || !gateway.Available ||
+            !PayablOptions.Safe(options.Value) || !TrainingHubAvailability.CanOfferFanTrack(configuration, "player"))
+            return false;
+        try
+        {
+            await database.Database.OpenConnectionAsync(ct);
+            try
+            {
+                await using var cmd = new NpgsqlCommand("SELECT hub.playerx_checkout_enabled()",
+                    (NpgsqlConnection)database.Database.GetDbConnection());
+                return await cmd.ExecuteScalarAsync(ct) is true;
+            }
+            finally { await database.Database.CloseConnectionAsync(); }
+        }
+        catch (NpgsqlException) { return false; }
+    }
+
     public async Task<MobileFanHubCheckout> StartAsync(
         MobileSession actor,MobileFanHubStartBody body,string sourceIp,CancellationToken ct)
     {
@@ -113,6 +132,10 @@ public sealed class MobileFanPayablStore(
         Check(actor,body.OrganizationId);
         if(!TrainingHubAvailability.CanOfferFanTrack(configuration,body.Track) ||
            !gateway.Available || !PayablOptions.Safe(options.Value))
+            throw Unavailable();
+        // A pre-existing club checkout must respect the same switch after cutover.
+        if (body.Track == "player" && body.OrganizationId == "lefteria_fc_academy" &&
+            configuration["PlayerX:Enabled"] == "true" && !await PlayerXCheckoutAvailableAsync(ct))
             throw Unavailable();
         var paymentId=Guid.NewGuid();
         var nonce=WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));

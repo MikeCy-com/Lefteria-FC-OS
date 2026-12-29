@@ -31,7 +31,18 @@
         <ul>{#each methodologySources as source}<li><a href={source.href}>{source.title}</a></li>{/each}</ul>
       </ContextHint>
     </div>
-    <section class="panel" aria-labelledby="age-title"><h2 id="age-title">Επιλέξτε ηλικιακή ομάδα</h2>
+    <nav class="admin-section-links" aria-label="Ενότητες μεθοδολογίας">
+     <a href="#age-title">Ηλικίες</a>
+     <a href="#compare">Σύγκριση</a>
+     <a href="#principles">Αρχές</a>
+     <a href="#practice">Εφαρμογή</a>
+    </nav>
+    <section class="panel" aria-labelledby="age-title">
+     <div class="admin-hint-row">
+       <h2 class="admin-section-target" id="age-title" tabindex="-1">Επιλέξτε ηλικιακή ομάδα</h2>
+       <ContextHint label="Επιλογή ηλικιακής ομάδας" context={$auth.session.user.id}
+         text="Η ηλικία είναι αφετηρία, όχι αξιολόγηση ικανότητας. Στα όρια δύο ομάδων, προσαρμόστε τη δυσκολία στην ετοιμότητα των παιδιών."/>
+     </div>
      <div class="ages" role="group" aria-label="Ηλικιακή ομάδα">{#each methodologyAges as item}<button type="button" aria-pressed={age===item} onclick={()=>age=item} data-testid={'methodology-age-'+item}>{item}</button>{/each}</div>
      <div class="method-heading"><div><p class="eyebrow">{selected.age} · {selected.source}</p><h3 data-testid="methodology-method">{selected.method}</h3><p>{selected.purpose}</p></div>
        {#if selected.duration}<strong class="total" data-testid="methodology-total">{selected.duration.reduce((a,b)=>a+b,0)}′</strong>{/if}</div>
@@ -43,14 +54,13 @@
      <p class="note">Οι χρόνοι είναι επιλογή της Ακαδημίας, όχι κανονισμός της FIFA. Για U14–U18 δεν έχει οριστεί σταθερή διάρκεια. Προσαρμόζουμε ένταση, χώρο, αριθμούς και διαλείμματα· δεν συνεχίζουμε άσκηση όταν δεν είναι ασφαλής.</p>
      <div class="guided"><div><h4>Ερώτηση καθοδήγησης</h4><p>{selected.question}</p></div><div><h4>Τι παρατηρούμε</h4><p>{selected.observe}</p></div></div>
     </section>
-    <section class="panel"><h2>Πώς, πότε και γιατί</h2>
+    <section class="panel"><h2 class="admin-section-target" id="compare" tabindex="-1">Πώς, πότε και γιατί</h2>
      <div class="table-wrap"><table><thead><tr><th>Ομάδα</th><th>Μέθοδος</th><th>Έναρξη / εξάσκηση / παιχνίδι</th></tr></thead><tbody>
       {#each coachingMethods as method}<tr><th scope="row">{method.age}</th><td>{method.method}</td><td>{method.duration?method.duration.map(n=>n+'′').join(' / '):'Προσαρμόζεται στον στόχο και το φορτίο'}</td></tr>{/each}
      </tbody></table></div>
-     <p>Η ηλικία είναι αφετηρία, όχι αξιολόγηση ικανότητας. Στα όρια των ηλικιακών ζωνών επιλέγουμε την κατάλληλη πολυπλοκότητα με βάση την πραγματική ετοιμότητα.</p>
     </section>
-    <section class="panel"><h2>Έξι αρχές σε κάθε προπόνηση</h2><div class="principles">{#each coachingPrinciples as principle,i}<article><span class="number">{i+1}</span><div><h3>{principle.title}</h3><p>{principle.body}</p></div></article>{/each}</div></section>
-    <section class="panel"><h2>Πρακτική εφαρμογή από τον προπονητή</h2>
+    <section class="panel"><h2 class="admin-section-target" id="principles" tabindex="-1">Έξι αρχές σε κάθε προπόνηση</h2><div class="principles">{#each coachingPrinciples as principle,i}<article><span class="number">{i+1}</span><div><h3>{principle.title}</h3><p>{principle.body}</p></div></article>{/each}</div></section>
+    <section class="panel"><h2 class="admin-section-target" id="practice" tabindex="-1">Πρακτική εφαρμογή από τον προπονητή</h2>
      <ol class="workflow"><li><strong>Πριν:</strong> επιλέξτε στόχο, ηλικία, μέγεθος ομάδων και γήπεδο. Προβλέψτε νερό, αλλαγές, κατάλληλα σημεία έναρξης και πιο εύκολη/δύσκολη εκδοχή.</li>
      <li><strong>Στην έναρξη:</strong> παρατηρήστε ποια δυσκολία εμφανίζεται στο παιχνίδι. Μία μικρή ερώτηση μπορεί να κατευθύνει την προσοχή.</li>
      <li><strong>Στην εξάσκηση:</strong> σύντομη επίδειξη, πολλές δοκιμές, προοδευτική δυσκολία. Αν η ποιότητα χαθεί, μειώστε την πίεση ή διευρύνετε τον χώρο.</li>
@@ -70,7 +80,8 @@
  .methodology{display:grid;gap:12px;min-width:0;max-width:100%;color:var(--admin-text)}
  .methodology h2,.methodology h3,.methodology h4,.methodology p{margin:0}.methodology p{line-height:1.55}
  .eyebrow,.note,small{font-size:.8rem;color:var(--admin-muted)}.eyebrow{font-weight:700;letter-spacing:.035em}
- .method-nav,.ages{display:flex;flex-wrap:wrap;gap:8px}.method-nav a{min-width:0;text-align:center}.ages button{flex:1 1 44px}.ages button{min-height:44px;min-width:44px;padding:8px;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-soft);color:var(--admin-text);font:inherit;cursor:pointer}
+ .method-nav,.ages{display:flex;flex-wrap:wrap;gap:8px}.method-nav a{min-width:0;text-align:center}.ages{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:4px}.ages button{min-height:44px;min-width:44px;padding:8px 0;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-soft);color:var(--admin-text);font:inherit;cursor:pointer}
+ @media(max-width:415px){.ages{grid-template-columns:repeat(4,minmax(0,1fr))}}
  .ages button[aria-pressed=true]{background:var(--admin-gold);color:#141414;font-weight:700}.panel{display:grid;gap:12px;padding:12px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);min-width:0}
  .method-heading{display:flex;gap:16px;justify-content:space-between;align-items:flex-start}.method-heading>div{min-width:0}.total{font-size:2rem;color:var(--admin-accent);white-space:nowrap}
  .phases,.principles,.guided{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.phases article,.guided>div{min-width:0;display:grid;gap:8px;padding:14px;background:var(--admin-soft);border-radius:8px}.phases strong{font-size:1.6rem;color:var(--admin-accent)}

@@ -14,11 +14,14 @@ import { chromium } from 'playwright';
 import { ADMIN_ROLE_NAMES } from '../src/lib/admin/permissions.ts';
 import { assertClubTypefaces } from './club-typeface-browser-check.mjs';
 import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
+import { verifyPosTerminalSms } from './pos-terminal-sms-browser-check.mjs';
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
 import { verifyAdminCoachingOrganization } from './admin-coaching-organization-browser-check.mjs';
+import { verifyCoachPhotoRefresh } from './admin-coach-photo-browser-check.mjs';
 import { verifyAdminFacilityDirectory } from './admin-facility-directory-browser-check.mjs';
 import { verifyAdminClubMedia } from './admin-club-media-browser-check.mjs';
 import { verifyAdminPosProductMedia } from './admin-pos-product-media-browser-check.mjs';
+import { verifyAdminShopImages } from './admin-shop-images-browser-check.mjs';
 import { verifyDrillGraphics } from './drill-graphics-browser-check.mjs';
 import { resolveVisualAuditScope, assertDrillGraphicsCoverage } from './ui-visual-audit-scope.mjs';
 import { educationalCatalog } from '../src/lib/mobile/training-achievements.ts';
@@ -59,6 +62,18 @@ const viewports = [
   { name:'reference', width:1672, height:941 },
   { name:'4k', width:3840, height:2160 }
 ];
+// Independent pixel expectations for the three native title roles in
+// public-section-type.css. Keep role assignment tied to the audited routes.
+function nativeTitleSize(name, width) {
+  if (['home','first-team','academy'].includes(name))
+    return width <= 767 ? Math.min(64, Math.max(32, .1025 * width))
+      : Math.min(92, Math.max(46, .05 * width));
+  if (['team-schedule','team-roster-unavailable','news','news-academy','shop','potm-unavailable',
+       'academy-groups-unavailable','academy-philosophy','about','contact'].includes(name))
+    return Math.min(72, Math.max(36, 24 + .028 * width));
+  return Math.min(56, Math.max(32, 24 + .019 * width));
+}
+
 const routeFilter = process.env.LEFTERIA_UI_ROUTE_FILTER?.trim();
 const viewportFilter = process.env.LEFTERIA_UI_VIEWPORT_FILTER?.trim();
 const skipScreenshots = process.env.LEFTERIA_UI_SKIP_SCREENSHOTS === '1';
@@ -133,6 +148,7 @@ async function verifyPublishedThemeControls(browser, base) {
         legacyButtonRadius:style(sampleLegacyButton).borderTopLeftRadius,
         nativeInputRadius:style(sampleInput).borderTopLeftRadius,
         sectionSize:style(sectionTitle).fontSize,sectionFamily:style(sectionTitle).fontFamily,
+        sectionWeight:style(sectionTitle).fontWeight,sectionLine:parseFloat(style(sectionTitle).lineHeight),
         h2Size:style(headingTwo).fontSize,h2Family:style(headingTwo).fontFamily,
         paragraphSize:style(paragraph).fontSize,paragraphFamily:style(paragraph).fontFamily,
         navigationSize:style(navigation).fontSize,navigationFamily:style(navigation).fontFamily,
@@ -163,8 +179,10 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.equal(computed.nativeInputRadius,'16px','Native inputs must inherit global control radius');
     assert.equal(computed.h2Size,'33px','Published H2 role applies to the fixture card');
     assert.match(computed.h2Family,/Georgia/,'Published H2 font family must override original');
-    assert.equal(computed.sectionSize,'19px','Section titles share the desktop voting hierarchy');
-    assert.match(computed.sectionFamily,/Fira Sans Extra Condensed/);
+    assert.equal(computed.sectionSize,'33px','Published H2 size must also control section titles');
+    assert.match(computed.sectionFamily,/Georgia/);
+    assert.equal(computed.sectionWeight,'600');
+    assert.ok(Math.abs(computed.sectionLine - 33 * 1.35) < .1, 'Published H2 line height must control section titles');
     assert.equal(computed.paragraphSize,'17px','Published paragraph size must override original');
     assert.match(computed.paragraphFamily,/Georgia/,'Published paragraph family must override original');
     assert.equal(computed.navigationSize,'16px','Published navigation size must override original');
@@ -365,159 +383,38 @@ async function verifyPublicNavigation(browser, base) {
 
 async function verifyAppInstall(browser, base, artifacts) {
   const checks = [];
-  const context = await browser.newContext({ viewport:{width:390,height:844}, reducedMotion:'reduce', locale:'el-GR' });
-  try {
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.goto(base + '/', { waitUntil:'domcontentloaded' });
-    // Registration is performed by the root onMount: wait for hydration, not a timer.
-    await page.waitForFunction(async () => !!await navigator.serviceWorker.getRegistration('/'));
-    await page.getByTestId('consent-decline').click();
-    await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
-    assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site does not offer installation');
-    await page.goto(base + '/app/login', {waitUntil:'domcontentloaded'});
-    await page.getByTestId('mobile-login-os-install').waitFor();
-    const install = page.getByTestId('official-app-install');
-    await install.waitFor();
-    await page.evaluate(() => {
-      document.body.style.setProperty('overflow', 'auto', 'important');
-      document.body.style.setProperty('padding-right', '7px');
-    });
-    const original = await page.evaluate(() => ({
-      overflow:document.body.style.getPropertyValue('overflow'),
-      priority:document.body.style.getPropertyPriority('overflow'),
-      padding:document.body.style.getPropertyValue('padding-right')
-    }));
-    await install.click();
-    const dialog = page.getByRole('dialog', { name:'Η επίσημη εφαρμογή Λευτεριά FC' });
-    await dialog.waitFor({state:'visible'});
-    assert.equal(await dialog.getByRole('link', { name:'Συνέχεια στην εφαρμογή →' }).getAttribute('href'), '/app');
-    assert.equal(await page.evaluate(() => document.body.style.overflow), 'hidden');
-    await page.screenshot({path:path.join(artifacts,'app-install-help-phone.png'),fullPage:true});
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({state:'hidden'});
-    await page.waitForFunction(() => document.body.style.overflow === 'auto');
-    assert.deepEqual(await page.evaluate(() => ({
-      overflow:document.body.style.getPropertyValue('overflow'),
-      priority:document.body.style.getPropertyPriority('overflow'),
-      padding:document.body.style.getPropertyValue('padding-right')
-    })), original);
-    assert.equal(await install.evaluate(element => document.activeElement === element), true);
-    checks.push('unsupported browser guidance, app link, Escape, focus and scroll restoration');
-
-    await install.click();
-    await dialog.getByRole('button', { name:'Κλείσιμο οδηγιών εγκατάστασης' }).click();
-    await dialog.waitFor({state:'hidden'});
-    await page.waitForFunction(() => document.body.style.overflow === 'auto');
-    assert.equal(await install.evaluate(element => document.activeElement === element), true);
-    checks.push('explicit close restores focus and scroll');
-
-    const prevented = await page.evaluate(() => {
-      window.installPromptCalls = 0;
-      const event = new Event('beforeinstallprompt', {cancelable:true});
-      event.prompt = () => { window.installPromptCalls++; return Promise.resolve(); };
-      event.userChoice = Promise.resolve({outcome:'dismissed'});
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
-    });
-    assert.equal(prevented, true);
-    await install.click();
-    await page.waitForFunction(() => !document.querySelector('[data-testid="official-app-install"]').disabled);
-    assert.equal(await page.evaluate(() => window.installPromptCalls), 1);
-    assert.equal(await dialog.isVisible(), false);
-    await install.click();
-    await dialog.waitFor({state:'visible'});
-    assert.equal(await page.evaluate(() => window.installPromptCalls), 1);
-    await page.keyboard.press('Escape');
-    checks.push('single-use native prompt from button gesture with dismissed fallback');
-
-    await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
-    const opened = page.getByTestId('official-app-open');
-    await opened.waitFor();
-    assert.equal(await opened.getAttribute('href'), '/app');
-    assert.equal(await install.count(), 0);
-    checks.push('installed state opens the existing app');
-
-    const manifestResponse = await context.request.get(base + '/manifest.webmanifest');
-    assert.equal(manifestResponse.status(), 200);
-    assert.match(manifestResponse.headers()['content-type'] ?? '', /application\/(?:manifest\+json|json)/);
-    const manifest = await manifestResponse.json();
-    assert.equal(manifest.start_url, '/app'); assert.equal(manifest.scope, '/');
-    assert.equal(manifest.id,'/lefteria-fc-os');
-    assert.ok(manifest.icons.some(icon => icon.sizes==='192x192' && new URL(icon.src,base).pathname==='/os/crest-192.png'));
-    assert.ok(manifest.icons.some(icon => icon.sizes==='512x512' && new URL(icon.src,base).pathname==='/os/crest-512.png'));
-    const worker = await context.request.get(base + '/app-service-worker.js');
-    assert.equal(worker.status(), 200);
-    assert.match(worker.headers()['content-type'] ?? '', /(?:text|application)\/javascript/);
-    const icon = manifest.icons.find(item => item.sizes === 'any');
-    assert.ok(icon);
-    const iconResponse = await context.request.get(base + icon.src);
-    assert.equal(iconResponse.status(), 200);
-    assert.match(iconResponse.headers()['content-type'] ?? '', /image\/svg\+xml/);
-    assert.equal(await page.evaluate(async src => {
-      const image = new Image(); image.src = src; await image.decode();
-      return image.naturalWidth >= 512 && image.naturalHeight >= 512;
-    }, icon.src), true);
-    checks.push('manifest, worker MIME types and decoded installation icon');
-    assert.deepEqual(errors, [], 'Install page browser errors');
-  } finally { await context.close(); }
-
-  const apple = await browser.newContext({
-    viewport:{width:390,height:844},
-    userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
-    isMobile:true, hasTouch:true, reducedMotion:'reduce'
-  });
-  try {
-    const page = await apple.newPage();
-    await page.goto(base + '/', { waitUntil:'domcontentloaded' });
-    await page.waitForFunction(async () => !!await navigator.serviceWorker.getRegistration('/'));
-    await page.getByTestId('consent-decline').click();
-    await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
-    assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site does not offer installation');
-    await page.goto(base + '/app/login', {waitUntil:'domcontentloaded'});
-    await page.getByTestId('mobile-login-os-install').waitFor();
-    await page.getByTestId('official-app-install').click();
-    const dialog = page.getByRole('dialog', {name:'Η επίσημη εφαρμογή Λευτεριά FC'});
-    await dialog.waitFor({state:'visible'});
-    assert.match(await dialog.innerText(), /Safari/);
-    assert.match(await dialog.innerText(), /Προσθήκη στην οθόνη Αφετηρίας/);
-    await page.screenshot({path:path.join(artifacts,'app-install-ios-guidance.png'),fullPage:true});
-    assert.equal(await page.getByTestId('official-android-apk').count(), 0);
-    checks.push('iPhone browser guidance without offering an Android APK');
-  } finally { await apple.close(); }
-
-  const android = await browser.newContext({
-    viewport:{width:390,height:844}, isMobile:true, hasTouch:true,
-    userAgent:'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'
-  });
-  try {
-    let officialRequests = 0;
-    // Never contact production during this check, even if the UI regresses.
-    await android.route('https://lefteriafc.cy/**', route => { officialRequests++; return route.abort(); });
-    const page = await android.newPage();
-    await page.goto(base + '/', {waitUntil:'domcontentloaded'});
-    await page.waitForFunction(async () => !!await navigator.serviceWorker.getRegistration('/'));
-    await page.getByTestId('consent-decline').click();
-    await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
-    assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site does not offer installation');
-    await page.goto(base + '/app/login', {waitUntil:'domcontentloaded'});
-    await page.getByTestId('mobile-login-os-install').waitFor();
-    await page.evaluate(() => {
-      window.installPromptCalls = 0;
-      const event = new Event('beforeinstallprompt', {cancelable:true});
-      event.prompt = () => { window.installPromptCalls++; return Promise.resolve(); };
-      event.userChoice = Promise.resolve({outcome:'dismissed'});
-      window.dispatchEvent(event);
-    });
-    await page.getByTestId('official-app-install').click();
-    await page.waitForFunction(() => !document.querySelector('[data-testid="official-app-install"]').disabled);
-    assert.equal(await page.evaluate(() => window.installPromptCalls), 1);
-    assert.equal(await page.getByTestId('official-android-apk').count(), 0);
-    assert.equal(officialRequests, 0);
-    await page.screenshot({path:path.join(artifacts,'app-install-android-os.png'),fullPage:true});
-    checks.push('Android prompts native installation of current OS app without legacy APK or production requests');
-  } finally { await android.close(); }
+  for(const [name,width,agent] of [
+    ['android',390,'Mozilla/5.0 (Linux; Android 15)'],
+    ['ios',390,'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'],
+    ['desktop',1440,'Mozilla/5.0 (X11; Linux x86_64)']
+  ]){
+    const context=await browser.newContext({viewport:{width,height:844},userAgent:agent,locale:'el-GR'});
+    try{
+      const page=await context.newPage();
+      await page.goto(base+'/app/login',{waitUntil:'domcontentloaded'});
+      const entry=page.getByTestId('official-app-open');
+      await entry.waitFor();
+      assert.equal(await entry.getAttribute('href'),'/app/open');
+      assert.equal(await page.getByTestId('official-app-install').count(),0);
+      assert.equal(await page.locator('link[rel="manifest"],meta[name="apple-mobile-web-app-capable"]').count(),0);
+      assert.equal(await page.getByTestId('official-android-apk').count(),0);
+      await page.evaluate(()=>{
+        window.installPromptCalls=0;
+        const prompt=Object.assign(new Event('beforeinstallprompt',{cancelable:true}),{
+          prompt(){window.installPromptCalls++;return Promise.resolve();},
+          userChoice:Promise.resolve({outcome:'accepted'})
+        });
+        window.dispatchEvent(prompt);
+      });
+      assert.equal(await page.evaluate(()=>window.installPromptCalls),0);
+      await page.screenshot({path:path.join(artifacts,'app-native-'+name+'.png'),fullPage:true});
+      await entry.click();
+      await page.waitForURL(base+'/app/open');
+      await page.getByRole('link',{name:'Συνέχεια στον ιστό'}).waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      checks.push(name+' uses the OS app link with a web fallback and no PWA install prompt');
+    }finally{await context.close();}
+  }
 
   const installed = await browser.newContext({viewport:{width:1440,height:900},locale:'el-GR'});
   try {
@@ -536,12 +433,12 @@ async function verifyAppInstall(browser, base, artifacts) {
       const response=await page.goto(base+pathname,{waitUntil:'domcontentloaded'});
       assert.equal(response?.status(),200);
       assert.equal(new URL(page.url()).pathname,pathname);
-      assert.deepEqual(await page.locator('head link[rel="manifest"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href'))),[href]);
-      assert.deepEqual(await page.locator('head meta[name="apple-mobile-web-app-title"]').evaluateAll(nodes=>nodes.map(node=>node.content)),[appleTitle]);
+      assert.deepEqual(await page.locator('head link[rel="manifest"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href'))),href?[href]:[]);
+      assert.deepEqual(await page.locator('head meta[name="apple-mobile-web-app-title"]').evaluateAll(nodes=>nodes.map(node=>node.content)),appleTitle?[appleTitle]:[]);
     };
-    await checkIdentity('/','/manifest.webmanifest','ΛΕΥΤΕΡΙΑ FC');
+    await checkIdentity('/',null,null);
     assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site still does not offer installation');
-    await checkIdentity('/app','/manifest.webmanifest','ΛΕΥΤΕΡΙΑ FC');
+    await checkIdentity('/app',null,null);
     await checkIdentity('/admin/pos/terminal','/pos.webmanifest','ΛΕΥΤΕΡΙΑ POS');
     await page.getByTestId('admin-pos-cashier-shifts').waitFor();
     for(const [href,id,start,scope,name,short] of [
@@ -560,7 +457,7 @@ async function verifyAppInstall(browser, base, artifacts) {
     const official=await installed.request.get(base+'/club/app-icon.svg');
     assert.equal(official.status(),200);
     assert.equal(await svg.text(),await official.text(),'the old launcher URL must serve the official crest');
-    checks.push('Unchanged public/app and synthetic cashier POS manifest identity with Greek installed display names');
+    checks.push('Only the POS terminal advertises a manifest. Retired OS artwork stays available for old installs.');
   } finally { await installed.close(); }
 
   return checks;
@@ -1463,18 +1360,23 @@ async function checkAdminTitle(title) {
     // Check that label's text and fit as well as the semantic heading's size.
     const repeated = el.matches('.admin-workspace[data-admin-location] h1.admin-repeat-title') &&
       matchMedia('(min-width:1024px)').matches;
+    const school = el.matches('.hub-editor.school #px-heading');
+    const footVers = el.matches('[data-testid="footvers-admin"] .heading h1');
     const displayed = repeated ? document.querySelector('[data-testid="admin-current-location"]') : el;
     const rect = displayed?.getBoundingClientRect();
     return {
       label:el.textContent, size:parseFloat(style.fontSize), line:parseFloat(style.lineHeight),
-      expected:Math.max(1.25*root,Math.min(1.5*root,1.0625*root+.006*innerWidth)),
+      expected:school ? Math.max(1.7*root,Math.min(2.35*root,.028*innerWidth)) : footVers ? Math.max(1.75*root,Math.min(2.5*root,.04*innerWidth))
+        : Math.max(1.25*root,Math.min(1.5*root,1.0625*root+.006*innerWidth)),
+      school,footVers,
       matches:!repeated || (el.offsetWidth===1 && displayed?.textContent.trim()===el.textContent.trim()),
       fits:rect && rect.width>1 && rect.height>1 && rect.left >= -1 && rect.right <= innerWidth+1 &&
         displayed.scrollWidth <= displayed.clientWidth+1 && displayed.scrollHeight <= displayed.clientHeight+1
     };
   });
   assert.ok(metrics.matches && Math.abs(metrics.size - metrics.expected)<.1 &&
-    metrics.line >= metrics.size*1.15 && metrics.fits, JSON.stringify(metrics));
+    (metrics.school ? Math.abs(metrics.line - metrics.size*1.12)<.1 : metrics.footVers ? Math.abs(metrics.line - metrics.size*1.1)<.1 : metrics.line >= metrics.size*1.15) &&
+    metrics.fits, JSON.stringify(metrics));
   return metrics.size;
 }
 
@@ -1486,6 +1388,13 @@ async function verifyAdminRoleHeadings(browser, base, session, artifacts) {
     await page.route('**/api/admin/**',route => {
       const {pathname} = new URL(route.request().url());
       if (pathname === '/api/admin/auth/me') return route.fulfill({json:actor});
+      if (actor.user.role === 'footvers_manager' && route.request().method() === 'GET') {
+        if (pathname === '/api/admin/footvers/settings') return route.fulfill({json:{
+          revision:1,registration:false,posts:false,stories:false,messages:false,ads:false,
+          paid_listings:false,meetups:false,presence:false,alerts:false
+        }});
+        if (pathname === '/api/admin/footvers/world') return route.fulfill({json:{businesses:[],payment_status:'missing'}});
+      }
       if (pathname.startsWith('/api/admin/academy/office/')) {
         officeReads++;
         return route.fulfill({json:[]});
@@ -1496,18 +1405,39 @@ async function verifyAdminRoleHeadings(browser, base, session, artifacts) {
       return route.fulfill({status:503,json:{code:'isolated_backend_unavailable'}});
     });
     for (const role of Object.keys(ADMIN_ROLE_NAMES)) {
-      const permissions = role === 'super_admin' ? ['*:*'] : role === 'manager' ? ['academy:read'] : [];
-      actor = {...session,user:{...session.user,role,permissions}};
+      const school = role === 'school_manager';
+      const footVers = role === 'footvers_manager';
+      const permissions = role === 'super_admin' ? ['*:*'] : role === 'manager' ? ['academy:read']
+        : school ? ['playerx:read','playerx:write'] : footVers ? ['footvers:manage'] : [];
+      const organizations = school ? session.user.organizations.filter(org=>org.id==='lefteria_fc_academy')
+        : footVers ? session.user.organizations.filter(org=>org.id==='lefteria_fc')
+        : session.user.organizations;
+      actor = {...session,user:{...session.user,role,permissions,organizations}};
       await page.goto(base+'/admin',{waitUntil:'domcontentloaded'});
-      const dashboard = page.getByTestId('admin-dashboard-heading').locator('h1');
+      // This role opens its own console and must never render the club dashboard.
+      const dashboard = school ? page.locator('#px-heading') : page.getByTestId(footVers ? 'footvers-admin' : 'admin-dashboard-heading').locator('h1');
+      if (school) {
+        await page.waitForURL(url=>url.pathname==='/admin/playerx');
+        assert.equal(await dashboard.innerText(),'Επισκόπηση');
+        assert.equal(await page.getByTestId('admin-dashboard-heading').count(),0);
+      }
+      if (footVers) {
+        await page.waitForURL(base+'/footvers-admin');
+        await page.getByTestId('footvers-admin').locator('.cards a[href="?section=settings"]').waitFor();
+        assert.equal(await dashboard.innerText(),'Επισκόπηση');
+        assert.equal(await page.getByTestId('admin-dashboard-heading').count(),0);
+      }
       for (const width of [390,1440]) {
         await page.setViewportSize({width,height:900});
         await checkAdminTitle(dashboard);
       }
       const before = officeReads;
       await page.goto(base+'/admin/academy-office',{waitUntil:'domcontentloaded'});
-      if (!permissions.length) {
-        await page.locator('#admin-main [role="alert"]').waitFor();
+      if (role !== 'super_admin' && role !== 'manager') {
+        if (school) {
+          await page.waitForURL(url=>url.pathname==='/admin/playerx');
+          await dashboard.waitFor();
+        } else await page.locator('#admin-main [role="alert"]').waitFor();
         assert.equal(officeReads,before,role+' requested restricted registrations');
         assert.equal(await page.getByTestId('academy-registration-unified-inbox').count(),0);
         continue;
@@ -2813,6 +2743,17 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
 
 let server;
 let browser;
+// The normal route pass exercises an unavailable backend. For a second home
+// reference only, distinguish a verified empty CMS from a failed public read.
+// All other requests stay isolated, including every non-GET request.
+let serveEmptyCms = false;
+const cmsFixture = createFixtureServer((request, response) => {
+  const empty = serveEmptyCms && request.method === 'GET' &&
+    ['/api/public/website/pages?organization_id=lefteria_fc',
+     '/api/public/website/pages?organization_id=lefteria_fc_academy'].includes(request.url);
+  response.writeHead(empty ? 200 : 503, {'Content-Type':'application/json','Cache-Control':'no-store'});
+  response.end(empty ? '[]' : '{"code":"isolated_backend_unavailable"}');
+});
 let ownArtifacts = !process.env.LEFTERIA_UI_ARTIFACTS;
 let failures = [];
 const auditStarted = performance.now();
@@ -2820,6 +2761,12 @@ const elapsedSeconds = {bootstrap:0,routes:null,drillGraphics:null,total:0};
 const secondsSince = started => Math.round(performance.now()-started)/1000;
 try {
   await mkdir(artifacts, { recursive:true });
+  let apiOrigin = 'http://127.0.0.1:1';
+  if (runRoutes && selectedRoutes.some(route=>route.name==='home') && selectedViewports.some(view=>view.name==='reference')) {
+    cmsFixture.listen(0, '127.0.0.1');
+    await once(cmsFixture, 'listening');
+    apiOrigin = 'http://127.0.0.1:'+cmsFixture.address().port;
+  }
   const probe = createServer();
   probe.listen(0, '127.0.0.1');
   await once(probe, 'listening');
@@ -2828,7 +2775,7 @@ try {
   const base = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
     cwd:frontend, stdio:['ignore','pipe','pipe'], windowsHide:true,
-    env:{...process.env, INTERNAL_API_ORIGIN:'http://127.0.0.1:1', HOST:'127.0.0.1'}
+    env:{...process.env, INTERNAL_API_ORIGIN:apiOrigin, HOST:'127.0.0.1'}
   });
   let serverLogs = '';
   for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => {
@@ -2852,7 +2799,7 @@ try {
       ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
   elapsedSeconds.bootstrap = secondsSince(auditStarted);
   const results = [];
-  let publishedTheme={},nativeThemePages=[],installation=[],adminNavigation=[],player360Navigation=[],coachingOrganization=[],facilityDirectory=[],clubMedia=[],posProductMedia=[];
+  let publishedTheme={},nativeThemePages=[],installation=[],adminNavigation=[],player360Navigation=[],coachingOrganization=[],facilityDirectory=[],clubMedia=[],posProductMedia=[],shopImages=[];
   if (runRoutes) {
   const routesStarted = performance.now();
   for (const viewport of selectedViewports) {
@@ -2929,9 +2876,7 @@ try {
         return root ? {
           family:getComputedStyle(root).fontFamily,
           size:parseFloat(getComputedStyle(root).fontSize),
-          headlineSize:headline ? parseFloat(getComputedStyle(headline).fontSize) : null,
-          hero:!!headline?.closest('.club-hero-copy'),
-          poster:!!headline?.closest('.club-hero-copy, .academy-intro, .team-heading:not(.team-secondary-page)')
+          headlineSize:headline ? parseFloat(getComputedStyle(headline).fontSize) : null
         } : null;
       });
       if(publicFont) {
@@ -2940,9 +2885,7 @@ try {
         if(!publicFont.family.replace(/^['\"]/, '').startsWith('Fira Sans') || publicFont.size !== 16)
           failures.push(route.path+' '+viewport.name+': source public Fira Sans 16px mismatch: '+JSON.stringify(publicFont));
         if(publicFont.headlineSize !== null) {
-          const expected = publicFont.hero ? Math.min(76, Math.max(30, 20 + .0225 * viewport.width)) : publicFont.poster
-            ? Math.min(32, Math.max(26, 22 + .008 * viewport.width))
-            : Math.min(24, Math.max(20, 17 + .006 * viewport.width));
+          const expected = nativeTitleSize(route.name,viewport.width);
           if(!Number.isFinite(publicFont.headlineSize) || Math.abs(publicFont.headlineSize - expected) > .1)
             failures.push(route.path+' '+viewport.name+': native page heading '+publicFont.headlineSize+'px, expected '+expected+'px');
         }
@@ -2996,13 +2939,13 @@ try {
       },route.name);
       if(displayType) {
         const caps = {
-          home:viewport.width<=767?64:88,
-          academy:viewport.width<=767?55:82,
-          'first-team':viewport.width<=767?55:84,
-          'team-schedule':viewport.width<=767?40:68,
+          home:viewport.width<=767?64:92,
+          academy:viewport.width<=767?64:92,
+          'first-team':viewport.width<=767?64:92,
+          'team-schedule':viewport.width<=767?46:72,
           'app-login':viewport.width<=720?35:57
         };
-        const cap=publicFont?.headlineSize!=null ? 40 : caps[route.name];
+        const cap=caps[route.name];
         if(displayType.px===null || !Number.isFinite(displayType.px) || displayType.px>cap)
           failures.push(route.path+' '+viewport.name+': display typography '+JSON.stringify(displayType)+' exceeds '+cap+'px');
       }
@@ -3012,7 +2955,7 @@ try {
       let referenceLayout = null;
       if (viewport.name === 'reference' &&
           ['admin-login','app-login','academy-registration','home','contact','first-team'].includes(route.name)) {
-        referenceLayout = await page.evaluate(kind => {
+        const measureReference = () => {
           const rect = selector => {
             const element = document.querySelector(selector);
             if (!element) return null;
@@ -3047,18 +2990,24 @@ try {
             homeMotto:rect('[data-testid="home-brand-interval"]'),
             homeSupporter:rect('[data-testid="public-supporter-banner"]'),
             homeNews:rect('[data-testid="public-home-news"]'),
+            homeMatches:rect('[data-testid="home-match-showcase"]'),
+            homeStandings:rect('[data-testid="home-standings-preview"]'),
             teamHeading:rect('.team-heading:not(.team-secondary-page)'),
             teamCover:rect('[data-testid="team-heading-photo"]'),
             teamTabs:rect('.team-heading .team-tabs')
           };
           return result;
-        },route.name);
+        };
+        referenceLayout = await page.evaluate(measureReference);
         if (route.name==='home') {
-          const {hero,heroCopy:copy,heroImage:image,homeFixture:fixture,publicNavigation:navigation,publicTopbar:top,homeTiles:tiles,
-            homeMotto:motto,homeSupporter:supporter,homeNews:news}=referenceLayout;
-          if(!hero||!copy||!image||!fixture||!navigation||!top||!tiles||!motto||!supporter||!news){
-            failures.push('home 1672×941: one or more club sections are missing');
-          }else{
+          const checkHomeLayout = (layout, cmsAvailable) => {
+            const {hero,heroCopy:copy,heroImage:image,homeFixture:fixture,publicNavigation:navigation,publicTopbar:top,
+              homeTiles:tiles,homeMotto:motto,homeSupporter:supporter,homeNews:news,
+              homeMatches:matches,homeStandings:standings}=layout;
+            if(!hero||!copy||!image||!fixture||!navigation||!top||!tiles||!motto||!news||!matches||!standings){
+              failures.push('home 1672×941: one or more club sections are missing '+JSON.stringify(layout));
+              return;
+            }
             if(top.right>viewport.width+2||navigation.width<=0||navigation.height<=navigation.width||
                navigation.right>hero.x+2)
               failures.push('home: desktop sidebar must fit beside the page content');
@@ -3067,10 +3016,35 @@ try {
               failures.push('home: the editorial image must span the hero '+JSON.stringify({hero,copy,image}));
             if(fixture.x<image.x-2||fixture.right>image.right+2||fixture.y<image.bottom-2||fixture.bottom>hero.bottom+2||fixture.width<hero.width*.7)
               failures.push('home: next match strip must span the page below the photograph '+JSON.stringify({fixture,hero,copy,image}));
-          if(tiles.y<hero.bottom-2||supporter.y<tiles.bottom-2||news.y<supporter.bottom-2)
-            failures.push('home: destination cards, supporter artwork and news must follow the hero in sequence');
-          if(motto.y<hero.y-2||motto.bottom>hero.bottom+2||supporter.height<120)
-            failures.push('home: the club motto must remain inside the hero and supporter artwork must remain visible');
+            if(news.y<hero.bottom-2||matches.y<news.bottom-2||tiles.y<matches.bottom-2||
+               news.height<=0||matches.height<=0||tiles.height<=0)
+              failures.push('home: news, match centre and destination cards must follow the hero in sequence');
+            if(standings.x<matches.x+matches.width/2||standings.right>matches.right+2||
+               standings.y<matches.y-2||standings.bottom>matches.bottom+2||standings.height<=0)
+              failures.push('home: standings must fit in the right column of the desktop match centre');
+            if(motto.y<hero.y-2||motto.bottom>hero.bottom+2||motto.height<=0)
+              failures.push('home: the club motto must remain visible inside the hero');
+            if(cmsAvailable && (!supporter||supporter.y<tiles.bottom-2||supporter.height<120))
+              failures.push('home: supporter artwork must remain visible after destinations');
+            if(!cmsAvailable && supporter!==null)
+              failures.push('home: an unavailable CMS must never enable a campaign');
+          };
+          checkHomeLayout(referenceLayout,false);
+          if(!await page.getByTestId('home-source-unavailable').getByRole('button').isVisible())
+            failures.push('home: an unavailable CMS must show the retry state');
+          const defaultHome = await context.newPage();
+          try {
+            serveEmptyCms = true;
+            const loaded = await defaultHome.goto(base+'/',{waitUntil:'domcontentloaded'});
+            await defaultHome.evaluate(async()=>{ await document.fonts.ready; });
+            referenceLayout.defaultSections = await defaultHome.evaluate(measureReference);
+            checkHomeLayout(referenceLayout.defaultSections,true);
+            if(loaded?.status()!==200 || !await defaultHome.locator('[data-testid="public-supporter-shop"][href="/shop?tab=merchandise"]').isVisible())
+              failures.push('home: the default supporter campaign must link to merchandise');
+            if (!skipScreenshots) await defaultHome.screenshot({path:path.join(artifacts,'home-default-reference.png'),fullPage:true,animations:'disabled'});
+          } finally {
+            serveEmptyCms = false;
+            await defaultHome.close();
           }
         }
         if (route.name==='first-team') {
@@ -3147,7 +3121,7 @@ try {
         const aboutHeadings=sectionDesign.sections
           .filter(item=>item.selector==='.section-heading' && item.heading)
           .map(item=>parseFloat(item.heading.fontSize));
-        const sectionSize=Math.min(19,Math.max(17,15.5 + .003 * viewport.width));
+        const sectionSize=Math.min(40,Math.max(24,19.2 + .011 * viewport.width));
         if(aboutHeadings.length!==2 || aboutHeadings.some(size=>!Number.isFinite(size) || Math.abs(size-sectionSize)>.1))
           failures.push('About '+viewport.name+': section headings differ from the shared Academy hierarchy: '+JSON.stringify(aboutHeadings));
       }
@@ -3161,21 +3135,18 @@ try {
       // Search remains organization-specific even when the news API is absent.
       if (['academy','first-team'].includes(route.name) &&
           ['phone','reference'].includes(viewport.name)) {
-        // The audit navigates with DOMContentLoaded for screenshot speed.
-        // Wait for client hydration before exercising a real event handler,
-        // then retry a few times instead of mistaking SSR markup for a click.
-        await page.waitForLoadState('load',{timeout:12000}).catch(()=>{});
+        // A visible SSR button is not proof of hydration. Playwright waits for
+        // the mounted control to be enabled, then dispatches one real click.
         const trigger=page.getByTestId('public-search-open');
         const dialog=page.getByTestId('public-search-dialog');
-        let opened=false;
-        for(let attempt=0;attempt<3 && !opened;attempt++){
-          await trigger.click();
-          try {await dialog.waitFor({state:'visible',timeout:2000});opened=true;}
-          catch { /* allow client hydration to complete */ }
+        try {
+          await trigger.click({timeout:12000});
+          await dialog.waitFor({state:'visible',timeout:2000});
+        } catch (error) {
+          failures.push(route.name+' '+viewport.name+': search failed on first click: '+error.message);
+          await page.close();
+          continue;
         }
-        if(!opened) {
-          failures.push(route.name+' '+viewport.name+': search did not open after client hydration');
-        }else{
         const contextText=await page.getByTestId('public-search-context').innerText();
         const input=page.getByTestId('public-search-input');
         if(route.name==='academy'){
@@ -3207,8 +3178,7 @@ try {
           animations:'disabled',timeout:30000
         });
         await page.keyboard.press('Escape');
-        await page.getByTestId('public-search-dialog').waitFor({state:'hidden'});
-        }
+        await dialog.waitFor({state:'hidden'});
       }
       await page.close();
     }
@@ -3228,17 +3198,23 @@ try {
   catch (error) { failures.push('App installation: ' + (error.stack ?? error.message)); }
   if (!routeFilter && !viewportFilter) try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
   catch(error) { failures.push('Authenticated admin sidebar visual check: '+(error.stack ?? error.message)); }
+  try {await verifyPosTerminalSms(browser,base,skipScreenshots?null:artifacts);}
+  catch(error) {failures.push('POS cashier SMS: '+(error.stack??error.message));}
   try { player360Navigation=[...await verifyPlayer360Navigation(browser,base,artifacts),...await verifyLocationPlayer360Progress(browser,base),
     ...await verifyPlayerTrainingUnitTiming(browser,base,artifacts),...await verifyPlayerTrainingSchoolCalendar(browser,base,artifacts)]; }
   catch(error) { failures.push('Academy Player 360 browser check: '+(error.stack ?? error.message)); }
   try {coachingOrganization=await verifyAdminCoachingOrganization(browser,base,artifacts);}
   catch(error) {failures.push('Admin coaching organization: '+(error.stack??error.message));}
+  try {await verifyCoachPhotoRefresh(browser,base,skipScreenshots?null:artifacts);}
+  catch(error) {failures.push('Private coach portrait: '+(error.stack??error.message));}
   try {facilityDirectory=await verifyAdminFacilityDirectory(browser,base,artifacts);}
   catch(error) {failures.push('Admin facility directory: '+(error.stack??error.message));}
   try {clubMedia=await verifyAdminClubMedia(browser,base,skipScreenshots?null:artifacts);}
   catch(error) {failures.push('Admin club media: '+(error.stack??error.message));}
   try {posProductMedia=await verifyAdminPosProductMedia(browser,base,skipScreenshots?null:artifacts);}
   catch(error) {failures.push('Admin POS product media: '+(error.stack??error.message));}
+  try {shopImages=await verifyAdminShopImages(browser,base,skipScreenshots?null:artifacts);}
+  catch(error) {failures.push('Admin shop images: '+(error.stack??error.message));}
   elapsedSeconds.routes = secondsSince(routesStarted);
   }
   let drillGraphics=[];
@@ -3254,7 +3230,7 @@ try {
   elapsedSeconds.total = secondsSince(auditStarted);
   const coverage = {routes:runRoutes,drillGraphics:drillCoverage};
   const diagnostics = {routeFilter:routeFilter??null,viewportFilter:viewportFilter??null,skipScreenshots};
-  await writeFile(path.join(artifacts, reportFile), JSON.stringify({ scope, elapsedSeconds, coverage, diagnostics, results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, clubMedia, posProductMedia, drillGraphics, failures }, null, 2) + '\n');
+  await writeFile(path.join(artifacts, reportFile), JSON.stringify({ scope, elapsedSeconds, coverage, diagnostics, results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, clubMedia, posProductMedia, shopImages, drillGraphics, failures }, null, 2) + '\n');
   console.log(JSON.stringify({scope,elapsedSeconds,coverage,results:results.length,installation,failures},null,2));
   assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect '+reportFile+' and screenshots');
 } finally {
@@ -3264,5 +3240,6 @@ try {
     server.kill('SIGTERM');
     await Promise.race([stopped,delay(3000).then(()=>server.kill('SIGKILL'))]);
   }
+  if (cmsFixture.listening) await new Promise(resolve => cmsFixture.close(resolve));
   if (ownArtifacts) await rm(artifacts,{recursive:true,force:true});
 }

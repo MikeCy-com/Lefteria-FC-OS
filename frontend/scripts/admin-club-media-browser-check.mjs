@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { isolateMediaEditorReload } from './admin-media-editor-reload.mjs';
 
 // Exercise the real editor, picker, and controller against disposable browser fixtures.
 // The PostgreSQL + HTTP integration suite separately verifies real grants and publication.
@@ -11,6 +12,7 @@ export async function verifyAdminClubMedia(browser, base, artifacts) {
       reducedMotion: 'reduce', serviceWorkers: 'block' });
     try {
       const page = await context.newPage();
+      await isolateMediaEditorReload(page);
       const organization = 'lefteria_fc';
       const user = { id: '10000000-0000-4000-8000-000000000001', username: 'fixture-manager',
         name: 'Δοκιμαστικός διαχειριστής', role: 'manager', permissions: ['settings:read', 'settings:write'],

@@ -8,8 +8,8 @@
   import {readSchoolCalendar,schoolCalendarDecision,schoolCalendarRestriction,effectiveSchoolCalendar,
     type SchoolCalendar,type SchoolCalendarMode,type SchoolCalendarScope,type SchoolCalendarRule} from './training-school-calendar.ts';
 
-  let {actorId,canEdit,canReview,canReadContent=false,canWriteContent,onExpired,onRevoked}:{
-    actorId:string;canEdit:boolean;canReview:boolean;canReadContent?:boolean;canWriteContent:boolean;
+  let {actorId,canEdit,canReview,schoolManager=false,quizPath='/admin/hub/player-quizzes',canReadContent=false,canWriteContent,onExpired,onRevoked}:{
+    actorId:string;canEdit:boolean;canReview:boolean;schoolManager?:boolean;quizPath?:'/admin/hub/player-quizzes'|'/admin/playerx/quizzes';canReadContent?:boolean;canWriteContent:boolean;
     onExpired:()=>void;onRevoked:()=>void;
   }=$props();
   let calendar=$state.raw<SchoolCalendar|null>(null);
@@ -159,7 +159,7 @@
     {/if}
     <p class="admin-muted scope-note">Οι κανόνες αφορούν νέες εγγενείς αναθέσεις μαθημάτων στους παίκτες της Ακαδημίας, χειροκίνητες ή αυτόματες. Δεν αλλάζουν το ήδη παραδομένο μάθημα, την αξιολόγηση, τα αποτελέσματα, την παλαιά εκπαιδευτική ροή ή τη συνδρομή φιλάθλων.</p>
   </section>
-  {#if canEdit}<AdminTrainingSchoolGroupCalendar {actorId} {canEdit} {onExpired} {onRevoked}/>{/if}
+  {#if canEdit&&!schoolManager}<AdminTrainingSchoolGroupCalendar {actorId} {canEdit} {onExpired} {onRevoked}/>{/if}
   <AdminTrainingSchoolCadence {actorId} {canEdit} {onExpired} {onRevoked} onSaved={()=>{cadenceRevision++;historyRevision++;}}/>
   <AdminTrainingSchoolAssessment {actorId} {canEdit} {onExpired} {onRevoked} {cadenceRevision} onSaved={()=>historyRevision++}/>
   <AdminTrainingSchoolSettingsHistory {actorId} canViewReasons={canEdit} refreshRevision={historyRevision} {onExpired} {onRevoked}/>
@@ -171,10 +171,12 @@
       {#if canWriteContent}<a href="#hub-create"><strong>Δημιουργία περιεχομένου</strong><span>Νέα μαθήματα, άρθρα, ασκήσεις και περιγραφές.</span></a>{/if}
       {#if canReview}
         <a href="#hub-review"><strong>Ηλικίες, πρόσβαση & εγκρίσεις</strong><span>Ηλικιακές πολιτικές, εβδομαδιαίες ενότητες, στόχοι, προσωπικό και αυτόματος προγραμματισμός.</span></a>
-        <a href="#hub-curriculum"><strong>Περιεχόμενο ανά αίθουσα</strong><span>Αντιστοίχιση εγκεκριμένων μαθημάτων σε θεματικές ενότητες.</span></a>
-        <a href="/admin/hub/player-quizzes"><strong>Ερωτήσεις & αξιολογήσεις</strong><span>Δημιουργία, έλεγχος και έγκριση εβδομαδιαίων κουίζ.</span></a>
       {/if}
-      <a href="#hub-fans"><strong>Συνδρομές</strong><span>Ξεχωριστή πρόσβαση εκπαιδευτικού περιεχομένου φιλάθλων.</span></a>
+      {#if canReview||schoolManager}
+        <a href="#hub-curriculum"><strong>Περιεχόμενο ανά αίθουσα</strong><span>Αντιστοίχιση εγκεκριμένων μαθημάτων σε θεματικές ενότητες.</span></a>
+        <a href={quizPath+'?organization_id=lefteria_fc_academy&from=hub-settings'}><strong>Ερωτήσεις & αξιολογήσεις</strong><span>Δημιουργία, έλεγχος και έγκριση εβδομαδιαίων κουίζ.</span></a>
+      {/if}
+      {#if !schoolManager}<a href="#hub-fans"><strong>Συνδρομές</strong><span>Ξεχωριστή πρόσβαση εκπαιδευτικού περιεχομένου φιλάθλων.</span></a>{/if}
     </div>
   </section>
   {/if}

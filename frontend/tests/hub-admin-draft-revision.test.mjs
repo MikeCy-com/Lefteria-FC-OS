@@ -13,7 +13,7 @@ test('human revision is authenticated, scoped, and optimistic', () => {
   assert.match(api, /MapPost\("\/api\/admin\/hub\/editorial\/\{id:guid\}\/revise"/);
   assert.match(api, /SELECT hub\.revise_admin_draft\(@digest,@owner,@id,@version,@title,@body\)::text/);
   assert.match(api, /RequireAuthorization\(WebAdminServices\.Policy\)/);
-  assert.match(api, /AdminPermissions\.Has\(session\.User\.Role, "news:write"\)/);
+  assert.match(api, /!AdminPermissions\.CanAccessSchoolEditorial\(session\.User\.Role, write: true\)/);
   assert.match(api, /body\.Version == long\.MaxValue/);
   assert.match(api, /hub_revision_conflict/);
   assert.match(api, /private, no-store/);

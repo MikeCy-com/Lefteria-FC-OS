@@ -182,12 +182,21 @@ public sealed class PostgresPublicSectionsRepository(LefteriaDbContext database,
             items.Select(item => catalog.TryGetValue((kind, id(item)), out var route)
                 ? item with { PublicSlug = route.Slug, PublicSlugAliases = route.Aliases } : item).ToArray();
 
+        // Only image overrides for current signed public merchandise. Never
+        // read private POS products or replace imported money or stock fields.
+        var shopImages = await database.Database.SqlQueryRaw<ShopProductImage>("""
+            SELECT product_id AS "ProductId",image_url AS "ImageUrl"
+            FROM media.read_published_shop_product_images({0})
+            """, organizationId).ToDictionaryAsync(row=>row.ProductId,StringComparer.Ordinal,token);
+        var products = Read<PublicSectionProduct>("product").Select(row =>
+            shopImages.TryGetValue(row.Id,out var image) ? row with { ImageUrl = image.ImageUrl } : row)
+            .OrderBy(row => row.Name,StringComparer.Ordinal).ToArray();
         var response = new PublicSectionsResult(organizationId, players, staff, Read<PublicSectionGroup>("academy_group"),
             Read<PublicSectionStanding>("standing").OrderByDescending(row => row.Points).ThenByDescending(row => row.GoalDifference).ThenBy(row => row.TeamName, StringComparer.Ordinal).ToArray(),
             Read<PublicSectionVenue>("venue"), Read<PublicSectionSeason>("season").OrderByDescending(row => row.StartDate, StringComparer.Ordinal).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray(),
             Read<PublicSectionGallery>("gallery").OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray(), WithCatalogRoutes(sponsors, "sponsor", row => row.Id),
             WithCatalogRoutes(partners, "partner", row => row.Id), WithCatalogRoutes(Read<PublicSectionEvent>("event"), "event", row => row.Id).OrderBy(row => row.StartAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray(),
-            Read<PublicSectionProduct>("product").OrderBy(row => row.Name, StringComparer.Ordinal).ToArray(), Read<PublicSectionTrials>("trials").SingleOrDefault(), fixtures,
+            products, Read<PublicSectionTrials>("trials").SingleOrDefault(), fixtures,
             Read<PublicSectionTicket>("ticket"), WithCatalogRoutes(Read<PublicSectionArchive>("archive"), "season", row => row.Id).OrderByDescending(row => row.ArchivedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray(),
             Read<PublicSectionReview>("review").OrderByDescending(row => row.PublishedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray(),
             Read<PublicSectionAcademyStats>("academy_stats").SingleOrDefault(), potm,
@@ -252,6 +261,7 @@ public sealed class PostgresPublicSectionsRepository(LefteriaDbContext database,
     }
 
     private sealed record CatalogRoute(string Kind, string Id, string Slug, string[] Aliases);
+    private sealed record ShopProductImage(string ProductId, string ImageUrl);
     private sealed class RosterRoute
     {
         public required string Kind { get; init; }

@@ -1,11 +1,13 @@
 <script lang="ts">
   import {onMount,untrack} from 'svelte';
+  import {confirmDiscardSchoolAnswers, protectSchoolAnswers} from '../navigation.ts';
+  import {beforeNavigate} from '$app/navigation';
   import type {MobileAuthController} from '../controller.ts';
   import type {PlayerQuizPage,PlayerQuizScore,PlayerQuizOrganization,
     PlayerQuizAnswer} from '../player-weekly-quiz.ts';
   import './mobile-theme.css';
 
-  let {controller,fixedOrganization}:{controller:MobileAuthController;fixedOrganization?:PlayerQuizOrganization}=$props();
+  let {controller,fixedOrganization,onAnswers}:{controller:MobileAuthController;fixedOrganization?:PlayerQuizOrganization;onAnswers?:(pending:boolean)=>void}=$props();
   let selectedOrganization=$state<PlayerQuizOrganization>('lefteria_fc_academy');
   const organization=$derived(fixedOrganization??selectedOrganization);
   let page=$state<PlayerQuizPage|null>(null);
@@ -20,6 +22,21 @@
       chosen[question.id]>=0&&chosen[question.id]<question.choices.length
   ).length??0);
   const complete=$derived(questionCount>0&&answeredCount===questionCount);
+
+  $effect(()=>{
+    const notify=onAnswers;
+    notify?.(answeredCount>0&&!score);
+    return()=>notify?.(false);
+  });
+  function mayDiscardAnswers(){
+    return !answeredCount || (!busy && confirmDiscardSchoolAnswers());
+  }
+  beforeNavigate(navigation=>{
+    if(answeredCount)protectSchoolAnswers(navigation,mayDiscardAnswers);
+  });
+  function selectOrganization(next:PlayerQuizOrganization){
+    if(next!==organization&&mayDiscardAnswers())selectedOrganization=next;
+  }
 
   onMount(()=>{
     alive=true;void refresh();
@@ -88,11 +105,11 @@
   <div class="organizations" role="group" aria-label="Οργανισμός κουίζ">
     {#if !fixedOrganization}
       <button type="button" aria-pressed={organization==='lefteria_fc_academy'} class:chosen={organization==='lefteria_fc_academy'}
-        disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc_academy';}}>Ακαδημία</button>
+        disabled={busy} onclick={()=>selectOrganization('lefteria_fc_academy')}>Ακαδημία</button>
       <button type="button" aria-pressed={organization==='lefteria_fc'} class:chosen={organization==='lefteria_fc'}
-        disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc';}}>Lefteria FC</button>
+        disabled={busy} onclick={()=>selectOrganization('lefteria_fc')}>Lefteria FC</button>
     {/if}
-    <button type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση</button>
+    <button type="button" disabled={busy} onclick={()=>{if(mayDiscardAnswers())void refresh();}}>Ανανέωση</button>
   </div>
   {#if busy}
     <p role="status">Φόρτωση εγκεκριμένου κουίζ…</p>

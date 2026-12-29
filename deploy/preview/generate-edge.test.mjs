@@ -9,11 +9,21 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the 161 explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the 220 explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 161);
+  assert.equal(operations.length, 220);
+  assert.equal(permits(contract, 'DELETE', '/api/mobile/footvers/world/scans'), false);
+  assert.equal(permits(contract, 'GET', '/api/mobile/footvers/world/scans/withdraw'), false);
+  assert.equal(permits(contract,'POST','/api/mobile/auth/playerx/authorize'),true);
+  assert.equal(permits(contract,'GET','/api/playerx/auth/me'),false);
   for (const [method, path] of [
     ['GET','/api/mobile/management/workspace'],
+    ['POST','/api/mobile/footvers/authorize'],
+    ['GET','/api/mobile/fan-community/social/activity'],
+    ['POST','/api/mobile/footvers/world/presence/stop'],
+    ['GET','/api/mobile/footvers/world/scans'],
+    ['POST','/api/mobile/footvers/world/scans'],
+    ['POST','/api/mobile/footvers/world/scans/withdraw'],
     ['GET','/api/mobile/app/announcements'],
     ['GET','/api/mobile/family/children/child-1/teams'],
     ['GET','/api/mobile/family/children/child-1/teams/academy_group/team-1'],
@@ -318,7 +328,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 161);
+  assert.equal(protectedOperations(changed).length, 220);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });
@@ -356,14 +366,14 @@ test('generated edge removes the browser Basic gate and preserves application au
 });
 
 test('public reads remain credential-free and private restored media remains unavailable', () => {
-  assert.equal(reviewedPublicReads(contract).length, 8);
+  assert.equal(reviewedPublicReads(contract).length, 9);
   const web = new RegExp(publicWebExpression), api = new RegExp(publicApiExpression);
   for (const path of ['/', '/__data.json', '/team', '/team/standings', '/team/standings/__data.json', '/academy/__data.json', '/academy/philosophy', '/academy/philosophy/__data.json', '/academy/u12--id/training', '/academy/u12--id/statistics/__data.json', '/privacy', '/privacy/__data.json', '/terms', '/terms/__data.json', '/news', '/news/story--id', '/news/story--id/__data.json', '/_app/immutable/chunks/part.js', '/club/logo512.png', '/mobile/club-logo.png', '/favicon.ico']) assert.ok(web.test(path), path);
   for (const path of ['/admin', '/admin/login', '/admin/__data.json', '/app', '/app/login', '/api/admin/auth/me', '/_app/../admin', '/api/mobile/auth/me', '/news/id/extra', '/privacy/extra', '/terms/extra', '/academy/philosophy/extra', '/academy/u12--id/private', '/academy/u12--id/training/extra']) assert.equal(web.test(path), false, path);
-  for (const path of ['/api/current-season', '/api/public/site', '/api/public/birthdays', '/api/public/news', '/api/public/news/id', '/api/public/sections', '/api/public/website/pages', '/api/public/polls']) assert.ok(api.test(path), path);
+  for (const path of ['/api/current-season', '/api/public/site', '/api/public/birthdays', '/api/public/news', '/api/public/news/id', '/api/public/sections', '/api/public/website/pages', '/api/public/polls', '/api/public/fan-feed-mix']) assert.ok(api.test(path), path);
   assert.ok(web.test('/polls') && web.test('/polls/__data.json'), 'public polls page');
   for (const path of ['/api/public/birthdays/extra', '/api/public/birthdays/', '/api/current-season/extra', '/api/current-season/', '/api/current-season-alt', '/api/public/current-season', '/api/public/new-route', '/api/public/news/id/extra', '/api/public/website/pages/extra', '/api/admin/auth/login', '/api/mobile/profile', '/api/health/ready']) assert.equal(api.test(path), false, path);
-  for (const route of ['/api/public/site', '/api/public/birthdays', '/api/current-season']) {
+  for (const route of ['/api/public/site', '/api/public/birthdays', '/api/current-season', '/api/public/fan-feed-mix']) {
     const changed = structuredClone(contract);
     changed.paths[route].get.security = [{ WebAdmin: [] }];
     assert.throws(() => generateEdge(changed, hostname, digest), /anonymous/);
@@ -552,6 +562,16 @@ test('official Reels keep exact Fan Bearer and Admin cookie routes',()=>{
   assert.equal(permits(contract,'PUT',mobile+'/bad/like'),false);assert.equal(entry('PUT',admin+'/bad'),false);
 });
 
+test('Academy coach portraits are private exact-ID routes with no public delivery alias',()=>{
+  const routes=entryRouteGroups(contract);
+  const permits=(method,path)=>routes.some(group=>group.method===method&&new RegExp(group.expression).test(path));
+  const photo='/api/admin/football/coaches/coach_123/photo';
+  for(const method of ['GET','POST','DELETE'])assert.equal(permits(method,photo),true);
+  for(const method of ['PUT','PATCH','HEAD'])assert.equal(permits(method,photo),false);
+  assert.equal(permits('GET','/api/admin/football/coaches/not/valid/photo'),false);
+  assert.equal(permits('GET',photo+'/extra'),false);
+});
+
 test('managed website images use exact reviewed preview paths and cookie-only draft reads',()=>{
   const read=new RegExp(reviewedWebsiteMedia(contract));
   const id='12345678-1234-1234-1234-123456789abc';
@@ -581,4 +601,13 @@ test('managed website images use exact reviewed preview paths and cookie-only dr
   const bad=structuredClone(contract);
   bad.paths['/api/admin/website/pages/{slug}/media'].post.security=[];
   assert.throws(()=>entryRouteGroups(bad),/entry security/);
+});
+
+test('only approved learner operations may use the additional PlayerX scheme',()=>{
+  const changed=structuredClone(contract);
+  changed.paths['/api/mobile/management/workspace'].get.security.push({PlayerX:[]});
+  assert.throws(()=>protectedOperations(changed),/Ambiguous Mobile/);
+  const mismatch=structuredClone(contract);
+  mismatch.paths['/api/mobile/hub/learning/complete'].post.security[1]={WebAdmin:[]};
+  assert.throws(()=>protectedOperations(mismatch),/Ambiguous Mobile/);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { compile } from 'svelte/compiler';
@@ -601,19 +601,28 @@ test('calendar location presentation distinguishes exact venue, missing, invalid
 });
 
 test('rendered member and staff calendars show real content, safe links, unavailable states and cancellation controls', async () => {
-  const hooks = registerHooks({ load(url, context, nextLoad) {
-    if (url.endsWith('.svelte')) {
-      const filename = fileURLToPath(url);
-      return { format: 'module', source: compile(readFileSync(filename, 'utf8'), { filename, generate: 'server' }).js.code, shortCircuit: true };
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier.startsWith('.') && context.parentURL?.startsWith('file:') && !/\.[a-z0-9]+$/i.test(specifier)) {
+        const path = new URL(specifier + '.ts', context.parentURL);
+        if (existsSync(path)) return nextResolve(path.href, context);
+      }
+      return nextResolve(specifier, context);
+    },
+    load(url, context, nextLoad) {
+      if (url.endsWith('.svelte')) {
+        const filename = fileURLToPath(url);
+        return { format: 'module', source: compile(readFileSync(filename, 'utf8'), { filename, generate: 'server' }).js.code, shortCircuit: true };
+      }
+      if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };
+      return nextLoad(url, context);
     }
-    if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };
-    return nextLoad(url, context);
-  } });
+  });
   try {
     const { default: MobileCalendar } = await import('../src/lib/mobile/components/MobileCalendar.svelte');
     const { default: MobileDelegatedCalendar } = await import('../src/lib/mobile/components/MobileDelegatedCalendar.svelte');
     const noop = () => false;
-    const base = { status: 'ready', error: null, responses: null, responsesKey: null, responsesStatus: 'idle', responsesError: null,
+    const base = { initialDate: item().date, status: 'ready', error: null, responses: null, responsesKey: null, responsesStatus: 'idle', responsesError: null,
       onLoad: noop, onLoadMore: noop, onRespond: noop, onLoadResponses: noop, onCloseResponses: noop };
     for (const role of ['parent', 'player', 'coach', 'management']) {
       const result = calendar(role, { items: [item({ description: '<script>privateText()</script>', location_url: 'javascript:alert(1)', is_cancelled: true })] });
@@ -676,7 +685,7 @@ test('rendered member and staff calendars show real content, safe links, unavail
     const futureMonth=shiftCalendarMonth(clubToday().slice(0,7),1);
     const laterFixture=item({id:'later-fixture',kind:'match',event_type:'match',status:'Scheduled',
       title:'Published later fixture',date:futureMonth+'-21',end_date:futureMonth+'-21'});
-    const futureMatches=render(MobileCalendar,{props:{...base,role:'parent',initialFilter:'match',
+    const futureMatches=render(MobileCalendar,{props:{...base,role:'parent',initialFilter:'match',initialDate:laterFixture.date,
       calendar:calendar('parent',{month:futureMonth,items:[laterFixture,item()]})}}).body;
     assert.ok(futureMatches.includes('Published later fixture'));
     assert.ok(futureMatches.includes('/app/match/later-fixture?player_id=first-child'));
@@ -798,7 +807,7 @@ test('legacy family settings links resolve only for parents and private matches 
 
 test('member matches mount the existing scoped calendar with a fresh filter per tab', () => {
   const source = readFileSync(new URL('../src/routes/app/[...path]/+page.svelte', import.meta.url), 'utf8');
-  assert.ok(source.includes("(activeTab === 'calendar' || activeTab === 'matches') && role !== 'fan' && !composing"));
+  assert.ok(source.includes("{:else if (activeTab === 'calendar' || activeTab === 'matches') && role !== 'fan'}"));
   assert.ok(source.includes("initialFilter={activeTab === 'matches' ? 'match' : trainingCalendar ? 'training' : 'all'}"));
   assert.ok(source.includes("page.url.searchParams.get('kind') === 'training'"));
   assert.ok(source.includes("${user.id}:${role}:${activeTab}:"));

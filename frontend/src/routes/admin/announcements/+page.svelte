@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import ImageFilePicker from '../../../lib/ui/ImageFilePicker.svelte';
   import { getContext, tick, untrack } from 'svelte';
   import { browser } from '$app/env';
@@ -468,7 +469,10 @@
             </fieldset>
             {#if groupId}<p class="audience-summary" data-testid="announcement-audience-summary"><strong>{groups.find(g=>g.id===groupId)?.name}</strong> · {ANNOUNCEMENT_AUDIENCE_LABELS[audience]}</p>{/if}
             {#if originGroupId&&originGroupId===groupId}
-              <p class="admin-muted" data-testid="announcement-verified-target">Επιλέχθηκε το τμήμα από τον κατάλογο. Μπορείτε να αλλάξετε παραλήπτες.</p>
+              <div class="admin-hint-row">
+                <p class="admin-muted" data-testid="announcement-verified-target">Επιλέχθηκε το τμήμα από τον κατάλογο.</p>
+                <ContextHint label="Παραλήπτες τμήματος" context={[$auth.session?.user.id,organization,groupId,panel].join(':')} text="Μπορείτε να αλλάξετε παραλήπτες."/>
+              </div>
             {/if}
             <label for="announcement-title">Τίτλος <span>{title.length} / 140</span></label>
             <input id="announcement-title" bind:value={title} maxlength="140" required disabled={busy}/>

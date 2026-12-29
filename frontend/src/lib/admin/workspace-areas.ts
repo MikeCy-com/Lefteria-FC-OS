@@ -24,6 +24,7 @@ export const ADMIN_AREAS = {
   users: configuration,
   onboarding: configuration,
   pos: { title: 'POS & κατάστημα', icon: 'bag' },
+  'shop-images': { title: 'Εικόνες ηλεκτρονικού καταστήματος', icon: 'bag' },
   finance: { title: 'Οικονομικά', icon: 'scale' },
   attendance: academy,
   drills: academy,

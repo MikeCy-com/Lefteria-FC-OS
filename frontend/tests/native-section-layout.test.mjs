@@ -88,9 +88,12 @@ test('homepage and every First Team tab use their published native module order'
   const homePage=read('frontend/src/routes/+page.svelte');
   const teamPage=read('frontend/src/routes/team/+page.svelte');
   const teamLoader=read('frontend/src/routes/team/+page.server.ts');
-  assert.match(homePage,/resolveNativeSectionLayout\('canonical-home-sections'/);
+  const editorial=read('frontend/src/lib/public/homepage-editorial.ts');
+  assert.match(homePage,/activeHomeSections\(websitePages\?\.lefteria_fc \?\? \[\], data\.homeCmsAvailable\)/);
+  assert.match(editorial,/resolveNativeSectionLayout\('canonical-home-sections', home\?\.page\.native_sections\)/);
+  assert.match(editorial,/placements\.filter\(item => item\.enabled && item\.id !== 'hero'\)\.map\(item => item\.id\)/);
   assert.match(homePage,/#each homeSections as section/);
-  assert.match(teamLoader,/nativeSectionOrder:/);
+  assert.match(teamLoader,/nativeSectionOrder:nativeSections\?\.placements\.filter\(item=>item\.enabled\)\.map\(item=>item\.id\)/);
   assert.match(teamPage,/#each teamSectionOrder as section/);
   assert.match(teamPage,/@render teamContent\(\)/);
   assert.match(teamPage,/@render teamEditorial\(\)/);

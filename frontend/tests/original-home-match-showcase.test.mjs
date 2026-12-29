@@ -22,7 +22,10 @@ test('original-style match showcase uses the existing public snapshot, links and
  assert.match(page,/<HomeHero/);
  assert.match(page,/section==='match-center'[\s\S]*?<HomeMatchShowcase site=\{data\.site\} available=\{data\.available\} standings=\{standingsBesideMatches \? standings : undefined\}/);
  assert.ok(page.includes("homeSections[centreIndex + 1] === 'standings'"));
- assert.match(page,/homeSections = \$derived\(resolveNativeSectionLayout\('canonical-home-sections'/);
+ assert.match(page,/homeSections = \$derived\(activeHomeSections\(websitePages\?\.lefteria_fc \?\? \[\], data\.homeCmsAvailable\)\)/);
+ const editorial=read('src/lib/public/homepage-editorial.ts');
+ assert.match(editorial,/row\.organization_id === 'lefteria_fc' && row\.slug === 'canonical-home-sections'/);
+ assert.match(editorial,/resolveNativeSectionLayout\('canonical-home-sections', home\?\.page\.native_sections\)/);
  assert.doesNotMatch(page,/<Fixtures/);
  const frame=read('src/lib/admin/AdminFrame.svelte');
  assert.ok(frame.indexOf('data-testid="admin-crm-navigation"')<frame.indexOf('data-testid="admin-pos-link"'));

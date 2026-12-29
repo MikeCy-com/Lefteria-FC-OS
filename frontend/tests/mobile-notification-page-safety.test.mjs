@@ -130,7 +130,7 @@ test('failed, hidden, revoked and disposed read actions never report a confirmed
   assert.equal(disposed.snapshot().acknowledged,0);assert.equal(refreshes,0);assert.equal(reads,1);
 });
 
-function inboxHarness({visible=true,online=true,scope='synthetic-parent'}={}){
+function inboxHarness({visible=true,online=true,scope='synthetic-parent',previous}={}){
   const start=inbox.indexOf('  let request=0,alive=false;');
   const end=inbox.indexOf('</script>',start);
   assert.ok(start>=0&&end>start);
@@ -144,10 +144,10 @@ function inboxHarness({visible=true,online=true,scope='synthetic-parent'}={}){
   const navigator={onLine:online};
   let cleanup;
   const controller={getAppNotificationInbox(offset){const pending=deferred();reads.push({offset,...pending});return pending.promise;}};
-  const api=new Function('document','window','navigator','controller','onMount','flushSync','onUnreadChange','initialScope',
-    'let items=[],nextOffset=null,previousOffsets=[],currentOffset=0,enabled=true,busy=true,error=null,scopeKey=initialScope;\n'+handlers+
-    '\nreturn {refresh,loadMore,loadPrevious,setScope:scope=>{scopeKey=scope;},snapshot:()=>({titles:items.map(x=>x.title),nextOffset,previousOffsets:[...previousOffsets],currentOffset,enabled,busy,error})};')
-    (document,window,navigator,controller,fn=>{cleanup=fn();},fn=>{state.flushes++;fn();},(scope,count)=>counts.push({scope,count}),scope);
+  const api=new Function('document','window','navigator','controller','onMount','flushSync','onUnreadChange','initialScope','previous',
+    'let unreadOnly=false,items=[],nextOffset=null,previousOffsets=[],currentOffset=0,enabled=true,busy=true,error=null,scopeKey=initialScope;\n'+handlers+
+    '\nreturn {refresh,loadMore,loadPrevious,setScope:scope=>{scopeKey=scope;},snapshot:()=>({titles:items.map(x=>x.title),unreadOnly,nextOffset,previousOffsets:[...previousOffsets],currentOffset,enabled,busy,error})};')
+    (document,window,navigator,controller,fn=>{cleanup=fn();},fn=>{state.flushes++;fn();},(scope,count)=>counts.push({scope,count}),scope,previous);
   const settle=async()=>{for(let i=0;i<5;i++)await Promise.resolve();};
   return {...api,reads,counts,state,listeners,settle,
     hide(){document.visibilityState='hidden';emit('document','visibilitychange');},
@@ -164,6 +164,26 @@ function inboxHarness({visible=true,online=true,scope='synthetic-parent'}={}){
 }
 
 const inboxLifecycleCases=[
+  ['return to a saved unread page rebuilds only the offset history after a fresh read',async h=>{
+    assert.equal(h.reads[0].offset,60);
+    assert.deepEqual(h.snapshot().titles,[]);
+    await h.reply(0,'Current');
+    assert.equal(h.snapshot().unreadOnly,true);
+    assert.deepEqual(h.snapshot().previousOffsets,[0,30]);
+    void h.loadPrevious();
+    assert.equal(h.reads[1].offset,30);
+    assert.deepEqual(h.snapshot().titles,[]);
+  },{previous:()=>({unreadOnly:true,offset:60})}],
+  ['empty saved page returns to page zero without publishing a stale unread count',async h=>{
+    assert.equal(h.reads[0].offset,30);
+    await h.reply(0,'Missing',{notifications:[]});
+    assert.equal(h.reads[1].offset,0);
+    assert.deepEqual(h.counts,[]);
+    await h.reply(1,'Current');
+    assert.deepEqual(h.snapshot().titles,['Current']);
+    assert.deepEqual(h.snapshot().previousOffsets,[]);
+    assert.equal(h.counts.length,1);
+  },{previous:()=>({unreadOnly:false,offset:30})}],
   ['clears loaded private rows and pagination synchronously on hide',async h=>{
     await h.reply(0,'Initial',{next_offset:30});h.hide();
     assert.deepEqual(h.snapshot().titles,[]);assert.equal(h.snapshot().nextOffset,null);assert.deepEqual(h.snapshot().previousOffsets,[]);

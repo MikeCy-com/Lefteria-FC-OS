@@ -234,9 +234,10 @@
     ballots=data;
   }
   async function load(){
+    confirmDelete=null;
     if(day){displayDay(null);dayVersion++;return;}
     if(activityList)return;
-    confirmDelete=null;reelComments=null;likingReel=null;
+    reelComments=null;likingReel=null;
     limit=8;
     if(viewport)viewport.scrollTop=0;
     const revision=++loadVersion;loading=true;ballots={};reelCursor=null;loadingMore=false;error='';publicError='';order=[];request?.abort();request=new AbortController();const abort=request;

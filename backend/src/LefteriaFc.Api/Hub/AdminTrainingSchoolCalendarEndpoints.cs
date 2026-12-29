@@ -27,14 +27,16 @@ public static class AdminTrainingSchoolCalendarEndpoints
         {
             var (digest,canEdit)=await VerifyAsync(context,auth,secrets,false,ct);
             return await ExecuteAsync(digest,canEdit,null,null,connections,ct);
-        }).RequireAuthorization(WebAdminServices.Policy).ExcludeFromDescription().WithName("ReadAdminTrainingSchoolCalendar");
+        }).RequireAuthorization(WebAdminServices.Policy).WithMetadata(PlayerXAdminAction.Allowed)
+          .ExcludeFromDescription().WithName("ReadAdminTrainingSchoolCalendar");
         endpoints.MapPost(route,async (HttpContext context,WebAdminService auth,IWebAdminSecrets secrets,
             WebAdminConnections connections,CancellationToken ct)=>
         {
             var (digest,canEdit)=await VerifyAsync(context,auth,secrets,true,ct);
             var (decision,notBefore)=await ReadDecisionAsync(context.Request,ct);
             return await ExecuteAsync(digest,canEdit,decision,notBefore,connections,ct);
-        }).RequireAuthorization(WebAdminServices.Policy).ExcludeFromDescription().WithName("SaveAdminTrainingSchoolCalendar");
+        }).RequireAuthorization(WebAdminServices.Policy).WithMetadata(PlayerXAdminAction.Allowed)
+          .ExcludeFromDescription().WithName("SaveAdminTrainingSchoolCalendar");
         return endpoints;
     }
 
@@ -49,10 +51,9 @@ public static class AdminTrainingSchoolCalendarEndpoints
         var session=await auth.CurrentAsync(cookie,ct);
         if(session is null)throw new WebAdminException(401,"not_authenticated","Sign in again.");
         var role=session.User.Role;
-        if(role is not ("super_admin" or "manager")||write&&role!="super_admin"||
-            !AdminPermissions.Has(role,write?"academy:write":"academy:read")||
+        if(!AdminPermissions.CanAccessSchoolSettings(role, write)||
             !session.User.Organizations.Any(o=>o.Id=="lefteria_fc_academy"))throw Denied();
-        return (secrets.TokenDigest(cookie),role=="super_admin");
+        return (secrets.TokenDigest(cookie),AdminPermissions.CanAccessSchoolSettings(role, write: true));
     }
 
     private static WebAdminException Invalid()=>new(422,"training_school_calendar_invalid","Select a valid age band, date, and reason.");

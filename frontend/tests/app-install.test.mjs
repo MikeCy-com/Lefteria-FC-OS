@@ -128,7 +128,7 @@ test('navigation worker never intercepts API requests and returns a noncached ge
   assert.doesNotMatch(source, /caches\.|localStorage|sessionStorage|pushManager/);
 });
 
-test('installed OS manifest is distinct from original app and has valid PWA icon sizes', () => {
+test('retained legacy OS icons stay valid and club entry uses native links only', () => {
   const manifest = JSON.parse(readFileSync(new URL('../static/manifest.webmanifest', import.meta.url)));
   assert.equal(manifest.start_url, '/app');
   assert.equal(manifest.scope, '/');
@@ -153,25 +153,24 @@ test('installed OS manifest is distinct from original app and has valid PWA icon
   assert.deepEqual(asset('os/app-icon.svg'),svg);
   assert.deepEqual(Buffer.from(svg.toString().match(/base64,([^"]+)/)[1],'base64'),asset('club/logo512.png'));
   const shell=readFileSync(new URL('../src/app.html',import.meta.url),'utf8');
-  assert.ok(shell.includes('rel="apple-touch-icon" sizes="192x192" href="'+iconPath(192,manifest)+'"'));
+  assert.doesNotMatch(shell,/rel="(?:apple-touch-)?icon"/,'the selected layout must own both route icons');
   const component = readFileSync(new URL('../src/lib/public/AppInstallButton.svelte', import.meta.url), 'utf8');
-  assert.match(component, /Εγκατάσταση επίσημης εφαρμογής/);
-  assert.doesNotMatch(component, /Εγκατάσταση επίσημης εφαρμογής OS|εφαρμογή (?:Λευτεριά|Lefteria) FC OS/);
-  assert.match(component, /<dialog[^>]*aria-labelledby=\{titleId\}[^>]*aria-describedby=\{descriptionId\}/);
-  assert.match(component, /<h2 id=\{titleId\}/);
-  assert.match(component, /<p id=\{descriptionId\}/);
-  assert.match(component, /Προσθήκη στην οθόνη Αφετηρίας/);
-  assert.ok(component.includes('lockPageScroll(document)'));
-  assert.ok(component.includes('void installCurrentSite()'));
-  assert.equal(component.includes('api/app/android'), false);
-  assert.doesNotMatch(component, /official-android-apk|emergentagent/);
+  assert.match(component,/href="\/app\/open"/);
+  assert.match(component,/data-sveltekit-reload/);
+  assert.doesNotMatch(component,/beforeinstallprompt|appInstall|official-android-apk|emergentagent/);
+  const layout=readFileSync(new URL('../src/routes/+layout.svelte',import.meta.url),'utf8');
+  assert.ok(layout.includes('rel="apple-touch-icon" sizes="192x192" href="'+iconPath(192,manifest)+'"'));
+  assert.ok(layout.includes('rel="icon" type="image/png" sizes="500x500" href="/club/logo512.png"'));
+  assert.match(layout,/if\(posTerminal\)return appInstall.start/);
+  assert.doesNotMatch(layout,/['"]\/manifest\.webmanifest/);
+  assert.doesNotMatch(shell,/apple-mobile-web-app-capable/);
   const mobileLogin = readFileSync(new URL('../src/routes/app/login/+page.svelte', import.meta.url), 'utf8');
   const mobileApp = readFileSync(new URL('../src/routes/app/[...path]/+page.svelte', import.meta.url), 'utf8');
   assert.match(mobileLogin,/data-testid="mobile-login-os-install"/);
   assert.match(mobileApp,/data-testid="mobile-more-os-install"/);
 });
 
-test('Android uses native OS PWA prompt while iOS and desktop retain their own install flow', () => {
+test('POS install controller detects Android and iOS independently', () => {
   const controller = createInstallController(), state = observe(controller);
   const android = browser({ navigator:{userAgent:'Mozilla/5.0 (Linux; Android 15)'} });
   const stop = controller.start(android.events);

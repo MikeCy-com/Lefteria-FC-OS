@@ -135,7 +135,7 @@
         <article class="campaign-row" data-testid="admin-campaign-row"><div><strong>{row.title}</strong><p>{labels[row.campaign_type]} · {row.archived?'Αρχειοθετημένη':'Σχέδιο'} · {row.start_date} – {row.end_date}</p><p>{row.objective||'—'}</p><p>{row.target_audience||'—'} · {row.channels.map(c=>channels[c]).join(' · ')}</p></div><div><strong>{formatMoney(row.budget_cents)}</strong>{#if canWrite}<IconAction action="edit" label="Επεξεργασία" aria-label={'Επεξεργασία καμπάνιας '+row.title} type="button" class="admin-secondary" disabled={busy} onclick={()=>open(row)}/>{/if}</div></article>
        {/each}
       </div>
-      <nav class="campaign-toolbar" aria-label="Σελίδες καμπανιών"><span>{data.items.length?offset+1:0}–{Math.min(offset+limit,data.total)} / {data.total}</span><button type="button" class="admin-secondary" disabled={busy||offset===0} onclick={()=>switchPage(Math.max(0,offset-limit))}>Προηγούμενη</button><button type="button" class="admin-secondary" disabled={busy||offset+limit>=data.total||offset+limit>20000} onclick={()=>switchPage(offset+limit)}>Επόμενη</button></nav>
+      <nav class="admin-pager campaign-toolbar" aria-label="Σελίδες καμπανιών"><span>{data.items.length?offset+1:0}–{Math.min(offset+limit,data.total)} / {data.total}</span><button type="button" class="admin-secondary" disabled={busy||offset===0} onclick={()=>switchPage(Math.max(0,offset-limit))}>Προηγούμενη</button><button type="button" class="admin-secondary" disabled={busy||offset+limit>=data.total||offset+limit>20000} onclick={()=>switchPage(offset+limit)}>Επόμενη</button></nav>
      </section>
     {/if}
     {#if owner}

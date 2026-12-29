@@ -1,38 +1,50 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import MobileFootballIqScene from './MobileFootballIqScene.svelte';
-  import {passingReviewSummary,replayIntervalMs,passingReviewFocus,type ReviewSpeed} from '../football-iq-review-summary.ts';
+  import {passingReviewSummary,passingReviewFocus,type ReviewSpeed} from '../football-iq-review-summary.ts';
+  import {createFootballFilm,sampleFilm,highlight} from '../football-iq-film.ts';
+  import {createFootballPlayback} from '../football-iq-playback.ts';
   import type {PassingReplay,PassingScenario} from '../football-iq-engine.ts';
   import {passingReviewMoments,reviewLaneDirection,reviewTimeText} from '../football-iq-review.ts';
   let {scenario,replay,onBack}:{scenario:PassingScenario;replay:PassingReplay;onBack:()=>void}=$props();
   const moments=$derived(passingReviewMoments(scenario,replay));
   const last=$derived(replay.frames.length-1);
-  let tick=$state(0),selected=$state(-1),playing=$state(false);
+  let at=$state(0),tick=$derived(Math.floor(at/100)),autoCut=$state(false),selected=$state(-1),playing=$state(false);
   let view=$state<'diagram'|'scene'>('diagram'),speed=$state<ReviewSpeed>(0.5);
   const summary=$derived(passingReviewSummary(scenario,replay));
-  function switchView(next:'diagram'|'scene'){pause();view=next;}
-  function changeSpeed(event:Event){pause();const value=Number((event.currentTarget as HTMLSelectElement).value);if(value===0.25||value===0.5||value===1)speed=value;}
-  let timer:ReturnType<typeof setInterval>|undefined;
-  const frame=$derived(replay.frames[Math.min(tick,last)]);
-  const focus=$derived(passingReviewFocus(scenario,replay,tick));
+  function switchView(next:'diagram'|'scene'){pause();autoCut=false;view=next;}
+  function changeSpeed(event:Event){autoCut=false;const value=Number((event.currentTarget as HTMLSelectElement).value);if(value===0.25||value===0.5||value===1)speed=value;}
+  const film=$derived.by(()=>{
+    const take=createFootballFilm(scenario,100);
+    for(const frame of replay.frames)take.append(frame);
+    return take.frames;
+  });
+  const image=$derived(sampleFilm(film,at));
+  const frame=$derived(image.frame);
   const moment=$derived(selected>=0?moments[selected]:undefined);
-  const showLanes=$derived(!!moment&&tick===moment.start);
+  const contact=$derived((moment?.start??moments[0]?.start??0)*100);
+  const transport=createFootballPlayback(time=>at=time,()=>playing=false);
+  const focus=$derived(passingReviewFocus(scenario,replay,tick));
+  const showLanes=$derived(!!moment&&at===moment.start*100);
   const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.034));
   let reviewHeading:HTMLHeadingElement|undefined=$state();
-  function pause(){playing=false;if(timer!==undefined){clearInterval(timer);timer=undefined;}}
-  function seek(value:number){pause();tick=Math.max(0,Math.min(last,Math.trunc(value)));}
+  function pause(){playing=false;transport.stop();}
+  function seek(value:number){pause();at=100*Math.max(0,Math.min(last,value));}
   function choose(index:number){const m=moments[index];if(!m)return;selected=index;seek(m.start);}
   function play(){
     if(playing){pause();return;}
     if(document.visibilityState==='hidden'||last<=0)return;
-    const end=moment?.end??last;
-    if(tick>=end||tick<(moment?.start??0))tick=moment?.start??0;
+    const end=(moment?.end??last)*100;
+    const start=(moment?.start??0)*100;
+    if(at>=end||at<start)at=start;
     playing=true;
-    timer=setInterval(()=>{
-      if(document.visibilityState==='hidden'||tick>=end){pause();return;}
-      tick++;
-      if(tick>=end)pause();
-    },replayIntervalMs(speed));
+    transport.play(at,end,time=>autoCut?highlight(time,contact,false).speed:speed);
+  }
+  function replayCut(){
+    pause();view='scene';autoCut=true;
+    if(!moment&&moments.length)selected=0;
+    at=(moments[selected]?.start??0)*100;
+    play();
   }
   function full(){selected=-1;seek(0);}
   onMount(()=>{
@@ -57,11 +69,13 @@
   <div class="playback">
   <div class="transport" role="group" aria-label="Προβολή επανάληψης">
     <button type="button" aria-pressed={view==='diagram'} onclick={()=>switchView('diagram')}>Τακτικό διάγραμμα</button>
-    <button type="button" aria-pressed={view==='scene'} data-testid="football-iq-review-scene-open" onclick={()=>switchView('scene')}>3D θέσεις</button>
+    <button type="button" aria-pressed={view==='scene'} data-testid="football-iq-review-scene-open" onclick={()=>switchView('scene')}>Επανάληψη 3D</button>
+    <button type="button" aria-pressed={autoCut} onclick={replayCut} disabled={!moments.length}>Αργή κίνηση στην πάσα</button>
   </div>
   {#if view==='scene'}
-    <p>Δες τις θέσεις σε κάθε καταγεγραμμένο καρέ. Η 3D προβολή είναι αναπαράσταση θέσεων, όχι βίντεο της πραγματικής τεχνικής.</p>
-    <MobileFootballIqScene {scenario} {frame} interactive={false} reviewMode={true} reviewFocus={focus}/>
+    <p>Δες την πάσα από άλλη γωνία. Οι κινήσεις αναπαριστούν τις θέσεις της εικονικής προσπάθειας.</p>
+    <MobileFootballIqScene {scenario} {frame} film={image} cut={autoCut?highlight(at,contact,false).camera:null}
+      onManualCamera={()=>autoCut=false} interactive={false} reviewMode={true} reviewFocus={focus}/>
   {:else}
   <div class="pitch">
     <svg class="replay-field" viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Επανάληψη θέσεων και επιλογών πάσας">
@@ -96,14 +110,14 @@
   </div>
   {/if}
   <div class="transport">
-    <label>Ταχύτητα <select value={speed} onchange={changeSpeed} aria-label="Ταχύτητα επανάληψης" data-testid="football-iq-review-speed"><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={1}>1×</option></select></label>
+    <label>Ταχύτητα <select value={autoCut?0:speed} onchange={changeSpeed} aria-label="Ταχύτητα επανάληψης" data-testid="football-iq-review-speed">{#if autoCut}<option value={0} disabled>Αυτόματη</option>{/if}<option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={1}>1×</option></select></label>
     <button type="button" onclick={play} disabled={last===0}>{playing?'Παύση':'Αναπαραγωγή'}</button>
-    <button type="button" onclick={()=>seek(tick-1)} disabled={tick===0} aria-label="Προηγούμενο καρέ">←</button>
+    <button type="button" onclick={()=>seek(Math.ceil(at/100)-1)} disabled={at===0} aria-label="Προηγούμενο καρέ">←</button>
     <button type="button" onclick={()=>seek(tick+1)} disabled={tick===last} aria-label="Επόμενο καρέ">→</button>
-    <span data-testid="football-iq-review-tick">{(tick/10).toFixed(1)} / {(last/10).toFixed(1)}″</span>
+    <span data-testid="football-iq-review-tick">{(at/1000).toFixed(2)} / {(last/10).toFixed(1)}″</span>
   </div>
   <label for="football-iq-timeline">Χρόνος επανάληψης</label>
-  <input id="football-iq-timeline" type="range" min="0" max={last} step="1" value={tick} aria-valuetext={reviewTimeText(tick,last)} oninput={event=>seek(Number(event.currentTarget.value))}/>
+  <input id="football-iq-timeline" type="range" min="0" max={last} step="0.1" value={at/100} aria-valuetext={reviewTimeText(tick,last)} oninput={event=>seek(Number(event.currentTarget.value))}/>
   </div>
   <div class="decisions">
   <h4>Επιλογή φάσης</h4>

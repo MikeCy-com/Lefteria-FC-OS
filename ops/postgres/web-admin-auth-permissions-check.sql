@@ -535,6 +535,18 @@ BEGIN
                 AND has_schema_privilege(current_user,n.oid,'USAGE') AND has_function_privilege(current_user,p.oid,'EXECUTE')
                 AND p.oid NOT IN ('club.footvers_manage_settings(text,text,jsonb)'::regprocedure,
                   'club.footvers_world_admin(text,text,jsonb)'::regprocedure,
+                  -- The optional FootVers grant scripts remain separate. Only these exact routines are recognized.
+                  'academy_pricing.admin_card(text,boolean,uuid,text,text,integer[],integer,integer,integer,boolean)'::regprocedure,
+                  'club.first_team_description_publication(text,text,bigint,bigint,boolean,text,text)'::regprocedure,
+                  'club.footvers_report_queue(text,text,integer)'::regprocedure,
+                  'club.footvers_safety_queue(text,text,integer)'::regprocedure,
+                  'club.footvers_safety_inbox(text,text,text,uuid)'::regprocedure,
+                  'club.footvers_safety_action(text,text,uuid,integer,text)'::regprocedure,
+                  'club.footvers_report_dismiss(text,text,uuid,integer,uuid)'::regprocedure,
+                  'club.footvers_business_verification(text,text,jsonb)'::regprocedure,
+                  'club.footvers_advertising_admin(text,text,jsonb)'::regprocedure,
+                  'club.footvers_finance(text,text,jsonb)'::regprocedure,
+                  'club.footvers_page_admin(text,text,jsonb)'::regprocedure,
                   'media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure,
                   'media.stage_news_draft_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
@@ -547,6 +559,14 @@ BEGIN
                   'media.read_admin_club_image_asset(text,uuid,text)'::regprocedure,
                   'media.stage_pos_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_pos_product_asset(text,uuid,text)'::regprocedure,
+                  'media.stage_shop_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_shop_product_asset(text,uuid,text)'::regprocedure,
+                  'media.read_admin_shop_product_images(text,text)'::regprocedure,
+                  'media.save_shop_product_image(text,text,text,bigint,uuid,text)'::regprocedure,
+                  'media.stage_academy_group_photo(text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_academy_group_photo(text,text)'::regprocedure,
+                  'media.read_admin_academy_group_photo_asset(text,uuid,text)'::regprocedure,
+                  'media.save_academy_group_photo(text,text,bigint,uuid,text)'::regprocedure,
                   'identity.founding_admin_setup_available()'::regprocedure,
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,
@@ -575,6 +595,18 @@ BEGIN
                   'hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_settings_history(text,text,text,integer)'::regprocedure,
+                  'hub.read_playerx_progress(text,text)'::regprocedure,
+                  'hub.search_playerx_learners(text,text,text,text,text,integer,integer)'::regprocedure,
+                  'hub.read_playerx_learner(text,text,uuid)'::regprocedure,
+                  'hub.change_playerx_access(text,text,uuid,text,text,bigint)'::regprocedure,
+                  'hub.read_playerx_agents(text,text)'::regprocedure,
+                  'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
+                  'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,
+                  'hub.read_admin_playerx_reading(text,text)'::regprocedure,
+                  'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)'::regprocedure,
+                  'hub.playerx_catalog(text,text,text,text,text,text,integer)'::regprocedure,
+                  'hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean)'::regprocedure,
+                  'hub.admin_playerx_payments(text,integer,boolean)'::regprocedure,
                   'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'hub.admin_training_school_player_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'hub.admin_training_school_group_calendar_history(text,text,integer)'::regprocedure,
@@ -611,6 +643,12 @@ BEGIN
                   'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,
+                  'identity.admin_sms_required(uuid)'::regprocedure,
+                  'identity.admin_sms_session_allowed(uuid,uuid)'::regprocedure,
+                  'identity.read_admin_own_sms_setting(text)'::regprocedure,
+                  'identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text)'::regprocedure,
+                  'identity.mark_admin_sms_delivered(text)'::regprocedure,
+                  'identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text)'::regprocedure,
                   'identity.write_admin_own_name(text,text,text)'::regprocedure,
                   'identity.write_admin_own_password(text,text,text)'::regprocedure,
                   'identity.read_admin_own_contact_email(text)'::regprocedure,
@@ -687,6 +725,8 @@ BEGIN
                   'club.update_admin_player_development_goal(text,text,text,uuid,uuid,integer,integer,boolean,text)'::regprocedure,
                   'club.write_admin_roster_assignment(text,text,text,jsonb,jsonb)'::regprocedure,
                   'club.read_admin_coaches(text,text,integer,integer)'::regprocedure,
+                  'club.read_admin_academy_staff_portrait(text,text)'::regprocedure,
+                  'club.write_admin_academy_staff_portrait(text,text,integer,bytea)'::regprocedure,
                   'club.create_admin_native_coach(text,text,uuid,text,text,text,uuid)'::regprocedure,
                   'club.write_admin_coach_assignment(text,text,text,jsonb,jsonb)'::regprocedure,
                   'hub.read_admin_editorial(text,text)'::regprocedure,
@@ -787,6 +827,33 @@ BEGIN
     RAISE EXCEPTION 'Admin-auth role can execute an unexpected security-definer routine';
   END IF;
 
+  -- Enrollment/recovery is reserved for the directly connected migration owner.
+  FOREACH target IN ARRAY ARRAY['identity.require_admin_sms_operator()',
+    'identity.operator_admin_sms_status(uuid)',
+    'identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean)'] LOOP
+    IF has_function_privilege(current_user,target,'EXECUTE')
+      OR has_function_privilege(mobile_name,target,'EXECUTE')
+    THEN RAISE EXCEPTION 'SMS operator function authority leaked'; END IF;
+  END LOOP;
+  -- SMS functions are available only to the dedicated web-admin role.
+  FOREACH target IN ARRAY ARRAY['identity.admin_sms_required(uuid)',
+    'identity.admin_sms_session_allowed(uuid,uuid)',
+    'identity.read_admin_own_sms_setting(text)',
+    'identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text)',
+    'identity.mark_admin_sms_delivered(text)',
+    'identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text)'] LOOP
+    IF NOT has_function_privilege(current_user,target,'EXECUTE')
+      OR has_function_privilege(mobile_name,target,'EXECUTE') THEN
+      RAISE EXCEPTION 'Unexpected SMS function authority'; END IF;
+  END LOOP;
+  FOREACH target IN ARRAY ARRAY['identity.admin_sms_enrollments','identity.admin_sms_preferences',
+    'identity.admin_sms_challenges','identity.admin_sms_session_evidence','identity.admin_sms_operator_events','identity.admin_sms_operator_reviews'] LOOP
+    IF has_any_column_privilege(current_user,target,'SELECT,INSERT,UPDATE,REFERENCES')
+      OR has_any_column_privilege(mobile_name,target,'SELECT,INSERT,UPDATE,REFERENCES')
+      OR has_table_privilege(current_user,target,'DELETE,TRUNCATE,TRIGGER')
+      OR has_table_privilege(mobile_name,target,'DELETE,TRUNCATE,TRIGGER') THEN
+      RAISE EXCEPTION 'Direct SMS table authority was granted'; END IF;
+  END LOOP;
   PERFORM id,username,display_name,role,is_active,invite_pending,otp2fa_enabled,password_hash FROM identity.admin_accounts LIMIT 1;
   PERFORM admin_account_id,organization_id FROM identity.admin_organization_grants LIMIT 1;
   PERFORM id,name FROM club.organizations LIMIT 1;
@@ -812,7 +879,7 @@ BEGIN
   FOREACH target IN ARRAY ARRAY['identity.mobile_identities','identity.mobile_avatars','identity.otp_challenges',
     'identity.auth_rate_buckets','identity.fan_registration_evidence','identity.canonical_contact_bindings',
     'identity.mobile_record_links','identity.admin_staff_links','identity.imported_mobile_subjects',
-    'club.players','club.staff','club.calendar_items','club.calendar_responses',
+    'club.players','club.staff','club.academy_staff_private_profiles','club.calendar_items','club.calendar_responses',
     'migration.roster_source_documents','migration.staff_source_documents','migration.contact_provenance',
     'migration.account_source_documents','migration.account_import_state','migration.account_import_issues',
     'migration.legacy_account_mappings','migration.imported_admin_grants',
@@ -953,6 +1020,49 @@ BEGIN
       WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
         OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
     THEN RAISE EXCEPTION 'sporting_staff_admin_runtime_boundary'; END IF;
+  IF has_function_privilege(current_user,'hub.playerx_membership(text,bytea,boolean,text,uuid,uuid,integer,bigint,bigint)','EXECUTE') OR
+     has_function_privilege(current_user,'hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text)','EXECUTE') OR
+     NOT has_function_privilege(mobile_name,'hub.playerx_membership(text,bytea,boolean,text,uuid,uuid,integer,bigint,bigint)','EXECUTE') OR
+     NOT has_function_privilege(mobile_name,'hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text)','EXECUTE') OR
+     has_function_privilege(current_user,'identity.playerx_school_code(text,bytea)','EXECUTE') OR
+     EXISTS(SELECT 1 FROM unnest(ARRAY['hub.read_playerx_progress(text,text)',
+        'hub.search_playerx_learners(text,text,text,text,text,integer,integer)',
+        'hub.read_playerx_learner(text,text,uuid)',
+        'hub.change_playerx_access(text,text,uuid,text,text,bigint)',
+        'hub.read_playerx_agents(text,text)',
+        'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)',
+        'hub.run_playerx_agent(text,text,text,bigint,uuid)',
+        'hub.read_admin_playerx_reading(text,text)',
+        'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)',
+        'hub.playerx_catalog(text,text,text,text,text,text,integer)',
+        'hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean)',
+        'hub.admin_playerx_payments(text,integer,boolean)']) f(name)
+      WHERE NOT has_function_privilege(current_user,f.name,'EXECUTE')
+        OR has_function_privilege(mobile_name,f.name,'EXECUTE'))
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.authorize_playerx_staff(text,text)',
+        'hub.assert_playerx_editor(text,text)',
+        'hub.playerx_subject(text,text,text)',
+        'hub.playerx_enrolled()',
+        'hub.playerx_bind_login()',
+        'hub.playerx_units(uuid)',
+        'hub.playerx_current_offer()',
+        'hub.approved_playerx_reading(text,text)',
+        'hub.playerx_reader(text,bytea,boolean)',
+        'hub.playerx_learner_row(uuid)']) f(name)
+      WHERE has_function_privilege(current_user,f.name,'EXECUTE') OR has_function_privilege(mobile_name,f.name,'EXECUTE'))
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.playerx_payment_settings',
+        'hub.playerx_offers', 'hub.playerx_offer_events', 'hub.playerx_requests', 'hub.playerx_notices',
+        'hub.playerx_members',
+        'hub.playerx_access_events',
+        'hub.playerx_agents',
+        'hub.playerx_reading_topics',
+        'hub.playerx_reading_events',
+        'hub.playerx_reading_progress',
+        'hub.playerx_agent_events',
+        'identity.playerx_sessions','identity.playerx_handoffs']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'playerx_admin_runtime_boundary'; END IF;
   IF NOT has_function_privilege(current_user,'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
     OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_release_permitted(text)','hub.enforce_training_school_calendar()']) f(name)

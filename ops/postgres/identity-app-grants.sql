@@ -65,7 +65,7 @@ REVOKE ALL PRIVILEGES ON SCHEMA identity, club, audit FROM :"app_role";
 GRANT USAGE ON SCHEMA identity, club, audit, public_content TO :"app_role";
 -- Public media is readable only through the published-page projection.
 GRANT USAGE ON SCHEMA media TO :"app_role";
-GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text), media.read_published_club_image_asset(uuid,text) TO :"app_role";
+GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text), media.read_published_club_image_asset(uuid,text), media.read_published_shop_product_asset(uuid,text), media.read_published_shop_product_images(text) TO :"app_role";
 
 REVOKE ALL PRIVILEGES ON TABLE
   identity.mobile_identities, identity.mobile_avatars, identity.admin_accounts,
@@ -82,6 +82,12 @@ REVOKE ALL PRIVILEGES ON TABLE
   club.calendar_responses,migration.calendar_source_documents,migration.calendar_import_issues,
   public_content.documents,public_content.import_state,migration.public_content_import_evidence,migration.public_content_source_documents,
   identity.admin_sessions,identity.admin_auth_rate_buckets,public_content.edits,
+  identity.admin_sms_enrollments,
+  identity.admin_sms_preferences,
+  identity.admin_sms_challenges,
+  identity.admin_sms_session_evidence,
+  identity.admin_sms_operator_events,
+  identity.admin_sms_operator_reviews,
   identity.family_invitations,identity.family_invitation_events,
   identity.family_delegated_player_grants
 FROM PUBLIC, :"app_role";
@@ -110,6 +116,12 @@ BEGIN
       ('club','calendar_responses'),('migration','calendar_source_documents'),('migration','calendar_import_issues'),
       ('public_content','documents'),('public_content','import_state'),('migration','public_content_import_evidence'),
       ('migration','public_content_source_documents'),('identity','admin_sessions'),('identity','admin_auth_rate_buckets'),('public_content','edits'),
+      ('identity','admin_sms_enrollments'),
+      ('identity','admin_sms_preferences'),
+      ('identity','admin_sms_challenges'),
+      ('identity','admin_sms_session_evidence'),
+      ('identity','admin_sms_operator_events'),
+      ('identity','admin_sms_operator_reviews'),
       ('identity','family_invitations'),('identity','family_invitation_events'),
       ('identity','family_delegated_player_grants'))
   LOOP
@@ -122,6 +134,10 @@ BEGIN
 END
 $columns$;
 
+-- SMS operator procedures must never be executable by the mobile runtime.
+REVOKE ALL ON FUNCTION identity.require_admin_sms_operator(),
+  identity.operator_admin_sms_status(uuid),
+  identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean) FROM PUBLIC, :"app_role";
 -- Read-only release-schema proof: the application has no permission to
 -- inspect the private EF migration history directly. A SECURITY DEFINER
 -- function returns only yes/no for the compiled migration baseline.
@@ -901,6 +917,31 @@ REVOKE ALL ON FUNCTION hub.training_record_lesson_ready(),hub.training_project_l
   hub.prepare_training_quiz_notices(text,integer),
   hub.process_due_training_academy_quiz_notices(integer),
   hub.process_due_training_fan_quiz_notices(integer) FROM PUBLIC, :"app_role";
+-- PlayerX exchanges use a digest lookup with no direct access to either table.
+REVOKE ALL ON TABLE identity.playerx_handoffs,identity.playerx_sessions,hub.playerx_payment_settings,
+  hub.playerx_offers, hub.playerx_offer_events, hub.playerx_requests, hub.playerx_notices,
+  hub.playerx_members, hub.playerx_access_events, hub.playerx_agents, hub.playerx_agent_events,
+  hub.playerx_reading_topics, hub.playerx_reading_events, hub.playerx_reading_progress FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION identity.playerx_own_player(uuid,text),hub.admin_playerx_payments(text,integer,boolean),
+  hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean),
+  identity.approve_playerx_handoff(uuid,bigint,uuid,text,timestamptz,text,text,bytea,bytea,text),
+  identity.redeem_playerx_handoff(text,text,bytea,bytea,text,bytea),
+  identity.register_playerx_fan(uuid,uuid,text,timestamptz,text,bytea),
+  identity.resolve_playerx_session(text,bytea),identity.revoke_playerx_session(text,bytea),
+  hub.approved_playerx_reading(text,text),
+  hub.playerx_current_offer(),
+  hub.playerx_reader(text,bytea,boolean),
+  hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text),
+  hub.playerx_membership(text,bytea,boolean,text,uuid,uuid,integer,bigint,bigint),
+  identity.playerx_school_code(text,bytea),hub.playerx_checkout_enabled() FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION
+  identity.approve_playerx_handoff(uuid,bigint,uuid,text,timestamptz,text,text,bytea,bytea,text),
+  identity.redeem_playerx_handoff(text,text,bytea,bytea,text,bytea),
+  identity.register_playerx_fan(uuid,uuid,text,timestamptz,text,bytea),
+  identity.resolve_playerx_session(text,bytea),identity.revoke_playerx_session(text,bytea),
+  hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text),
+  hub.playerx_membership(text,bytea,boolean,text,uuid,uuid,integer,bigint,bigint),
+  identity.playerx_school_code(text,bytea),hub.playerx_checkout_enabled() TO :"app_role";
 REVOKE ALL ON TABLE identity.training_mobile_sessions,hub.training_learners,hub.training_enrollments,
   hub.training_age_policies,hub.training_age_policy_bands,hub.training_fan_age_reviews,hub.training_fan_review_events,
   hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments,hub.training_delivery_release,hub.training_lesson_ready_notices,hub.training_quiz_notice_queue,hub.training_quiz_reminder_preferences,hub.training_quiz_reminders,hub.training_fan_auto_release,hub.training_passing_scenario_versions,hub.training_passing_scenario_decisions,hub.training_passing_unit_mappings,hub.training_passing_runs,hub.training_passing_results FROM PUBLIC, :"app_role";

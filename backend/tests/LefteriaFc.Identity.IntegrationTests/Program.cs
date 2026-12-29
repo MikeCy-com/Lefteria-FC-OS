@@ -8,6 +8,30 @@ internal static class TestRunner
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args is ["--playerx-auth-fixture", var path])
+        {
+            try
+            {
+                var guarded = await FixtureConfiguration.LoadAsync(path);
+                await guarded.VerifyServerAsync();
+                await using var testHost = new IdentityApplicationFactory(guarded);
+                var testDatabase = new TestDatabase(guarded, testHost.OtpKey);
+                try { await new IdentityHttpChecks(testHost, testDatabase) { PlayerXFixturePath = path }.PlayerXSignInAsync(); }
+                finally { await testDatabase.CleanupAsync(); }
+                Console.WriteLine("PASS PlayerX tracked SSO, isolation, revocation and paid learning.");
+                return 0;
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine("FAIL PlayerX fixture: " + error.GetType().Name + ": " + error.Message);
+                return 1;
+            }
+        }
+        if (args.Length == 2 && args[0] == "--sms-down-fixture")
+        {
+            await AdminSmsDownChecks.RunAsync(await FixtureConfiguration.LoadAsync(args[1]));
+            return 0;
+        }
         if (args.SequenceEqual(["--admin-assistant-policy"], StringComparer.Ordinal))
         {
             await AdminAssistantProviderChecks.RunAsync();
@@ -55,6 +79,8 @@ internal static class TestRunner
             {
                 var adminFixture = await FixtureConfiguration.LoadAsync(args[1]);
                 await adminFixture.VerifyServerAsync();
+                await WebAdminSessionExpiryChecks.RunAsync(adminFixture);
+                Console.WriteLine("PASS elapsed web-admin session bounds, DST and transactional recovery.");
                 await WebAdminHttpChecks.RunAsync(args[1], adminFixture);
                 return 0;
             }
@@ -87,6 +113,7 @@ internal static class TestRunner
             {
                 await TwilioAdapterChecks.ConfiguredRequestAsync();
                 await TwilioAdapterChecks.UnconfiguredDoesNotCallHttpAsync();
+                await WebAdminSmsSecondFactorChecks.RunAsync();
                 Console.WriteLine("PASS isolated Twilio adapter checks; no provider network used.");
                 return 0;
             }
@@ -101,6 +128,7 @@ internal static class TestRunner
         try
         {
             AcademyMvpBoundaryChecks.Run();
+            await WebAdminSmsSecondFactorChecks.RunAsync();
             MediaImageSanitizerChecks.Run();
             await WebsiteMediaMultipartChecks.RunAsync();
             RegistrationPdfChecks.Run();
@@ -144,6 +172,16 @@ internal static class TestRunner
         {
             try
             {
+                await WebAdminSessionExpiryChecks.RunAsync(fixture);
+                Console.WriteLine("PASS elapsed web-admin session bounds, DST and transactional recovery.");
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine("FAIL web-admin session expiry checks: " + error.GetType().Name);
+                return 1;
+            }
+            try
+            {
                 await WeeklyPackRaceChecks.RunAsync(fixture);
                 Console.WriteLine("PASS native weekly pack shape races in isolated disposable database.");
             }
@@ -180,7 +218,7 @@ internal static class TestRunner
         var database = new TestDatabase(fixture, factory.OtpKey);
         var failures = 0;
         var passed = 0;
-        var checks = new IdentityHttpChecks(factory, database).Cases
+        var checks = new IdentityHttpChecks(factory, database) { PlayerXFixturePath = fixturePath }.Cases
             .Where(check => sectionsOnly
                 ? check.Name.StartsWith("Versioned public sections", StringComparison.Ordinal)
                 : changelogOnly

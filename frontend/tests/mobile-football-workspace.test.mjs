@@ -7,6 +7,7 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
+import { FOOTVERS_CONTEXT } from '../src/lib/mobile/footvers/client.ts';
 
 const club = 'lefteria_fc';
 const academy = 'lefteria_fc_academy';
@@ -30,6 +31,10 @@ const fixtures = [result, scheduled, junior];
 function install(origin) {
   return registerHooks({
     resolve(specifier, context, next) {
+      if (specifier === '$app/state')
+        return { url: 'data:text/javascript,export const page={url:new URL("https://fixture.test/app")}', shortCircuit: true };
+      if (specifier === '$app/navigation')
+        return { url: 'data:text/javascript,export function invalidate(){throw Error("Unexpected SSR invalidation")}', shortCircuit: true };
       if (specifier === '$app/env/private') {
         return { url: 'data:text/javascript,' + encodeURIComponent('export const INTERNAL_API_ORIGIN=' + JSON.stringify(origin)), shortCircuit: true };
       }
@@ -56,13 +61,14 @@ test('public football workspace and club screens resolve only published guest de
   let generated_at='2026-10-25T12:00:00Z';
   let unavailable = false;
   let sectionsUnavailable = false;
+  let directoryUnavailable = false;
   let withdrawn = false;
   let newsOwners = [];
   const publishedTeams=[team];
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://fixture.invalid');
     const owner = url.searchParams.get('organization_id');
-    publicReads.push([url.pathname,owner]);
+    publicReads.push([url.pathname,owner,url.searchParams.get('projection')]);
     if (request.method !== 'GET' || request.headers.cookie || request.headers.authorization ||
       !url.pathname.startsWith('/api/public/')) unexpected.push(url.pathname);
     const send = (payload, status = 200) => {
@@ -87,6 +93,16 @@ test('public football workspace and club screens resolve only published guest de
     }
     if (url.pathname === '/api/public/sections') {
       if (sectionsUnavailable) return send({}, 503);
+      if (url.searchParams.get('projection') === 'fixtures') {
+        if (directoryUnavailable || unavailable) return send({}, 503);
+        return send({
+          organization_id: owner, generated_at, time_zone: 'Asia/Nicosia',
+          modules: [{ id: 'fixture', organization_id: owner, status: 'ready', quarantined_count: 0 }],
+          fixtures: fixtures.filter(row => row.organization_id === owner).map(row => ({
+            ...row, kickoff_at, team_type: owner === academy ? 'Academy' : 'First Team'
+          }))
+        });
+      }
       const row = { id: 'rank', organization_id: club, team_name: 'Recorded team', competition: 'League',
         played: 12, won: 8, drawn: 2, lost: 2, points: 26 };
       const player = { id: 'member', organization_id: club, name: 'Recorded player', number: 7, position: 'Μέσος' };
@@ -104,10 +120,19 @@ test('public football workspace and club screens resolve only published guest de
   try {
     const { loadMobilePublicContent } = await import('../src/lib/server/mobile-public-content.ts');
     const { default: Screen } = await import('../src/lib/mobile/components/MobilePublicContent.svelte');
+    const { page } = await import('$app/state');
+    const client = {
+      client_id: 'ios', club_id: club, club_name: team.name, public_organizations: [club,academy],
+      issuer_origin: 'https://fixture.invalid', redirect_uri: 'https://fixture.invalid/callback'
+    };
     async function guest(tab, query = '') {
-      const view = await loadMobilePublicContent(new URL('https://fixture.invalid/app?tab=' + tab + query));
-      const html = render(Screen, { props: { tab, view, guest: true } }).body;
-      return { view, html };
+      page.url = new URL('https://fixture.invalid/app?tab=' + tab + query);
+      const view = await loadMobilePublicContent(page.url);
+      const props = { tab, view, guest: true };
+      const html = render(Screen, { props }).body;
+      const footVersHtml = render(Screen, { props, context: new Map([[FOOTVERS_CONTEXT,client]]) }).body;
+      assert.doesNotMatch(html, /guest-match-sign-in|fan-match-mvp|fan-predictions/);
+      return { view, html, footVersHtml };
     }
 
     await t.test('results include completed scoreless fixtures and exclude scheduled or foreign rows', async () => {
@@ -125,14 +150,32 @@ test('public football workspace and club screens resolve only published guest de
         for (const owner of [club,academy]) {
           const before=publicReads.length;
           const {html,view}=await guest(tab,'&organization_id='+owner);
-          assert.deepEqual(publicReads.slice(before),[['/api/public/site',owner]]);
-          const nav=html.match(/<nav[^>]*aria-label="Αγώνες ανά τμήμα"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+          assert.deepEqual(publicReads.slice(before),[['/api/public/sections',owner,'fixtures']]);
+          assert.equal(view.fixturePage.complete,true);
+          const nav=html.match(/<nav[^>]*aria-label="Ποδόσφαιρο ανά τμήμα"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
           assert.ok(nav?.includes('href="/app?tab='+tab+'"'));
           assert.ok(nav.includes('href="/app?tab='+tab+'&amp;organization_id='+academy+'"'));
           assert.equal(nav.match(/aria-current="true"/g)?.length,1);
-          assert.deepEqual(view.kickoffs.map(row=>row.id),fixtures.filter(row=>row.organization_id===owner).map(row=>row.id));
+          const expected = fixtures.filter(row => row.organization_id === owner &&
+            (row.status === 'Completed') === (tab === 'matches'));
+          assert.deepEqual(view.kickoffs,expected.map(row=>({id:row.id,kickoff_at})));
         }
       }
+    });
+
+    await t.test('a failed directory uses only the requested owner and tab from the partial site window',async()=>{
+      directoryUnavailable = true;
+      try {
+        const before = publicReads.length;
+        const {html,view} = await guest('fixtures','&organization_id='+academy);
+        assert.deepEqual(publicReads.slice(before),[
+          ['/api/public/sections',academy,'fixtures'],['/api/public/site',academy,null]
+        ]);
+        assert.equal(view.fixturePage.complete,false);
+        assert.deepEqual(view.kickoffs,[{id:junior.id,kickoff_at}]);
+        assert.match(html,/Junior opponent/);
+        assert.doesNotMatch(html,/Recorded opponent|Next opponent/);
+      } finally { directoryUnavailable = false; }
     });
 
     await t.test('club scope is labelled for all its published teams, including a second club side',async()=>{
@@ -141,7 +184,7 @@ test('public football workspace and club screens resolve only published guest de
       fixtures.push({...result,id:'second',team_id:reserve.id,public_slug:'second-game',away_team:'Reserve opponent'});
       try {
         const {html}=await guest('matches');
-        const nav=html.match(/<nav[^>]*aria-label="Αγώνες ανά τμήμα"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+        const nav=html.match(/<nav[^>]*aria-label="Ποδόσφαιρο ανά τμήμα"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
         assert.match(nav,/ΛΕΥΤΕΡΙΑ FC/);
         assert.doesNotMatch(nav,/Πρώτη ομάδα/);
         assert.match(html,/Recorded opponent/);
@@ -162,7 +205,8 @@ test('public football workspace and club screens resolve only published guest de
             assert.ok(page.html.includes(label));
             assert.doesNotMatch(page.html,/0\s*–\s*0/);
           }
-          assert.equal(detail.html.includes('guest-match-sign-in'),stamp===initial);
+          assert.equal(detail.footVersHtml.includes('guest-match-sign-in'),stamp===initial);
+          assert.doesNotMatch(list.footVersHtml,/guest-match-sign-in/);
           assert.equal(detail.view.memberEntry,'prediction');
         }
       } finally {
@@ -190,13 +234,20 @@ test('public football workspace and club screens resolve only published guest de
       assert.ok(html.includes('/app?tab=matches&amp;match=removed&amp;organization_id='+academy));
       for(const query of ['&match=removed&match=other','&match=bad%2Fpath','&match=removed&organization_id=unknown',
         '&match=played-fixture'+scope,'&match=removed'+scope+scope]){
-        assert.doesNotMatch((await guest('matches',query)).html,/public-match-retry|public-match-back|guest-match-sign-in/);
+        const missing = await guest('matches',query);
+        assert.equal(missing.view.selectedMatch,null);
+        for (const body of [missing.html,missing.footVersHtml]) {
+          assert.doesNotMatch(body,/public-match-retry|guest-match-sign-in|(?:\?|&(?:amp;)?)match=/);
+          const back = body.match(/href="([^"]+)"[^>]*data-testid="public-match-back"/)?.[1];
+          const scoped = query === '&match=played-fixture'+scope;
+          assert.equal(back,'/app?tab=fixtures'+(scoped?'&amp;organization_id='+academy:''));
+        }
       }
     });
 
-    await t.test('verified first-team actions send guests to the exact match, with no private controls', async () => {
+    await t.test('verified first-team actions send only FootVers guests to the exact match, with no private controls', async () => {
       for (const [fixture, expected] of [[result, 'mvp'], [scheduled, 'prediction']]) {
-        const { html, view } = await guest('matches', '&match=' + fixture.public_slug);
+        const { html, view, footVersHtml } = await guest('matches', '&match=' + fixture.public_slug);
         const active = fixture === result ? 'matches' : 'fixtures';
         const nav = html.match(/<nav[^>]*aria-label="Ποδόσφαιρο"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
         const links = nav?.match(/<a\b[^>]*>/g) ?? [];
@@ -204,7 +255,8 @@ test('public football workspace and club screens resolve only published guest de
         assert.equal(selected.length, 1);
         assert.ok(selected[0].includes('href="/app?tab=' + active + '"'));
         assert.equal(view.matchEntry, expected);
-        assert.ok(html.includes('/app/login?return_tab=matches&amp;return_match=' + fixture.public_slug));
+        assert.ok(footVersHtml.includes('/app/login?return_tab=matches&amp;return_match=' + fixture.public_slug));
+        assert.doesNotMatch(footVersHtml, /data-testid="(?:fan-match-mvp|fan-predictions|public-match-link)"/);
         assert.doesNotMatch(html, /data-testid="(?:fan-match-mvp|fan-predictions|public-match-link)"/);
       }
     });
@@ -212,10 +264,13 @@ test('public football workspace and club screens resolve only published guest de
     await t.test('Academy list, detail and missing match retain Academy-only navigation', async () => {
       const scope = '&organization_id=' + academy;
       for (const [tab, parameter] of [['fixtures', ''], ['matches', '&match=junior-fixture'], ['matches', '&match=removed']]) {
-        const { html } = await guest(tab, scope + parameter);
+        const { html, footVersHtml } = await guest(tab, scope + parameter);
         assert.ok(html.includes('/app?tab=matches&amp;organization_id=' + academy));
         assert.ok(html.includes('/app?tab=fixtures&amp;organization_id=' + academy));
-        assert.doesNotMatch(html, /tab=(?:team|standings)|guest-match-sign-in|Recorded opponent|Next opponent/);
+        for (const body of [html,footVersHtml]) {
+          assert.ok(body.includes('/app?tab=team&amp;organization_id=' + academy));
+          assert.doesNotMatch(body, /tab=team(?!&amp;organization_id=lefteria_fc_academy)|tab=standings|guest-match-sign-in|Recorded opponent|Next opponent/);
+        }
         assert.match(html, parameter === '&match=removed' ? /public-match-unavailable/ : /Junior opponent/);
       }
     });
@@ -231,10 +286,12 @@ test('public football workspace and club screens resolve only published guest de
         withdrawn = true;
         const view = await loadMobilePublicContent(card);
         assert.equal(view.selectedMatch, null);
+        page.url = card;
         const failed = render(Screen, { props: { tab: 'matches', view, guest: true } }).body;
         assert.match(failed, /public-match-unavailable/);
         assert.ok(failed.includes('/app?tab=fixtures&amp;organization_id=' + academy));
-        assert.doesNotMatch(failed, /tab=(?:team|standings)|guest-match-sign-in|Junior opponent/);
+        assert.ok(failed.includes('/app?tab=team&amp;organization_id=' + academy));
+        assert.doesNotMatch(failed, /tab=team(?!&amp;organization_id=lefteria_fc_academy)|tab=standings|guest-match-sign-in|Junior opponent/);
       } finally {
         withdrawn = false;
       }
@@ -298,7 +355,7 @@ test('public football workspace and club screens resolve only published guest de
       unavailable = true;
       const retry = await guest('fixtures', scope);
       assert.equal(retry.view.kind, 'unavailable');
-      assert.match(retry.html,/Αγώνες ανά τμήμα/);
+      assert.match(retry.html,/Ποδόσφαιρο ανά τμήμα/);
       assert.ok(retry.html.includes('href="/app?tab=fixtures"'));
       assert.ok(retry.html.includes('/app?tab=fixtures&amp;organization_id=' + academy));
     });
