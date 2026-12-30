@@ -1,0 +1,109 @@
+import Foundation
+
+// Compile with FootVers/{FeedData,FeedDestination}.swift. No SwiftUI or session.
+@main
+struct FeedDestinationChecks {
+    static func guides() {
+        let guide = FeedGuide.make
+        precondition(guide(false, .club, .ready, true, nil)?.actions == [.stadium, .refresh])
+        precondition(guide(true, .club, .ready, true, nil)?.actions == [.forYou, .refresh])
+        precondition(guide(false, .club, .partial, false, nil)?.actions == [.refresh])
+        precondition(guide(false, .club, .failed, true, nil)?.actions == [.retry])
+        precondition(guide(false, .club, .ready, false, nil) == nil)
+        precondition(guide(false, .club, .ready, true, 20) == nil)
+        for channel in [Channel.community, .following, .saved, .reposts, .topics, .tag] {
+            for state in FeedGuide.Read.allCases {
+                precondition(guide(false, channel, state, true, nil) == nil)
+            }
+            precondition(guide(true, channel, .idle, true, nil) == nil)
+            precondition(guide(true, channel, .ready, false, nil) == nil)
+            precondition(guide(true, channel, .ready, true, 20)?.actions == [.more])
+            precondition(guide(true, channel, .ready, false, 40)?.actions == [.more])
+            for issue in [FeedGuide.Read.failed, .limited] {
+                let retry = guide(true, channel, issue, false, 20)
+                precondition(retry?.actions == [.retryPage] && retry?.offset == 20)
+                precondition(retry != guide(true, channel, issue, false, 40))
+                precondition(retry != guide(true, channel, .ready, false, 20))
+                precondition(guide(true, channel, issue, true, nil)?.actions == [.retry])
+            }
+        }
+        precondition(guide(true, .community, .ready, true, nil)?.actions == [.explore, .saved, .reposts])
+        precondition(guide(true, .saved, .ready, true, nil)?.actions == [.forYou, .reposts])
+        precondition(guide(true, .reposts, .ready, true, nil)?.actions == [.forYou, .saved])
+        precondition(guide(true, .tag, .ready, true, nil)?.actions == [.explore, .forYou])
+        precondition(guide(true, .tag, .changed, true, nil)?.actions == [.refresh])
+    }
+
+    static func returns() {
+        precondition(FeedDestination.collections(signedIn: false).isEmpty)
+        precondition(FeedDestination.collections(signedIn: true) == [.saved, .reposts, .topics])
+        var route = FeedRoute()
+        let id = UUID()
+        let post = FeedPlace(channel: .following, row: .post(id, 3))
+        let source = UUID()
+        let marker = FeedRowID(source: source, place: post)
+        precondition(marker.belongs(to: source, channel: .following))
+        precondition(!marker.belongs(to: UUID(), channel: .following))
+        precondition(!marker.belongs(to: source, channel: .community))
+        precondition(route.move(signedIn: true, from: .following, to: .saved, visible: post) == nil)
+        precondition(route.move(signedIn: true, from: .saved, to: .reposts,
+                                visible: FeedPlace(channel: .community, row: .post(UUID(), 3))) == nil)
+        precondition(route.move(signedIn: true, from: .reposts, to: .topics, visible: nil) == nil)
+        precondition(route.move(signedIn: true, from: .topics, to: .tag, visible: nil) == nil)
+        precondition(route.root == .following)
+        let target = route.move(signedIn: true, from: .tag, to: .following, visible: nil)
+        precondition(target == post)
+        precondition(post.matches(signedIn: true, channel: .following, row: .post(id, 3)))
+        precondition(!post.matches(signedIn: false, channel: .following, row: .post(id, 3)))
+        precondition(!post.matches(signedIn: true, channel: .community, row: .post(id, 3)))
+        precondition(!post.matches(signedIn: true, channel: .following, row: .post(UUID(), 3)))
+        precondition(!post.matches(signedIn: true, channel: .following, row: .post(id, 4)))
+        precondition(route.move(signedIn: true, from: .tag, to: .following, visible: nil) == nil)
+        route.move(signedIn: true, from: .following, to: .topics, visible: post)
+        precondition(route.move(signedIn: true, from: .topics, to: .community, visible: nil) == nil)
+        route.move(signedIn: true, from: .community, to: .saved, visible: post)
+        precondition(route.move(signedIn: true, from: .saved, to: .community, visible: nil) == nil)
+        route.move(signedIn: true, from: .following, to: .reposts, visible: nil)
+        precondition(route.root == .following)
+        precondition(route.move(signedIn: true, from: .reposts, to: .following, visible: nil) == nil)
+        let news = FeedPlace(channel: .club, row: .news("club:photo:42"))
+        route.move(signedIn: true, from: .club, to: .tag, visible: news)
+        precondition(route.move(signedIn: true, from: .tag, to: .club, visible: nil) == news)
+        precondition(news.matches(signedIn: true, channel: .club, row: .news("club:photo:42")))
+        precondition(!news.matches(signedIn: true, channel: .club, row: .news("club:event:42")))
+        precondition(!news.matches(signedIn: true, channel: .club, row: .news("other:photo:42")))
+        route.move(signedIn: true, from: .following, to: .saved, visible: post)
+        route = FeedRoute()
+        precondition(route.root == .club)
+        precondition(route.move(signedIn: true, from: .saved, to: .following, visible: nil) == nil)
+        route.move(signedIn: true, from: .following, to: .saved, visible: post)
+        precondition(route.move(signedIn: false, from: .saved, to: .following, visible: nil) == nil)
+        precondition(route.root == .club)
+    }
+
+    static func main() {
+        returns()
+        guides()
+        for posts in [true, false] {
+            for messages in [true, false] {
+                let guest = FeedDestination.dock(signedIn: false, posts: posts, messages: messages)
+                precondition(guest == [.feed, .stadium, .signIn])
+                let member = FeedDestination.dock(signedIn: true, posts: posts, messages: messages)
+                precondition(member.contains(.create) == posts && member.contains(.inbox) == messages)
+                precondition(member.count == 3 + (posts ? 1 : 0) + (messages ? 1 : 0))
+                precondition(member.first == .feed && member[1] == .world && member.last == .profile)
+            }
+        }
+        precondition(FeedDestination.dock(signedIn: true, posts: true, messages: true)
+                     == [.feed, .world, .create, .inbox, .profile])
+        for channel in Channel.tabs {
+            precondition(FeedDestination.root(signedIn: true, selected: channel, previous: .following) == channel)
+            for detail in [Channel.saved, .reposts, .topics, .tag] {
+                precondition(FeedDestination.root(signedIn: true, selected: detail, previous: channel) == channel)
+                precondition(FeedDestination.root(signedIn: false, selected: detail, previous: channel) == .club)
+                precondition(FeedDestination.root(signedIn: true, selected: detail, previous: .tag) == .community)
+            }
+        }
+        print("FootVers · guest, feature controls, collection routing and fresh-page return passed.")
+    }
+}

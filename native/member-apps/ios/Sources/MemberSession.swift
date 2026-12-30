@@ -6,7 +6,7 @@ import UIKit
 final class MemberSession: ObservableObject {
     enum Screen: Equatable {
         case signIn, register, sms, identities, consent, home, checking, blocked
-        case alerts, finance, report, schoolNotices
+        case alerts, finance, report, schoolNotices, account, classes
         case calendar, announcements, subscription, lesson, classroom, weekly, enrollment, unit, questions, score
         #if PLAYER_X
         case reading(ReadingPage)
@@ -18,6 +18,7 @@ final class MemberSession: ObservableObject {
     let film = ReadingFilm()
     #endif
     private var token: String?
+    private var subscriptionActive = false
     private var handoff: Handoff?
     private var consent: Consent?
     private var queued: URL?
@@ -57,9 +58,38 @@ final class MemberSession: ObservableObject {
     @Published var feeFilter: ClubFinance.Filter = .all
     @Published var inboxQuery = ""
     @Published private(set) var wallet: ClubFinance?
+    private(set) var familyChoice: MemberNavigation.Child?
+    @Published private(set) var feeChoiceUnavailable = false
     @Published private(set) var childFilter: String?
+    #if PLAYER_X
+    @Published private(set) var lastPosition: MemberNavigation.Position?
+    @Published private(set) var practiceFilter = ReadingGuide.Filter.all
+    private var practiceRetry: (position: String?, startNext: Bool)?
+    #endif
+    private func forgetChoices() {
+        familyChoice = nil
+        #if PLAYER_X
+        lastPosition = nil
+        practiceFilter = .all
+        #endif
+    }
     @Published private(set) var receiptData: Data?
+    struct HomeAgenda {
+        let day, selected: String
+        let children: [Record]
+        let sequence: Int
+        let pending: Int
+        let next: Record?
+        let expires: Date
+    }
+    enum AgendaLink { case today, pending, next }
+    @Published private(set) var homeAgenda: HomeAgenda?
+    @Published private(set) var homeReadFailed = false
+    var homeSelectionFailed: Bool { homeReadFailed && familyChoice != nil }
+    private(set) var eventAnchor: Int?
     @Published private(set) var dailySummary = ""
+    @Published private(set) var homeUnread = 0
+    private var badgeTask: Task<Void,Never>?
     private var summaryTask: Task<Void,Never>?
     private var summarySequence = 0
 
@@ -101,7 +131,11 @@ final class MemberSession: ObservableObject {
     #endif
 
     private func show(_ view: Screen, _ page: Record = Record([:])) {
+        if view == .checking || view == .blocked || view == .signIn { subscriptionActive = false }
+        if view == .subscription { subscriptionActive = external && page["status"] == "active" }
+        if view == .blocked || view == .signIn || (view == .subscription && !subscriptionActive) { forgetChoices() }
         #if PLAYER_X
+        practiceRetry = nil
         if case .reading(.video) = screen { film.close() }
         #endif
         if screen == .announcements {
@@ -112,7 +146,13 @@ final class MemberSession: ObservableObject {
         summarySequence += 1
         summaryTask?.cancel()
         summaryTask = nil
+        badgeTask?.cancel()
+        badgeTask = nil
+        homeUnread = 0
         dailySummary = ""
+        homeAgenda = nil
+        homeReadFailed = false
+        eventAnchor = nil
         report = nil
         postgame = nil
         inbox = nil
@@ -127,6 +167,7 @@ final class MemberSession: ObservableObject {
         wallet = nil
         feeFilter = .all
         childFilter = nil
+        feeChoiceUnavailable = false
         receiptData = nil
         matchReview = nil
         squadQuery = ""
@@ -157,6 +198,7 @@ final class MemberSession: ObservableObject {
         // Its return path makes a fresh, session-scoped guidance request.
         if case .reading(.video) = screen, film.picking { return }
         #endif
+        forgetChoices()
         revisit = true
         show(.checking)
     }
@@ -174,6 +216,9 @@ final class MemberSession: ObservableObject {
             defer {
                 if !busy && revisit && UIApplication.shared.applicationState == .active { resume() }
                 if !busy, let url = queued { queued = nil; route(url) }
+                if !busy && !revisit && screen == .home && agendaReady && homeAgenda == nil && dailySummary.isEmpty {
+                    glance()
+                }
             }
             do {
                 let received = try await transport.send(path,method,body,token)
@@ -236,6 +281,7 @@ final class MemberSession: ObservableObject {
         refresh()
     }
     func refresh() {
+        forgetChoices()
         guard token != nil else { form(); return }
         show(.checking)
         send(Client.school ? MemberAPI.playerx + "auth/me" : MemberAPI.mobile + "me") { [self] r in
@@ -268,6 +314,7 @@ final class MemberSession: ObservableObject {
         }
     }
     func clear() {
+        forgetChoices()
         revision += 1
         token = nil; Vault.clear()
         queued = nil; consent = nil; revisit = false; handoff = nil
@@ -277,6 +324,7 @@ final class MemberSession: ObservableObject {
         form()
     }
     func logout() {
+        forgetChoices()
         show(.checking)
         send(Client.school ? MemberAPI.playerx+"auth/logout" : MemberAPI.mobile+"training-session/logout","POST") { [self] _ in clear() }
     }
@@ -325,10 +373,136 @@ final class MemberSession: ObservableObject {
     }
     func home() {
         consent = nil
-        if external {
-            show(.checking)
-            send(MemberAPI.playerx+"subscription") { [self] r in show(.subscription,r) }
-        } else { show(.home); if !Client.school { glance() } }
+        if external { subscription() }
+        else { show(.home); if !Client.school { glance() } }
+    }
+
+    enum PracticeTarget { case track, next }
+    private func subscription(continuing destination: MemberNavigation.Route? = nil,
+                              practice: PracticeTarget? = nil) {
+        guard external, signedIn, !busy, !revisit else { return }
+        let actor = identity
+        show(.checking)
+        send(MemberAPI.playerx+"subscription") { [self] r in
+            guard actor == identity, external, signedIn, !revisit, screen == .checking else { return }
+            show(.subscription,r)
+            #if PLAYER_X
+            if let practice, subscriptionActive, let lastPosition {
+                readGuide(lastPosition.rawValue,startNext:practice == .next)
+                return
+            }
+            #endif
+            if let destination, subscriptionActive || destination == .updates { navigate(destination) }
+        }
+    }
+
+    var navigation: MemberNavigation {
+        MemberNavigation(school:Client.school,role:role,agendaReady:agendaReady,
+                         active:subscriptionActive,hasCode:!schoolCode.isEmpty)
+    }
+    var hasHeader: Bool {
+        guard signedIn, !identity.isEmpty, !revisit, consent == nil else { return false }
+        switch screen {
+        case .signIn,.register,.sms,.identities,.consent,.checking,.blocked: return false
+        default: return true
+        }
+    }
+    /// Detail and confirmation views keep a contextual Back action, without tab shortcuts.
+    var section: MemberNavigation.Route? {
+        guard hasHeader, receiptData == nil, schoolReview == nil, matchTarget == nil,
+              activeReplies == nil, alertDetail == nil, answers.isEmpty else { return nil }
+        switch screen {
+        case .home,.subscription: return .home
+        case .account: return .account
+        case .calendar: return dayOnly ? .today : .calendar
+        case .alerts: return .alerts
+        case .finance: return .finance
+        case .report: return .report
+        case .announcements: return .news
+        case .schoolNotices: return .updates
+        case .enrollment,.unit: return .journey
+        case .classes: return .classes
+        case .lesson:
+            if external { return .lesson }
+            return role == "parent" ? .parents : nil
+        #if PLAYER_X
+        case .reading(.waiting),.reading(.list): return .practice
+        #endif
+        default: return nil
+        }
+    }
+    var canNavigate: Bool { section != nil && !busy && queued == nil }
+    func navigate(_ destination: MemberNavigation.Route) {
+        guard canNavigate, navigation.menu.contains(destination), section != destination else { return }
+        // No client-side subscription cache can authorize a different learning task.
+        if external && screen != .subscription && [.journey,.practice,.lesson,.updates].contains(destination) {
+            subscription(continuing:destination)
+            return
+        }
+        // Home-only API handlers keep their original ownership and screen checks.
+        if !external && screen != .home && [.news,.alerts,.finance,.report,.parents,.practice].contains(destination) {
+            show(.home)
+        }
+        switch destination {
+        case .home: home()
+        case .account: show(.account)
+        case .calendar,.today:
+            calendar(ClubAgenda.current(),role == "parent" ? familyChoice?.id ?? "" : "",today:destination == .today)
+        case .finance: finances(familyChoice?.id)
+        case .report: attendanceReport()
+        case .news: announcements()
+        case .alerts: alerts()
+        case .parents,.lesson: article(.academy)
+        case .playerX: launchSchool()
+        case .journey: journey()
+        case .classes: show(.classes)
+        case .practice:
+            #if PLAYER_X
+            readingList()
+            #else
+            return
+            #endif
+        case .updates: schoolUpdates()
+        }
+    }
+
+    enum ClassTask { case classroom, lesson, quiz }
+    func openClass(_ owner: ClassroomOwner, _ task: ClassTask) {
+        guard canNavigate, screen == .classes, owner.allowsClassroom(role) else { return }
+        show(.home)
+        switch task {
+        case .classroom: classroom(owner)
+        case .lesson: article(owner)
+        case .quiz: weekly(owner)
+        }
+    }
+
+    func back(discard: Bool = false) {
+        guard hasHeader, !busy, queued == nil, receiptData == nil, answers.isEmpty || discard else { return }
+        if schoolReview != nil { cancelSchoolReview(); return }
+        if matchReview != nil { cancelReview(); return }
+        if matchTarget != nil { closeMatch(); return }
+        if activeReplies != nil { closeResponses(); return }
+        if alertDetail != nil { closeAlert(); return }
+        if screen == .announcements && fullNotice != nil { closeNotice(); return }
+        if screen == .calendar && postgame != nil { postgame = nil; return }
+        if Client.school && role == "player" && [.classroom,.lesson,.weekly].contains(screen) {
+            show(.classes)
+            return
+        }
+        #if PLAYER_X
+        if case .reading(let page) = screen {
+            switch page {
+            case .track: readingList()
+            case .tutor(let step),.feedback(let step,_,_),.video(let step): readingList(step.position)
+            case .scan(let step,_): readingStep(.tutor(step))
+            case .decide(let step): readingStep(.scan(step,0))
+            default: home()
+            }
+            return
+        }
+        #endif
+        home()
     }
     func selectRole(_ choice: String) {
         guard !Client.school, available.contains(choice) else { return }
@@ -348,44 +522,77 @@ final class MemberSession: ObservableObject {
         }
     }
     /// A slow calendar must never block the other home actions.
-    func glance() {
+    func glance() { glance(confirmed:nil) }
+    private func glance(confirmed: Record?) {
         summarySequence += 1
         summaryTask?.cancel()
-        dailySummary = ""
+        badgeTask?.cancel()
+        homeUnread = 0
+        homeAgenda = nil
+        homeReadFailed = false
+        dailySummary = "Έλεγχος προγράμματος…"
+        let preference = role == "parent" ? familyChoice : nil
+        let childID = preference?.id ?? ""
         guard screen == .home, agendaReady, !revisit, let token, !identity.isEmpty,
-              let path = ClubAgenda.path(role,month:ClubAgenda.current(),child:"",offset:0) else { return }
+              let path = ClubAgenda.path(role,month:ClubAgenda.current(),child:childID,offset:0) else { return }
         let sequence = summarySequence, actor = identity, viewer = role
         let scope = organization, filter = organizationFilter, day = ClubDay.today()
         let current = { [weak self] in
             guard let self else { return false }
             return self.screen == .home && self.summarySequence == sequence && !self.revisit &&
                 self.identity == actor && self.role == viewer && self.token == token &&
-                self.organization == scope && self.organizationFilter == filter && ClubDay.today() == day
+                self.organization == scope && self.organizationFilter == filter
+        }
+        // A filtered workspace cannot use a combined unread total.
+        if filter == nil {
+            badgeTask = Task { [weak self] in
+                guard let self,
+                      let page = try? await transport.send("/api/mobile/app/notifications?offset=0","GET",nil,token),
+                      current(), ClubDay.today() == day, !Task.isCancelled,
+                      let inbox = ClubDay.Inbox(page,offset:0,role:viewer,scope:scope,filter:nil), inbox.enabled
+                else { return }
+                homeUnread = inbox.unread
+            }
         }
         summaryTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let page = try await transport.send(path,"GET",nil,token)
+                let page: Record
+                if let confirmed { page = confirmed }
+                else { page = try await transport.send(path,"GET",nil,token) }
                 guard current(), !Task.isCancelled else { return }
-                guard ClubAgenda.accepts(page,role:viewer,identity:actor,workspace:scope,month:String(day.prefix(7)),child:"")
+                guard day == ClubDay.today() else { glance(); return }
+                guard ClubAgenda.accepts(page,role:viewer,identity:actor,workspace:scope,month:String(day.prefix(7)),child:childID),
+                      preference == nil || preference?.organization == page["organization_id"]
                 else { throw ApiError.denied }
                 let visible = page.rows("items").filter { filter == nil || $0["organization_id"] == filter }
                 let today = visible.filter { ClubDay.onDay($0,day) }
                 let active = today.filter { !$0.flag("is_cancelled") }
                 let pending = ClubAgenda.unanswered(visible,role:viewer,selected:page["selected_player_id"])
                 var lines = [String]()
-                if viewer == "parent", let child = page.rows("players").first(where:{ $0["id"] == page["selected_player_id"] }) {
+                let children = viewer == "parent" ? page.rows("players") : []
+                if children.count == 1, let child = children.first {
                     lines.append(child["name"])
                 }
-                if let first = active.first {
-                    lines.append("Σήμερα · \(active.count)  ·  "+first["start_time"]+" "+first["title"])
-                } else if page.values["next_offset"] is NSNull { lines.append("Δεν υπάρχει ενεργή δραστηριότητα σήμερα.") }
+                let partial = !(page.values["next_offset"] is NSNull)
+                if partial { lines.append("Στοιχεία πρώτης σελίδας") }
+                if !active.isEmpty {
+                    lines.append("Σήμερα · \(active.count) "+(active.count == 1 ? "δραστηριότητα" : "δραστηριότητες"))
+                } else if !partial { lines.append("Δεν υπάρχει ενεργή δραστηριότητα σήμερα.") }
                 if today.count > active.count { lines.append("Ακυρώσεις σήμερα · \(today.count-active.count)") }
-                if !pending.isEmpty { lines.append("Χωρίς απάντηση αυτόν τον μήνα · \(pending.count)") }
-                if !(page.values["next_offset"] is NSNull) { lines.append("Στοιχεία πρώτης σελίδας · Υπάρχει συνέχεια") }
+                let upcoming = ClubDay.upcoming(visible)
+                var calendar = Calendar(identifier:.gregorian)
+                calendar.timeZone = TimeZone(identifier:"Asia/Nicosia")!
+                let midnight = calendar.dateInterval(of:.day,for:Date())!.end
+                homeAgenda = HomeAgenda(day:day,selected:page["selected_player_id"],children:children,
+                                        sequence:sequence,pending:pending.count,
+                                        next:upcoming?.item,expires:min(midnight,upcoming?.start ?? midnight))
                 dailySummary = lines.joined(separator:"\n")
             } catch {
-                if current() && !Task.isCancelled { dailySummary = "Άνοιξε το πρόγραμμα για νέο έλεγχο." }
+                if current() && !Task.isCancelled {
+                    homeReadFailed = true
+                    dailySummary = "Δεν επιβεβαιώθηκε το πρόγραμμα. Δοκίμασε ξανά."
+                }
             }
         }
     }
@@ -479,16 +686,25 @@ final class MemberSession: ObservableObject {
             report = summary
         }
     }
-    func finances(_ selected: String? = nil) {
+    func finances(_ selected: String?) {
         guard role == "parent", agendaReady, !busy, screen == .home || screen == .finance else { return }
         show(.finance)
+        // Keep a failed request's target distinct from an explicit family-wide choice.
+        childFilter = selected
+        if let selected, let familyChoice, selected == familyChoice.id, !familyChoice.academy {
+            feeChoiceUnavailable = true
+            return
+        }
         clubRequest(ClubFinance.familyPath) { [self] family in
-            guard let children = ClubFinance.family(family,role:role),
-                  selected == nil || children.contains(where:{ $0.id == selected }) else { throw ApiError.denied }
+            guard let children = ClubFinance.family(family,role:role) else { throw ApiError.denied }
+            if let selected, !children.contains(where:{ $0.id == selected }) {
+                feeChoiceUnavailable = true
+                return
+            }
             clubRequest(ClubFinance.feesPath) { [self] data in
                 guard let verified = ClubFinance(data,role:role,family:children) else { throw ApiError.denied }
                 wallet = verified
-                childFilter = selected
+                familyChoice = selected.flatMap { MemberNavigation.Child($0,"lefteria_fc_academy") }
                 agendaRevision += 1
             }
         }
@@ -660,21 +876,100 @@ final class MemberSession: ObservableObject {
             fullNotice = (item.id,text)
         }
     }
+    func chooseHomeChild(_ id: String,sequence: Int) {
+        guard role == "parent", screen == .home, canNavigate, let card = homeAgenda, card.sequence == sequence,
+              let player = card.children.first(where:{ $0["id"] == id }),
+              let choice = MemberNavigation.Child(id,player["organization_id"]), choice != familyChoice,
+              let path = ClubAgenda.path(role,month:ClubAgenda.current(),child:id,offset:0) else { return }
+        clubRequest(path) { [self] page in
+            guard summarySequence == sequence, card.day == ClubDay.today() else { glance(); return }
+            guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,
+                                     month:ClubAgenda.current(),child:id),
+                  page["organization_id"] == choice.organization else { throw ApiError.changed }
+            familyChoice = choice
+            glance(confirmed:page)
+        }
+    }
+
+    func retryHomeAgenda() {
+        guard screen == .home, canNavigate, homeReadFailed else { return }
+        glance()
+    }
+
+    func resetHomeChild() {
+        guard screen == .home, canNavigate, role == "parent", homeSelectionFailed else { return }
+        familyChoice = nil
+        glance()
+    }
+
+    /// The view cancels this one-shot refresh as soon as the card leaves the screen.
+    func expireAgenda(_ expires: Date) async {
+        let delay = max(0,expires.timeIntervalSinceNow)
+        do { try await Task.sleep(nanoseconds:UInt64(delay*1_000_000_000)+1_000_000) }
+        catch { return }
+        guard !Task.isCancelled, screen == .home, !revisit, homeAgenda?.expires == expires else { return }
+        // Invalidate immediately even when another read owns the navigation transition.
+        if busy { homeAgenda = nil; dailySummary = ""; return }
+        glance()
+    }
+
+    /// Re-read the current page. Never open the row or send a reply from a Home snapshot.
+    func openAgenda(_ link: AgendaLink) {
+        guard screen == .home, canNavigate, agendaReady, let card = homeAgenda,
+              navigation.menu.contains(link == .today ? .today : .calendar) else { return }
+        guard card.day == ClubDay.today() else { glance(); return }
+        if link == .pending && (card.pending == 0 || card.selected.isEmpty || !["parent","player"].contains(role)) { return }
+        if link == .next && card.next == nil { return }
+        let month = String(card.day.prefix(7)), revision = summarySequence
+        guard let path = ClubAgenda.path(role,month:month,child:card.selected,offset:0) else { return }
+        clubRequest(path) { [self] page in
+            guard summarySequence == revision, card.day == ClubDay.today() else { glance(); return }
+            guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,
+                                     month:month,child:card.selected),
+                  page["selected_player_id"] == card.selected,
+                  familyChoice == nil || familyChoice?.organization == page["organization_id"] else { throw ApiError.changed }
+            pageOffset = 0
+            show(.calendar,page)
+            dayOnly = link == .today
+            pendingOnly = link == .pending
+            if link == .next, let wanted = card.next {
+                let rows = visibleRows("items")
+                func sameEvent(_ item: Record) -> Bool {
+                    ["id","kind","organization_id"].allSatisfy { !wanted[$0].isEmpty && wanted[$0] == item[$0] }
+                }
+                if let next = ClubDay.upcoming(rows), sameEvent(next.item),
+                   rows.filter(sameEvent).count == 1 {
+                    eventAnchor = rows.firstIndex(where:sameEvent)
+                } else { warning = "Το πρόγραμμα άλλαξε. Δες τις ενημερωμένες δραστηριότητες." }
+            }
+        }
+    }
+
     func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0,
-                  keepFilter: Bool = false, today: Bool = false) {
+                  keepFilter: Bool = false, today: Bool = false, picking: MemberNavigation.Child? = nil) {
         guard agendaReady, let path = ClubAgenda.path(role,month: month,child: child,offset: offset)
         else { return }
+        let expected = picking ?? familyChoice
+        if let expected, role != "parent" || child != expected.id { return }
         let pending = keepFilter && pendingOnly
         let day = today || (keepFilter && dayOnly && month == ClubAgenda.current())
         clubRequest(path) { [self] r in
             guard !revisit else { return }
             guard ClubAgenda.accepts(r,role: role,identity: identity,workspace: organization,
-                                    month: month,child: child) else { throw ApiError.denied }
+                                    month: month,child: child),
+                  expected == nil || expected?.organization == r["organization_id"] else { throw ApiError.denied }
+            if let picking { familyChoice = picking }
             pageOffset = offset
             show(.calendar,r)
             pendingOnly = pending
             dayOnly = day
         }
+    }
+    func chooseCalendarChild(_ id: String,revision: Int) {
+        guard role == "parent", screen == .calendar, canNavigate, revision == agendaRevision,
+              let profile = result.rows("players").first(where:{ $0["id"] == id }),
+              let choice = MemberNavigation.Child(id,profile["organization_id"]), choice != familyChoice else { return }
+        calendar(result["month"],id,keepFilter:true,picking:choice)
     }
     func changeMonth(_ delta: Int) {
         guard let month = ClubAgenda.month(result["month"],shift: delta) else { return }
@@ -682,12 +977,14 @@ final class MemberSession: ObservableObject {
     }
     func toggleDay() {
         guard screen == .calendar, !busy, result["month"] == ClubAgenda.current() else { return }
+        eventAnchor = nil
         dayOnly.toggle()
         pendingOnly = false
         agendaRevision += 1
     }
     func togglePending() {
         guard screen == .calendar, !busy, ["player","parent"].contains(role) else { return }
+        eventAnchor = nil
         pendingOnly.toggle()
         dayOnly = false
         agendaRevision += 1
@@ -747,20 +1044,61 @@ final class MemberSession: ObservableObject {
         switch screen {
         case .home: return role == "player"
         case .subscription: return external && result["status"] == "active"
-        case .reading: return role == "player" || external
+        case .reading: return role == "player" || (external && subscriptionActive)
         default: return false
         }
     }
 
-    func readingList(_ position: String? = nil) {
+    func resumePractice(_ target: PracticeTarget) {
+        guard readingAllowed, section == .home, canNavigate, let lastPosition else { return }
+        if external { subscription(practice:target) }
+        else { readGuide(lastPosition.rawValue,startNext:target == .next) }
+    }
+
+    func choosePracticeFilter(_ value: ReadingGuide.Filter) {
+        guard readingAllowed, case .reading(.track(let track)) = screen,
+              track.position == lastPosition?.rawValue else { return }
+        practiceFilter = value
+    }
+
+    private func rememberPosition(_ track: ReadingGuide.Track) {
+        let position = MemberNavigation.Position(rawValue:track.position)
+        practiceFilter = practiceFilter.forPosition(track.position,previous:lastPosition?.rawValue)
+        lastPosition = position
+    }
+
+    func practiceListTitle(_ position: String) -> String {
+        practiceFilter.forPosition(position,previous:lastPosition?.rawValue).listTitle
+    }
+    func readingList(_ position: String? = nil) { readGuide(position,startNext:false) }
+
+    func retryPractice() {
+        guard readingAllowed, screen == .reading(.waiting), let target = practiceRetry else { return }
+        readGuide(target.position,startNext:target.startNext)
+    }
+
+    private func readGuide(_ position: String?,startNext: Bool) {
         guard readingAllowed else { return }
         show(.reading(.waiting))
+        practiceRetry = (position,startNext)
         send(MemberAPI.playerx+"reading/guided") { [self] data in
             guard readingAllowed, screen == .reading(.waiting) else { return }
             let guide = try ReadingGuide(data.values)
-            if let track = guide.tracks.first(where: { $0.position == position }) {
+            if guide.lessons.isEmpty {
+                lastPosition = nil
+                practiceFilter = .all
+            }
+            guard let track = guide.tracks.first(where: { $0.position == position }), track.recommendation != nil else {
+                show(.reading(.list(guide)))
+                return
+            }
+            if startNext {
+                show(.reading(.list(guide)))
+                startRecommended(track)
+            } else {
+                rememberPosition(track)
                 show(.reading(.track(track)))
-            } else { show(.reading(.list(guide))) }
+            }
         }
     }
 
@@ -777,10 +1115,19 @@ final class MemberSession: ObservableObject {
         }
     }
 
+    /// The shortcut traverses the same two validated transitions as opening the track first.
+    func startRecommended(_ track: ReadingGuide.Track) {
+        guard readingAllowed, case .reading(.list(let guide)) = screen, guide.tracks.contains(track),
+              let first = track.recommendation else { return }
+        readingStep(.track(track))
+        readingStep(.tutor(first))
+    }
+
     func readingStep(_ next: ReadingPage) {
         guard readingAllowed, case .reading(let current) = screen else { return }
         switch (current,next) {
-        case let (.list(guide),.track(track)) where guide.tracks.contains(track): break
+        case let (.list(guide),.track(track)) where guide.tracks.contains(track) && track.recommendation != nil:
+            rememberPosition(track)
         case let (.track(track),.tutor(item)) where track.steps.contains(item): break
         case let (.tutor(item),.video(source)) where item == source: break
         case let (.tutor(item),.scan(source,0)) where item == source: break
@@ -800,6 +1147,7 @@ final class MemberSession: ObservableObject {
               let data = try? step.lesson.submission(choice) else { return }
         // A timeout leaves only a read action. Never resend a choice implicitly.
         show(.reading(.waiting))
+        practiceRetry = (step.position,false)
         send(MemberAPI.playerx+"reading/answer","POST",data) { [self] response in
             guard readingAllowed, screen == .reading(.waiting) else { return }
             let result = try step.lesson.feedback(response.values)

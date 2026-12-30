@@ -17,6 +17,31 @@ The PlayerX app plays the supplied five-second `frontend/static/playerx/intro.mp
 
 After assembling both Android debug variants, run `python3 checks/intro.py android/build/outputs/apk` from this directory. This checks both packages and compares the embedded PlayerX video with the original file. On devices, test an ordinary launch, a cold login link, a link while playing, zero and nonzero device volume, hardware volume keys, headphone disconnection, skip, reduced motion, rotation and return from the background.
 
+## Finding a task
+
+The signed-in apps keep the header and bottom tabs in reach while the content scrolls. Open **Μενού εφαρμογής** for the full list and search in Greek with or without accents. Close it to keep the current screen. **Προφίλ** holds the account details, any other club roles returned for the member, and sign-out. The club bell opens the existing inbox. Its home badge uses the verified count for the current workspace and stays unnumbered on failures or when management has narrowed the view to one organization.
+
+| App and role | Main action | Additional routes |
+| --- | --- | --- |
+| Club OS, parent | Πρόγραμμα ημέρας | Πρόγραμμα, Χρεώσεις, Νέα and Μαθήματα για γονείς |
+| Club OS, coach | Πρόγραμμα ημέρας | Team calendar, match attendance and Παρουσίες |
+| Club OS, player | Πρόγραμμα ημέρας | Personal calendar, PlayerX handoff and Νέα |
+| Club OS, management | Choose or filter organization when available | Calendar, Σήμερα, Νέα and notifications after scope resolution |
+| PlayerX, club player | Η διαδρομή μου | Εξάσκηση and Τάξεις with separate Ακαδημία and Πρώτη ομάδα actions |
+| PlayerX, external learner | Current subscription | Practice, journey and the next lesson for active subscriptions. Account notices require a valid school code. |
+
+Detail views keep a contextual Back action. Check menu dismissal, nested announcements, quizzes with unsent answers, account changes, document export, a subscription change during navigation, large type and rotation on both platforms. Opening a route must never enroll a learner, complete a lesson or mark an alert as seen. Run `sh native/member-apps/checks/run.sh` from the repository root for the portable role and route checks.
+
+## Home and calendar
+
+Home shows the earliest confirmed future start in the first visible page of the current Cyprus month. It skips cancelled or finished activities, missing times and ambiguous local times. On a partial page, the first-page label applies to both the activity preview and reply count. Use **Πρόγραμμα** and **Συνέχεια** to check additional pages even if the current filter has no matches.
+
+**Επόμενη** reads the calendar again and jumps to the same activity if it is still next. **Χωρίς απάντηση** opens the current month's unanswered activities. Both shortcuts check the selected player before displaying any result. Only a parent sends a child selector. **Αλλαγή** switches to another listed child on page one and keeps the selected day or reply filter. Opening any of these views is read-only. Choose **Πάω**, **Δεν πάω** or **Ίσως** on the activity to submit a response.
+
+Parents can select a child from **Αρχική**, **Πρόγραμμα** or **Χρεώσεις**. Only a confirmed choice follows them across these tabs and **Σήμερα**. Each calendar read checks the player and organization. The charges tab checks Academy membership again. If the selected child is absent or belongs to the first team, no family totals are shown. Pick another child from Home or explicitly choose **Όλα τα παιδιά της Ακαδημίας**. On a failed Home read, **Ανανέωση προγράμματος** retries with the same child. Only **Επιλογή από την αρχή** clears that choice. A role change, sign-out or session refresh clears the choice.
+
+On both devices, check a changed activity during a read, a parent with multiple children, switching role with the picker open, a narrowed management view, the Cyprus midnight boundary and a partially filled final page. Check scrolling to the matching card, returning to the top, changing month and large text wrapping for each response.
+
 ## Member journeys
 
 - In the club app, request an SMS code and select a current club role. Switch roles using the server's available roles. Management can select an assigned organization. Members can read announcements and navigate the monthly calendar. Parents can switch children. Players and parents can respond to a current activity, then see the server's refreshed record.
@@ -30,6 +55,10 @@ After assembling both Android debug variants, run `python3 checks/intro.py andro
 Open this practice area from the PlayerX menu after club sign-in or an eligible active player subscription. The server chooses the school and sends only the exercises enabled for this learner. The personal journey and graded activities stay separate.
 
 Choose goalkeeper, defender, midfielder or forward. Each track follows the server's personal order across the currently approved lessons. The Greek guide explains the recommendation, offers an observation cue, asks a question and suggests a match challenge. Choosing a position does not change your club profile.
+
+After choosing a position, return to **Αρχική**. **Προτεινόμενη φάση** opens the latest recommendation. The second button names the current list and opens that filter. Both paths fetch the approved guide again and check active external access. Back navigation preserves the filter for the same position. Choosing another position restores **Όλες**. A failed submission offers a fresh read without sending the answer again. The position and filter live only in the current session.
+
+The position cards use the first step of each approved track. **Ξεκίνα** opens that step in the tutor. Back returns to the refreshed track. **Όλες οι φάσεις** offers **Όλες**, **Βασικές** for position-specific work, and **Ξανά** for due or retry steps in server order. A filtered list never promotes a different lesson to the top recommendation. The progress bar counts distinct exercises attempted in the current catalogue.
 
 Read the scene, follow three numbered observations on the pitch and choose one of the three responses. **Η φάση σε κείμενο** describes every marker, including its position and who has the ball. **Έλεγχος επιλογής** submits the choice once. The server returns the explanation, a point to notice, a question for the next match and a review time. **Ενημέρωση διαδρομής** fetches a fresh recommendation after an answer.
 

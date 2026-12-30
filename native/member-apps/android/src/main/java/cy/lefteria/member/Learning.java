@@ -1,6 +1,8 @@
 package cy.lefteria.member;
 
 import android.view.View;
+import cy.lefteria.member.MemberNavigation.Route;
+import cy.lefteria.member.MemberNavigation.PracticeTarget;
 import android.widget.Button;
 import android.widget.TextView;
 import java.time.OffsetDateTime;
@@ -13,18 +15,19 @@ import static cy.lefteria.member.MemberApi.*;
 
 /** Writes always use the current server's own content, revision and assignment identifiers. */
 final class Learning {
-    interface ReadingHost { void readingMenu(MemberActivity ui); }
+    interface ReadingHost { void practice(MemberActivity ui,PracticeTarget target); }
     private final MemberActivity ui;
     Learning(MemberActivity app) { ui = app; }
     private static String date(String iso) {
         return OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.of("Asia/Nicosia"))
             .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
     }
-    void subscription() {
+    void subscription(Route destination,PracticeTarget target) {
+        if (!MemberActivity.SCHOOL || !"fan".equals(ui.role)) return;
         ui.get(PX+"subscription",r -> {
-            ui.page("Η συνδρομή μου");
-            ui.showSchoolCode();
             String state = require(r,"status");
+            if (!ui.subscriptionHome("active".equals(state))) return;
+            ui.showSchoolCode();
             ui.accent(switch (state) {
                 case "active" -> "Ενεργή συνδρομή";
                 case "pending" -> "Αναμονή επιβεβαίωσης πληρωμής";
@@ -36,28 +39,18 @@ final class Learning {
             if (!r.isNull("expires_at")) ui.text("Λήξη · "+date(require(r,"expires_at")));
             if (r.optInt("monthly_price_cents") > 0 && "EUR".equals(value(r,"currency")))
                 ui.text(String.format(Locale.forLanguageTag("el-CY"),"%.2f € / μήνα",r.optInt("monthly_price_cents")/100.0));
-            if ("active".equals(state)) menu(true);
+            if ("active".equals(state)) ui.schoolHome();
             else ui.text("Για ενεργοποίηση ή ανανέωση επικοινώνησε με τη σχολή.");
             ui.schoolNoticesEntry();
-            ui.button("Ανανέωση κατάστασης",this::subscription);
-            ui.button("Αποσύνδεση",ui::logout);
+            ui.button("Ανανέωση κατάστασης",ui::home);
+            ui.continueLearning(destination,target);
         });
     }
-    void menu(boolean external) {
-        if (!external) ui.accent("Δωρεάν πρόσβαση παίκτη");
-        ui.primary("Η διαδρομή μου",this::journey);
-        if (MemberActivity.SCHOOL && (external ? "fan" : "player").equals(ui.role)
-                && ui.getApplication() instanceof ReadingHost school) school.readingMenu(ui);
-        if (external) {
-            ui.button("Επόμενο μάθημα",() -> article(ClassroomOwner.ACADEMY));
-        } else if (MemberActivity.SCHOOL && "player".equals(ui.role)) {
-            for (ClassroomOwner owner : ClassroomOwner.values()) {
-                ui.accent(owner.label);
-                ui.button("Η τάξη μου",() -> classroom(owner));
-                ui.button("Επόμενο μάθημα",() -> article(owner));
-                ui.button("Εβδομαδιαίο κουίζ",() -> weekly(owner));
-            }
-        }
+    void classes() {
+        if (!MemberActivity.SCHOOL || !"player".equals(ui.role)) return;
+        ui.section(Route.CLASSES.title,Route.CLASSES);
+        for (ClassroomOwner owner : ClassroomOwner.values())
+            ui.classActions(owner,() -> classroom(owner),() -> article(owner),() -> weekly(owner));
     }
     void article(ClassroomOwner owner) {
         String actor = ui.role;
@@ -69,7 +62,12 @@ final class Learning {
         ui.get(next,page -> {
             owner.verify(value(page,"organization_id"));
             if (!actor.equals(ui.role) || !audience.equals(value(page,"audience"))) throw new SecurityException();
-            ui.page(audience.equals("parent") ? "Μαθήματα για γονείς" : "Το μάθημά μου");
+            if ("parent".equals(actor)) ui.section(Route.PARENTS.title,Route.PARENTS);
+            else if (external) ui.section("Το μάθημά μου",Route.LESSON);
+            else {
+                ui.page("Το μάθημά μου");
+                ui.returnTo(this::classes);
+            }
             if ("player".equals(actor)) ui.accent(owner.label);
             JSONObject item = page.optJSONObject("next");
             if (item == null) { ui.text("Δεν υπάρχει άλλο διαθέσιμο μάθημα."); return; }
@@ -98,6 +96,7 @@ final class Learning {
             if (!owner.allowsClassroom(MemberActivity.SCHOOL,ui.role) || !"player".equals(value(r,"audience")))
                 throw new SecurityException();
             ui.page("Η τάξη μου");
+            ui.returnTo(this::classes);
             ui.accent(owner.label);
             JSONObject lessons = r.optJSONObject("lessons"), quizzes = r.optJSONObject("quizzes");
             ui.accent(require(lessons,"completed")+" / "+require(lessons,"approved")+" μαθήματα");
@@ -113,6 +112,7 @@ final class Learning {
             owner.verify(value(r,"organization_id"));
             if (!owner.allowsClassroom(MemberActivity.SCHOOL,ui.role)) throw new SecurityException();
             ui.page("Εβδομαδιαίο κουίζ");
+            ui.returnTo(this::classes);
             ui.accent(owner.label);
             if (!r.optBoolean("started")) {
                 ui.primary("Έναρξη πρώτης εβδομάδας",() -> ui.post(HUB+"player-quizzes/start"+owner.query,null,x -> {
@@ -194,9 +194,9 @@ final class Learning {
         }
         ui.primary("Επιστροφή στη σχολή",ui::home);
     }
-    private void journey() {
+    void journey() {
         ui.get(HUB+"training-enrollment",r -> {
-            ui.page("Η διαδρομή μου");
+            ui.section(Route.JOURNEY.title,Route.JOURNEY);
             switch (require(r,"status")) {
                 case "not_started" -> ui.primary("Εγγραφή στη σχολή",() ->
                         ui.post(HUB+"training-enrollment/start",null,x -> journey()));
@@ -216,7 +216,8 @@ final class Learning {
                 if (!require(body,"assignment_id").equals(require(r,"assignment_id")) ||
                     !require(body,"unit_version_id").equals(require(r,"unit_version_id"))) throw new SecurityException();
             }
-            ui.page("Η διαδρομή μου");
+            if ("ready".equals(state) || "assessed".equals(state)) ui.page(Route.JOURNEY.title);
+            else ui.section(Route.JOURNEY.title,Route.JOURNEY);
             switch (state) {
                 case "not_released", "no_approved_unit" -> {
                     ui.text("Επίλεξε γλώσσα για την πρώτη διαθέσιμη ενότητα.");

@@ -1,0 +1,164 @@
+import SwiftUI
+
+struct MemberHeader: View {
+    @ObservedObject var model: MemberSession
+    let tint: Color
+    let menu: () -> Void
+    let back: () -> Void
+    let choose: (MemberNavigation.Route) -> Void
+
+    private var caption: String {
+        if Client.school { return model.external ? "Συνδρομή" : "Σχολή ποδοσφαίρου" }
+        return MemberSession.clubRoles[model.role] ?? ""
+    }
+
+    private func tool(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            Image(systemName:symbol).font(.title3.weight(.medium)).frame(width:44,height:48)
+                .contentShape(Rectangle())
+        }.foregroundStyle(.white).accessibilityLabel(label)
+    }
+
+    var body: some View {
+        let bell: MemberNavigation.Route = Client.school ? .updates : .alerts
+        HStack(spacing:4) {
+            if model.section == .home { tool("Μενού εφαρμογής","line.3.horizontal",menu) }
+            else { tool("Πίσω","chevron.backward",back) }
+            #if PLAYER_X
+            Image("PlayerXWordmark").resizable().scaledToFit().frame(width:78,height:52).accessibilityHidden(true)
+            #else
+            Image("crest-512").resizable().scaledToFit().frame(width:38,height:48).accessibilityHidden(true)
+            #endif
+            VStack(alignment:.leading,spacing:2) {
+                Text(Client.school ? "PlayerX" : "ΛΕΥΤΕΡΙΑ FC OS").font(.headline)
+                Text(caption).font(.footnote.weight(.semibold)).foregroundStyle(tint)
+            }.lineLimit(1).minimumScaleFactor(0.75).padding(.leading,4)
+                .frame(maxWidth:.infinity,alignment:.leading).accessibilityElement(children:.combine)
+            if let current = model.section {
+                if model.navigation.menu.contains(bell) && current != bell {
+                    let unread = model.homeUnread
+                    tool(unread > 0 ? bell.title+" · "+String(unread)+" αδιάβαστες" : bell.title,bell.symbol) {
+                        choose(bell)
+                    }.overlay(alignment:.topTrailing) {
+                        if unread > 0 {
+                            Text(unread > 99 ? "99+" : String(unread)).font(.caption2.bold())
+                                .padding(.horizontal,4).frame(minWidth:18,minHeight:18)
+                                .foregroundStyle(.black).background(tint,in:Capsule())
+                                .accessibilityHidden(true).allowsHitTesting(false)
+                        }
+                    }
+                }
+                if current != .home { tool("Μενού εφαρμογής","line.3.horizontal",menu) }
+            }
+        }.frame(maxWidth:680).padding(.horizontal,6).padding(.vertical,6)
+            .frame(maxWidth:.infinity).background(.ultraThinMaterial)
+            .overlay(alignment:.bottom) { Divider() }
+            .disabled(model.busy || model.receiptData != nil)
+    }
+}
+
+struct MemberDock: View {
+    let navigation: MemberNavigation
+    let current: MemberNavigation.Route
+    let tint: Color
+    let choose: (MemberNavigation.Route) -> Void
+
+    var body: some View {
+        HStack(alignment:.top,spacing:2) {
+            ForEach(navigation.tabs,id:\.self) { route in
+                let selected = route == current || (route == .calendar && current == .today && !navigation.tabs.contains(.today))
+                Button { choose(route) } label: {
+                    VStack(spacing:5) {
+                        Image(systemName:route.symbol).font(.system(size:21,weight:selected ? .semibold : .regular))
+                            .frame(height:24)
+                        Text(route.label).font(.caption.weight(selected ? .bold : .medium))
+                            .lineLimit(2).minimumScaleFactor(0.8)
+                    }.padding(.vertical,7).frame(maxWidth:.infinity,minHeight:58)
+                        .foregroundStyle(selected ? tint : Color(white:0.76))
+                        .background(selected ? tint.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:14))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(route.title)
+                .accessibilityShowsLargeContentViewer { Label(route.title,systemImage:route.symbol) }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }.frame(maxWidth:680).padding(5).frame(maxWidth:.infinity)
+            .background(.ultraThinMaterial).overlay(alignment:.top) { Divider() }
+    }
+}
+
+struct MemberDirectory: View {
+    let navigation: MemberNavigation
+    let current: MemberNavigation.Route
+    let tint: Color
+    let close: () -> Void
+    let choose: (MemberNavigation.Route) -> Void
+    @State private var query = ""
+
+    var body: some View {
+        let matches = navigation.menu.filter { $0.matches(query) }
+        NavigationStack {
+            List {
+                ForEach(matches,id:\.self) { route in
+                    Button { choose(route) } label: {
+                        HStack(spacing:14) {
+                            Image(systemName:route.symbol).frame(width:26).foregroundStyle(tint)
+                            Text(route.title).foregroundStyle(route == current ? tint : Color.white)
+                            Spacer()
+                            if route == current { Image(systemName:"checkmark").foregroundStyle(tint) }
+                        }.frame(minHeight:46).contentShape(Rectangle())
+                    }.accessibilityAddTraits(route == current ? .isSelected : [])
+                }
+                if matches.isEmpty { Text("Δεν βρέθηκε ενότητα.").foregroundStyle(.secondary) }
+            }
+            .searchable(text:$query,placement:.navigationBarDrawer(displayMode:.always),prompt:"Αναζήτηση ενότητας")
+            .navigationTitle(Client.school ? "Η σχολή μου" : "Μενού συλλόγου")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.confirmationAction) {
+                    Button(action:close) { Image(systemName:"xmark.circle.fill").frame(width:44,height:44) }
+                        .accessibilityLabel("Κλείσιμο μενού")
+                }
+            }
+        }
+        .tint(tint).preferredColorScheme(.dark)
+        .presentationDetents([.medium,.large]).presentationDragIndicator(.visible)
+    }
+}
+
+/// Decorative field markings behind the real daily summary or learning action.
+struct MemberFeature<Content: View>: View {
+    let overline: String
+    let title: String
+    let tint: Color
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            Text(overline).font(.subheadline.bold()).foregroundStyle(tint)
+            Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .padding(18).frame(maxWidth:.infinity,alignment:.leading)
+        .background(alignment:.topTrailing) {
+            ZStack(alignment:.topTrailing) {
+                LinearGradient(colors:[tint.opacity(0.15),tint.opacity(0.035)],
+                               startPoint:.topLeading,endPoint:.bottomTrailing)
+                Canvas { context,size in
+                    var lines = Path()
+                    lines.addRect(CGRect(x:0,y:0,width:144,height:210))
+                    lines.move(to:CGPoint(x:0,y:105))
+                    lines.addLine(to:CGPoint(x:144,y:105))
+                    lines.addEllipse(in:CGRect(x:51,y:84,width:42,height:42))
+                    lines.addRect(CGRect(x:30,y:175,width:84,height:35))
+                    context.stroke(lines,with:.color(tint.opacity(0.13)),lineWidth:2)
+                }
+                .frame(width:144,height:210).rotationEffect(.degrees(-20)).offset(x:52,y:-81)
+                .accessibilityHidden(true)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius:22))
+        .overlay { RoundedRectangle(cornerRadius:22).stroke(tint.opacity(0.25),lineWidth:1) }
+    }
+}

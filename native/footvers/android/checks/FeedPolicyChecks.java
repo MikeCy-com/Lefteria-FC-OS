@@ -122,7 +122,11 @@ public final class FeedPolicyChecks {
         expect(!pages.nearEnd(16, 20) && pages.nearEnd(17, 20));
         pages.request();
         expect(!pages.nearEnd(19, 20) && pages.next == 20);
+        // A transient failure leaves the same offset for an explicit GET only.
+        pages.request();
+        expect(pages.next == 20 && !pages.nearEnd(19, 20));
         pages.received(next(20, 20, 40), false);
+        expect(!pages.nearEnd(0, 0) && pages.next == 40);
         expect(!pages.nearEnd(19, 20) && pages.next == 40);
         pages.received(next(40, 20, 60), true);
         expect(pages.nearEnd(39, 40));

@@ -15,6 +15,7 @@ java --module jdk.compiler/com.sun.tools.javac.Main -d "$temp" "$temp/BuildConfi
     android/src/main/java/cy/lefteria/member/ClubAnnouncements.java \
     android/src/main/java/cy/lefteria/member/ClubDay.java checks/ClubDayChecks.java \
     android/src/main/java/cy/lefteria/member/SchoolNotices.java checks/SchoolNoticeChecks.java \
+    android/src/main/java/cy/lefteria/member/MemberNavigation.java checks/NavigationChecks.java \
     android/src/main/java/cy/lefteria/member/MemberForm.java checks/MemberFormChecks.java \
     android/src/main/java/cy/lefteria/member/ClubFinance.java \
     android/src/main/java/cy/lefteria/member/ClubMatch.java checks/ClubMatchChecks.java \
@@ -26,8 +27,11 @@ java -cp "$temp" cy.lefteria.member.ClubAgendaChecks
 java -cp "$temp" cy.lefteria.member.ClubDayChecks
 java -cp "$temp" cy.lefteria.member.SchoolNoticeChecks
 java -cp "$temp" cy.lefteria.member.MemberFormChecks
+java -cp "$temp" cy.lefteria.member.NavigationChecks
 java -cp "$temp" cy.lefteria.member.ClubMatchChecks
 if command -v swiftc >/dev/null 2>&1; then
+    swiftc ios/Sources/MemberNavigation.swift checks/NavigationChecks.swift -o "$temp/navigation"
+    "$temp/navigation"
     swiftc ios/Sources/SchoolNotices.swift checks/SchoolNoticeChecks.swift -o "$temp/notices"
     "$temp/notices"
     swiftc ios/Sources/MemberForm.swift checks/MemberFormChecks.swift -o "$temp/forms"
@@ -69,9 +73,9 @@ for client in ('clubOS', 'playerx'):
     assert entry is not None
     paths={item.get(android+'path') for item in entry.findall('./intent-filter/data')}
     assert ('/app/open' in paths) == (client=='clubOS')
+    assert entry.get(android+'enableOnBackInvokedCallback')=='true'
     if client=='clubOS':
         assert entry.get(android+'exported')=='true'
-        assert entry.get(android+'enableOnBackInvokedCallback')=='true'
     else:
         assert '/auth/start' in paths
 print('Application identity and link manifests passed')

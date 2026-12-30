@@ -78,9 +78,13 @@ struct FeedChecks {
         precondition(cursor.takeOffset(near: items[17].id, posts: items) == 20)
         precondition(cursor.takeOffset(near: items[19].id, posts: items) == nil)
         precondition(cursor.takeOffset(near: nil, posts: items) == 20)
+        // Retry the same read manually. No automatic replay even if rows reappear.
+        precondition(cursor.next == 20 && cursor.takeOffset(near: items[18].id, posts: items) == nil)
+        precondition(cursor.takeOffset(near: nil, posts: items) == 20)
         let overlap = SocialFeed(items: items, next_offset: 40)
         precondition(cursor.additions(overlap, to: items, channel: .saved, offset: 20)?.isEmpty == true)
         precondition(cursor.takeOffset(near: items[19].id, posts: items) == nil)
+        precondition(cursor.next == 40 && cursor.takeOffset(near: nil, posts: items) == 40)
         let last = SocialFeed(items: [items[19], post(saved: true)], next_offset: nil)
         precondition(cursor.additions(last, to: items, channel: .saved, offset: 40)?.count == 1)
         precondition(cursor.next == nil)

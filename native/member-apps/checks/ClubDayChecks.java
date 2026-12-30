@@ -30,6 +30,24 @@ final class ClubDayChecks {
         expect(!ClubDay.onDay("2027-01-02","2027-01-02",day));
         reject(()->ClubDay.onDay("2027-02-29","2027-03-01",day));
         expect(ClubDay.finished("match","FT") && !ClubDay.finished("training","ft"));
+        Clock at=Clock.fixed(Instant.parse("2026-12-31T22:00:00Z"),ZoneOffset.UTC);
+        String first=day.toString();
+        expect(ClubDay.upcoming(first,first,"00:01","training","scheduled",false,at)
+                .equals(day.atTime(0,1)));
+        expect(ClubDay.upcoming(first,first,"00:00:00.25","event","",false,at)
+                .equals(day.atTime(0,0,0,250000000)));
+        for (String time:List.of("00:00:00.0b","08:00.5","00:00","00:00:00","","TBC","9:45","25:10","17:65","01:00Z"))
+            expect(ClubDay.upcoming(first,first,time,"training","",false,at)==null);
+        for (String status:List.of("completed","finished","FT","final","cancelled","canceled"))
+            expect(ClubDay.upcoming(first,first,"18:00","match",status,false,at)==null);
+        expect(ClubDay.upcoming(first,first,"18:00","match","planned",true,at)==null);
+        expect(ClubDay.upcoming(first,first,"18:00","training","",null,at)==null);
+        expect(ClubDay.upcoming("2027-02-01","2027-02-01","18:00","training","",false,at)==null);
+        expect(ClubDay.upcoming(first,"2026-12-31","18:00","training","",false,at)==null);
+        expect(ClubDay.upcoming("2027-03-28","2027-03-28","03:15","training","",false,
+                Clock.fixed(Instant.parse("2027-03-27T18:00:00Z"),ZoneOffset.UTC))==null);
+        expect(ClubDay.upcoming("2027-10-31","2027-10-31","03:15","training","",false,
+                Clock.fixed(Instant.parse("2027-10-30T18:00:00Z"),ZoneOffset.UTC))==null);
         Map<String,Object> game=row("organization_id",ClubAgenda.ACADEMY,"match_id","fixture",
             "duration_minutes",40,"approved_score",row("home_score",2,"away_score",1),
             "own_player_ids",Arrays.asList("a","b"),"candidates",Arrays.asList(row("id","a"),row("id","b")),
