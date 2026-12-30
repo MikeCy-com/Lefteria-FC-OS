@@ -159,7 +159,7 @@ namespace PlayerX.Practice
                 // Look across the passing lane. Never jump between players
                 // when ownership changes at the centre of the review.
                 Vector3 target = positions[receiverReview] + Vector3.up*.90f;
-                lens.transform.position = target + new Vector3(3.55f,.80f,receiverReview == 1 ? -1.65f : 1.65f);
+                lens.transform.position = target + World(PlaySequence.ReceiverOffset(receiverReview)) + Vector3.up*.80f;
                 lens.fieldOfView = 38;
                 lens.transform.LookAt(target);
             }

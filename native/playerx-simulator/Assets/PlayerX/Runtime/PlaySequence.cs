@@ -19,6 +19,9 @@ namespace PlayerX.Practice
         internal bool Eye => Stage == 1;
         internal bool IsKeeper => Stage == 5 || Stage == 10;
         internal bool IsReception => Stage >= 12;
+        // Field coordinates. Look across the passing lane, clear of the
+        // defender closing down the right wing during the follow-through.
+        internal static Point ReceiverOffset(int slot) => new Point(1.42f,slot == 1 ? 3.65f : -3.65f);
         private int receiver;
         internal int Actor => IsReception ? receiver : IsKeeper ? Pitch.Count : Stage == 9 ? Pitch.Attackers : 0;
         internal Lighting Light => Stage == 0 || Stage == 2 || (Stage >= 6 && Stage <= 9) || Stage >= 11 ? Lighting.Day :

@@ -15,6 +15,8 @@ internal static partial class Program
         int observed = 0;
         bool attribution = true, directions = true;
         int time = 0, contacts = 0, step = 0;
+        int receiverFrames = 0;
+        float clear = 10;
         double previous = -1;
         bool advancing = true, cameras = true, timing = true;
         while (!s.Done && ++step < 600)
@@ -29,6 +31,26 @@ internal static partial class Program
                 if (s.IsKeeper) pose.InGoal(KeeperPose.Sample(game.From,game.To,game.Blend));
                 else pose.Outfield(game.From,game.To,game.Blend,s.Actor);
                 var motion = pose.MatchLayer;
+                if (s.IsReception)
+                {
+                    // Bound obstruction by the other outfield players in
+                    // plan view, also covering the camera end of each ray.
+                    Point Position(int i) => game.From.Position(i)*(1-game.Blend)+game.To.Position(i)*game.Blend;
+                    Point camera = Position(s.Actor)+PlaySequence.ReceiverOffset(s.Actor);
+                    Point ball = game.From.Ball*(1-game.Blend)+game.To.Ball*game.Blend;
+                    foreach (Point focus in new[] { Position(s.Actor),ball })
+                    {
+                        Point ray = focus-camera;
+                        for (int i=0; i<Pitch.Count; i++)
+                        {
+                            if (i == s.Actor) continue;
+                            Point relative = Position(i)-camera;
+                            Point nearest = ray.Unit*Math.Clamp(Point.Dot(relative,ray.Unit),0,ray.Length);
+                            clear = Math.Min(clear,(relative-nearest).Length);
+                        }
+                    }
+                    receiverFrames++;
+                }
                 bool measured = s.Source(takes,motion).StartsWith("SkillCorner ",StringComparison.Ordinal);
                 attribution &= measured == (motion.Weight > 0);
                 if (motion.Action == s.Expected(takes) && motion.Action != MatchMotion.Move.None && motion.Weight >= .5f &&
@@ -74,6 +96,7 @@ internal static partial class Program
         }
         Check(s.Done && string.Join(",",counts) == "1,1,22,22,34,43,31,31,31,31,43,55,37,37,37", "Play check covers fifteen views with 456 captures");
         Check(advancing && contacts == 13 && timing, "replays advance at 60 samples per second through thirteen marked actions");
+        Check(receiverFrames == 111 && clear > 1,$"receiver and ball sightlines clear other outfield roots by {clear:F3} m");
         Check(observed == (8191 << 2) && directions, "all thirteen sequences reach the correct actors and mark confirmed first touches");
         Check(attribution, "review sources follow the applied pose and stop crediting match channels at keeper contact");
         Check(releases, "match arms and trunk respect private overrides and preserve all six leg rotations at release");

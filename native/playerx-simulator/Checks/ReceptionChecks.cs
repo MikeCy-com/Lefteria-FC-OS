@@ -12,6 +12,31 @@ internal static partial class Program
         int received = 0, blocked = 0;
         float closest = 10, furthest = 0, floor = 10, peakTravel = 0;
         var ankles = new Vector3[2];
+        float contact = 10, nearest = 10;
+
+        void Inspect(Frame a, Frame b, float t, int slot, int foot, bool measureTravel)
+        {
+            Point root = a.Position(slot)*(1-t) + b.Position(slot)*t;
+            Point xy = a.Ball*(1-t) + b.Ball*t;
+            var ball = new Vector3(xy.X,a.Height*(1-t)+b.Height*t,-xy.Y);
+            for (int side=-1; side<=1; side+=2)
+            {
+                var matrix = BootMatrix(other,slot,side < 0 ? 8 : 11,root);
+                int index = side < 0 ? 0 : 1;
+                Vector3 ankle = matrix.Translation;
+                if (measureTravel) peakTravel = Math.Max(peakTravel,Vector3.Distance(ankles[index],ankle));
+                ankles[index] = ankle;
+                foreach (Vector3 vertex in side < 0 ? left : right)
+                {
+                    var p = Vector3.Transform(vertex,matrix);
+                    float distance = Vector3.Distance(p,ball);
+                    nearest = Math.Min(nearest,distance);
+                    floor = Math.Min(floor,p.Y);
+                    if (foot == side) contact = Math.Min(contact,distance);
+                }
+            }
+        }
+
         foreach (Kick kick in new[] { Kick.Pass,Kick.Cross })
         foreach (int number in new[] { 11,7,10 })
         for (int steps=0; steps<=20; steps++)
@@ -39,7 +64,7 @@ internal static partial class Program
             if (game.Live.Reception.Foot != 0) throw new Exception("First touch never settled");
             game.ToggleReplay();
             for (int i=0; i<landed.Tick-5; i++) game.Advance(Pitch.Step*2,default);
-            float contact = 10, nearest = 10;
+            contact = nearest = 10;
             // A half-second centred on the recorded transfer. Test the
             // detailed rigid mesh separately from the runtime toe estimates.
             for (int sub=-60; sub<=60; sub++)
@@ -63,25 +88,7 @@ internal static partial class Program
                             throw new Exception("Live and replay joint transforms diverged");
                     }
                 }
-                Point root = a.Position(slot)*(1-t) + b.Position(slot)*t;
-                Point xy = a.Ball*(1-t) + b.Ball*t;
-                var ball = new Vector3(xy.X,a.Height*(1-t)+b.Height*t,-xy.Y);
-                for (int side=-1; side<=1; side+=2)
-                {
-                    var matrix = BootMatrix(other,slot,side < 0 ? 8 : 11,root);
-                    int index = side < 0 ? 0 : 1;
-                    Vector3 ankle = matrix.Translation;
-                    if (sub > -60) peakTravel = Math.Max(peakTravel,Vector3.Distance(ankles[index],ankle));
-                    ankles[index] = ankle;
-                    foreach (Vector3 vertex in side < 0 ? left : right)
-                    {
-                        var p = Vector3.Transform(vertex,matrix);
-                        float distance = Vector3.Distance(p,ball);
-                        nearest = Math.Min(nearest,distance);
-                        floor = Math.Min(floor,p.Y);
-                        if (sub == 0 && take.Foot == side) contact = Math.Min(contact,distance);
-                    }
-                }
+                Inspect(a,b,t,slot,sub == 0 ? take.Foot : 0,sub > -60);
                 game.Advance(Pitch.Step/6,default);
             }
             if (!(nearest >= Pitch.Radius-.002f && contact <= Pitch.Radius+.016f && floor >= -.001f))
@@ -93,6 +100,50 @@ internal static partial class Program
               $"240 Hz receiver sweep, {received} arrivals and {blocked} interceptions, closest {closest:F5} m, control up to {furthest:F5} m, floor {floor:F5} m");
 
         Check(peakTravel < .055f,$"largest ankle displacement per 240 Hz sample {peakTravel:F5} m");
+
+        // A shared endpoint alone misses the swing between possession
+        // and release. Follow both boots until 350 ms after first touch.
+        int exits = 0;
+        closest = 10;
+        void Exit(Kick incoming, int number, Kick next, int to, Point direction, bool cut)
+        {
+            var game = new Session();
+            int slot = KickAndWait(game,incoming,number).Controlled;
+            contact = nearest = 10;
+            for (int tick=0; tick<7 && !game.Live.Finished; tick++)
+            {
+                Run(game,1,new Controls(direction,next == Kick.None,action:tick == 0 ? next : Kick.None,
+                                        cut:tick == 0 && cut,receiver:to));
+                for (int sub=1; sub<=12; sub++)
+                {
+                    float t = sub/12f;
+                    other.Outfield(game.From,game.To,t,slot);
+                    Inspect(game.From,game.To,t,slot,tick == 0 && sub == 12 ? 1 : 0,false);
+                }
+            }
+            if (!(nearest >= Pitch.Radius-.002f && floor >= -.001f &&
+                  (next == Kick.None || contact <= Pitch.Radius+.016f)))
+                throw new Exception($"{incoming} #{number} into {next} #{to} cut {cut} at {direction.X},{direction.Y}, nearest {nearest}, strike {contact}");
+            closest = Math.Min(closest,nearest);
+            exits++;
+        }
+        foreach (Kick kick in new[] { Kick.Pass,Kick.Cross })
+        foreach (int number in new[] { 11,7,10 })
+        {
+            Exit(kick,number,Kick.Shot,0,default,false);
+            foreach (int to in new[] { 9,11,7,10 })
+            {
+                if (to == number) continue;
+                Exit(kick,number,Kick.Pass,to,default,false);
+                Exit(kick,number,Kick.Cross,to,default,false);
+            }
+            foreach (int side in new[] { -1,1 })
+                Exit(kick,number,Kick.None,0,new Point(0,side),true);
+            for (int x=-1; x<=1; x++)
+            for (int y=-1; y<=1; y++)
+                if (x != 0 || y != 0) Exit(kick,number,Kick.None,0,new Point(x,y).Unit,false);
+        }
+        Check(exits == 102,$"240 Hz first-touch exits, 42 kicks, 12 cuts and 48 sprints, nearest {closest:F5} m");
 
         int releases = 0;
         foreach (Kick kick in new[] { Kick.Pass,Kick.Cross })
@@ -118,6 +169,45 @@ internal static partial class Program
             releases++;
         }
         Check(releases == 18,"all 18 immediate releases preserve the receiver's pose at the shared boundary");
+
+        // Locate the exact handoff between the two motion sources. Pose
+        // samples on either side must converge even as the credit changes.
+        float maxJump = 0;
+        int cuts = 0;
+        foreach (Kick kick in new[] { Kick.Pass,Kick.Cross })
+        foreach (int number in new[] { 11,7,10 })
+        foreach (int side in new[] { -1,1 })
+        {
+            var game = new Session();
+            int slot = KickAndWait(game,kick,number).Controlled;
+            var direction = new Point(0,side);
+            Run(game,1,new Controls(direction,true,cut:true));
+            Run(game,1,new Controls(direction,true));
+            Frame a = game.From, b = game.Live;
+            pose.Outfield(a,b,0,slot);
+            var initial = pose.MatchLayer.Action;
+            float lo = 0, hi = 1;
+            for (int i=0; i<16; i++)
+            {
+                float mid = (lo+hi)*.5f;
+                pose.Outfield(a,b,mid,slot);
+                if (pose.MatchLayer.Action == initial) lo = mid;
+                else hi = mid;
+            }
+            pose.Outfield(a,b,lo,slot);
+            other.Outfield(a,b,hi,slot);
+            if (a.DuelAt(slot).CutTick != 1 || b.DuelAt(slot).CutTick != 2 || lo == 0 || hi == 1 ||
+                other.MatchLayer.Action != (side < 0 ? MatchMotion.Move.Left : MatchMotion.Move.Right))
+                throw new Exception($"Missing {kick} #{number} cut {side} transition");
+            for (int i=0; i<pose.Local.Length; i++)
+            {
+                var u = pose.Local[i];
+                var v = other.Local[i];
+                maxJump = Math.Max(maxJump,Math.Abs(u.X-v.X)+Math.Abs(u.Y-v.Y)+Math.Abs(u.Z-v.Z));
+            }
+            cuts++;
+        }
+        Check(cuts == 12 && maxJump < .01f,$"twelve first-touch cuts, maximum joint jump across the handoff {maxJump:F6} degrees");
 
         // A small lateral component in the otherwise central lane must
         // not flip the foot. A later deflection can cancel the approach.

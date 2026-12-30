@@ -69,6 +69,28 @@ namespace PlayerX.Practice
                 Target = mirror ? target.Mirror() : target;
             }
 
+            private Layer(Layer primary, Sample target, float weight)
+            {
+                Action = primary.Action;
+                Preparing = primary.Preparing;
+                Mirrored = primary.Mirrored;
+                Target = target;
+                Weight = weight;
+            }
+
+            // A cut can start on the very next tick. Both targets are
+            // already reflected and the reception weight is already
+            // attenuated by the cut. Only the displayed credit switches.
+            internal static Layer BlendReception(Layer movement, Layer reception)
+            {
+                if (movement.Weight <= 0) return reception;
+                if (reception.Weight <= 0) return movement;
+                float sum = movement.Weight + reception.Weight;
+                var target = Sample.Blend(movement.Target,reception.Target,reception.Weight/sum);
+                var primary = reception.Weight > movement.Weight ? reception : movement;
+                return new Layer(primary,target,MathF.Min(sum,1));
+            }
+
             internal string Credit => Action switch
             {
                 Move.Dribble => "SkillCorner 1925299 / carry",

@@ -30,7 +30,7 @@ namespace PlayerX.Practice
         // Work in local metres before the two-link leg solve. Both feet can
         // cross the flight path during a diagonal pass or a back pass.
         public void ClearDelivery(int side, ref float offset, ref float forward,
-                                  ref float lift, float sole, float weight)
+                                  ref float lift, float sole, float weight, bool openOnly = false)
         {
             float across = side*x;
             float lateral = .101f + side*offset;
@@ -43,9 +43,11 @@ namespace PlayerX.Practice
             if (action==0 || across<-.125f || across>.58f) return;
 
             // Open the instep first, keeping the ankle within lateral reach.
-            float target = MathF.Min(.362f,across + radius+.056f+.011f*Smooth(MathF.Abs(x)/.048f));
-            float spread = MathF.Max(0,target-lateral)*action*Smooth((across+.12f)/.10f)*(1-Smooth((across-.18f)/.32f));
+            float target = MathF.Min(openOnly ? .414f : .362f,across + radius+.056f+.011f*Smooth(MathF.Abs(x)/.048f));
+            float taper = openOnly ? Smooth((across-.265f)/.27f) : Smooth((across-.18f)/.32f);
+            float spread = MathF.Max(0,target-lateral)*action*Smooth((across+.12f)/.10f)*(1-taper);
             offset += side*spread;
+            if (openOnly) return;
 
             // As the ball crosses the stance, let the boot pass in front
             // of a backward touch or trail a forward one. Lift at the
@@ -64,6 +66,18 @@ namespace PlayerX.Practice
         }
 
         public float InsideEdge => Math.Clamp(x + radius + .056f - .101f, -.10f, .156f);
+
+        // A one-touch release starts on a planted reception. Open the
+        // instep as the pelvis turns, without lifting the plant over the ball.
+        public void OpenForRelease(int side, ref float offset, ref float forward,
+                                   float lift, float sin, float cos, float t)
+        {
+            float aim = MathF.Min(.375f,side*x+radius+.056f);
+            float space = aim - (.101f+side*offset);
+            offset += side*MathF.Max(0,space)*Smooth(t*2.35f);
+            float limit = Cushion(.101f*side+offset,forward,lift,sin,cos);
+            forward += (limit-forward)*Smooth(t*6);
+        }
 
         // Cover the rounded toe and forefoot at the current pitch. Restrict
         // only forward reach, so the boot can still lift over a low ball.
