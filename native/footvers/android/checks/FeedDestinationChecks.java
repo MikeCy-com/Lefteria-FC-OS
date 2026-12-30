@@ -76,7 +76,33 @@ public final class FeedDestinationChecks {
         expect(route.move(false, SAVED, FOLLOWING, null) == null && route.root() == 0);
     }
 
+    private static void finder() {
+        expect(Tool.menu(false, false, true, true, "activity").equals(Arrays.asList(Tool.SIGN_IN, Tool.UPDATES)));
+        expect(Tool.menu(false, true, true, true, "").isEmpty());
+        expect(Tool.menu(true, true, true, true, "activity")
+                .equals(Arrays.asList(Tool.SAVED, Tool.REPOSTS, Tool.TOPICS)));
+        var all = Tool.menu(true, false, true, true, "");
+        expect(all.equals(Tool.menu(true, false, true, true, "   \t")));
+        expect(all.contains(Tool.SIGN_OUT) && !all.contains(Tool.SIGN_IN));
+        for (Tool tool : all) {
+            if (tool != Tool.SIGN_OUT) expect(Tool.menu(true, false, true, true, tool.title).contains(tool));
+        }
+        expect(Tool.menu(true, false, true, true, "  αΚοΛοΥΘΕΙΣ ").equals(Arrays.asList(Tool.TOPICS)));
+        expect(Tool.menu(true, false, true, true, "ακολουθείσ").equals(Arrays.asList(Tool.TOPICS)));
+        expect(Tool.menu(true, false, true, true, "μηνυ\u0301ματα").equals(Arrays.asList(Tool.INBOX)));
+        expect(Tool.menu(true, false, true, true, "Activity").equals(Arrays.asList(Tool.ACTIVITY)));
+        expect(Tool.menu(true, false, true, true, "DISCOVERY").equals(Arrays.asList(Tool.DISCOVER)));
+        expect(Tool.menu(true, false, true, true, "  map  ΛΕΜΕΣΟΣ").equals(Arrays.asList(Tool.WORLD)));
+        expect(Tool.menu(true, false, true, true, "bookmarks").equals(Arrays.asList(Tool.SAVED)));
+        expect(Tool.menu(true, false, true, true, "update").equals(Arrays.asList(Tool.UPDATES)));
+        expect(Tool.menu(true, false, true, false, "inbox").isEmpty());
+        expect(Tool.menu(true, false, false, true, "ΙΣΤΟΡΙΕΣ").isEmpty());
+        expect(Tool.menu(true, false, false, false, "Αποσύνδεση").isEmpty());
+        expect(Tool.menu(true, false, true, true, "unknown choice").isEmpty());
+    }
+
     public static void main(String[] args) {
+        finder();
         returns();
         guides();
         for (boolean posts : new boolean[]{true, false}) {
@@ -97,6 +123,6 @@ public final class FeedDestinationChecks {
                 expect(root(true, detail, TAG) == FOR_YOU);
             }
         }
-        System.out.println("FootVers · guest, feature controls, collection routing and fresh-page return passed.");
+        System.out.println("FootVers · guest, tool finder, feature controls, collection routing and fresh-page return passed.");
     }
 }

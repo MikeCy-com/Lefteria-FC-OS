@@ -16,10 +16,13 @@ import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
@@ -35,13 +38,17 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import cy.lefteria.play.PlayUpdates;
+import cy.lefteria.footvers.FeedDestination.Group;
 import cy.lefteria.footvers.FeedDestination.Guide;
 import cy.lefteria.footvers.FeedDestination.Place;
 import cy.lefteria.footvers.FeedDestination.Read;
 import cy.lefteria.footvers.FeedDestination.Step;
+import cy.lefteria.footvers.FeedDestination.Tool;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -1276,57 +1283,149 @@ public final class FootVersActivity extends Activity {
         if (current != null) current.dismiss();
     }
 
-    private void section(LinearLayout parent, String title) {
+    private TextView section(LinearLayout parent, Group group) {
+        String title = switch (group) {
+            case COMMUNITY -> "Κοινότητα";
+            case COLLECTIONS -> "Οι συλλογές μου";
+            case ACCOUNT -> "Λογαριασμός";
+            case APP -> "FootVers · έκδοση " + BuildConfig.VERSION_NAME;
+        };
         TextView heading = text(title, 14, GOLD, Typeface.BOLD);
         heading.setPadding(dp(16), dp(16), dp(16), dp(4));
         heading.setAccessibilityHeading(true);
         parent.addView(heading, -1, -2);
+        return heading;
     }
 
-    private Button menuRow(LinearLayout parent, String title, String flag, Runnable action) {
-        if (flag != null && !enabled(flag)) return null;
+    private void chooseTool(Tool tool) {
+        switch (tool) {
+            case DISCOVER -> member("discover", null);
+            case ACTIVITY -> member("activity", null);
+            case VIDEOS -> clips();
+            case PAGES -> member("pages", null);
+            case INBOX -> member("inbox", null);
+            case STORIES -> member("stories", null);
+            case WORLD -> member("world", null);
+            case PREDICTIONS -> member("predictions", null);
+            case SAVED, REPOSTS, TOPICS -> {
+                if (tool.collection() != selected) load(tool.collection());
+            }
+            case PROFILE -> member("profile", null);
+            case SCANS -> member("scans", null);
+            case ALERTS -> alerts.open(token, enabled("messages"), destination -> {
+                if ("activity".equals(destination) || ("inbox".equals(destination) && enabled("messages")))
+                    member(destination, null);
+            });
+            case SIGN_IN -> chooseLogin();
+            case UPDATES -> updates.checkNow();
+            case SIGN_OUT -> logout();
+        }
+    }
+
+    private Button menuRow(LinearLayout parent, Tool tool) {
         AlertDialog shown = menuDialog;
         String actor = token;
-        int current = revision;
-        Button row = button(title, v -> {
-            if (shown != menuDialog || !shown.isShowing() || !v.isAttachedToWindow()) return;
+        int current = revision, channel = selected;
+        Object source = feedScope;
+        Button row = button(tool.title, v -> {
+            if (shown != menuDialog || !shown.isShowing() || !v.isShown() || !v.isAttachedToWindow()) return;
             closeMenu();
-            if (!resumed || busy || isFinishing() || isDestroyed() || current != revision
-                    || !java.util.Objects.equals(actor, token) || (flag != null && !enabled(flag))) return;
-            action.run();
+            if (!readyToNavigate() || current != revision
+                    || !FeedPolicy.sameView(source, feedScope, channel, selected, actor, token)
+                    || !tool.available(token != null, enabled("stories"), enabled("messages"))) return;
+            chooseTool(tool);
         });
         row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         row.setSingleLine(false);
         row.setPadding(dp(16), dp(8), dp(16), dp(8));
-        row.setTextColor(WHITE);
+        row.setTextColor(tool == Tool.SIGN_OUT ? 0xffff9187 : WHITE);
         row.setTextSize(16);
+        if (tool.collection() == selected) {
+            row.setSelected(true);
+            row.setTextColor(FEED_ACCENT);
+            row.setBackground(pill(0x2070ff28));
+            row.setTypeface(Typeface.DEFAULT_BOLD);
+            row.setText(tool.title + "   ✓");
+            row.setContentDescription(tool.title);
+        }
         parent.addView(row, -1, -2);
         return row;
     }
 
     private static String collectionLabel(int tab) {
         return switch (tab) {
-            case SAVED -> "Αποθηκευμένα";
-            case REPOSTS -> "Αναδημοσιεύσεις";
-            case TOPICS -> "Θέματα που ακολουθείς";
+            case SAVED -> Tool.SAVED.title;
+            case REPOSTS -> Tool.REPOSTS.title;
+            case TOPICS -> Tool.TOPICS.title;
             default -> "";
         };
     }
 
-    private void collectionRows(LinearLayout rows) {
-        for (int tab : FeedDestination.collections(token != null)) {
-            Button choice = menuRow(rows, collectionLabel(tab), null, () -> {
-                if (token != null && tab != selected && readyToNavigate()) load(tab);
-            });
-            choice.setSelected(tab == selected);
-            if (tab == selected) {
-                choice.setTextColor(FEED_ACCENT);
-                choice.setBackground(pill(0x2070ff28));
-                choice.setTypeface(Typeface.DEFAULT_BOLD);
-                choice.setText(collectionLabel(tab) + "   ✓");
-                choice.setContentDescription(collectionLabel(tab));
-            }
+    private EditText addFinder(LinearLayout body) {
+        LinearLayout field = group(LinearLayout.HORIZONTAL);
+        field.setBackground(pill(0xff232323));
+        field.setPadding(dp(12), 0, dp(4), 0);
+        EditText query = new EditText(this);
+        query.setHint("Αναζήτηση στο μενού");
+        query.setSingleLine();
+        query.setSaveEnabled(false);
+        query.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        query.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        query.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        query.setOnEditorActionListener((entry, action, event) -> {
+            if (event != null && event.getKeyCode() != KeyEvent.KEYCODE_ENTER
+                    && event.getKeyCode() != KeyEvent.KEYCODE_NUMPAD_ENTER) return false;
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(entry.getWindowToken(), 0);
+            return true;
+        });
+        query.setTextColor(WHITE);
+        query.setHintTextColor(0xffc7c7c7);
+        query.setTextSize(16);
+        query.setMinHeight(dp(48));
+        query.setBackground(null);
+        query.setCompoundDrawablesWithIntrinsicBounds(R.drawable.feed_search, 0, 0, 0);
+        query.setCompoundDrawableTintList(ColorStateList.valueOf(FEED_ACCENT));
+        query.setCompoundDrawablePadding(dp(8));
+        field.addView(query, new LinearLayout.LayoutParams(0, -2, 1));
+        Button clear = button("×", v -> query.setText(""));
+        clear.setTextSize(22);
+        clear.setContentDescription("Καθαρισμός αναζήτησης");
+        clear.setTooltipText("Καθαρισμός αναζήτησης");
+        field.addView(clear, dp(48), -2);
+        guide(() -> clear.setVisibility(query.length() > 0 ? View.VISIBLE : View.GONE), query);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(12), dp(8), dp(12), dp(4));
+        body.addView(field, params);
+        return query;
+    }
+
+    private void menuContents(LinearLayout rows, ScrollView scroll, boolean collectionsOnly, EditText query) {
+        EnumMap<Group, TextView> headings = new EnumMap<>(Group.class);
+        EnumMap<Tool, Button> choices = new EnumMap<>(Tool.class);
+        for (Tool tool : Tool.menu(token != null, collectionsOnly, enabled("stories"), enabled("messages"), "")) {
+            if (!collectionsOnly && !headings.containsKey(tool.group))
+                headings.put(tool.group, section(rows, tool.group));
+            choices.put(tool, menuRow(rows, tool));
         }
+        if (query == null) return;
+        TextView empty = text("", 16, WHITE, Typeface.NORMAL);
+        empty.setPadding(dp(18), dp(24), dp(18), dp(24));
+        empty.setGravity(Gravity.CENTER);
+        empty.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        rows.addView(empty, -1, -2);
+        // Keep the text field, focus and row identities stable while filtering.
+        guide(() -> {
+            List<Tool> results = Tool.menu(token != null, false, enabled("stories"), enabled("messages"),
+                    query.getText().toString());
+            EnumSet<Group> groups = EnumSet.noneOf(Group.class);
+            for (Tool tool : results) groups.add(tool.group);
+            choices.forEach((tool, view) -> view.setVisibility(results.contains(tool) ? View.VISIBLE : View.GONE));
+            headings.forEach((group, view) -> view.setVisibility(groups.contains(group) ? View.VISIBLE : View.GONE));
+            empty.setVisibility(results.isEmpty() ? View.VISIBLE : View.GONE);
+            empty.setText(results.isEmpty() ? "Δεν βρέθηκαν επιλογές.\nΔοκίμασε άλλη λέξη ή καθάρισε την αναζήτηση." : "");
+            scroll.scrollTo(0, 0);
+        }, query);
     }
 
     private void openMenu(boolean collectionsOnly) {
@@ -1351,41 +1450,18 @@ public final class FootVersActivity extends Activity {
         rows.setBackgroundColor(SURFACE);
         rows.setPadding(0, 0, 0, dp(12));
         scroll.addView(rows, -1, -2);
-        menuDialog = new AlertDialog.Builder(this).setCustomTitle(title).setView(scroll).create();
+        LinearLayout body = group(LinearLayout.VERTICAL);
+        body.setBackgroundColor(SURFACE);
+        EditText query = token != null && !collectionsOnly ? addFinder(body) : null;
+        body.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1));
+        menuDialog = new AlertDialog.Builder(this).setCustomTitle(title).setView(body).create();
         menuDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (query != null) menuDialog.getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         menuDialog.setOnDismissListener(closed -> {
             if (closed == menuDialog) menuDialog = null;
         });
-        if (collectionsOnly) {
-            collectionRows(rows);
-            menuDialog.show();
-            return;
-        }
-        if (token != null) {
-            section(rows, "Κοινότητα");
-            menuRow(rows, "Εξερεύνηση", null, () -> member("discover", null));
-            menuRow(rows, "Βίντεο", null, this::clips);
-            menuRow(rows, "Ομάδες και επιχειρήσεις", null, () -> member("pages", null));
-            menuRow(rows, "Μηνύματα", "messages", () -> member("inbox", null));
-            menuRow(rows, "Ιστορίες", "stories", () -> member("stories", null));
-            menuRow(rows, "Χάρτης 3D · Λεμεσός", null, () -> member("world", null));
-            menuRow(rows, "Προβλέψεις", null, () -> member("predictions", null));
-            section(rows, "Οι συλλογές μου");
-            collectionRows(rows);
-            section(rows, "Λογαριασμός");
-            menuRow(rows, "Το προφίλ μου", null, () -> member("profile", null));
-            menuRow(rows, "Οι σαρώσεις μου", null, () -> member("scans", null));
-            menuRow(rows, "Ειδοποιήσεις", null, () -> alerts.open(token, enabled("messages"), destination -> {
-                if ("activity".equals(destination) || ("inbox".equals(destination) && enabled("messages")))
-                    member(destination, null);
-            }));
-        } else {
-            section(rows, "Κοινότητα");
-            menuRow(rows, "Σύνδεση στο FootVers", null, this::chooseLogin);
-        }
-        section(rows, "FootVers · έκδοση " + BuildConfig.VERSION_NAME);
-        menuRow(rows, "Έλεγχος ενημέρωσης", null, updates::checkNow);
-        if (token != null) menuRow(rows, "Αποσύνδεση", null, this::logout);
+        menuContents(rows, scroll, collectionsOnly, query);
         menuDialog.show();
     }
 

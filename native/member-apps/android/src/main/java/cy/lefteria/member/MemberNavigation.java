@@ -21,7 +21,13 @@ final class MemberNavigation {
         boolean academy() { return "lefteria_fc_academy".equals(organization); }
     }
 
-    enum PracticeTarget { POSITIONS, TRACK, NEXT }
+    enum PracticeTarget {
+        POSITIONS, TRACK, NEXT,
+        GOALKEEPER("goalkeeper"), DEFENDER("defender"), MIDFIELDER("midfielder"), FORWARD("forward");
+        final String position;
+        PracticeTarget() { this(null); }
+        PracticeTarget(String position) { this.position=position; }
+    }
     record Practice(String position,String filter) {
         Practice {
             if (!Arrays.asList("goalkeeper","defender","midfielder","forward").contains(position) ||
@@ -59,16 +65,71 @@ final class MemberNavigation {
         Route(String label,String title) { this.label=label; this.title=title; }
 
         boolean matches(String query) {
-            return fold(title+" "+label).contains(fold(query));
-        }
-        private static String fold(String s) {
-            return Normalizer.normalize(s.trim(),Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").toUpperCase(Locale.ROOT);
+            String aliases=switch (this) {
+                case HOME -> "home";
+                case TODAY -> "today ημερήσιο";
+                case CALENDAR -> "calendar schedule αγώνες αγώνας προπόνηση προπονήσεις ημερολόγιο";
+                case NEWS -> "news announcements";
+                case ALERTS -> "alerts notifications inbox";
+                case FINANCE -> "fees finance συνδρομές πληρωμές";
+                case REPORT -> "attendance report";
+                case PARENTS -> "parents lessons";
+                case PLAYER_X -> "σχολή player x";
+                case JOURNEY -> "journey progress πρόοδος";
+                case PRACTICE -> "practice training ασκήσεις θέσεις";
+                case CLASSES -> "classes quiz τάξη κουίζ";
+                case LESSON -> "lesson";
+                case UPDATES -> "subscription updates";
+                case ACCOUNT -> "profile account logout αποσύνδεση";
+            };
+            return search(query,title+" "+label+" "+aliases);
         }
     }
 
+    /** Shortcuts refine an existing section. They never add a permission or a tab. */
+    enum Quick {
+        PENDING(Route.CALENDAR,"Χωρίς απάντηση","συμμετοχή απαντήσεις εκκρεμείς πρόγραμμα pending replies rsvp unanswered"),
+        UNREAD(Route.ALERTS,"Αδιάβαστες","ειδοποιήσεις ειδοποίηση unread alerts notifications"),
+        DUE(Route.FINANCE,"Οφειλές έως σήμερα","οφειλή χρεώσεις πληρωμή υπόλοιπο due fees balance"),
+        RECEIPTS(Route.FINANCE,"Αποδείξεις","απόδειξη εξοφλημένες χρεώσεις receipts pdf"),
+        GOALKEEPER("Τερματοφύλακας","τερματοφύλακες τέρμα gk",PracticeTarget.GOALKEEPER),
+        DEFENDER("Αμυντικός","άμυνα αμυντικοί cb",PracticeTarget.DEFENDER),
+        MIDFIELDER("Μέσος","κέντρο χαφ μέσοι cm",PracticeTarget.MIDFIELDER),
+        FORWARD("Επιθετικός","επίθεση επιθετικοί φορ striker cf",PracticeTarget.FORWARD);
+
+        final Route route;
+        final String title, terms;
+        final PracticeTarget target;
+        Quick(Route route,String title,String terms) { this(route,title,terms,null); }
+        Quick(String title,String terms,PracticeTarget target) {
+            this(Route.PRACTICE,title,"θέση εξάσκηση practice "+target.position+" "+terms,target);
+        }
+        Quick(Route route,String title,String terms,PracticeTarget target) {
+            this.route=route; this.title=title; this.terms=terms; this.target=target;
+        }
+        boolean matches(String query) { return search(query,title+" "+terms); }
+    }
+
+    private static String fold(String s) {
+        return Normalizer.normalize(s.trim(),Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "").toUpperCase(Locale.ROOT);
+    }
+    private static boolean search(String query,String text) {
+        String index=fold(text);
+        for (String part:fold(query).split("\\s+")) if (!index.contains(part)) return false;
+        return true;
+    }
+
     final List<Route> tabs, menu;
-    private MemberNavigation(List<Route> tabs, List<Route> menu) {
+    final List<Quick> shortcuts;
+    private MemberNavigation(List<Route> tabs, List<Route> menu,String role) {
+        List<Quick> actions=new ArrayList<>();
+        for (Quick action:Quick.values()) {
+            if (!menu.contains(action.route)) continue;
+            if (action==Quick.PENDING && !("parent".equals(role) || "player".equals(role))) continue;
+            actions.add(action);
+        }
+        shortcuts=Collections.unmodifiableList(actions);
         this.tabs=Collections.unmodifiableList(tabs);
         this.menu=Collections.unmodifiableList(menu);
     }
@@ -77,7 +138,7 @@ final class MemberNavigation {
         List<Route> tabs=new ArrayList<>(), menu=new ArrayList<>();
         if (school ? !("player".equals(role) || "fan".equals(role))
                    : !Arrays.asList("parent","player","coach","management").contains(role))
-            return new MemberNavigation(tabs,menu);
+            return new MemberNavigation(tabs,menu,role);
         tabs.add(Route.HOME);
         if (school) {
             if ("player".equals(role) || active) {
@@ -103,6 +164,6 @@ final class MemberNavigation {
         if (school && "fan".equals(role) && hasCode && !menu.contains(Route.UPDATES)) menu.add(Route.UPDATES);
         tabs.add(Route.ACCOUNT);
         menu.add(Route.ACCOUNT);
-        return new MemberNavigation(tabs,menu);
+        return new MemberNavigation(tabs,menu,role);
     }
 }

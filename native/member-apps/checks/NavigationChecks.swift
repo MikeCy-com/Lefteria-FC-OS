@@ -21,6 +21,11 @@ struct NavigationChecks {
             precondition(n.menu.contains(.finance) == (role == "parent") && n.menu.contains(.parents) == (role == "parent"))
             precondition(n.menu.contains(.report) == (role == "coach") && n.menu.contains(.playerX) == (role == "player"))
             precondition(!n.menu.contains(.journey) && !n.menu.contains(.updates))
+            precondition(n.shortcuts.contains(.unread))
+            precondition(n.shortcuts.contains(.pending) == ["parent","player"].contains(role))
+            precondition(n.shortcuts.contains(.due) == (role == "parent"))
+            precondition(n.shortcuts.contains(.receipts) == (role == "parent"))
+            precondition(n.shortcuts.allSatisfy { n.menu.contains($0.route) && $0.route != .practice })
         }
         precondition(MemberNavigation(school:false,role:"management",agendaReady:false,active:false,hasCode:false).menu == [.home,.account])
         precondition(MemberNavigation(school:false,role:"fan",agendaReady:true,active:true,hasCode:true).menu.isEmpty)
@@ -28,9 +33,27 @@ struct NavigationChecks {
         precondition(MemberNavigation(school:false,role:"",agendaReady:true,active:true,hasCode:true).tabs.isEmpty)
         precondition(MemberNavigation(school:true,role:"player",agendaReady:false,active:false,hasCode:true).menu ==
             [.home,.journey,.practice,.classes,.account])
+        precondition(MemberNavigation(school:false,role:"management",agendaReady:false,active:false,hasCode:false).shortcuts.isEmpty)
+        precondition(MemberNavigation(school:false,role:"fan",agendaReady:true,active:true,hasCode:true).shortcuts.isEmpty)
+        precondition(MemberNavigation(school:true,role:"parent",agendaReady:true,active:true,hasCode:true).shortcuts.isEmpty)
+        typealias Quick = MemberNavigation.Quick
+        precondition(Quick.receipts.matches("ΑΠΟΔΕΙΞΕΙΣ") && Quick.receipts.matches("αποδειξεισ"))
+        precondition(Quick.receipts.matches("  pdf   Receipt ") && !Quick.receipts.matches("pdf match"))
+        precondition(Quick.pending.matches("απαντηση χωρις") && Quick.unread.matches("UNREAD"))
+        precondition(Quick.due.matches("due fees") && MemberNavigation.Route.calendar.matches("αγωνες"))
+        precondition(Quick.position(.midfielder).matches("χαφ") && Quick.position(.forward).matches("striker"))
+        precondition(Quick.position(.defender).matches("ΑΜΥΝΤΙΚΟΣ"))
+        let school = MemberNavigation(school:true,role:"player",agendaReady:false,active:false,hasCode:false)
+        precondition(school.shortcuts == Position.allCases.map(Quick.position))
+        for position in Position.allCases {
+            let item = Quick.position(position)
+            precondition(item.route == .practice && item.matches(position.rawValue))
+            precondition(item.matches("") && !item.matches("unknown") && !item.matches("αποδείξεις"))
+        }
         for active in [false,true] {
             for code in [false,true] {
                 let n = MemberNavigation(school:true,role:"fan",agendaReady:false,active:active,hasCode:code)
+                precondition(active ? n.shortcuts == school.shortcuts : n.shortcuts.isEmpty)
                 precondition(!n.menu.contains(.classes) && !n.menu.contains(.alerts))
                 precondition(n.menu.contains(.journey) == active && n.menu.contains(.lesson) == active && n.menu.contains(.practice) == active)
                 precondition(n.menu.contains(.updates) == code && n.tabs.count <= 5)
@@ -39,6 +62,6 @@ struct NavigationChecks {
         typealias Route = MemberNavigation.Route
         precondition(Route.news.matches("  ΑΝΑΚΟΙΝΩΣΕΙΣ ") && !Route.news.matches("Συνδρομή"))
         precondition(Route.report.matches("παρουσιες") && Route.practice.matches("παιχνιδι") && Route.home.matches(""))
-        print("Club and PlayerX navigation, scoped choices, eligibility and Greek menu search passed")
+        print("Club and PlayerX navigation, scoped shortcuts, access and bilingual menu search passed")
     }
 }

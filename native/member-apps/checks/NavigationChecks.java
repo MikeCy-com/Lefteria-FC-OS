@@ -3,6 +3,7 @@ package cy.lefteria.member;
 import java.util.Arrays;
 import java.util.HashSet;
 import static cy.lefteria.member.MemberNavigation.Route.*;
+import cy.lefteria.member.MemberNavigation.Quick;
 
 public final class NavigationChecks {
     private static void check(boolean ok) {
@@ -35,6 +36,11 @@ public final class NavigationChecks {
             check(n.menu.contains(FINANCE)==role.equals("parent") && n.menu.contains(PARENTS)==role.equals("parent"));
             check(n.menu.contains(REPORT)==role.equals("coach") && n.menu.contains(PLAYER_X)==role.equals("player"));
             check(!n.menu.contains(JOURNEY) && !n.menu.contains(UPDATES));
+            check(n.shortcuts.contains(Quick.UNREAD));
+            check(n.shortcuts.contains(Quick.PENDING)==(role.equals("parent") || role.equals("player")));
+            check(n.shortcuts.contains(Quick.DUE)==role.equals("parent"));
+            check(n.shortcuts.contains(Quick.RECEIPTS)==role.equals("parent"));
+            check(n.shortcuts.stream().allMatch(task->n.menu.contains(task.route) && task.target==null));
         }
         check(MemberNavigation.forMember(false,"management",false,false,false).menu.equals(Arrays.asList(HOME,ACCOUNT)));
         check(MemberNavigation.forMember(false,"fan",true,true,true).menu.isEmpty());
@@ -42,14 +48,30 @@ public final class NavigationChecks {
         check(MemberNavigation.forMember(false,"",true,true,true).tabs.isEmpty());
         check(MemberNavigation.forMember(true,"player",false,false,true).menu.equals(
                 Arrays.asList(HOME,JOURNEY,PRACTICE,CLASSES,ACCOUNT)));
+        check(MemberNavigation.forMember(false,"management",false,false,false).shortcuts.isEmpty());
+        check(MemberNavigation.forMember(false,"fan",true,true,true).shortcuts.isEmpty());
+        check(MemberNavigation.forMember(true,"parent",true,true,true).shortcuts.isEmpty());
+        check(Quick.RECEIPTS.matches("ΑΠΟΔΕΙΞΕΙΣ") && Quick.RECEIPTS.matches("αποδειξεισ"));
+        check(Quick.RECEIPTS.matches("  pdf   Receipt ") && !Quick.RECEIPTS.matches("pdf match"));
+        check(Quick.PENDING.matches("απαντηση χωρις") && Quick.UNREAD.matches("UNREAD"));
+        check(Quick.DUE.matches("due fees") && CALENDAR.matches("αγωνες") && NEWS.matches("news"));
+        check(Quick.MIDFIELDER.matches("χαφ") && Quick.FORWARD.matches("striker") && Quick.DEFENDER.matches("ΑΜΥΝΤΙΚΟΣ"));
+        var school=MemberNavigation.forMember(true,"player",false,false,false);
+        check(school.shortcuts.size()==4 && new HashSet<>(school.shortcuts).size()==4);
+        for (Quick task:school.shortcuts) {
+            check(task.route==PRACTICE && task.target!=null && task.matches(task.target.position));
+            check(task.matches("") && !task.matches("unknown") && !task.matches("αποδείξεις"));
+            check(new MemberNavigation.Practice(task.target.position,"ALL").label().equals(task.title));
+        }
         for (boolean active:new boolean[]{false,true}) for (boolean code:new boolean[]{false,true}) {
             MemberNavigation n=MemberNavigation.forMember(true,"fan",false,active,code);
+            check(active ? n.shortcuts.equals(school.shortcuts) : n.shortcuts.isEmpty());
             check(!n.menu.contains(CLASSES) && !n.menu.contains(ALERTS));
             check(n.menu.contains(JOURNEY)==active && n.menu.contains(LESSON)==active && n.menu.contains(PRACTICE)==active);
             check(n.menu.contains(UPDATES)==code && n.tabs.size()<=5);
         }
         check(NEWS.matches("  ΑΝΑΚΟΙΝΩΣΕΙΣ ") && !NEWS.matches("Συνδρομή"));
         check(REPORT.matches("παρουσιες") && PRACTICE.matches("παιχνιδι") && HOME.matches(""));
-        System.out.println("Club and PlayerX navigation, scoped choices, eligibility and Greek menu search passed");
+        System.out.println("Club and PlayerX navigation, scoped shortcuts, access and bilingual menu search passed");
     }
 }

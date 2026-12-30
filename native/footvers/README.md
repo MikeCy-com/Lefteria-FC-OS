@@ -33,6 +33,8 @@ Before distribution, verify portrait and landscape cold starts on both platforms
 
 The header keeps discovery, activity and the menu near the channel selector. The bottom bar offers **Feed**, **Γήπεδο** and **Σύνδεση** to guests. Signed-in fans can reach **Feed**, **Χάρτης** and **Προφίλ**, plus **Ανάρτηση** and **Μηνύματα** when enabled. Tap **Feed** to scroll to the top, or to return from a collection or topic to the last primary channel. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
 
+Signed-in fans can type in **Αναζήτηση στο μενού** to filter the tools available to their account. Try **μηνυματα**, **bookmarks** or **map ΛΕΜΕΣΟΣ**. The app matches Greek with or without accents and accepts either form of sigma. **Δραστηριότητα** and **Εξερεύνηση** open the same screens as the header controls. The query stays on the device. Pressing Return closes the keyboard. Tap a result to open it, or clear the search to restore the full menu including **Αποσύνδεση**.
+
 Use the green bookmark and chevron beside the channels to open **Συλλογές**. Signed-in fans can switch between **Αποθηκευμένα**, **Αναδημοσιεύσεις** and **Θέματα που ακολουθείς** from any feed. The same choices are in **Μενού**. The checkmark shows the current collection.
 
 The back arrow, **Feed** and Android Back return to the original channel even after several switches. FootVers remembers only the channel and first visible item in memory for this account. It checks the post ID and revision or the public news key against a freshly loaded first page. If the item changed, disappeared or moved to a later page, start at the top and page normally. Returning never searches later pages, replays a failed request or asks for a new sponsored placement.
@@ -84,6 +86,8 @@ out=$(mktemp -d)
 ```
 
 Before release, verify both phones in portrait and landscape with large text and screen readers. Follow and mute a tag on different devices. Try a three-page gap, rapid swipes, a withdrawn video and a background interruption. Confirm one audible player at most, recovery after a failed transfer and cleanup after leaving. Check hidden and visible cards against the same author timeline. Repeat a send after losing the response, refresh, then block the peer and verify the conversation closes.
+
+In the full menu, search with mixed accents, a disabled feature and a word with no matches. Verify that empty headings disappear, a screen reader announces no matches and clearing the field restores the full list. Confirm that Return leaves the menu open and dismissing it keeps the current feed. Check that the guest menu and the collection picker have no search field.
 
 With a test account, start on **Ακολουθείς**, scroll to a post and switch from saved posts to reposts, followed topics and a tag. Use Back and check the same post is visible. Repeat after changing or withdrawing the post, losing connectivity and switching accounts. Verify that opening and closing the picker preserves the list, that a late response never overrides a scroll and that a guest sees no collection control.
 

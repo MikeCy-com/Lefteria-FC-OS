@@ -30,7 +30,8 @@ final class Reading {
 
     void open(PracticeTarget target) {
         Practice choice=ui.lastPractice();
-        if (target==PracticeTarget.POSITIONS || choice==null) load();
+        if (target.position!=null) load(target.position);
+        else if (target==PracticeTarget.POSITIONS || choice==null) load();
         else load(choice.position(),target==PracticeTarget.NEXT);
     }
 

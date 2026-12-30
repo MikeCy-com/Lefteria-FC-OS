@@ -50,7 +50,7 @@ private struct MemberView: View {
     #endif
     @Environment(\.scenePhase) private var lifecycle
     @State private var leave = false
-    @State private var directory = false
+    @State private var directory: MemberSession.MenuSource?
     @State private var jumpToQuestion: Int?
     @FocusState private var typing: Bool
     #if PLAYER_X
@@ -86,7 +86,7 @@ private struct MemberView: View {
                              MemberHeader(model:model,tint:accent,menu:{
                                  guard model.canNavigate else { return }
                                  typing = false
-                                 directory = true
+                                 directory = model.openMenu()
                              },back:{
                                  typing = false
                                  if model.answers.isEmpty { model.back() } else { leave = true }
@@ -100,10 +100,20 @@ private struct MemberView: View {
                              }.disabled(!model.canNavigate)
                          }
                      }
-                     .sheet(isPresented:$directory) {
-                         if let current = model.section, lifecycle == .active {
-                             MemberDirectory(navigation:model.navigation,current:current,tint:accent,
-                                             close:{ directory = false }) { choose($0,reader:reader) }
+                     .sheet(item:$directory) { source in
+                         if model.acceptsMenu(source), lifecycle == .active {
+                             MemberDirectory(navigation:model.navigation,current:source.section,tint:accent,
+                                 close:{ directory = nil },
+                                 choose:{ route in
+                                     guard directory?.id == source.id, model.acceptsMenu(source) else { return }
+                                     choose(route,reader:reader)
+                                 },
+                                 launch:{ task in
+                                     guard directory?.id == source.id, lifecycle == .active else { return }
+                                     directory = nil
+                                     typing = false
+                                     model.openTask(task,from:source)
+                                 })
                          }
                      }
                      .onChange(of:model.screen) { _,screen in
@@ -143,11 +153,11 @@ private struct MemberView: View {
             model.dismissPDF()
             if case .failure = outcome, model.screen == .finance { model.warning = "Η αποθήκευση δεν ολοκληρώθηκε." }
         }
-        .onChange(of:model.screen) { _,_ in directory = false; leave = false }
-        .onChange(of:model.busy) { _,busy in if busy { directory = false } }
+        .onChange(of:model.screen) { _,_ in directory = nil; leave = false }
+        .onChange(of:model.busy) { _,busy in if busy { directory = nil } }
         .onAppear { model.start() }
         .onChange(of:lifecycle) { _,phase in
-            if phase != .active { directory = false; leave = false }
+            if phase != .active { directory = nil; leave = false }
             if phase == .background { model.suspend() }
             if phase == .active { model.resume() }
         }
@@ -164,7 +174,7 @@ private struct MemberView: View {
     }
 
     private func choose(_ route: MemberNavigation.Route, reader: ScrollViewProxy? = nil) {
-        directory = false
+        directory = nil
         typing = false
         guard lifecycle == .active, model.canNavigate else { return }
         if route == model.section { reader?.scrollTo("header",anchor:.top) }
@@ -529,7 +539,7 @@ private struct MemberView: View {
                 }
                 action("Όλες οι ανακοινώσεις") { model.announcements() }
             }
-        } else if !model.busy { action("Νέα προσπάθεια") { model.alerts() } }
+        } else if !model.busy { action("Νέα προσπάθεια") { model.alerts(model.inboxOffset) } }
     }
 
     @ViewBuilder private var coachReport: some View {

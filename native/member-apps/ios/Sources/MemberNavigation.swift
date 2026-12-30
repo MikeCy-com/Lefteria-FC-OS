@@ -79,13 +79,86 @@ struct MemberNavigation {
             case .account: return "person.crop.circle"
             }
         }
+        private var aliases: String {
+            switch self {
+            case .home: return "home"
+            case .today: return "today ημερήσιο"
+            case .calendar: return "calendar schedule αγώνες αγώνας προπόνηση προπονήσεις ημερολόγιο"
+            case .news: return "news announcements"
+            case .alerts: return "alerts notifications inbox"
+            case .finance: return "fees finance συνδρομές πληρωμές"
+            case .report: return "attendance report"
+            case .parents: return "parents lessons"
+            case .playerX: return "σχολή player x"
+            case .journey: return "journey progress πρόοδος"
+            case .practice: return "practice training ασκήσεις θέσεις"
+            case .classes: return "classes quiz τάξη κουίζ"
+            case .lesson: return "lesson"
+            case .updates: return "subscription updates"
+            case .account: return "profile account logout αποσύνδεση"
+            }
+        }
         func matches(_ text: String) -> Bool {
-            let query = text.trimmingCharacters(in:.whitespacesAndNewlines)
-            return query.isEmpty || (title+" "+label).range(of:query,options:[.diacriticInsensitive,.caseInsensitive],
-                                                            locale:Locale(identifier:"el_GR")) != nil
+            MemberNavigation.search(text,in:title+" "+label+" "+aliases)
         }
     }
 
+    enum Quick: Hashable {
+        case pending, unread, due, receipts, position(Position)
+        var route: Route {
+            switch self {
+            case .pending: return .calendar
+            case .unread: return .alerts
+            case .due,.receipts: return .finance
+            case .position: return .practice
+            }
+        }
+        var title: String {
+            switch self {
+            case .pending: return "Χωρίς απάντηση"
+            case .unread: return "Αδιάβαστες"
+            case .due: return "Οφειλές έως σήμερα"
+            case .receipts: return "Αποδείξεις"
+            case .position(let position): return position.label
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .pending: return "calendar.badge.clock"
+            case .unread: return "bell.badge"
+            case .due: return "wallet.pass"
+            case .receipts: return "doc.text"
+            case .position: return "soccerball"
+            }
+        }
+        private var terms: String {
+            switch self {
+            case .pending: return "συμμετοχή απαντήσεις εκκρεμείς πρόγραμμα pending replies rsvp unanswered"
+            case .unread: return "ειδοποιήσεις ειδοποίηση unread alerts notifications"
+            case .due: return "οφειλή χρεώσεις πληρωμή υπόλοιπο due fees balance"
+            case .receipts: return "απόδειξη εξοφλημένες χρεώσεις receipts pdf"
+            case .position(let position):
+                let names: String
+                switch position {
+                case .goalkeeper: names = "τερματοφύλακες τέρμα gk"
+                case .defender: names = "άμυνα αμυντικοί cb"
+                case .midfielder: names = "κέντρο χαφ μέσοι cm"
+                case .forward: names = "επίθεση επιθετικοί φορ striker cf"
+                }
+                return "θέση εξάσκηση practice "+position.rawValue+" "+names
+            }
+        }
+        func matches(_ text: String) -> Bool { MemberNavigation.search(text,in:title+" "+terms) }
+    }
+    private static func search(_ query: String,in text: String) -> Bool {
+        func fold(_ value: String) -> String {
+            value.folding(options:.diacriticInsensitive,locale:Locale(identifier:"el_GR")).uppercased()
+        }
+        let index = fold(text)
+        return fold(query).split(whereSeparator:\.isWhitespace).allSatisfy { index.contains($0) }
+    }
+
+    private(set) var shortcuts = [Quick]()
     private(set) var tabs = [Route]()
     private(set) var menu = [Route]()
     init(school: Bool, role: String, agendaReady: Bool, active: Bool, hasCode: Bool) {
@@ -115,5 +188,9 @@ struct MemberNavigation {
         if school && role == "fan" && hasCode && !menu.contains(.updates) { menu.append(.updates) }
         tabs.append(.account)
         menu.append(.account)
+        if menu.contains(.calendar) && ["parent","player"].contains(role) { shortcuts.append(.pending) }
+        if menu.contains(.alerts) { shortcuts.append(.unread) }
+        if menu.contains(.finance) { shortcuts += [.due,.receipts] }
+        if menu.contains(.practice) { shortcuts += Position.allCases.map(Quick.position) }
     }
 }

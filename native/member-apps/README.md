@@ -21,6 +21,12 @@ After assembling both Android debug variants, run `python3 checks/intro.py andro
 
 The signed-in apps keep the header and bottom tabs in reach while the content scrolls. Open **Μενού εφαρμογής** for the full list and search in Greek with or without accents. Close it to keep the current screen. **Προφίλ** holds the account details, any other club roles returned for the member, and sign-out. The club bell opens the existing inbox. Its home badge uses the verified count for the current workspace and stays unnumbered on failures or when management has narrowed the view to one organization.
 
+The menu places frequently used tasks above the sections. Search locally with terms such as **αποδειξεις**, **unread**, **χαφ** or **striker**. The result list includes only available tasks. Clear the query to restore the full menu. Closing the menu leaves the current screen in place. Pressing the keyboard action never opens a result.
+
+- **Χωρίς απάντηση** opens the current month's calendar for a parent or player with the reply filter on. **Αδιάβαστες** opens the first page of the authorized inbox. Both filters apply to the visible page and stay on when loading more. Replies and read acknowledgements still require a separate explicit tap.
+- **Οφειλές έως σήμερα** and **Αποδείξεις** load the selected child's verified Academy records. Changing filters within the charges tab, retrying or reloading does not start a PDF export or a payment.
+- In PlayerX, **Εξάσκηση ανά θέση** opens a position's current list after verifying the latest guide. External learners get a new subscription check. Back returns to the position list. No answer is submitted.
+
 | App and role | Main action | Additional routes |
 | --- | --- | --- |
 | Club OS, parent | Πρόγραμμα ημέρας | Πρόγραμμα, Χρεώσεις, Νέα and Μαθήματα για γονείς |

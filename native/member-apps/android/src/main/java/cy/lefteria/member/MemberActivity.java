@@ -36,6 +36,8 @@ public final class MemberActivity extends Activity {
     private Route section;
     private boolean subscriptionActive;
     private Child familyChoice;
+    // The active fees read can differ from the last confirmed choice after an offline switch.
+    private String financeChild;
     private Practice lastPractice;
     private void forgetChoices() {
         familyChoice=null;
@@ -242,6 +244,7 @@ public final class MemberActivity extends Activity {
         quiz = false;
         onHome = route==Route.HOME;
         section = route;
+        financeChild = null;
         chrome.clear();
         stack.removeAllViews();
         scroll.scrollTo(0,0);
@@ -363,17 +366,23 @@ public final class MemberActivity extends Activity {
     void group(LinearLayout parent,Button... choices) {
         LinearLayout row=new LinearLayout(this) {
             @Override protected void onMeasure(int widthSpec,int heightSpec) {
-                int width=MeasureSpec.getSize(widthSpec), longest=0;
-                for (Button choice:choices)
+                int width=MeasureSpec.getSize(widthSpec), longest=0, visible=0;
+                for (Button choice:choices) {
+                    if (choice.getVisibility()==GONE) continue;
+                    visible++;
                     longest=Math.max(longest,(int)Math.ceil(choice.getPaint().measureText(choice.getText().toString())));
-                boolean compact=width>=choices.length*Math.max(dp(48),longest+dp(22));
+                }
+                boolean compact=width>=visible*Math.max(dp(48),longest+dp(22));
                 setOrientation(compact ? HORIZONTAL : VERTICAL);
-                for (int i=0;i<choices.length;i++) {
-                    LayoutParams params=(LayoutParams)choices[i].getLayoutParams();
+                int index=0;
+                for (Button choice:choices) {
+                    if (choice.getVisibility()==GONE) continue;
+                    LayoutParams params=(LayoutParams)choice.getLayoutParams();
                     params.width=compact ? 0 : -1;
                     params.weight=compact ? 1 : 0;
-                    params.setMarginStart(compact && i>0 ? dp(6) : 0);
-                    params.topMargin=!compact && i>0 ? dp(6) : 0;
+                    params.setMarginStart(compact && index>0 ? dp(6) : 0);
+                    params.topMargin=!compact && index>0 ? dp(6) : 0;
+                    index++;
                 }
                 super.onMeasure(widthSpec,heightSpec);
             }
@@ -736,12 +745,33 @@ public final class MemberActivity extends Activity {
     private void directory() {
         if (!canNavigate() || clubDialog!=null) return;
         TextView origin=message;
+        Child child=familyChoice;
+        String filter=organizationFilter;
         LinearLayout menu=chrome.directory(navigation(),section,this::dismissClubDialog,destination -> {
             if (message!=origin || clubDialog==null || !canNavigate()) return;
             dismissClubDialog();
             go(destination);
+        },task -> {
+            if (message!=origin || clubDialog==null || !canNavigate() || !Objects.equals(child,familyChoice)
+                    || !Objects.equals(filter,organizationFilter) || !navigation().shortcuts.contains(task)) return;
+            dismissClubDialog();
+            safe(()->openTask(task));
         });
         showClubDialog(new AlertDialog.Builder(this).setView(menu));
+    }
+    // Unlike reselecting a tab, a task applies its own filter even in the current section.
+    private void openTask(MemberNavigation.Quick task) {
+        if (!canNavigate() || !navigation().shortcuts.contains(task)) return;
+        switch (task) {
+            case PENDING -> calendar(ClubAgenda.current(Clock.systemUTC()),calendarChild(),0,true,false);
+            case UNREAD -> alerts(0,true,"");
+            case DUE, RECEIPTS -> finance(section==Route.FINANCE ? financeChild : calendarChild(),
+                    task==MemberNavigation.Quick.DUE ? ClubFinance.Filter.DUE : ClubFinance.Filter.RECEIPTS);
+            case GOALKEEPER, DEFENDER, MIDFIELDER, FORWARD -> {
+                if ("fan".equals(role)) loadSubscription(Route.PRACTICE,task.target);
+                else practice(task.target);
+            }
+        }
     }
     private void shortcut(Route destination) {
         if (!navigation().menu.contains(destination)) return;
@@ -1383,38 +1413,40 @@ public final class MemberActivity extends Activity {
                     (player.starter ? "Βασικός" : "Αναπληρωματικός")));
     }
 
-    private void finance(String child) { finance(child,null,null); }
+    private void finance(String child) { finance(child,ClubFinance.Filter.ALL); }
+    private void finance(String child,ClubFinance.Filter filter) { finance(child,filter,null,null); }
 
-    private void finance(String child,ReceiptChoice ticket,Uri destination) {
+    private void finance(String child,ClubFinance.Filter filter,ReceiptChoice ticket,Uri destination) {
         if (!"parent".equals(role) || !agendaReady() || busy || recheck) return;
         section("Οικονομικά",Route.FINANCE);
+        financeChild=child;
         if (child!=null && familyChoice!=null && child.equals(familyChoice.id()) && !familyChoice.academy()) {
-            unavailableFees();
+            unavailableFees(filter);
             return;
         }
-        button("Ανανέωση",() -> finance(child));
+        button("Ανανέωση",() -> finance(child,filter));
         clubRequest(ClubFinance.FAMILY,null,family -> {
             Map<String,String> labels=ClubFinance.family(role,fields(family));
             if (child!=null && !labels.containsKey(child)) {
                 if (ticket!=null) throw new SecurityException();
-                unavailableFees();
+                unavailableFees(filter);
                 return;
             }
             clubRequest(ClubFinance.FEES,null,response -> {
                 ClubFinance wallet=new ClubFinance(role,labels,fields(response));
                 if (ticket==null) familyChoice=child==null ? null : new Child(child,ClubAgenda.ACADEMY);
-                walletView(wallet,child,ClubFinance.Filter.ALL);
+                walletView(wallet,child,filter);
                 if (ticket!=null && destination!=null && ticket.actor.equals(identity))
                     download(wallet.verifiedReceipt(child,ticket.child,ticket.fee),destination);
             });
         });
     }
 
-    private void unavailableFees() {
+    private void unavailableFees(ClubFinance.Filter filter) {
         title("Χρεώσεις Ακαδημίας");
         text("Δεν επιβεβαιώθηκε το επιλεγμένο παιδί στην Ακαδημία. Μπορείς να επιλέξεις άλλο παιδί από την αρχική.");
         primary("Επιλογή παιδιού",this::home);
-        button("Όλα τα παιδιά της Ακαδημίας",()->finance(null));
+        button("Όλα τα παιδιά της Ακαδημίας",()->finance(null,filter));
     }
 
     private void walletView(ClubFinance wallet,String child,ClubFinance.Filter filter) {
@@ -1430,14 +1462,15 @@ public final class MemberActivity extends Activity {
                 names.add(0,"Όλα τα παιδιά");
                 TextView origin=message;
                 showClubDialog(new AlertDialog.Builder(this).setTitle("Επιλογή παιδιού").setItems(names.toArray(new String[0]),
-                    (d,i) -> { if (clubDialog==d && !recheck && message==origin) finance(i==0 ? null : ids.get(i-1)); }));
+                    (d,i) -> { if (clubDialog==d && !recheck && message==origin) finance(i==0 ? null : ids.get(i-1),filter); }));
             });
         }
         listFilter("Προβολή χρεώσεων",ClubFinance.Filter.values(),filter,
             option -> option.label+" ("+wallet.countFees(child,option,day)+")",option -> {
                 if (!"parent".equals(role) || !agendaReady()) return;
                 section("Οικονομικά",Route.FINANCE);
-                button("Ανανέωση",() -> finance(child));
+                financeChild=child;
+                button("Ανανέωση",() -> finance(child,option));
                 walletView(wallet,child,option);
             });
         boolean empty=true;
@@ -1452,7 +1485,7 @@ public final class MemberActivity extends Activity {
                 title(label);
                 text(ClubFinance.money(fee.cents)+" · Προθεσμία "+fee.date());
                 if (bucket==ClubFinance.Bucket.PAID)
-                    button("Αποθήκευση απόδειξης PDF",() -> chooseDocument(child,fee))
+                    button("Αποθήκευση απόδειξης PDF",() -> chooseDocument(child,fee,filter))
                         .setContentDescription("Αποθήκευση απόδειξης PDF · "+label);
             }
         }
@@ -1466,16 +1499,18 @@ public final class MemberActivity extends Activity {
     private static final class ReceiptChoice {
         final String actor,selected,child,fee;
         final int request;
-        ReceiptChoice(String actor,String selected,ClubFinance.Fee fee,int request) {
+        final ClubFinance.Filter filter;
+        ReceiptChoice(String actor,String selected,ClubFinance.Fee fee,int request,ClubFinance.Filter filter) {
+            this.filter=filter;
             this.actor=actor; this.selected=selected; this.child=fee.child; this.fee=fee.id; this.request=request;
         }
     }
     private ReceiptChoice choice;
     private Uri receiptDestination;
     private volatile int exportVersion;
-    private void chooseDocument(String selected,ClubFinance.Fee fee) {
+    private void chooseDocument(String selected,ClubFinance.Fee fee,ClubFinance.Filter filter) {
         if (!agendaReady() || !"parent".equals(role) || choice!=null || busy || recheck) return;
-        choice=new ReceiptChoice(identity,selected,fee,revision);
+        choice=new ReceiptChoice(identity,selected,fee,revision,filter);
         receiptDestination=null;
         try {
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -1499,12 +1534,12 @@ public final class MemberActivity extends Activity {
             return;
         }
         recheck=false;
-        if (destination==null) { finance(ticket.selected); return; }
+        if (destination==null) { finance(ticket.selected,ticket.filter); return; }
         page("Έλεγχος πρόσβασης");
         clubRequest(AUTH+"me",null,r -> {
             if (!ticket.actor.equals(r.opt("id")) || !"parent".equals(r.opt("role")) ||
                     !Boolean.TRUE.equals(r.opt("current_role_available"))) throw new SecurityException();
-            finance(ticket.selected,ticket,destination);
+            finance(ticket.selected,ticket.filter,ticket,destination);
         });
     }
     private void download(ClubFinance.Fee fee,Uri destination) {

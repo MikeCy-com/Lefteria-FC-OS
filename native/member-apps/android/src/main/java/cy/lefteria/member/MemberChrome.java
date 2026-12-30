@@ -6,7 +6,9 @@ import android.graphics.drawable.*;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
+import java.util.EnumMap;
 import java.util.function.Consumer;
+import cy.lefteria.member.MemberNavigation.Quick;
 import static cy.lefteria.member.MemberActivity.*;
 import cy.lefteria.member.MemberNavigation.Route;
 
@@ -98,7 +100,7 @@ final class MemberChrome {
         button.setContentDescription(label);
         button.setTooltipText(label);
         button.setBackground(background(INK,22));
-        button.setOnClickListener(v -> { if (v.isAttachedToWindow()) action.run(); });
+        button.setOnClickListener(v -> { if (v.isAttachedToWindow() && v.isShown()) action.run(); });
         return button;
     }
     private void line(LinearLayout parent) {
@@ -212,10 +214,72 @@ final class MemberChrome {
         item.setCompoundDrawablesRelativeWithIntrinsicBounds(glyph(icon(route),ACCENT),null,
                 glyph(R.drawable.member_arrow,MUTED),null);
         item.setCompoundDrawablePadding(dp(14));
-        item.setOnClickListener(v -> { if (v.isAttachedToWindow()) action.run(); });
+        item.setOnClickListener(v -> { if (v.isAttachedToWindow() && v.isShown()) action.run(); });
         return item;
     }
-    LinearLayout directory(MemberNavigation nav,Route current,Runnable close,Consumer<Route> choose) {
+    private TextView directoryHeading(LinearLayout rows,String title) {
+        TextView heading=text(title,15,ACCENT,true);
+        heading.setPadding(dp(4),dp(16),dp(4),dp(2));
+        heading.setAccessibilityHeading(true);
+        rows.addView(heading,-1,-2);
+        return heading;
+    }
+
+    // Same left-to-right orientation on all four position tiles.
+    private Drawable taskIcon(Quick task) {
+        if (task.target==null) return glyph(switch (task) {
+            case RECEIPTS -> R.drawable.member_news;
+            case PENDING -> R.drawable.member_today;
+            default -> icon(task.route);
+        },ACCENT);
+        float x=switch (task) {
+            case GOALKEEPER -> 9;
+            case DEFENDER -> 21;
+            case MIDFIELDER -> 36;
+            case FORWARD -> 55;
+            default -> throw new IllegalArgumentException();
+        };
+        Bitmap bitmap=Bitmap.createBitmap(dp(72),dp(40),Bitmap.Config.ARGB_8888);
+        Canvas pitch=new Canvas(bitmap);
+        pitch.scale(bitmap.getWidth()/72f,bitmap.getHeight()/40f);
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1);
+        paint.setColor(0x99ffffff);
+        pitch.drawRoundRect(1,1,71,39,4,4,paint);
+        pitch.drawLine(36,1,36,39,paint);
+        pitch.drawCircle(36,20,7,paint);
+        pitch.drawRect(1,10,12,30,paint);
+        pitch.drawRect(60,10,71,30,paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(INK);
+        pitch.drawCircle(x,20,6,paint);
+        paint.setColor(ACCENT);
+        pitch.drawCircle(x,20,4.5f,paint);
+        return new BitmapDrawable(host.getResources(),bitmap);
+    }
+
+    private Button taskButton(Quick task,Consumer<Quick> launch) {
+        Button b=new Button(host);
+        b.setAllCaps(false);
+        b.setText(task.title);
+        b.setTextSize(16);
+        b.setTextColor(PAPER);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setMinHeight(dp(task.target==null ? 68 : 84));
+        b.setGravity(Gravity.CENTER);
+        GradientDrawable tile=shape(SCHOOL ? 0xff10270e : 0xff2b2110,14);
+        tile.setStroke(dp(1),Color.argb(80,Color.red(ACCENT),Color.green(ACCENT),Color.blue(ACCENT)));
+        b.setBackground(pressed(tile));
+        b.setCompoundDrawablesRelativeWithIntrinsicBounds(null,taskIcon(task),null,null);
+        b.setCompoundDrawablePadding(dp(5));
+        b.setContentDescription(task.title+" · "+task.route.title);
+        b.setOnClickListener(v -> { if (v.isAttachedToWindow() && v.isShown()) launch.accept(task); });
+        return b;
+    }
+
+    LinearLayout directory(MemberNavigation nav,Route current,Runnable close,Consumer<Route> choose,
+                           Consumer<Quick> launch) {
         LinearLayout content=column();
         content.setBackgroundColor(INK);
         content.setPadding(dp(16),dp(12),dp(16),dp(12));
@@ -225,41 +289,81 @@ final class MemberChrome {
         top.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
         top.addView(tool(R.drawable.member_close,"Κλείσιμο μενού",close),dp(48),dp(48));
         content.addView(top,-1,-2);
+        LinearLayout lookup=row();
         EditText search=new EditText(host);
         style(search);
-        search.setHint("Αναζήτηση ενότητας");
+        search.setHint("Αναζήτηση στο μενού");
         search.setSingleLine();
+        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
         search.setSaveEnabled(false);
         search.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING |
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI |
                 android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        content.addView(search,-1,-2);
+        lookup.addView(search,new LinearLayout.LayoutParams(0,-2,1));
+        ImageButton clear=tool(R.drawable.member_close,"Καθαρισμός αναζήτησης",()->search.setText(""));
+        lookup.addView(clear,dp(48),dp(48));
+        content.addView(lookup,-1,-2);
+        TextView results=text("",15,MUTED,false);
+        results.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        results.setPadding(dp(4),dp(10),dp(4),0);
+        content.addView(results,-1,-2);
         LinearLayout rows=column();
+        ScrollView list=new ScrollView(host);
+        list.addView(rows);
+        content.addView(list,new LinearLayout.LayoutParams(-1,-2,1));
+        // Keep buttons, graphics and accessibility focus stable while typing.
+        TextView quickTitle=directoryHeading(rows,SCHOOL ? "Εξάσκηση ανά θέση" : "Γρήγορη πρόσβαση");
+        LinearLayout grid=column();
+        rows.addView(grid,-1,-2);
+        EnumMap<Quick,Button> tasks=new EnumMap<>(Quick.class);
+        for (Quick task:nav.shortcuts) tasks.put(task,taskButton(task,launch));
+        for (int i=0;i<nav.shortcuts.size();i+=2) {
+            Button first=tasks.get(nav.shortcuts.get(i));
+            if (i+1<nav.shortcuts.size()) host.group(grid,first,tasks.get(nav.shortcuts.get(i+1)));
+            else host.group(grid,first);
+        }
+        TextView sections=directoryHeading(rows,"Ενότητες");
+        EnumMap<Route,Button> routes=new EnumMap<>(Route.class);
         for (Route destination:nav.menu) {
             Button item=shortcut(destination,destination.title,()->choose.accept(destination));
             item.setSelected(current==destination);
             if (item.isSelected()) item.setTextColor(ACCENT);
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
-            p.topMargin=dp(6);
-            rows.addView(item,p);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+            params.topMargin=dp(6);
+            rows.addView(item,params);
+            routes.put(destination,item);
         }
-        TextView empty=text("Δεν βρέθηκε ενότητα.",16,MUTED,false);
-        empty.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        empty.setPadding(0,dp(16),0,dp(16));
-        empty.setVisibility(View.GONE);
-        rows.addView(empty);
-        MemberActivity.watch(search,()->{
+        Runnable refresh=()->{
+            String query=search.getText().toString();
+            clear.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
             int count=0;
-            for (int i=0;i<nav.menu.size();i++) {
-                boolean match=nav.menu.get(i).matches(search.getText().toString());
-                rows.getChildAt(i).setVisibility(match ? View.VISIBLE : View.GONE);
+            for (Quick task:nav.shortcuts) {
+                boolean match=task.matches(query);
+                tasks.get(task).setVisibility(match ? View.VISIBLE : View.GONE);
                 if (match) count++;
             }
-            empty.setVisibility(count==0 ? View.VISIBLE : View.GONE);
-        });
-        ScrollView list=new ScrollView(host);
-        list.addView(rows);
-        content.addView(list,new LinearLayout.LayoutParams(-1,-2,1));
+            quickTitle.setVisibility(count>0 ? View.VISIBLE : View.GONE);
+            for (int i=0;i<grid.getChildCount();i++) {
+                ViewGroup pair=(ViewGroup)grid.getChildAt(i);
+                boolean show=false;
+                for (int j=0;j<pair.getChildCount();j++) show|=pair.getChildAt(j).getVisibility()==View.VISIBLE;
+                pair.setVisibility(show ? View.VISIBLE : View.GONE);
+            }
+            int quickCount=count;
+            for (Route route:nav.menu) {
+                boolean match=route.matches(query);
+                routes.get(route).setVisibility(match ? View.VISIBLE : View.GONE);
+                if (match) count++;
+            }
+            sections.setVisibility(count>quickCount ? View.VISIBLE : View.GONE);
+            results.setText(count==0 ? "Δεν βρέθηκε επιλογή. Δοκίμασε άλλη λέξη." : "Αποτελέσματα · "+count);
+            results.setVisibility(query.trim().isEmpty() ? View.GONE : View.VISIBLE);
+            list.scrollTo(0,0);
+        };
+        MemberActivity.watch(search,refresh);
+        refresh.run();
         return content;
     }
     LinearLayout card(LinearLayout parent) {

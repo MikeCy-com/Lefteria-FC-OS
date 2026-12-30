@@ -81,7 +81,33 @@ struct FeedDestinationChecks {
         precondition(route.root == .club)
     }
 
+    static func finder() {
+        let menu = FeedTool.menu
+        precondition(menu(false, false, true, true, "activity") == [.signIn, .updates])
+        precondition(menu(false, true, true, true, "").isEmpty)
+        precondition(menu(true, true, true, true, "activity") == [.saved, .reposts, .topics])
+        let all = menu(true, false, true, true, "")
+        precondition(all == menu(true, false, true, true, "   \t"))
+        precondition(all.contains(.signOut) && !all.contains(.signIn))
+        for tool in all where tool != .signOut {
+            precondition(menu(true, false, true, true, tool.title).contains(tool))
+        }
+        precondition(menu(true, false, true, true, "  αΚοΛοΥΘΕΙΣ ") == [.topics])
+        precondition(menu(true, false, true, true, "ακολουθείσ") == [.topics])
+        precondition(menu(true, false, true, true, "μηνυ\u{0301}ματα") == [.inbox])
+        precondition(menu(true, false, true, true, "Activity") == [.activity])
+        precondition(menu(true, false, true, true, "DISCOVERY") == [.discover])
+        precondition(menu(true, false, true, true, "  map  ΛΕΜΕΣΟΣ") == [.world])
+        precondition(menu(true, false, true, true, "bookmarks") == [.saved])
+        precondition(menu(true, false, true, true, "update") == [.updates])
+        precondition(menu(true, false, true, false, "inbox").isEmpty)
+        precondition(menu(true, false, false, true, "ΙΣΤΟΡΙΕΣ").isEmpty)
+        precondition(menu(true, false, false, false, "Αποσύνδεση").isEmpty)
+        precondition(menu(true, false, true, true, "unknown choice").isEmpty)
+    }
+
     static func main() {
+        finder()
         returns()
         guides()
         for posts in [true, false] {
@@ -104,6 +130,6 @@ struct FeedDestinationChecks {
                 precondition(FeedDestination.root(signedIn: true, selected: detail, previous: .tag) == .community)
             }
         }
-        print("FootVers · guest, feature controls, collection routing and fresh-page return passed.")
+        print("FootVers · guest, tool finder, feature controls, collection routing and fresh-page return passed.")
     }
 }

@@ -19,6 +19,8 @@ final class MemberSession: ObservableObject {
     #endif
     private var token: String?
     private var subscriptionActive = false
+    private var menuPage = 0
+    private(set) var inboxOffset = 0
     private var handoff: Handoff?
     private var consent: Consent?
     private var queued: URL?
@@ -102,6 +104,7 @@ final class MemberSession: ObservableObject {
         guard screen == .home, role == "management", let organization, organization.combined,
               id.map(organization.allows) ?? true else { return }
         organizationFilter = id
+        menuPage += 1
         glance()
     }
     func visibleRows(_ key: String) -> [Record] {
@@ -131,6 +134,8 @@ final class MemberSession: ObservableObject {
     #endif
 
     private func show(_ view: Screen, _ page: Record = Record([:])) {
+        menuPage += 1
+        inboxOffset = 0
         if view == .checking || view == .blocked || view == .signIn { subscriptionActive = false }
         if view == .subscription { subscriptionActive = external && page["status"] == "active" }
         if view == .blocked || view == .signIn || (view == .subscription && !subscriptionActive) { forgetChoices() }
@@ -377,7 +382,7 @@ final class MemberSession: ObservableObject {
         else { show(.home); if !Client.school { glance() } }
     }
 
-    enum PracticeTarget { case track, next }
+    enum PracticeTarget: Equatable { case track, next, position(MemberNavigation.Position) }
     private func subscription(continuing destination: MemberNavigation.Route? = nil,
                               practice: PracticeTarget? = nil) {
         guard external, signedIn, !busy, !revisit else { return }
@@ -387,8 +392,9 @@ final class MemberSession: ObservableObject {
             guard actor == identity, external, signedIn, !revisit, screen == .checking else { return }
             show(.subscription,r)
             #if PLAYER_X
-            if let practice, subscriptionActive, let lastPosition {
-                readGuide(lastPosition.rawValue,startNext:practice == .next)
+            if let practice, subscriptionActive {
+                if case .position(let position) = practice { readGuide(position.rawValue,startNext:false) }
+                else if let lastPosition { readGuide(lastPosition.rawValue,startNext:practice == .next) }
                 return
             }
             #endif
@@ -432,6 +438,42 @@ final class MemberSession: ObservableObject {
         }
     }
     var canNavigate: Bool { section != nil && !busy && queued == nil }
+    struct MenuSource: Identifiable {
+        let id = UUID()
+        fileprivate let page, request: Int
+        let section: MemberNavigation.Route
+    }
+    func openMenu() -> MenuSource? {
+        guard canNavigate, let section else { return nil }
+        return MenuSource(page:menuPage,request:revision,section:section)
+    }
+    func acceptsMenu(_ source: MenuSource) -> Bool {
+        canNavigate && source.page == menuPage && source.request == revision && source.section == section
+    }
+    func openTask(_ task: MemberNavigation.Quick,from source: MenuSource) {
+        guard acceptsMenu(source), navigation.shortcuts.contains(task) else { return }
+        switch task {
+        case .pending:
+            calendar(ClubAgenda.current(),familyChoice?.id ?? "",unanswered:true)
+        case .unread:
+            if screen != .alerts && screen != .home { show(.home) }
+            alerts(0,unread:true)
+        case .due,.receipts:
+            let target = screen == .finance ? childFilter : familyChoice?.id
+            if screen != .finance && screen != .home { show(.home) }
+            finances(target,filter:task == .due ? .due : .receipts)
+        case .position(let position):
+            #if PLAYER_X
+            if external { subscription(practice:.position(position)) }
+            else {
+                if screen != .home { show(.home) }
+                readGuide(position.rawValue,startNext:false)
+            }
+            #else
+            return
+            #endif
+        }
+    }
     func navigate(_ destination: MemberNavigation.Route) {
         guard canNavigate, navigation.menu.contains(destination), section != destination else { return }
         // No client-side subscription cache can authorize a different learning task.
@@ -643,9 +685,11 @@ final class MemberSession: ObservableObject {
         }
     }
 
-    func alerts(_ offset: Int = 0) {
+    func alerts(_ offset: Int = 0,unread: Bool = false) {
         guard (screen == .home || screen == .alerts), !busy, (0...100000).contains(offset), offset % 30 == 0 else { return }
         show(.alerts)
+        inboxOffset = offset
+        if unread { unreadOnly = true; inboxQuery = "" }
         clubRequest("/api/mobile/app/notifications?offset=\(offset)") { [self] response in
             guard let page = ClubDay.Inbox(response,offset:offset,role:role,scope:organization,filter:organizationFilter)
             else { throw ApiError.denied }
@@ -686,9 +730,11 @@ final class MemberSession: ObservableObject {
             report = summary
         }
     }
-    func finances(_ selected: String?) {
+    func finances(_ selected: String?,filter: ClubFinance.Filter? = nil) {
         guard role == "parent", agendaReady, !busy, screen == .home || screen == .finance else { return }
+        let requested = filter ?? (screen == .finance ? feeFilter : .all)
         show(.finance)
+        feeFilter = requested
         // Keep a failed request's target distinct from an explicit family-wide choice.
         childFilter = selected
         if let selected, let familyChoice, selected == familyChoice.id, !familyChoice.academy {
@@ -899,6 +945,7 @@ final class MemberSession: ObservableObject {
     func resetHomeChild() {
         guard screen == .home, canNavigate, role == "parent", homeSelectionFailed else { return }
         familyChoice = nil
+        menuPage += 1
         glance()
     }
 
@@ -946,12 +993,13 @@ final class MemberSession: ObservableObject {
     }
 
     func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0,
-                  keepFilter: Bool = false, today: Bool = false, picking: MemberNavigation.Child? = nil) {
+                  keepFilter: Bool = false, today: Bool = false, picking: MemberNavigation.Child? = nil,
+                  unanswered: Bool = false) {
         guard agendaReady, let path = ClubAgenda.path(role,month: month,child: child,offset: offset)
         else { return }
         let expected = picking ?? familyChoice
         if let expected, role != "parent" || child != expected.id { return }
-        let pending = keepFilter && pendingOnly
+        let pending = unanswered || (keepFilter && pendingOnly)
         let day = today || (keepFilter && dayOnly && month == ClubAgenda.current())
         clubRequest(path) { [self] r in
             guard !revisit else { return }
@@ -961,7 +1009,7 @@ final class MemberSession: ObservableObject {
             if let picking { familyChoice = picking }
             pageOffset = offset
             show(.calendar,r)
-            pendingOnly = pending
+            pendingOnly = pending && !r["selected_player_id"].isEmpty
             dayOnly = day
         }
     }
@@ -1050,7 +1098,8 @@ final class MemberSession: ObservableObject {
     }
 
     func resumePractice(_ target: PracticeTarget) {
-        guard readingAllowed, section == .home, canNavigate, let lastPosition else { return }
+        guard readingAllowed, section == .home, canNavigate, let lastPosition,
+              target == .track || target == .next else { return }
         if external { subscription(practice:target) }
         else { readGuide(lastPosition.rawValue,startNext:target == .next) }
     }

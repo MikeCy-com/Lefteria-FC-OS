@@ -25,6 +25,72 @@ enum FeedDestination: String {
     }
 }
 
+/// A local menu index. A query can filter explicit controls, never dispatch them.
+enum FeedTool: String, CaseIterable {
+    case saved = "Αποθηκευμένα", reposts = "Αναδημοσιεύσεις", topics = "Θέματα που ακολουθείς"
+    case discover = "Εξερεύνηση", activity = "Δραστηριότητα", pages = "Ομάδες και επιχειρήσεις"
+    case stories = "Ιστορίες", inbox = "Μηνύματα", world = "Λεμεσός · Χάρτης 3D"
+    case predictions = "Προβλέψεις σκορ", profile = "Προφίλ", alerts = "Ειδοποιήσεις συσκευής"
+    case signIn = "Σύνδεση", updates = "Έλεγχος για ενημέρωση", signOut = "Αποσύνδεση"
+
+    var title: String { rawValue }
+
+    var collection: Channel? {
+        switch self {
+        case .saved: return .saved
+        case .reposts: return .reposts
+        case .topics: return .topics
+        default: return nil
+        }
+    }
+
+    private var aliases: String {
+        switch self {
+        case .discover: return "αναζήτηση explore discovery discover search hashtags"
+        case .activity: return "δραστηριότητες activity recent"
+        case .pages: return "σελίδες pages groups teams clubs businesses"
+        case .inbox: return "συνομιλίες inbox messages chat dms"
+        case .stories: return "story stories"
+        case .world: return "world map limassol"
+        case .predictions: return "predictions score"
+        case .saved: return "σελιδοδείκτες saved bookmarks favorites favourites"
+        case .reposts: return "reposts"
+        case .topics: return "followed topics hashtags"
+        case .profile: return "λογαριασμός profile account"
+        case .alerts: return "alerts notifications push"
+        case .updates: return "ενημερώσεις έκδοση check updates version app store"
+        case .signIn, .signOut: return ""
+        }
+    }
+
+    func available(signedIn: Bool, stories: Bool, messages: Bool) -> Bool {
+        guard signedIn else { return self == .signIn || self == .updates }
+        switch self {
+        case .stories: return stories
+        case .inbox: return messages
+        case .signIn: return false
+        default: return true
+        }
+    }
+
+    private static func fold(_ value: String) -> String {
+        value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "el_GR"))
+            .replacingOccurrences(of: "ς", with: "σ")
+    }
+
+    static func menu(signedIn: Bool, collectionsOnly: Bool, stories: Bool, messages: Bool, query: String) -> [Self] {
+        let terms = signedIn && !collectionsOnly ? fold(query).split(whereSeparator: \.isWhitespace) : []
+        return allCases.filter { tool in
+            guard tool.available(signedIn: signedIn, stories: stories, messages: messages),
+                  !collectionsOnly || tool.collection != nil else { return false }
+            if terms.isEmpty { return true }
+            guard tool != .signOut else { return false }
+            let keywords = fold(tool.title + " " + tool.aliases)
+            return terms.allSatisfy { keywords.contains($0) }
+        }
+    }
+}
+
 /// Only a composite public key or a specific member post revision survives a detour.
 struct FeedPlace: Hashable {
     enum Row: Hashable { case news(String), post(UUID, Int) }

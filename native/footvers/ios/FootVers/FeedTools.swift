@@ -1,41 +1,24 @@
 import SwiftUI
 
-enum FeedTool: CaseIterable {
-    case profile, pages, stories, inbox, world, predictions, saved, reposts, topics, alerts, signIn, signOut
-
-    var collection: Channel? {
-        switch self {
-        case .saved: return .saved
-        case .reposts: return .reposts
-        case .topics: return .topics
-        default: return nil
-        }
-    }
-
+extension FeedTool {
     var destination: MemberPanel? {
         switch self {
+        case .activity: return .activity
         case .profile: return .profile
         case .pages: return .pages
         case .stories: return .stories
         case .inbox: return .inbox
         case .world: return .world
         case .predictions: return .predictions
-        case .saved, .reposts, .topics, .alerts, .signIn, .signOut: return nil
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .topics: return "Θέματα που ακολουθείς"
-        case .alerts: return "Ειδοποιήσεις συσκευής"
-        case .signIn: return "Σύνδεση"
-        case .signOut: return "Αποσύνδεση"
-        default: return collection?.rawValue ?? destination?.id ?? ""
+        case .saved, .reposts, .topics, .alerts, .discover, .updates, .signIn, .signOut: return nil
         }
     }
 
     var symbol: String {
         switch self {
+        case .discover: return "magnifyingglass"
+        case .activity: return "bell"
+        case .updates: return "arrow.triangle.2.circlepath"
         case .profile: return "person.crop.circle"
         case .pages: return "person.3.fill"
         case .stories: return "circle.dotted"
@@ -52,14 +35,9 @@ enum FeedTool: CaseIterable {
     }
 
     func available(signedIn: Bool, features: FeatureSettings?) -> Bool {
-        if let collection { return FeedDestination.collections(signedIn: signedIn).contains(collection) }
-        guard signedIn else { return self == .signIn }
-        switch self {
-        case .stories: return features?.stories == true
-        case .inbox: return features?.messages == true
-        case .signIn: return false
-        default: return true
-        }
+        // App Store checks stay in their own inline control.
+        self != .updates && available(signedIn: signedIn, stories: features?.stories == true,
+                                      messages: features?.messages == true)
     }
 }
 
@@ -74,80 +52,123 @@ struct FeedMenuSession {
 struct MemberTools: View {
     @ObservedObject var model: StreamModel
     @ObservedObject var updates: AppStoreUpdates
-    let account: String?
-    let collectionsOnly: Bool
+    let session: FeedMenuSession
     let select: (FeedTool) -> Void
     @Environment(\.dismiss) private var close
     @Environment(\.scenePhase) private var phase
+    @State private var query = ""
+    @FocusState private var editing: Bool
 
-    @ViewBuilder private func action(_ tool: FeedTool) -> some View {
-        if tool.available(signedIn: account != nil, features: model.features) {
-            let selected = tool.collection == model.channel
-            Button(role: tool == .signOut ? .destructive : nil) { select(tool) } label: {
-                HStack {
-                    Label(tool.title, systemImage: tool.symbol)
-                    Spacer()
-                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
-                }.frame(minHeight: 44).contentShape(Rectangle())
-            }.accessibilityAddTraits(selected ? .isSelected : [])
+    private var current: Bool {
+        phase == .active && model.token == session.account && model.feedID == session.source
+    }
+
+    private var visibleTools: [FeedTool] {
+        FeedTool.menu(signedIn: session.account != nil, collectionsOnly: session.collectionsOnly,
+                      stories: model.features?.stories == true, messages: model.features?.messages == true,
+                      query: query)
+    }
+
+    private var finder: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(feedAccent).accessibilityHidden(true)
+            TextField("Αναζήτηση στο μενού", text: $query)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .submitLabel(.done).focused($editing)
+                .onSubmit { editing = false }
+                .accessibilityLabel("Αναζήτηση στο μενού")
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.title3)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Καθαρισμός αναζήτησης")
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, 4)
+        .frame(minHeight: 48)
+        .background(Color(white: 35 / 255), in: RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    private func action(_ tool: FeedTool) -> some View {
+        let selected = tool.collection == model.channel
+        return Button(role: tool == .signOut ? .destructive : nil) {
+            guard current, !model.busy, visibleTools.contains(tool) else { return }
+            select(tool)
+        } label: {
+            HStack {
+                Label(tool.title, systemImage: tool.symbol)
+                Spacer()
+                if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private func group(_ title: String, _ tools: [FeedTool], matching results: [FeedTool]) -> some View {
+        let matches = tools.filter { results.contains($0) }
+        if !matches.isEmpty {
+            Section(title) {
+                ForEach(matches, id: \.self) { action($0) }
+            }
         }
     }
 
-    @ViewBuilder private var collections: some View {
-        action(.saved)
-        action(.reposts)
-        action(.topics)
+    private func tools(_ results: [FeedTool]) -> some View {
+        List {
+            if results.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Δεν βρέθηκαν επιλογές").font(.headline)
+                    Text("Δοκίμασε άλλη λέξη ή καθάρισε την αναζήτηση.").foregroundStyle(.secondary)
+                }.padding(.vertical, 12).accessibilityElement(children: .combine)
+            } else if session.collectionsOnly {
+                Section { ForEach(results, id: \.self) { action($0) } }
+            } else if session.account == nil {
+                Section {
+                    action(.signIn)
+                } footer: {
+                    Text("Συνδέσου για αναρτήσεις, ομάδες και επιχειρήσεις.")
+                }
+            } else {
+                group("Συλλογές", [.saved, .reposts, .topics], matching: results)
+                group("Κοινότητα", [.discover, .activity, .pages, .stories, .inbox, .world, .predictions], matching: results)
+                group("Λογαριασμός", [.profile, .alerts], matching: results)
+            }
+            if results.contains(.updates) {
+                Section("Εφαρμογή") {
+                    AppStoreUpdateAction(updates: updates, name: "FootVers")
+                    if updates.hasNotice {
+                        AppStoreUpdatePanel(updates: updates, name: "FootVers", accent: gold)
+                    }
+                }
+            }
+            if results.contains(.signOut) { Section { action(.signOut) } }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: results.isEmpty) { _, empty in
+            if empty && current { UIAccessibility.post(notification: .announcement, argument: "Δεν βρέθηκαν επιλογές") }
+        }
     }
 
     var body: some View {
         NavigationStack {
-            List {
-                if collectionsOnly {
-                    Section { collections }
-                } else if account == nil {
-                    Section {
-                        action(.signIn)
-                    } footer: {
-                        Text("Συνδέσου για αναρτήσεις, ομάδες και επιχειρήσεις.")
-                    }
-                } else {
-                    Section("Συλλογές") { collections }
-                    Section("Κοινότητα") {
-                        action(.pages)
-                        action(.stories)
-                        action(.inbox)
-                        action(.world)
-                        action(.predictions)
-                    }
-                    Section("Λογαριασμός") {
-                        action(.profile)
-                        action(.alerts)
-                    }
-                }
-                if !collectionsOnly {
-                    Section("Εφαρμογή") {
-                        AppStoreUpdateAction(updates: updates, name: "FootVers")
-                        if updates.hasNotice {
-                            AppStoreUpdatePanel(updates: updates, name: "FootVers", accent: gold)
-                        }
-                    }
-                    if account != nil { Section { action(.signOut) } }
-                }
+            VStack(spacing: 0) {
+                if session.account != nil && !session.collectionsOnly { finder }
+                tools(visibleTools)
             }
-            .navigationTitle(collectionsOnly ? "Συλλογές" : "Μενού FootVers")
+            .navigationTitle(session.collectionsOnly ? "Συλλογές" : "Μενού FootVers")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Κλείσιμο") { close() } }
             }
-            .disabled(phase != .active || model.busy || model.token != account)
+            .disabled(!current || model.busy)
         }
         .tint(gold)
         .privacySensitive()
         .overlay {
-            if phase != .active || model.token != account { Color.black.ignoresSafeArea() }
+            if !current { Color.black.ignoresSafeArea() }
         }
         .presentationBackgroundInteraction(.disabled)
-        .presentationDetents([collectionsOnly ? .height(310) : .fraction(0.82), .large])
+        .presentationDetents([session.collectionsOnly ? .height(310) : .fraction(0.82), .large])
         .presentationDragIndicator(.visible)
     }
 }

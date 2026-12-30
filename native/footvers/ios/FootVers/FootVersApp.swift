@@ -803,9 +803,10 @@ private struct Stream: View {
         case .signIn: model.prompt = true
         case .signOut:
             Task { @MainActor in
-                guard phase == .active, captured.account == model.token, !model.busy else { return }
+                guard readyForUpdates, menu == nil, captured.source == model.feedID, captured.account == model.token else { return }
                 await model.logout()
             }
+        case .discover: exploring = true
         case .alerts: alertsOpen = true
         case .saved, .reposts, .topics:
             guard let destination = tool.collection, model.channel != destination else { return }
@@ -1030,8 +1031,7 @@ private struct Stream: View {
         .sheet(isPresented: $guestStadium) { GuestStadium() }
         .sheet(isPresented: $showingMenu, onDismiss: finishMenu) {
             if let menu {
-                MemberTools(model: model, updates: updates, account: menu.account,
-                            collectionsOnly: menu.collectionsOnly, select: select)
+                MemberTools(model: model, updates: updates, session: menu, select: select)
             }
         }
         .onChange(of: readyForUpdates) { _, ready in if !ready { cancelMenu() } }
