@@ -150,14 +150,15 @@
       {:else}
         <div class="filters">
           <ChoiceSearch title="Τμήμα">
-            <label class="group-label">Τμήμα
-              <select value={groupId} onchange={event=>selectGroup(event.currentTarget.value)} disabled={loadingGroups||loadingSessions||planBusy||!groups.length}>
+            <div class="group-label">
+              <label for="schedule-group">Τμήμα</label>
+              <select id="schedule-group" value={groupId} onchange={event=>selectGroup(event.currentTarget.value)} disabled={loadingGroups||loadingSessions||planBusy||!groups.length}>
                 {#if !groupId}<option value="" disabled>{loadingGroups?'Φόρτωση…':'Επιλέξτε τμήμα'}</option>{/if}
                 {#each groups as group (group.id)}
                   <option value={group.id}>{group.name}</option>
                 {/each}
               </select>
-            </label>
+            </div>
           </ChoiceSearch>
           {#if coachMode}<div class="notice" data-testid="coach-week-window"><strong>Επόμενες 7 ημέρες</strong> · {window?.start} – {window?.end}</div>
           {:else}<label>Μήνας
@@ -253,7 +254,7 @@
   h1{font-family:'Fira Sans Extra Condensed',sans-serif}
   .notice{color:var(--admin-muted);font-size:13px;line-height:1.7}
   .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:12px 0;padding:14px;background:var(--admin-soft);border:1px solid var(--admin-line)}
-  .filters label{display:grid;gap:7px;color:var(--admin-accent);font-size:12px;min-width:0;flex:1 1 190px}
+  .filters > label,.filters .group-label{display:grid;gap:7px;color:var(--admin-accent);font-size:12px;min-width:0;flex:1 1 190px}
   .filters .group-label,.filters > :global(.choice-search.available){flex-grow:2}
   .filters select,.filters input{min-width:0;max-width:100%;box-sizing:border-box}
   .filters select,.filters input,.filters button{min-height:44px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:7px;padding:9px}
