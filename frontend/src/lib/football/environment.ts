@@ -67,10 +67,11 @@ function roofSightlines(width:number,depth:number,sectors:readonly RoofSector[],
 }
 
 export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,scenario:FootballPitchDimensions,
-  {upperDeck=false}:{upperDeck?:boolean}={}){
+  {upperDeck=false,matchGoal}:{upperDeck?:boolean;matchGoal?:{width:number;height:number}}={}){
   const width=scenario.width/100,depth=scenario.height/100,scale=Math.max(width,depth);
-  const mouth=footballGoal(width,depth);
-  const boxDepth=Math.min(width*.16,depth*.4),spot=mouth.line-boxDepth*.66;
+  const mouth={...footballGoal(width,depth),...matchGoal};
+  const fullSize=matchGoal!==undefined&&mouth.width===7.32;
+  const boxDepth=fullSize?16.5:Math.min(width*.16,depth*.4),spot=mouth.line-(fullSize?11:boxDepth*.66);
   const {gold,white,ink}=FOOTBALL_COLOURS;
   const linePaint=r.paint('#e5e7d8',1),concrete=r.paint('#788482',1),steel=r.paint('#344147',.52,.38);
   const darkSteel=r.paint('#202d32',.7,.22),seatSurface=r.standard('#ffffff',{roughness:.82});
@@ -213,18 +214,18 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     function arc(cx:number,cz:number,radius:number,start:number,end:number,parts=64){
       for(let i=0;i<parts;i++){const a=start+(end-start)*i/parts,b=start+(end-start)*(i+1)/parts;segment(cx+Math.cos(a)*radius,cz+Math.sin(a)*radius,cx+Math.cos(b)*radius,cz+Math.sin(b)*radius);}
     }
-    const x=mouth.line,z=depth/2-.28,penalty=depth*.24;
-    const six=Math.max(penalty*.58,mouth.width*.5+.24);
-    const radius=Math.min(boxDepth*.55,penalty*.8);
+    const x=mouth.line,z=depth/2-.28,penalty=fullSize?20.16:depth*.24;
+    const six=fullSize?9.16:Math.max(penalty*.58,mouth.width*.5+.24);
+    const radius=fullSize?9.15:Math.min(boxDepth*.55,penalty*.8);
     // Clip the arc where it meets the box. Its centre is the penalty spot.
     const halfAngle=Math.acos((spot-(x-boxDepth))/radius);
-    rectangle(-x,-z,x,z);segment(0,-z,0,z);arc(0,0,Math.min(depth*.15,width*.2),0,Math.PI*2);
+    rectangle(-x,-z,x,z);segment(0,-z,0,z);arc(0,0,fullSize?9.15:Math.min(depth*.15,width*.2),0,Math.PI*2);
     for(const side of [-1,1]){
       rectangle(side<0?-x:x-boxDepth,-penalty,side<0?-x+boxDepth:x,penalty);
-      rectangle(side<0?-x:x-boxDepth*.37,-six,side<0?-x+boxDepth*.37:x,six);
+      rectangle(side<0?-x:x-(fullSize?5.5:boxDepth*.37),-six,side<0?-x+(fullSize?5.5:boxDepth*.37):x,six);
       const direction=side<0?0:Math.PI;
       arc(side*spot,0,radius,direction-halfAngle,direction+halfAngle,32);
-      for(const end of [-1,1])arc(side*x,end*z,.45,side<0?(end<0?0:-Math.PI/2):(end<0?Math.PI/2:Math.PI),side<0?(end<0?Math.PI/2:0):(end<0?Math.PI:Math.PI*1.5),12);
+      for(const end of [-1,1])arc(side*x,end*z,fullSize?1:.45,side<0?(end<0?0:-Math.PI/2):(end<0?Math.PI/2:Math.PI),side<0?(end<0?Math.PI/2:0):(end<0?Math.PI:Math.PI*1.5),12);
     }
     const data=r.geometry(new THREE.BufferGeometry());data.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
     data.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));data.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));

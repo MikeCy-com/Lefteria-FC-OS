@@ -1,0 +1,86 @@
+.px-match {
+  --accent:var(--playerx-green,#3ffc10);
+  --glass:rgba(7,14,16,.91);
+  --edge:1px solid #ffffff36;
+  --pad:clamp(10px,2.4vw,32px);
+  position:relative; isolation:isolate; overflow:hidden; width:100%; height:100dvh;
+  background:#101a16; color:white; color-scheme:dark; font:600 16px/1.35 var(--lf-body,'Fira Sans',sans-serif);
+  user-select:none; overscroll-behavior:none;
+}
+.px-match * {box-sizing:border-box}
+.px-match .px-field {position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;outline-offset:-3px}
+.px-match::after {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#04140850,transparent 23%,transparent 73%,#04140857);z-index:1}
+.px-match .px-top,.px-match .px-panel,.px-match .px-event,.px-match .px-radar,.px-match .px-stick,.px-match .px-buttons,.px-match .px-hints {position:absolute;z-index:2}
+.px-match button,.px-match select {border:var(--edge);background:var(--glass);color:white;min-width:44px;min-height:44px;padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit;touch-action:manipulation}
+.px-match button:hover {border-color:#fff9}
+.px-match button:active {filter:brightness(.85)}
+.px-match button:focus-visible,.px-match select:focus-visible,.px-camera:focus-within {outline:3px solid white;outline-offset:3px}
+.px-match button.px-green {background:var(--accent);border-color:transparent;color:#081308;font-weight:800;flex:1}
+.px-match .px-top {inset:max(var(--pad),env(safe-area-inset-top)) max(var(--pad),env(safe-area-inset-right)) auto max(var(--pad),env(safe-area-inset-left));display:flex;align-items:start;justify-content:space-between;pointer-events:none}
+.px-match .px-score {font-variant-numeric:tabular-nums;background:var(--glass);overflow:hidden;border-radius:7px;box-shadow:0 3px 20px #0002}
+.px-match .px-teams,.px-match .px-tools,.px-match .px-camera,.px-match .px-tools button,.px-match .px-row,.px-match .px-formats,.px-match .px-title {display:flex;align-items:center;gap:8px}
+.px-match .px-teams {font-size:clamp(16px,1.52vw,22px);letter-spacing:.03em;gap:0;line-height:1;font-weight:800}
+.px-match .px-teams>span {padding:.6em .67em}
+.px-match .px-home {box-shadow:inset 5px 0 #ffcc26}
+.px-match .px-away {box-shadow:inset -5px 0 #f43a55}
+.px-match .px-teams strong {background:#fff;color:#0c1416;padding:.6em .65em;letter-spacing:0}
+.px-match .px-teams strong span {padding:0 .32em}
+.px-match time {padding:0 .8em;color:var(--accent);font-size:.9em}
+.px-match .px-share {display:flex;justify-content:space-between;align-items:center;font-size:.81rem;padding:5px 12px;color:#e4e9e6;border-top:1px solid #ffffff1f}
+.px-match .px-bar {height:3px;background:#ff425e}
+.px-match .px-bar i {display:block;height:100%;background:#ffcc26}
+.px-match .px-tools {pointer-events:auto}
+.px-match svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.px-match .px-tools button {justify-content:center;padding:8px 11px}
+.px-match .px-camera {gap:0;position:relative;background:var(--glass);padding-inline-start:13px;border:var(--edge);border-radius:8px}
+.px-match .px-camera select {background:transparent;border:0;padding:7px;min-height:42px}
+.px-match option {background:#09140b}
+.px-match .px-event {top:18%;left:50%;transform:translateX(-50%);pointer-events:none;font-size:clamp(17px,2vw,26px);padding:6px 21px;background:var(--glass);border-bottom:3px solid var(--accent)}
+.px-match .px-event:empty {display:none}
+.px-match .px-panel {bottom:max(5%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-height:calc(100% - 104px - env(safe-area-inset-top));overflow:auto;width:min(380px,calc(100% - 28px));padding:18px;border:var(--edge);border-radius:14px;background:var(--glass);box-shadow:0 14px 40px #0003;display:grid;gap:14px}
+.px-match .px-panel.px-help {width:min(520px,calc(100% - 28px))}
+.px-match .px-panel p,.px-match .px-panel h2 {margin:0}
+.px-match .px-panel p {font-size:.95rem;line-height:1.55}
+.px-match .px-panel h2 {font:800 clamp(18px,2vw,22px)/1.2 var(--lf-body,'Fira Sans',sans-serif)}
+.px-match .px-title {justify-content:space-between}
+.px-match .px-title>span {color:var(--accent);font-size:1.24rem}
+.px-match .px-formats button {flex:1;background:#ffffff09}
+.px-match .px-formats button[aria-pressed=true] {border-color:var(--accent);background:#3ffc101a;color:#9aff83}
+.px-match .px-radar {right:max(var(--pad),env(safe-area-inset-right));bottom:max(var(--pad),env(safe-area-inset-bottom));width:clamp(155px,17vw,238px);background:#09140bb0;border-radius:6px;touch-action:none;cursor:crosshair}
+.px-match .px-hints {bottom:var(--pad);left:var(--pad);display:flex;gap:16px;align-items:center;padding:10px 14px;background:var(--glass);border-radius:7px;font-size:14px;pointer-events:none}
+.px-match .px-hints strong {color:var(--accent)}
+.px-match .px-stick,.px-match .px-buttons {display:none}
+@media (max-width:820px),(pointer:coarse) {
+  .px-match .px-hints {display:none}
+  .px-match .px-stick,.px-match .px-buttons {display:flex;align-items:center;justify-content:center;bottom:max(15px,env(safe-area-inset-bottom))}
+  .px-match .px-stick {left:max(5vw,env(safe-area-inset-left));width:clamp(100px,19vmin,138px);aspect-ratio:1;border:2px solid #ffffffa1;border-radius:50%;background:#08160c5c;touch-action:none}
+  .px-match .px-stick i {position:absolute;width:41%;aspect-ratio:1;background:#ffffffe3;box-shadow:0 2px 6px #0006;border-radius:50%;pointer-events:none}
+  .px-match .px-buttons {right:max(4vw,env(safe-area-inset-right));gap:7px;flex-wrap:wrap;width:144px;justify-content:end}
+  .px-match .px-buttons button {width:66px;flex:none;aspect-ratio:1;border-radius:50%;font-size:14px;padding:0;touch-action:none}
+  .px-match .px-buttons button:first-child:nth-last-child(3){margin-inline-start:72px;width:55px;font-size:13px}
+  .px-match .px-radar {right:50%;transform:translateX(50%);width:clamp(122px,20vw,177px);bottom:max(12px,env(safe-area-inset-bottom))}
+}
+@media (max-width:630px) {
+  .px-match .px-camera {justify-content:center;width:44px;height:44px;padding:0}
+  .px-match .px-camera select {position:absolute;inset:0;opacity:0}
+  .px-match .px-exit span {display:none}
+  .px-match .px-teams {font-size:14px}
+  .px-match .px-teams>span,.px-match .px-teams strong {padding:.75em .58em}
+  .px-match .px-tools {gap:5px}
+  .px-match .px-share {font-size:12px;padding:4px 8px}
+  .px-match .px-radar {bottom:max(155px,calc(144px + env(safe-area-inset-bottom)));width:129px}
+  .px-match .px-title {gap:4px}
+}
+@media (max-height:500px){
+  .px-match {--pad:9px}
+  .px-match .px-panel {padding:11px 15px;bottom:12px;gap:9px;max-height:calc(100% - 86px)}
+  .px-match .px-event {top:12px}
+  .px-match .px-buttons button {width:58px;font-size:13px}
+  .px-match .px-radar {width:113px;bottom:9px}
+}
+@media (max-width:360px) {
+  .px-match {--pad:6px}
+  .px-match .px-teams {font-size:13px}
+  .px-match .px-panel {padding:12px}
+  .px-match .px-row button {padding:7px 9px}
+}
