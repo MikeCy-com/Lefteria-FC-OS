@@ -168,6 +168,13 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       const designPlan=plans.getByRole('button',{name:'Σχεδιασμός ασκήσεων: Πάσα, κίνηση και συνεργασία',exact:true});
       await designPlan.waitFor();
       assert.equal(await groupField.inputValue(),group);
+      await page.evaluate(()=>document.fonts.ready);
+      assert.ok(await groupField.evaluate(select=>{
+        const style=getComputedStyle(select),measure=document.createElement('canvas').getContext('2d');
+        measure.font=style.font;
+        const textWidth=measure.measureText(select.selectedOptions[0].label).width;
+        return textWidth+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+20<=select.clientWidth;
+      }),'The selected training group must fit beside the search button and native arrow');
       largeRoster=false;
       assert.equal((await plans.locator('.plan-facts > div').filter({has:page.getByText('Ασκήσεις',{exact:true})}).locator('dd').textContent()).trim(),'2',
         'The plan must retain its visible frozen drill count');
