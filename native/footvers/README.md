@@ -53,6 +53,8 @@ Open **Εξερεύνηση** to find a Greek or Latin hashtag, see popular topi
 
 Open **Βίντεο** or tap an eligible video in **Για εσένα**, **Ακολουθείς** or **Θέματα**. Swipe up or down, or use the labelled controls. Playback starts muted and loops until paused or the viewer moves on. In portrait the actions sit to the right of the video. A compact layout keeps controls available in smaller windows. Like, bookmark, discuss, send to a friend or report when eligible.
 
+The time bar shows elapsed time and duration. Drag the thumb to preview a position and release to seek, or use the labelled five-second controls. Seeking leaves pause and sound settings unchanged. The controls wait for a valid duration and stop just short of the loop boundary. The seek bar and clip swipe use separate touch areas.
+
 Only a published regular post carrying a ready native video can enter this viewer. It checks up to three successive feed pages for clips before offering an explicit continuation. The viewer fetches media for the selected item only, checks the post revision, author and media identity again around transfer and periodically rechecks access. Leaving playback releases the player and its temporary media. The external video catalogue, advertising delivery and story lifecycle stay separate.
 
 ### Member profiles and messages
@@ -88,6 +90,8 @@ out=$(mktemp -d)
 Before release, verify both phones in portrait and landscape with large text and screen readers. Follow and mute a tag on different devices. Try a three-page gap, rapid swipes, a withdrawn video and a background interruption. Confirm one audible player at most, recovery after a failed transfer and cleanup after leaving. Check hidden and visible cards against the same author timeline. Repeat a send after losing the response, refresh, then block the peer and verify the conversation closes.
 
 In the full menu, search with mixed accents, a disabled feature and a word with no matches. Verify that empty headings disappear, a screen reader announces no matches and clearing the field restores the full list. Confirm that Return leaves the menu open and dismissing it keeps the current feed. Check that the guest menu and the collection picker have no search field.
+
+On both phones, try the five-second buttons at each end of a clip, scrub while paused and while playing, and check that sound and pause stay unchanged. Drag vertically from the slider and verify the clip stays selected. Switch clips during a seek, let a grant renew, interrupt playback, and verify a withdrawn clip cannot be resumed. Check the time readout and controls in landscape and at large text sizes with VoiceOver and TalkBack.
 
 With a test account, start on **Ακολουθείς**, scroll to a post and switch from saved posts to reposts, followed topics and a tag. Use Back and check the same post is visible. Repeat after changing or withdrawing the post, losing connectivity and switching accounts. Verify that opening and closing the picker preserves the list, that a late response never overrides a scroll and that a guest sees no collection control.
 

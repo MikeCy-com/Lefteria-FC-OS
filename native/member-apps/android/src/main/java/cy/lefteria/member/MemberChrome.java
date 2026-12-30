@@ -77,6 +77,13 @@ final class MemberChrome {
         button.setBackground(background(primary ? ACCENT : PANEL,14));
         button.setTypeface(Typeface.DEFAULT_BOLD);
     }
+    void dayStyle(Button button,boolean selected,boolean today) {
+        if (selected || !today) { style(button,selected); return; }
+        GradientDrawable surface=shape(PANEL,14);
+        surface.setStroke(dp(1),ACCENT);
+        button.setBackground(pressed(surface));
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+    }
     void style(EditText field) {
         GradientDrawable box=shape(PANEL,12);
         box.setStroke(dp(1),LINE);

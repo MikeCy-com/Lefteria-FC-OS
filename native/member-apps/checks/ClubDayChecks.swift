@@ -9,6 +9,17 @@ struct ClubDayChecks {
         precondition(ClubDay.onDay(Record(["date":"2026-12-30","end_date":day]),day))
         precondition(!ClubDay.onDay(Record(["date":"2027-01-02","end_date":"2027-01-02"]),day))
         precondition(!ClubDay.date("2027-02-29"))
+        let days = ClubDay.days("2028-02",items:[
+            Record(["date":"2028-01-30","end_date":"2028-02-01","is_cancelled":false]),
+            Record(["date":"2028-02-01","end_date":"2028-02-03","is_cancelled":true]),
+            Record(["date":"2028-02-29","end_date":"2028-04-04","is_cancelled":false]),
+            Record(["date":"2028-02-29","end_date":"2028-02-01","is_cancelled":false]),
+            Record(["date":"2028-02-01","end_date":"2028-02-30","is_cancelled":true])])
+        precondition(days.count == 29 && days[0].weekday == "Τρί" && days.last?.date == "2028-02-29")
+        precondition(days[0].total == 2 && days[0].cancelled == 1 && days[2].cancelled == 1 &&
+                     days[3].total == 0 && days[28].total == 1)
+        precondition(ClubDay.days("2026-03",items:[]).last?.weekday == "Τρί")
+        precondition(ClubDay.days("2027-13",items:[]).isEmpty)
         func activity(_ time: String,_ status: String = "scheduled",_ cancelled: Bool = false,
                       _ startDay: String = "2027-01-01") -> Record {
             Record(["date":startDay,"end_date":startDay,"start_time":time,"kind":"training",

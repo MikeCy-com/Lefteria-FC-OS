@@ -43,6 +43,8 @@ final class MemberSession: ObservableObject {
     // Each club screen owns its transient data. Never retain a previous fee, roster
     // or acknowledgement after an account, workspace or lifecycle change.
     @Published private(set) var dayOnly = false
+    @Published private(set) var pinnedDay: String?
+    private(set) var calendarDays = [ClubDay.DayCount]()
     @Published private(set) var report: ClubDay.Report?
     @Published private(set) var match: ClubMatch?
     @Published private(set) var matchTarget: ClubAgenda.ResponseTarget?
@@ -183,9 +185,11 @@ final class MemberSession: ObservableObject {
         activeReplies = nil
         staffReplies = nil
         dayOnly = false
+        pinnedDay = nil
         pendingOnly = false
         if view == .calendar || view == .announcements { agendaRevision += 1 }
         result = page
+        calendarDays = view == .calendar ? ClubDay.days(page["month"],items:visibleRows("items")) : []
         warning = ""
         answers = [:]
         screen = view
@@ -791,7 +795,7 @@ final class MemberSession: ObservableObject {
         let player = result["selected_player_id"]
         guard screen == .calendar, !busy, activeReplies == nil, !revisit, result["identity_id"] == identity,
               result["role"] == role, let path = ClubDay.recapPath(item,role:role,player:player),
-              visibleRows("items").contains(where:{
+              calendarItems.contains(where:{
                   $0["organization_id"] == item["organization_id"] &&
                   ClubDay.recapPath($0,role:role,player:player) == path
               }) else { return }
@@ -808,7 +812,7 @@ final class MemberSession: ObservableObject {
     func openMatch(_ target: ClubAgenda.ResponseTarget) {
         guard screen == .calendar, !busy, activeReplies == nil,
               result["role"] == role, result["identity_id"] == identity,
-              visibleRows("items").contains(where:{ responseTarget($0) == target }),
+              calendarItems.contains(where:{ responseTarget($0) == target }),
               let path = ClubMatch.path(target) else { return }
         matchReview = nil
         squadQuery = ""
@@ -1001,6 +1005,8 @@ final class MemberSession: ObservableObject {
         if let expected, role != "parent" || child != expected.id { return }
         let pending = unanswered || (keepFilter && pendingOnly)
         let day = today || (keepFilter && dayOnly && month == ClubAgenda.current())
+        let pin = keepFilter && !day && !pending && picking == nil && result["month"] == month ? pinnedDay : nil
+        let previousPlayer = result["selected_player_id"], previousOwner = result["organization_id"]
         clubRequest(path) { [self] r in
             guard !revisit else { return }
             guard ClubAgenda.accepts(r,role: role,identity: identity,workspace: organization,
@@ -1011,6 +1017,7 @@ final class MemberSession: ObservableObject {
             show(.calendar,r)
             pendingOnly = pending && !r["selected_player_id"].isEmpty
             dayOnly = day
+            if previousPlayer == r["selected_player_id"], previousOwner == r["organization_id"] { pinnedDay = pin }
         }
     }
     func chooseCalendarChild(_ id: String,revision: Int) {
@@ -1023,16 +1030,36 @@ final class MemberSession: ObservableObject {
         guard let month = ClubAgenda.month(result["month"],shift: delta) else { return }
         calendar(month,result["selected_player_id"],keepFilter:delta == 0)
     }
-    func toggleDay() {
-        guard screen == .calendar, !busy, result["month"] == ClubAgenda.current() else { return }
+    var calendarItems: [Record] {
+        let rows = visibleRows("items")
+        if pendingOnly { return ClubAgenda.unanswered(rows,role:role,selected:result["selected_player_id"]) }
+        guard let day = dayOnly ? ClubDay.today() : pinnedDay else { return rows }
+        return rows.filter { ClubDay.onDay($0,day) }
+    }
+    func pickDay(_ date: String?,revision: Int) {
+        guard screen == .calendar, canNavigate, agendaReady, revision == agendaRevision else { return }
+        if let date, !calendarDays.contains(where:{ $0.date == date }) { return }
+        postgame = nil
         eventAnchor = nil
+        pinnedDay = date
+        dayOnly = false
+        pendingOnly = false
+        agendaRevision += 1
+    }
+    func toggleDay() {
+        guard screen == .calendar, canNavigate, result["month"] == ClubAgenda.current() else { return }
+        postgame = nil
+        eventAnchor = nil
+        pinnedDay = nil
         dayOnly.toggle()
         pendingOnly = false
         agendaRevision += 1
     }
     func togglePending() {
-        guard screen == .calendar, !busy, ["player","parent"].contains(role) else { return }
+        guard screen == .calendar, canNavigate, ["player","parent"].contains(role) else { return }
+        postgame = nil
         eventAnchor = nil
+        pinnedDay = nil
         pendingOnly.toggle()
         dayOnly = false
         agendaRevision += 1
@@ -1043,7 +1070,7 @@ final class MemberSession: ObservableObject {
     func responses(_ target: ClubAgenda.ResponseTarget) {
         guard screen == .calendar, !busy, !revisit, signedIn, agendaReady,
               result["role"] == role, result["identity_id"] == identity,
-              visibleRows("items").contains(where: { responseTarget($0,target.offset) == target })
+              (activeReplies == nil ? calendarItems : visibleRows("items")).contains(where: { responseTarget($0,target.offset) == target })
         else { return }
         let actor = identity, currentRole = role, scope = organization, filter = organizationFilter
         let month = result["month"], offset = pageOffset
@@ -1072,11 +1099,12 @@ final class MemberSession: ObservableObject {
         agendaRevision += 1
         calendar(result["month"],"",pageOffset,keepFilter:true)
     }
-    func reply(_ item: Record, _ status: String) {
+    func reply(_ item: Record, _ status: String, revision: Int? = nil) {
         let selected = result["selected_player_id"]
-        guard screen == .calendar, agendaReady, ["going","not_going","maybe"].contains(status),
+        guard screen == .calendar, canNavigate, agendaReady, revision == nil || revision == agendaRevision,
+              ["going","not_going","maybe"].contains(status),
               ClubAgenda.canReply(item,role: role,selected: selected),
-              result.rows("items").contains(where: {
+              calendarItems.contains(where: {
                   $0["id"] == item["id"] && $0["kind"] == item["kind"] &&
                   $0["organization_id"] == item["organization_id"] && ClubAgenda.canReply($0,role: role,selected: selected)
               }) else { return }

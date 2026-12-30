@@ -3,19 +3,62 @@ package cy.lefteria.member;
 import android.content.Context;
 import android.graphics.*;
 import android.view.View;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import java.util.function.Consumer;
 
-/** Non-interactive diagram. The same positions and cues are available in text. */
+/** Optional tap exploration. The numbered controls expose every cue even for overlapping markers. */
 final class ReadingPitch extends View {
     private final PitchPlan pitch;
     private final int highlight;
+    private int inspected;
+    private Consumer<PitchPlan.Mark> inspect;
+    private PitchPlan.Mark pressed;
+    private float downX,downY;
+    private final int slop;
     private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     ReadingPitch(Context context, PitchPlan pitch, int highlight) {
         super(context);
         this.pitch = pitch;
         this.highlight = highlight;
+        slop = ViewConfiguration.get(context).getScaledTouchSlop();
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
+    void onInspect(Consumer<PitchPlan.Mark> action) { inspect=action; }
+    void select(int number) {
+        inspected=number;
+        invalidate();
+    }
+    private PitchPlan.Layout geometry() {
+        return new PitchPlan.Layout(getWidth(),getHeight(),getResources().getDisplayMetrics().density);
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (inspect==null) return false;
+        float x=event.getX(), y=event.getY();
+        if (event.getActionMasked()==MotionEvent.ACTION_DOWN) {
+            downX=x; downY=y;
+            pressed=geometry().hit(pitch,x,y);
+            return pressed!=null;
+        }
+        // Never disallow parent interception. Drags belong to the lesson scroll view.
+        if (event.getPointerCount()!=1 || Math.hypot(x-downX,y-downY)>slop ||
+                event.getActionMasked()==MotionEvent.ACTION_CANCEL) pressed=null;
+        if (event.getActionMasked()==MotionEvent.ACTION_UP) {
+            if (pressed!=null && pressed==geometry().hit(pitch,x,y)) performClick();
+            pressed=null;
+        }
+        return true;
+    }
+
+    @Override public boolean performClick() {
+        super.performClick();
+        if (pressed==null || inspect==null || !isAttachedToWindow()) return false;
+        inspect.accept(pressed);
+        return true;
+    }
+
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec);
         setMeasuredDimension(width, Math.round(width * 2f/3));
@@ -23,8 +66,8 @@ final class ReadingPitch extends View {
 
     @Override protected void onDraw(Canvas c) {
         float w=getWidth(), h=getHeight();
-        float r=Math.min(w/27f,17*getResources().getDisplayMetrics().density);
-        float inset=1.6f*r, mid=w/2;
+        PitchPlan.Layout layout=geometry();
+        float r=layout.radius(), inset=layout.inset(), mid=w/2;
         float fw=w-2*inset, fh=h-2*inset;
         brush.setStyle(Paint.Style.FILL);
         for (int i=0;i<8;i++) {
@@ -46,10 +89,10 @@ final class ReadingPitch extends View {
             c.restore();
         }
         for (PitchPlan.Mark marker:pitch.markers) {
-            float x=inset+fw*marker.x()/100, y=inset+fh*marker.y()/100;
-            if (marker.number()==highlight) {
+            float x=layout.x(marker), y=layout.y(marker);
+            if (marker.number()==highlight || marker.number()==inspected) {
                 brush.setStyle(Paint.Style.STROKE); brush.setStrokeWidth(.19f*r);
-                brush.setColor(0xffffd247);
+                brush.setColor(marker.number()==highlight ? 0xffffd247 : 0xff3ffc10);
                 c.drawCircle(x,y,1.42f*r,brush);
             }
             brush.setStyle(Paint.Style.FILL);
@@ -71,9 +114,9 @@ final class ReadingPitch extends View {
             brush.setTextAlign(Paint.Align.CENTER);
             c.drawText(Integer.toString(marker.number()),x,y-(brush.ascent()+brush.descent())/2,brush);
             if (marker.number()==pitch.ball) {
-                c.drawCircle(x+.8f*r,y+.8f*r,.45f*r,brush);
+                c.drawCircle(layout.ballX(marker),layout.ballY(marker),.45f*r,brush);
                 brush.setColor(Color.WHITE);
-                c.drawCircle(x+.8f*r,y+.8f*r,.29f*r,brush);
+                c.drawCircle(layout.ballX(marker),layout.ballY(marker),.29f*r,brush);
             }
         }
     }

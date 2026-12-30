@@ -685,8 +685,7 @@ private struct MemberView: View {
     @ViewBuilder private var calendar: some View {
         let visible = model.visibleRows("items")
         let pending = ClubAgenda.unanswered(visible,role:model.role,selected:page["selected_player_id"])
-        let today = ClubDay.today()
-        let shown = model.pendingOnly ? pending : model.dayOnly ? visible.filter { ClubDay.onDay($0,today) } : visible
+        let shown = model.calendarItems
         heading(model.dayOnly ? "Σήμερα" : model.scheduleTitle)
         let paged = model.pageOffset > 0 || !(page.values["next_offset"] is NSNull)
         HStack(spacing:4) {
@@ -699,6 +698,7 @@ private struct MemberView: View {
         }
         filterLabel
         calendarChild
+        dayPicker(paged:paged)
         ViewThatFits(in:.horizontal) {
             HStack(spacing:8) { calendarActions.fixedSize(horizontal:true,vertical:false) }
                 .frame(maxWidth:.infinity)
@@ -707,7 +707,6 @@ private struct MemberView: View {
         if model.role == "coach" && page["month"] <= ClubAgenda.current() {
             action("Παρουσίες προπόνησης") { model.attendanceReport(page["month"]) }
         }
-        if paged { note("Σελίδα \(model.pageOffset / 200 + 1) · Φίλτρα σε αυτή τη σελίδα") }
         if model.pageOffset > 0 {
             action("Αρχή του μήνα") { model.changeMonth(0) }
             if model.pageOffset > 200 {
@@ -721,7 +720,9 @@ private struct MemberView: View {
                                     "Μόνο δραστηριότητες χωρίς απάντηση · \(pending.count)")
         }
         if shown.isEmpty {
-            note(model.dayOnly ? "Δεν υπάρχουν σημερινές δραστηριότητες σε αυτή τη σελίδα." :
+            note(model.pinnedDay != nil ?
+                 (paged ? "Δεν υπάρχουν δραστηριότητες για αυτή την ημέρα σε αυτή τη σελίδα." : "Δεν υπάρχουν δραστηριότητες για αυτή την ημέρα.") :
+                 model.dayOnly ? "Δεν υπάρχουν σημερινές δραστηριότητες σε αυτή τη σελίδα." :
                  model.pendingOnly ? "Δεν εκκρεμεί απάντηση σε αυτή τη σελίδα." :
                  !paged && page.rows("items").isEmpty ? "Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα." :
                  "Δεν υπάρχουν δραστηριότητες για την επιλογή σου σε αυτή τη σελίδα.")
@@ -737,6 +738,49 @@ private struct MemberView: View {
             action("Συνέχεια") { model.calendar(page["month"],page["selected_player_id"],more,keepFilter:true) }
         }
     }
+    @ViewBuilder private func dayPicker(paged: Bool) -> some View {
+        let days = model.calendarDays
+        let revision = model.agendaRevision
+        let today = ClubDay.today()
+        let selected = model.dayOnly ? today : model.pinnedDay
+        let pageLabel = paged ? " · Σελίδα \(model.pageOffset / 200 + 1)" : ""
+        let legend = days.contains(where:{ $0.cancelled > 0 }) ? "  * Περιλαμβάνονται ακυρώσεις" : ""
+        note("Δραστηριότητες ανά ημέρα"+pageLabel+legend)
+        ScrollViewReader { reader in
+            ScrollView(.horizontal,showsIndicators:false) {
+                HStack(spacing:6) {
+                    ForEach(days,id:\.date) { slot in
+                        dayButton(slot,selected:slot.date == selected,today:slot.date == today,revision:revision)
+                            .id(slot.date)
+                    }
+                }
+            }
+            .onChange(of:revision,initial:true) { _,_ in
+                let target = selected ?? today
+                if days.contains(where:{ $0.date == target }) { reader.scrollTo(target,anchor:.center) }
+                else if let first = days.first { reader.scrollTo(first.date,anchor:.leading) }
+            }
+        }
+        if let pin = model.pinnedDay { Text(ClubAgenda.label(pin,day:true)).font(.headline) }
+    }
+
+    private func dayButton(_ slot: ClubDay.DayCount,selected: Bool,today: Bool,revision: Int) -> some View {
+        let count = slot.total == 0 ? "–" : "\(slot.total)" + (slot.cancelled > 0 ? "*" : "")
+        let label = (today ? "Σήμερα · " : "") + slot.label
+        return Button { model.pickDay(slot.date,revision:revision) } label: {
+            VStack(spacing:3) {
+                Text(slot.weekday).font(.caption.bold())
+                Text(String(slot.date.suffix(2))).font(.headline.monospacedDigit())
+                Text(count).font(.caption.bold().monospacedDigit())
+            }.padding(.vertical,8).padding(.horizontal,6).frame(minWidth:48,minHeight:48)
+                .foregroundStyle(selected ? Color.black : today || slot.total > 0 ? accent : Color(white:0.74))
+                .background(selected ? accent : raised,in:RoundedRectangle(cornerRadius:14))
+                .overlay(RoundedRectangle(cornerRadius:14).stroke(today ? accent : Color.clear))
+        }.buttonStyle(.plain)
+            .accessibilityLabel(label+" · Δραστηριότητες \(slot.total) · Ακυρωμένες \(slot.cancelled)")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     @ViewBuilder private var calendarChild: some View {
         let children = page.rows("players")
         let current = page["selected_player_id"]
@@ -772,7 +816,10 @@ private struct MemberView: View {
     }
 
     @ViewBuilder private var calendarActions: some View {
-        if page["month"] == ClubAgenda.current() {
+        let revision = model.agendaRevision
+        if model.pinnedDay != nil {
+            action("Όλος ο μήνας") { model.pickDay(nil,revision:revision) }
+        } else if page["month"] == ClubAgenda.current() {
             action(model.dayOnly ? "Όλος ο μήνας" : "Σήμερα") { model.toggleDay() }
         } else {
             action("Τρέχων μήνας") { model.calendar(ClubAgenda.current(),page["selected_player_id"]) }
@@ -783,7 +830,9 @@ private struct MemberView: View {
         }
     }
     @ViewBuilder private func event(_ item: Record) -> some View {
-        Text(ClubAgenda.label(item["date"],day: true)+"  "+item["start_time"]).foregroundStyle(accent)
+        let last = item["end_date"]
+        let span = last.isEmpty || last == item["date"] ? "" : " – "+ClubAgenda.label(last,day:true)
+        Text(ClubAgenda.label(item["date"],day:true)+span+"  "+item["start_time"]).foregroundStyle(accent)
         Text(item["title"]).font(.title3.bold()).accessibilityAddTraits(.isHeader)
         if ["coach","management"].contains(model.role), let owner = ClubAgenda.owners[item["organization_id"]] {
             note(owner)
@@ -841,11 +890,12 @@ private struct MemberView: View {
         }
     }
     private func replyOptions(_ item: Record) -> some View {
+        let revision = model.agendaRevision
         let reply = item.rows("responses").first { $0["player_id"] == page["selected_player_id"] }
         return ForEach(["going","not_going","maybe"],id:\.self) { status in
             let label = status == "going" ? "Πάω" : status == "maybe" ? "Ίσως" : "Δεν πάω"
             let chosen = reply?["status"] == status
-            action(label,chosen) { model.reply(item,status) }
+            action(label,chosen) { model.reply(item,status,revision:revision) }
                 .disabled(chosen)
                 .accessibilityLabel((chosen ? "Η απάντησή μου · " : "")+label+" · "+item["title"])
                 .accessibilityAddTraits(chosen ? .isSelected : [])

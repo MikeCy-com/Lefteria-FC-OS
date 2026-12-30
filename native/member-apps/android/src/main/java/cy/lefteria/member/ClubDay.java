@@ -34,6 +34,43 @@ final class ClubDay {
         return !day.isBefore(first) && !day.isAfter(last);
     }
 
+    /** A pinned date stays fixed at midnight. Today always follows the Cyprus clock. */
+    record Filter(boolean pendingOnly,boolean daily,LocalDate pinned,String player,String owner) {
+        static final Filter ALL=new Filter(false,false,null,null,null), TODAY=new Filter(false,true,null,null,null),
+                PENDING=new Filter(true,false,null,null,null);
+        static Filter day(LocalDate date,String player,String owner) {
+            return new Filter(false,false,Objects.requireNonNull(date),player,owner);
+        }
+        Filter inScope(YearMonth month,String selected,String organization) {
+            return pinned==null || (month.equals(YearMonth.from(pinned)) &&
+                    Objects.equals(player,selected) && Objects.equals(owner,organization)) ? this : ALL;
+        }
+        Filter forChild() { return pinned==null ? this : ALL; }
+        LocalDate date(Clock clock) { return daily ? today(clock) : pinned; }
+    }
+
+    record Span(LocalDate start,LocalDate end,boolean cancelled) {}
+    record DayCount(LocalDate date,int total,int cancelled) {}
+
+    /** Only the authorized, visible page contributes to the strip. Clamp spans to this month. */
+    static List<DayCount> days(YearMonth month,List<Span> visible) {
+        int length=month.lengthOfMonth();
+        int[] totals=new int[length], cancelled=new int[length];
+        LocalDate first=month.atDay(1), last=month.atEndOfMonth();
+        for (Span span:visible) {
+            if (span.end.isBefore(span.start) || span.end.isBefore(first) || span.start.isAfter(last)) continue;
+            int from=span.start.isBefore(first) ? 1 : span.start.getDayOfMonth();
+            int to=span.end.isAfter(last) ? length : span.end.getDayOfMonth();
+            for (int i=from-1;i<to;i++) {
+                totals[i]++;
+                if (span.cancelled) cancelled[i]++;
+            }
+        }
+        List<DayCount> days=new ArrayList<>(length);
+        for (int i=0;i<length;i++) days.add(new DayCount(first.plusDays(i),totals[i],cancelled[i]));
+        return days;
+    }
+
     static boolean finished(String kind,String status) {
         return "match".equals(kind) && Arrays.asList("completed","finished","ft","final")
                 .contains(status.toLowerCase(Locale.ROOT));

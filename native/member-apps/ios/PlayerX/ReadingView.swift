@@ -24,7 +24,7 @@ struct ReadingView: View {
             let lesson = item.lesson
             heading(lesson.title)
             Text(lesson.scene)
-            ReadingPitch(lesson:lesson,focus:nil)
+            PitchExplorer(lesson:lesson,guide:nil).id("\(lesson.topic)-\(lesson.revision)-decision")
             ReadingChoices(lesson:lesson) { model.submitReading($0) }
             action("Παρατήρηση από την αρχή") { model.readingStep(.scan(item,0)) }
             descriptions(lesson)
@@ -180,9 +180,7 @@ struct ReadingView: View {
         heading(lesson.title)
         Text("Παρατήρηση \(index+1) από 3 · \(lesson.position)").foregroundStyle(green)
         Text(lesson.scene)
-        ReadingPitch(lesson:lesson,focus:marker.number)
-        Text(marker.description(ball:lesson.ball)).font(.headline)
-        Text(marker.cue)
+        PitchExplorer(lesson:lesson,guide:marker.number).id("\(lesson.topic)-\(lesson.revision)-\(index)")
         if index < 2 {
             action("Επόμενο σημείο",true) { model.readingStep(.scan(item,index+1)) }
         } else {

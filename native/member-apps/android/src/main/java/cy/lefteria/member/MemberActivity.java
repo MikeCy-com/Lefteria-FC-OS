@@ -16,6 +16,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.time.Clock;
+import java.time.LocalDate;
+import cy.lefteria.member.ClubDay.Filter;
 import java.time.YearMonth;
 import static cy.lefteria.member.MemberApi.*;
 import cy.lefteria.member.MemberNavigation.Route;
@@ -332,11 +334,14 @@ public final class MemberActivity extends Activity {
     private Button action(String text, Runnable click, boolean primary) {
         return action(stack,text,click,primary);
     }
+    void styleChoice(Button button,boolean primary) {
+        button.setTextColor(primary ? INK : PAPER);
+        chrome.style(button,primary);
+    }
     Button action(LinearLayout parent,String text,Runnable click,boolean primary) {
         Button b = new Button(this);
         b.setText(text); b.setTextSize(16); b.setAllCaps(false);
-        b.setTextColor(primary ? INK : PAPER);
-        chrome.style(b,primary);
+        styleChoice(b,primary);
         b.setMinHeight(dp(52));
         b.setPadding(dp(14),dp(10),dp(14),dp(10));
         b.setOnClickListener(v -> { if (!busy && v.isAttachedToWindow()) safe(click); });
@@ -763,7 +768,7 @@ public final class MemberActivity extends Activity {
     private void openTask(MemberNavigation.Quick task) {
         if (!canNavigate() || !navigation().shortcuts.contains(task)) return;
         switch (task) {
-            case PENDING -> calendar(ClubAgenda.current(Clock.systemUTC()),calendarChild(),0,true,false);
+            case PENDING -> calendar(ClubAgenda.current(Clock.systemUTC()),calendarChild(),0,Filter.PENDING);
             case UNREAD -> alerts(0,true,"");
             case DUE, RECEIPTS -> finance(section==Route.FINANCE ? financeChild : calendarChild(),
                     task==MemberNavigation.Quick.DUE ? ClubFinance.Filter.DUE : ClubFinance.Filter.RECEIPTS);
@@ -797,7 +802,7 @@ public final class MemberActivity extends Activity {
     private void openSection(Route destination) {
         switch (destination) {
             case HOME -> home();
-            case TODAY, CALENDAR -> calendar(ClubAgenda.current(Clock.systemUTC()),calendarChild(),0,false,destination==Route.TODAY);
+            case TODAY, CALENDAR -> calendar(ClubAgenda.current(Clock.systemUTC()),calendarChild(),0,destination==Route.TODAY ? Filter.TODAY : Filter.ALL);
             case ALERTS -> alerts(0);
             case NEWS -> notices(0);
             case FINANCE -> finance(calendarChild());
@@ -1116,7 +1121,7 @@ public final class MemberActivity extends Activity {
             if (focus!=null && (!require(next,"id").equals(require(focus,"id")) ||
                     !require(next,"kind").equals(require(focus,"kind")) ||
                     !require(next,"organization_id").equals(require(focus,"organization_id")))) focus=null;
-            showCalendar(page,month,0,visible,pending,route==Route.TODAY,focus);
+            showCalendar(page,month,0,visible,pending ? Filter.PENDING : route==Route.TODAY ? Filter.TODAY : Filter.ALL,focus);
             if (next!=null && focus==null) hint("Το πρόγραμμα άλλαξε. Δες τις ενημερωμένες δραστηριότητες.");
         });
     }
@@ -1333,13 +1338,13 @@ public final class MemberActivity extends Activity {
     private static String attendanceCount(Set<String> selected, int squadSize) {
         return String.format(Locale.ROOT,"Παρόντες · %d / %d",selected.size(),squadSize);
     }
-    private void matchSheet(JSONObject item,YearMonth month,int offset,boolean daily) {
+    private void matchSheet(JSONObject item,YearMonth month,int offset,Filter filter) {
         String owner=require(item,"organization_id"), id=require(item,"id"), date=require(item,"date");
         String path=ClubMatch.path(ClubAgenda.responsePath(role,management,organizationFilter,
                 owner,value(item,"kind"),id,item.opt("is_cancelled"),0));
         if (path==null || !agendaReady()) return;
-        Runnable load=() -> matchSheet(item,month,offset,daily);
-        Runnable back=() -> calendar(month,null,offset,false,daily);
+        Runnable load=() -> matchSheet(item,month,offset,filter);
+        Runnable back=() -> calendar(month,null,offset,filter);
         matchHeader(item,back,load);
         clubRequest(path,null,r -> {
             ClubMatch sheet=new ClubMatch(fields(r),id,owner,date,role);
@@ -1705,12 +1710,12 @@ public final class MemberActivity extends Activity {
         return ClubAgenda.path(month,offset)+(child==null ? "" : "&player_id="+Uri.encode(child));
     }
     private void calendar(YearMonth month, String child, int offset) {
-        calendar(month,child,offset,false,false);
+        calendar(month,child,offset,Filter.ALL);
     }
-    private void calendar(YearMonth month, String child, int offset, boolean pendingOnly,boolean daily) {
-        calendar(month,child,offset,pendingOnly,daily,null);
+    private void calendar(YearMonth month,String child,int offset,Filter filter) {
+        calendar(month,child,offset,filter,null);
     }
-    private void calendar(YearMonth month,String child,int offset,boolean pendingOnly,boolean daily,Child pick) {
+    private void calendar(YearMonth month,String child,int offset,Filter filter,Child pick) {
         if (!agendaReady() || child!=null && !role.equals("parent")) return;
         Child expected=pick!=null ? pick : familyChoice;
         clubRequest(calendarPath(month,child,offset),null,r -> {
@@ -1718,7 +1723,7 @@ public final class MemberActivity extends Activity {
             if (expected!=null && !expected.matches(nullableId(r,"selected_player_id"),nullableId(r,"organization_id")))
                 throw new SecurityException();
             if (pick!=null) familyChoice=pick;
-            showCalendar(r,month,offset,rows,pendingOnly,daily);
+            showCalendar(r,month,offset,rows,filter,null);
         });
     }
     private List<JSONObject> calendarRows(JSONObject r,YearMonth month,String child) {
@@ -1765,14 +1770,54 @@ public final class MemberActivity extends Activity {
         ClubAgenda.Answer.read(status);
         return status;
     }
-    private void showCalendar(JSONObject r,YearMonth month,int offset,List<JSONObject> visible,boolean pendingOnly,boolean daily) {
-        showCalendar(r,month,offset,visible,pendingOnly,daily,null);
+    private void dayPicker(YearMonth month,List<JSONObject> visible,LocalDate chosen,Consumer<LocalDate> pick) {
+        List<ClubDay.Span> spans=new ArrayList<>();
+        for (JSONObject row:visible) {
+            try {
+                spans.add(new ClubDay.Span(LocalDate.parse(value(row,"date")),LocalDate.parse(value(row,"end_date")),
+                        row.optBoolean("is_cancelled",true)));
+            } catch (java.time.DateTimeException invalid) { /* No day badge for an invalid range. */ }
+        }
+        String[] weekdays={"Δευ","Τρί","Τετ","Πέμ","Παρ","Σάβ","Κυρ"};
+        LocalDate today=ClubDay.today(Clock.systemUTC());
+        HorizontalScrollView strip=new HorizontalScrollView(this);
+        LinearLayout row=new LinearLayout(this);
+        strip.addView(row,-2,-2);
+        stack.addView(strip,-1,-2);
+        for (ClubDay.DayCount slot:ClubDay.days(month,spans)) {
+            LocalDate date=slot.date();
+            boolean active=date.equals(chosen);
+            Button b=new Button(this);
+            chrome.dayStyle(b,active,date.equals(today));
+            b.setSelected(active);
+            b.setSingleLine(false);
+            b.setMinWidth(dp(48)); b.setMinimumWidth(dp(48));
+            b.setPadding(dp(6),dp(8),dp(6),dp(8));
+            b.setAllCaps(false); b.setTextSize(14);
+            b.setTextColor(active ? INK : date.equals(today) || slot.total()>0 ? ACCENT : MUTED);
+            String count=slot.total()==0 ? "–" : slot.total()+(slot.cancelled()>0 ? "*" : "");
+            b.setText(weekdays[date.getDayOfWeek().getValue()-1]+"\n"+date.toString().substring(8)+"\n"+count);
+            b.setContentDescription((date.equals(today) ? "Σήμερα · " : "")+ClubAgenda.dateLabel(date.toString())+
+                    " · Δραστηριότητες "+slot.total()+" · Ακυρωμένες "+slot.cancelled());
+            b.setOnClickListener(v -> {
+                if (v.isAttachedToWindow() && canNavigate()) safe(()->pick.accept(date));
+            });
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,-2);
+            params.setMarginEnd(dp(6));
+            row.addView(b,params);
+            if (active || chosen==null && date.equals(today))
+                strip.post(()->strip.scrollTo(b.getLeft()+(b.getWidth()-strip.getWidth())/2,0));
+        }
     }
+
     private void showCalendar(JSONObject r,YearMonth month,int offset,List<JSONObject> visible,
-                              boolean pendingOnly,boolean daily,JSONObject focus) {
+                              Filter requested,JSONObject focus) {
         if (!agendaReady() || !role.equals(r.opt("role")) || !identity.equals(r.opt("identity_id"))) return;
         boolean member=ClubAgenda.member(role);
         String selected=nullableId(r,"selected_player_id");
+        Filter filter=requested.inScope(month,selected,nullableId(r,"organization_id"));
+        boolean daily=filter.daily(), pendingOnly=filter.pendingOnly();
+        LocalDate selectedDay=filter.date(Clock.systemUTC());
         JSONArray players=array(r,"players");
         section(daily ? "Σήμερα" : ClubAgenda.schedule(role),daily ? Route.TODAY : Route.CALENDAR);
         String target=role.equals("parent") ? selected : null;
@@ -1781,28 +1826,31 @@ public final class MemberActivity extends Activity {
                 ()->safe(()->calendar(month.plusMonths(1),target,0)));
         if (organizationFilter!=null) text(ClubAgenda.label(organizationFilter));
         if (role.equals("parent") && players.length()>1) {
-            childPicker(stack,players,selected,pick->calendar(month,pick.id(),0,pendingOnly,daily,pick));
+            childPicker(stack,players,selected,pick->calendar(month,pick.id(),0,filter.forChild(),pick));
         } else if (players.length()==1) {
             title(require(players.optJSONObject(0),"name"));
         }
         boolean currentMonth=month.equals(ClubAgenda.current(Clock.systemUTC()));
+        boolean paged=offset>0 || !r.has("next_offset") || !r.isNull("next_offset");
+        boolean cancelled=visible.stream().anyMatch(item->item.optBoolean("is_cancelled"));
+        text("Δραστηριότητες ανά ημέρα"+(paged ? " · Σελίδα "+(offset/200+1) : "")+
+                (cancelled ? "  * Περιλαμβάνονται ακυρώσεις" : ""));
+        dayPicker(month,visible,selectedDay,date->showCalendar(r,month,offset,visible,Filter.day(date,selected,nullableId(r,"organization_id")),null));
+        if (filter.pinned()!=null) title(ClubAgenda.dateLabel(selectedDay.toString()));
         Button refresh=button("Ανανέωση",() -> calendar(daily ? ClubAgenda.current(Clock.systemUTC()) : month,
-                target,offset,pendingOnly,daily));
-        Button range=currentMonth ? button(daily ? "Όλος ο μήνας" : "Σήμερα",
-                ()->showCalendar(r,month,offset,visible,false,!daily))
+                target,offset,filter));
+        Button range=selectedDay!=null ? button("Όλος ο μήνας",()->showCalendar(r,month,offset,visible,Filter.ALL,null))
+                : currentMonth ? button("Σήμερα",()->showCalendar(r,month,offset,visible,Filter.TODAY,null))
                 : button("Τρέχων μήνας",()->calendar(ClubAgenda.current(Clock.systemUTC()),target,0));
         group(stack,range,refresh);
         if (role.equals("coach") && !month.isAfter(ClubAgenda.current(Clock.systemUTC())))
             button("Παρουσίες προπόνησης",() -> report(month));
-        boolean paged=offset>0 || !r.has("next_offset") || !r.isNull("next_offset");
-        if (paged) text("Σελίδα "+(offset/200+1)+" · Φίλτρα σε αυτή τη σελίδα");
-        if (offset>0) button("Αρχή του μήνα",() -> calendar(month,target,0,pendingOnly,daily));
+        if (offset>0) button("Αρχή του μήνα",() -> calendar(month,target,0,filter));
         List<JSONObject> shown=visible;
-        if (daily) {
-            java.time.LocalDate today=ClubDay.today(Clock.systemUTC());
+        if (selectedDay!=null) {
             shown=new ArrayList<>();
             for (JSONObject item:visible)
-                if (ClubDay.onDay(require(item,"date"),require(item,"end_date"),today)) shown.add(item);
+                if (ClubDay.onDay(require(item,"date"),require(item,"end_date"),selectedDay)) shown.add(item);
         }
         if (member && selected!=null) {
             List<JSONObject> unanswered=new ArrayList<>();
@@ -1811,11 +1859,13 @@ public final class MemberActivity extends Activity {
             if (pendingOnly) shown=unanswered;
             if (pendingOnly || !unanswered.isEmpty() || paged)
                 action(pendingOnly ? "Χωρίς απάντηση · "+unanswered.size()+"   ×" : "Χωρίς απάντηση · "+unanswered.size(),
-                    () -> showCalendar(r,month,offset,visible,!pendingOnly,false),pendingOnly)
+                    () -> showCalendar(r,month,offset,visible,pendingOnly ? Filter.ALL : Filter.PENDING,null),pendingOnly)
                     .setContentDescription(pendingOnly ? "Χωρίς απάντηση · "+unanswered.size()+" · Προβολή όλου του προγράμματος" :
                             "Μόνο δραστηριότητες χωρίς απάντηση · "+unanswered.size());
         }
-        if (shown.isEmpty()) text(daily ? "Δεν υπάρχουν σημερινές δραστηριότητες σε αυτή τη σελίδα." : pendingOnly ? "Δεν εκκρεμεί απάντηση σε αυτή τη σελίδα." :
+        if (shown.isEmpty()) text(filter.pinned()!=null ?
+                (paged ? "Δεν υπάρχουν δραστηριότητες για αυτή την ημέρα σε αυτή τη σελίδα." : "Δεν υπάρχουν δραστηριότητες για αυτή την ημέρα.") :
+                daily ? "Δεν υπάρχουν σημερινές δραστηριότητες σε αυτή τη σελίδα." : pendingOnly ? "Δεν εκκρεμεί απάντηση σε αυτή τη σελίδα." :
                 !paged && array(r,"items").length()==0 ? "Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα." :
                 "Δεν υπάρχουν δραστηριότητες για την επιλογή σου σε αυτή τη σελίδα.");
         for (JSONObject item : shown) {
@@ -1826,6 +1876,8 @@ public final class MemberActivity extends Activity {
                 card.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,null);
             });
             String date=ClubAgenda.dateLabel(require(item,"date"));
+            if (!value(item,"date").equals(value(item,"end_date")) && !value(item,"end_date").isEmpty())
+                date+=" – "+ClubAgenda.dateLabel(require(item,"end_date"));
             String time=value(item,"start_time");
             label(card,date+(time.isEmpty() ? "" : " · "+time),15,ACCENT,true);
             label(card,require(item,"title"),19,PAPER,true).setAccessibilityHeading(true);
@@ -1842,8 +1894,8 @@ public final class MemberActivity extends Activity {
             String id = require(item,"id"), kind = require(item,"kind");
             if (!member && ClubAgenda.responsePath(role,management,organizationFilter,
                     value(item,"organization_id"),kind,id,item.opt("is_cancelled"),0)!=null) {
-                action(card,"Δηλώσεις συμμετοχής",() -> responses(item,month,offset,0,daily),false);
-                if ("match".equals(kind)) action(card,"Αποστολή και παρουσίες",() -> matchSheet(item,month,offset,daily),false);
+                action(card,"Δηλώσεις συμμετοχής",() -> responses(item,month,offset,0,filter),false);
+                if ("match".equals(kind)) action(card,"Αποστολή και παρουσίες",() -> matchSheet(item,month,offset,filter),false);
             }
             if (ClubDay.finished(kind,value(item,"status"))) {
                 if (member && selected!=null && id.length()<=128 && !id.equals(".") && !id.contains("..") &&
@@ -1852,7 +1904,7 @@ public final class MemberActivity extends Activity {
                     String owner=require(item,"organization_id");
                     action(card,"Στοιχεία αγώνα",() -> {
                         page("Στοιχεία αγώνα");
-                        returnToParent=() -> calendar(month,target,offset,false,daily);
+                        returnToParent=() -> calendar(month,target,offset,filter);
                         button("Πίσω στο πρόγραμμα",returnToParent);
                         title(require(item,"title"));
                         clubRequest("/api/mobile/calendar/match/"+Uri.encode(id)+"/matchday",null,data -> {
@@ -1873,7 +1925,7 @@ public final class MemberActivity extends Activity {
                     if (!selected.equals(value(reply,"player_id")) || !id.equals(value(reply,"event_id")) ||
                         !kind.equals(value(reply,"event_type")) || !status.equals(value(reply,"status")))
                         throw new SecurityException();
-                    calendar(month,target,offset,pendingOnly,daily);
+                    calendar(month,target,offset,filter);
                 }),chosen);
                 option.setContentDescription((chosen ? "Η απάντησή μου · " : "")+label+" · "+require(item,"title"));
                 option.setSelected(chosen);
@@ -1883,10 +1935,10 @@ public final class MemberActivity extends Activity {
             group(card,choices.toArray(new Button[0]));
         }
         int next = r.optInt("next_offset",-1);
-        if (next>offset && next<=100000) button("Συνέχεια",() -> calendar(month,target,next,pendingOnly,daily));
-        if (offset>=200) button("Προηγούμενη σελίδα",() -> calendar(month,target,offset-200,pendingOnly,daily));
+        if (next>offset && next<=100000) button("Συνέχεια",() -> calendar(month,target,next,filter));
+        if (offset>=200) button("Προηγούμενη σελίδα",() -> calendar(month,target,offset-200,filter));
     }
-    private void responses(JSONObject item, YearMonth month, int monthOffset, int offset, boolean daily) {
+    private void responses(JSONObject item, YearMonth month, int monthOffset, int offset, Filter range) {
         String actor=identity, staff=role, filter=organizationFilter;
         ClubAgenda.Workspace scope=management;
         String owner=require(item,"organization_id"), id=require(item,"id"), kind=require(item,"kind");
@@ -1894,12 +1946,12 @@ public final class MemberActivity extends Activity {
         if (!agendaReady() || actor.isEmpty() || path==null) return;
         // Remove the previous player list immediately, including while a retry is in flight.
         page("Δηλώσεις συμμετοχής");
-        Runnable back=() -> { page(ClubAgenda.schedule(role)); calendar(month,null,monthOffset,false,daily); };
+        Runnable back=() -> { page(ClubAgenda.schedule(role)); calendar(month,null,monthOffset,range); };
         returnToParent=back;
         button("Πίσω στο πρόγραμμα",back);
         title(require(item,"title"));
         text(ClubAgenda.dateLabel(require(item,"date"))+" · "+ClubAgenda.label(owner));
-        button("Ανανέωση",() -> responses(item,month,monthOffset,offset,daily));
+        button("Ανανέωση",() -> responses(item,month,monthOffset,offset,range));
         get(path,r -> {
             if (recheck || returnToParent!=back || !agendaReady() || !actor.equals(identity) ||
                     !staff.equals(role) || scope!=management || !Objects.equals(filter,organizationFilter)) return;
@@ -1919,9 +1971,9 @@ public final class MemberActivity extends Activity {
                 accent(answer.label+" · "+names.size());
                 for (String player:names) text(player);
             }
-            if (offset>0) button("Προηγούμενη σελίδα",() -> responses(item,month,monthOffset,offset-200,daily));
+            if (offset>0) button("Προηγούμενη σελίδα",() -> responses(item,month,monthOffset,offset-200,range));
             int next=page.next;
-            if (next>0) button("Επόμενη σελίδα",() -> responses(item,month,monthOffset,next,daily));
+            if (next>0) button("Επόμενη σελίδα",() -> responses(item,month,monthOffset,next,range));
         });
     }
 }

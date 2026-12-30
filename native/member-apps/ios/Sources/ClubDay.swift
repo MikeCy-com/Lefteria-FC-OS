@@ -26,6 +26,46 @@ enum ClubDay {
         return start <= day && day <= end && date(start) && date(end)
     }
 
+    struct DayCount {
+        let date, weekday, label: String
+        var total = 0, cancelled = 0
+    }
+
+    /// The caller passes only the authorized rows on the displayed page.
+    static func days(_ month: String, items: [Record]) -> [DayCount] {
+        var calendar = Calendar(identifier:.gregorian)
+        calendar.timeZone = TimeZone(identifier:"Asia/Nicosia")!
+        let f = DateFormatter()
+        f.calendar = calendar
+        f.locale = Locale(identifier:"en_US_POSIX")
+        f.timeZone = calendar.timeZone
+        f.dateFormat = "yyyy-MM-dd"
+        guard month.count == 7, let first = f.date(from:month+"-01"), f.string(from:first) == month+"-01",
+              let range = calendar.range(of:.day,in:.month,for:first) else { return [] }
+        let weekdays = ["Κυρ","Δευ","Τρί","Τετ","Πέμ","Παρ","Σάβ"]
+        let label = DateFormatter()
+        label.locale = Locale(identifier:"el_GR")
+        label.timeZone = calendar.timeZone
+        label.dateFormat = "EEEE d MMMM"
+        var slots = [DayCount]()
+        for day in range {
+            guard let date = calendar.date(byAdding:.day,value:day-1,to:first) else { return [] }
+            let weekday = weekdays[calendar.component(.weekday,from:date)-1]
+            slots.append(DayCount(date:f.string(from:date),weekday:weekday,label:label.string(from:date)))
+        }
+        for item in items {
+            let from = item["date"], to = item["end_date"]
+            guard from.count == 10, to.count == 10, from <= to,
+                  let a = f.date(from:from), f.string(from:a) == from,
+                  let b = f.date(from:to), f.string(from:b) == to else { continue }
+            for i in slots.indices where from <= slots[i].date && slots[i].date <= to {
+                slots[i].total += 1
+                if item.flag("is_cancelled") { slots[i].cancelled += 1 }
+            }
+        }
+        return slots
+    }
+
     static func finished(_ item: Record) -> Bool {
         item["kind"] == "match" && ["completed","finished","ft","final"].contains(item["status"].lowercased())
     }

@@ -24,6 +24,29 @@ final class PitchPlan {
         }
     }
 
+    /** Drawing and hit testing use the same inset and points, including the offset ball. */
+    record Layout(float width,float height,float density) {
+        float radius() { return Math.min(width/27f,17*density); }
+        float inset() { return 1.6f*radius(); }
+        float x(Mark mark) { return inset()+(width-2*inset())*mark.x()/100; }
+        float y(Mark mark) { return inset()+(height-2*inset())*mark.y()/100; }
+        float ballX(Mark mark) { return x(mark)+.8f*radius(); }
+        float ballY(Mark mark) { return y(mark)+.8f*radius(); }
+
+        Mark hit(PitchPlan scene,float x,float y) {
+            if (!(width>0 && height>0 && density>0 && x>=0 && x<=width && y>=0 && y<=height)) return null;
+            Mark holder=scene.marker(scene.ball);
+            if (Math.hypot(x-ballX(holder),y-ballY(holder))<=.45f*radius()) return holder;
+            Mark nearest=null;
+            double limit=24*density;
+            for (Mark mark:scene.markers) {
+                double d=Math.hypot(x-x(mark),y-y(mark));
+                if (d<=limit) { nearest=mark; limit=d; }
+            }
+            return nearest;
+        }
+    }
+
     final List<Mark> markers, scan;
     final int ball;
 

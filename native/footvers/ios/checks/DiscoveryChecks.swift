@@ -140,6 +140,24 @@ struct DiscoveryChecks {
         precondition(!receipt.confirms(attempt: attempt.id, recipient: UUID()))
     }
 
+    static func transport() {
+        precondition(ClipTime.label(0) == "0:00")
+        precondition(ClipTime.label(59.999) == "0:59" && ClipTime.label(60) == "1:00")
+        precondition(ClipTime.label(125.1) == "2:05" && ClipTime.label(3600) == "60:00")
+        for invalid in [Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude, -1] {
+            precondition(ClipTime.label(invalid) == "--:--")
+            precondition(ClipTime.seek(0, duration: invalid) == nil)
+        }
+        precondition(ClipTime.seek(0, duration: 0) == nil)
+        precondition(ClipTime.seek(.nan, duration: 10) == nil)
+        precondition(ClipTime.seek(.infinity, duration: 10) == nil)
+        precondition(ClipTime.seek(2 - 5, duration: 10) == 0)
+        precondition(ClipTime.seek(2 + 5, duration: 10) == 7)
+        precondition(ClipTime.seek(9 + 5, duration: 10) == 9.9)
+        precondition(ClipTime.seek(10, duration: 10)! < 10)
+        precondition(ClipTime.seek(1, duration: 0.06) == 0)
+    }
+
     @MainActor static func playback() async {
         let playback = PlaybackLease()
         var stops: [String] = []
@@ -171,6 +189,7 @@ struct DiscoveryChecks {
 
     static func main() async throws {
         await playback()
+        transport()
         topics()
         clips()
         profiles()

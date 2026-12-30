@@ -110,6 +110,19 @@ public final class DiscoveryPolicyChecks {
         expect(!scanAgain(3, false, 60) && !scanAgain(1, true, 20) && !scanAgain(1, false, -1));
     }
 
+    private static void transport() {
+        expect(clipTime(-1).equals("--:--") && clipTime(0).equals("0:00"));
+        expect(clipTime(59_999).equals("0:59") && clipTime(60_000).equals("1:00"));
+        expect(clipTime(125_100).equals("2:05") && clipTime(3_600_000).equals("60:00"));
+        expect(clipSeek(1_000, -1) == -1 && clipSeek(0, 0) == -1);
+        expect(clipSeek(2_000L - 5_000, 10_000) == 0);
+        expect(clipSeek(2_000L + 5_000, 10_000) == 7_000);
+        expect(clipSeek(9_000L + 5_000, 10_000) == 9_900);
+        expect(clipSeek(10_000, 10_000) < 10_000 && clipSeek(1_000, 60) == 0);
+        expect(clipSeek(Long.MIN_VALUE, 5_000) == 0);
+        expect(clipSeek((long) Integer.MAX_VALUE + 5_000, Integer.MAX_VALUE) == Integer.MAX_VALUE - 100);
+    }
+
     private static void chat() throws IOException {
         expect(sequence(3, 0, 0) == 3 && sequence(12L, 3, 13) == 12);
         rejects(() -> sequence(2, 2, 0));
@@ -140,6 +153,7 @@ public final class DiscoveryPolicyChecks {
     public static void main(String[] args) throws Exception {
         topics();
         clips();
+        transport();
         expect(rememberClip(true, false, false, 2, 3));
         expect(!rememberClip(true, false, false, -1, 3));
         expect(!rememberClip(true, false, false, 3, 3));

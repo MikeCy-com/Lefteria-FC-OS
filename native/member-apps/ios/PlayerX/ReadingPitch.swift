@@ -1,15 +1,62 @@
 import SwiftUI
 
-/// The diagram supplements the numbered description and never captures gestures.
+/// Inspecting the board is local to this step. No lesson or answer binding is needed.
+struct PitchExplorer: View {
+    let lesson: ReadingLesson
+    let guide: Int?
+    @State private var inspected: Int?
+    private let green = Color(red:63/255,green:252/255,blue:16/255)
+
+    var body: some View {
+        let selected = inspected ?? guide ?? lesson.ball
+        VStack(alignment:.leading,spacing:10) {
+            ReadingPitch(lesson:lesson,focus:guide,inspected:selected,onInspect:{ inspected = $0 })
+            Text("Άγγιξε παίκτη, μπάλα ή χώρο"+(guide.map { " · Οδηγός στο \($0)" } ?? "."))
+                .font(.subheadline)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal,showsIndicators:false) {
+                    HStack(spacing:6) {
+                        ForEach(lesson.markers,id:\.number) { point in
+                            let active = point.number == selected
+                            Button { inspected = point.number } label: {
+                                Text(String(point.number)).font(.headline.monospacedDigit())
+                                    .padding(6).frame(minWidth:48,minHeight:52)
+                                    .foregroundStyle(active ? Color.black : Color.white)
+                                    .background(active ? green : Color(white:0.11),in:RoundedRectangle(cornerRadius:14))
+                            }.buttonStyle(.plain)
+                                .accessibilityLabel(point.description(ball:lesson.ball)+" · "+point.cue)
+                                .accessibilityAddTraits(active ? .isSelected : [])
+                                .id(point.number)
+                        }
+                    }
+                }
+                .onChange(of:selected,initial:true) { _,value in reader.scrollTo(value,anchor:.center) }
+            }
+            if let point = lesson.markers.first(where:{ $0.number == selected }) {
+                VStack(alignment:.leading,spacing:6) {
+                    Text(point.description(ball:lesson.ball)).font(.headline)
+                    Text(point.cue)
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(14)
+                    .background(Color(white:0.08),in:RoundedRectangle(cornerRadius:16))
+                    .accessibilityElement(children:.combine)
+            }
+        }
+    }
+}
+
+/// Feedback passes no inspection handler and keeps the server's target fixed.
 struct ReadingPitch: View {
     let lesson: ReadingLesson
     let focus: Int?
+    var inspected: Int? = nil
+    var onInspect: ((Int) -> Void)? = nil
 
     var body: some View {
         Text("Επίθεση προς τα δεξιά →  ·  Μπάλα στο \(lesson.ball)").font(.subheadline)
         Canvas { context, size in
             let w = size.width, h = size.height
-            let radius = min(w/27, 17), inset = 1.6*radius
+            let layout = ReadingLesson.PitchLayout(size:size)
+            let radius = layout.radius, inset = layout.inset
             let fw = w-2*inset, fh = h-2*inset
             for i in 0..<8 {
                 let stripe = CGRect(x: CGFloat(i)*w/8, y: 0, width:w/8, height:h)
@@ -31,21 +78,33 @@ struct ReadingPitch: View {
             }
             context.stroke(lines,with:.color(.white.opacity(0.61)),lineWidth:radius*0.085)
             for point in lesson.markers {
-                let x = inset+fw*CGFloat(point.x)/100, y = inset+fh*CGFloat(point.y)/100
-                Self.draw(point, in:&context, x:x, y:y, r:radius, active:point.number == focus,
-                          ball:point.number == lesson.ball)
+                let center = layout.center(point)
+                let ring: Color? = point.number == focus ? .yellow :
+                    point.number == inspected ? Color(red:63/255,green:252/255,blue:16/255) : nil
+                Self.draw(point,in:&context,x:center.x,y:center.y,r:radius,ring:ring,
+                          ball:point.number == lesson.ball ? layout.ballCenter(point) : nil)
             }
         }
         .aspectRatio(1.5,contentMode:.fit)
+        .overlay {
+            if let onInspect {
+                GeometryReader { proxy in
+                    Color.clear.contentShape(Rectangle()).onTapGesture(coordinateSpace:.local) { location in
+                        let layout = ReadingLesson.PitchLayout(size:proxy.size)
+                        if let point = layout.hit(location,in:lesson) { onInspect(point.number) }
+                    }
+                }
+            }
+        }
         .accessibilityHidden(true)
     }
 
     private static func draw(_ point: ReadingLesson.Marker, in context: inout GraphicsContext,
-                             x: CGFloat, y: CGFloat, r: CGFloat, active: Bool, ball: Bool) {
+                             x: CGFloat, y: CGFloat, r: CGFloat, ring: Color?, ball: CGPoint?) {
         let bounds = CGRect(x:x-r,y:y-r,width:2*r,height:2*r)
-        if active {
-            let ring = Path(ellipseIn:bounds.insetBy(dx:-0.42*r,dy:-0.42*r))
-            context.stroke(ring,with:.color(.yellow),lineWidth:r*0.19)
+        if let ring {
+            let circle = Path(ellipseIn:bounds.insetBy(dx:-0.42*r,dy:-0.42*r))
+            context.stroke(circle,with:.color(ring),lineWidth:r*0.19)
         }
         switch point.kind {
         case .player:
@@ -67,8 +126,8 @@ struct ReadingPitch: View {
         }
         let label = Text(verbatim:String(point.number)).font(.system(size:1.13*r,weight:.bold)).foregroundColor(.black)
         context.draw(label,at:CGPoint(x:x,y:y))
-        if ball {
-            let dot = CGRect(x:x+0.35*r,y:y+0.35*r,width:0.9*r,height:0.9*r)
+        if let ball {
+            let dot = CGRect(x:ball.x-0.45*r,y:ball.y-0.45*r,width:0.9*r,height:0.9*r)
             context.fill(Path(ellipseIn:dot),with:.color(.black))
             context.fill(Path(ellipseIn:dot.insetBy(dx:0.16*r,dy:0.16*r)),with:.color(.white))
         }

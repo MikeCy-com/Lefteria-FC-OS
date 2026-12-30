@@ -112,6 +112,19 @@ final class DiscoveryPolicy {
                 && videoPath != null && videoPath.equals(expectedPath) && java.util.Objects.equals(row.authorId, author);
     }
 
+    // MediaPlayer reports milliseconds. Keep a short margin before the loop
+    // boundary and do the addition for a skip in long arithmetic.
+    static int clipSeek(long requested, int duration) {
+        if (duration <= 0) return -1;
+        return (int) Math.max(0L, Math.min(requested, duration - 100L));
+    }
+
+    static String clipTime(int millis) {
+        if (millis < 0) return "--:--";
+        int seconds = millis / 1_000;
+        return seconds / 60 + (seconds % 60 < 10 ? ":0" : ":") + seconds % 60;
+    }
+
     static boolean portraitRail(int width, int height) {
         // Leave the bottom transport and the source picker clear of five full-size controls.
         return width >= 280 && height >= 520 && height > width;

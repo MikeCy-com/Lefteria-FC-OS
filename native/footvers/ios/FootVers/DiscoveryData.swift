@@ -55,6 +55,20 @@ final class PlaybackLease {
     }
 }
 
+enum ClipTime {
+    // AVFoundation reports seconds. Never seek into the next loop or turn
+    // indefinite or unrepresentable media times into a slider range.
+    static func seek(_ requested: Double, duration: Double) -> Double? {
+        guard requested.isFinite, duration.isFinite, duration > 0, duration <= Double(Int32.max) else { return nil }
+        return max(0, min(requested, duration - 0.1))
+    }
+
+    static func label(_ value: Double) -> String {
+        guard value.isFinite, value >= 0, let seconds = Int(exactly: value.rounded(.down)) else { return "--:--" }
+        return "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)"
+    }
+}
+
 struct ClipReference: Equatable {
     let id, video: UUID
     let version: Int

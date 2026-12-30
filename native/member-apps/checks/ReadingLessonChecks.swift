@@ -26,6 +26,17 @@ struct ReadingLessonChecks {
         let item = list[1]
         precondition(item.scan.count == 3 && Set(item.scan.map(\.number)).count == 3)
         precondition(item.scan.contains(where: { $0.number == 22 && $0.description(ball:item.ball).contains("με την μπάλα") }))
+        let route = item.scan
+        for width: CGFloat in [240,390,900] {
+            let layout = ReadingLesson.PitchLayout(size:CGSize(width:width,height:width*2/3))
+            for marker in item.markers {
+                precondition(layout.hit(layout.center(marker),in:item) == marker)
+            }
+            let holder = item.markers.first(where:{ $0.number == item.ball })!
+            precondition(layout.hit(layout.ballCenter(holder),in:item) == holder)
+            precondition(layout.hit(.zero,in:item) == nil && layout.hit(CGPoint(x:-1,y:0),in:item) == nil)
+            precondition(layout.hit(CGPoint(x:CGFloat.nan,y:0),in:item) == nil && item.scan == route)
+        }
         let body = try item.submission(item.choices[1])
         precondition(body.count == 5 && body["choice_id"] as? String == "b" &&
             body["expected_attempts"] as? Int == 0 && body["revision"] as? Int == 7)

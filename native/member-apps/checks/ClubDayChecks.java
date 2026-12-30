@@ -29,6 +29,20 @@ final class ClubDayChecks {
         expect(ClubDay.onDay("2026-12-30","2027-01-01",day));
         expect(!ClubDay.onDay("2027-01-02","2027-01-02",day));
         reject(()->ClubDay.onDay("2027-02-29","2027-03-01",day));
+        YearMonth leap=YearMonth.of(2028,2);
+        LocalDate firstOfMonth=leap.atDay(1), last=leap.atEndOfMonth();
+        var days=ClubDay.days(leap,List.of(
+                new ClubDay.Span(firstOfMonth.minusDays(2),firstOfMonth,false),
+                new ClubDay.Span(firstOfMonth,firstOfMonth.plusDays(2),true),
+                new ClubDay.Span(last,last.plusMonths(2),false),
+                new ClubDay.Span(last,firstOfMonth,false)));
+        expect(days.size()==29 && days.get(0).total()==2 && days.get(0).cancelled()==1 &&
+                days.get(2).cancelled()==1 && days.get(3).total()==0 && days.get(28).total()==1);
+        var pin=ClubDay.Filter.day(last,"p","team");
+        expect(pin.inScope(leap,"p","team")==pin && pin.inScope(leap,"other","team")==ClubDay.Filter.ALL &&
+                pin.inScope(leap,"p","academy")==ClubDay.Filter.ALL && pin.forChild()==ClubDay.Filter.ALL &&
+                pin.inScope(leap.plusMonths(1),"p","team")==ClubDay.Filter.ALL);
+        expect(pin.date(Clock.systemUTC()).equals(last) && ClubDay.Filter.TODAY.forChild()==ClubDay.Filter.TODAY);
         expect(ClubDay.finished("match","FT") && !ClubDay.finished("training","ft"));
         Clock at=Clock.fixed(Instant.parse("2026-12-31T22:00:00Z"),ZoneOffset.UTC);
         String first=day.toString();

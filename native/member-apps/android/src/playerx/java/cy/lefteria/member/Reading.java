@@ -3,7 +3,11 @@ package cy.lefteria.member;
 import cy.lefteria.member.ReadingGuide.Step;
 import cy.lefteria.member.ReadingGuide.Track;
 import org.json.JSONArray;
+import android.view.View;
 import android.widget.Button;
+import android.widget.TextView;
+import android.widget.HorizontalScrollView;
+import java.util.function.Consumer;
 import android.widget.LinearLayout;
 import static cy.lefteria.member.MemberActivity.*;
 import cy.lefteria.member.ReadingGuide.Filter;
@@ -193,6 +197,46 @@ final class Reading {
         ui.illustration(new ReadingPitch(ui,lesson.pitch,focus));
     }
 
+    private void explore(PitchPlan pitch,int guide) {
+        ui.text("Επίθεση προς τα δεξιά →  ·  Μπάλα στο "+pitch.ball);
+        ReadingPitch board=new ReadingPitch(ui,pitch,guide);
+        ui.illustration(board);
+        ui.text("Άγγιξε παίκτη, μπάλα ή χώρο"+(guide==0 ? "." : " · Οδηγός στο "+guide));
+        HorizontalScrollView strip=new HorizontalScrollView(ui);
+        LinearLayout row=new LinearLayout(ui);
+        strip.addView(row,-2,-2);
+        ui.illustration(strip);
+        LinearLayout card=ui.card();
+        TextView name=ui.label(card,"",17,PAPER,true);
+        TextView cue=ui.label(card,"",16,PAPER,false);
+        card.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        float density=ui.getResources().getDisplayMetrics().density;
+        int unit=Math.round(6*density), minimum=Math.round(48*density);
+        Consumer<PitchPlan.Mark> inspect=marker -> {
+            board.select(marker.number());
+            name.setText(marker.description(pitch.ball));
+            cue.setText(marker.cue());
+            for (int i=0;i<row.getChildCount();i++) {
+                Button b=(Button)row.getChildAt(i);
+                boolean active=pitch.markers.get(i)==marker;
+                b.setSelected(active);
+                ui.styleChoice(b,active);
+                if (active) strip.post(()->strip.smoothScrollTo(b.getLeft()+(b.getWidth()-strip.getWidth())/2,0));
+            }
+        };
+        board.onInspect(inspect);
+        for (PitchPlan.Mark marker:pitch.markers) {
+            Button b=ui.action(row,Integer.toString(marker.number()),()->inspect.accept(marker),false);
+            b.setContentDescription(marker.description(pitch.ball)+" · "+marker.cue());
+            b.setPadding(unit,unit,unit,unit);
+            b.setMinWidth(minimum); b.setMinimumWidth(minimum);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,-2);
+            params.setMarginEnd(unit);
+            b.setLayoutParams(params);
+        }
+        inspect.accept(pitch.marker(guide==0 ? pitch.ball : guide));
+    }
+
     private void descriptions(ReadingLesson lesson) {
         ui.title("Η φάση σε κείμενο");
         for (PitchPlan.Mark marker:lesson.pitch.markers) {
@@ -208,9 +252,7 @@ final class Reading {
         ui.returnTo(() -> tutor(step,0));
         ui.accent("Παρατήρηση " + (index+1) + " από 3 · " + lesson.position);
         ui.text(lesson.scene);
-        diagram(lesson,point.number());
-        ui.title(point.description(lesson.pitch.ball));
-        ui.text(point.cue());
+        explore(lesson.pitch,point.number());
         if (index < 2) ui.primary("Επόμενο σημείο",() -> scan(step,index+1));
         else ui.primary("Πάρε απόφαση",() -> decide(step));
         if (index > 0) ui.button("Προηγούμενο σημείο",() -> scan(step,index-1));
@@ -227,7 +269,7 @@ final class Reading {
         ui.page(lesson.title);
         ui.returnTo(() -> scan(step,0));
         ui.text(lesson.scene);
-        diagram(lesson,0);
+        explore(lesson.pitch,0);
         ui.title(lesson.question);
         JSONArray options = new JSONArray();
         for (ReadingLesson.Choice choice : lesson.choices) options.put(choice.label());

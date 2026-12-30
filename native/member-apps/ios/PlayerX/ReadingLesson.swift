@@ -37,6 +37,36 @@ struct ReadingLesson: Decodable, Equatable {
         }
     }
 
+    /// The hit regions and the rendered markers share the same pitch coordinates.
+    struct PitchLayout {
+        let size: CGSize
+        var radius: CGFloat { min(size.width/27,17) }
+        var inset: CGFloat { 1.6*radius }
+        func center(_ marker: Marker) -> CGPoint {
+            CGPoint(x:inset+(size.width-2*inset)*CGFloat(marker.x)/100,
+                    y:inset+(size.height-2*inset)*CGFloat(marker.y)/100)
+        }
+        func ballCenter(_ holder: Marker) -> CGPoint {
+            let origin = center(holder)
+            return CGPoint(x:origin.x+0.8*radius,y:origin.y+0.8*radius)
+        }
+        func hit(_ location: CGPoint,in lesson: ReadingLesson) -> Marker? {
+            guard size.width > 0, size.height > 0, location.x >= 0, location.x <= size.width,
+                  location.y >= 0, location.y <= size.height,
+                  let holder = lesson.markers.first(where:{ $0.number == lesson.ball }) else { return nil }
+            let ball = ballCenter(holder)
+            if hypot(location.x-ball.x,location.y-ball.y) <= 0.45*radius { return holder }
+            var nearest: Marker?
+            var limit: CGFloat = 24
+            for point in lesson.markers {
+                let p = center(point)
+                let d = hypot(location.x-p.x,location.y-p.y)
+                if d <= limit { nearest = point; limit = d }
+            }
+            return nearest
+        }
+    }
+
     struct Choice: Decodable, Equatable {
         let id, label: String
     }
