@@ -303,15 +303,17 @@ final class Learning {
         ui.section(Route.JOURNEY.title,Route.JOURNEY);
         journeyLinks();
         ui.get(HUB+"training-enrollment",r -> {
-            ui.section(Route.JOURNEY.title,Route.JOURNEY);
-            switch (require(r,"status")) {
-                case "not_started" -> {
-                    intro("Το πρώτο σου μάθημα","Διάβασε το μάθημα, δοκίμασε τις γνώσεις σου και δες την πρόοδό σου.");
-                    ui.primary("Εγγραφή στη σχολή",() -> ui.post(HUB+"training-enrollment/start",null,x -> journey()));
-                }
-                case "enrolled" -> { delivery(object("operation","read")); return; }
-                default -> ui.text("Η σχολή ελέγχει την προηγούμενη πρόοδό σου.");
+            String state=require(r,"status");
+            // Keep the refresh action available if the subsequent read is interrupted.
+            if ("enrolled".equals(state)) {
+                delivery(object("operation","read"));
+                return;
             }
+            ui.section(Route.JOURNEY.title,Route.JOURNEY);
+            if ("not_started".equals(state)) {
+                intro("Το πρώτο σου μάθημα","Διάβασε το μάθημα, δοκίμασε τις γνώσεις σου και δες την πρόοδό σου.");
+                ui.primary("Εγγραφή στη σχολή",() -> ui.post(HUB+"training-enrollment/start",null,x -> journey()));
+            } else ui.text("Η σχολή ελέγχει την προηγούμενη πρόοδό σου.");
             journeyLinks();
         });
     }
