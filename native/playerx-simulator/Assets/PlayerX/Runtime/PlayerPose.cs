@@ -14,6 +14,7 @@ namespace PlayerX.Practice
         }
 
         public readonly Rotation[] Local = new Rotation[15];
+        internal FootballTakes Takes { get; set; }
         public float Yaw { get; private set; }
         public float Drop { get; private set; }
         public float Blink { get; private set; }
@@ -142,7 +143,7 @@ namespace PlayerX.Practice
             // loaded ankle with the same exit beat on both sides.
             float takeTime = direction > 0 ? progress*(2-progress) : progress;
             var redirect = transfer > 0 ? CapturedMotion.Sidestep(direction,takeTime) : default;
-            var shot = CapturedMotion.Strike(time);
+            var shot = CapturedMotion.Strike(time, Moment.Shot, Takes);
             bool passing = releasing && delivery.Event != Moment.Shot;
             // A defender may stop the pass in its very first interval.
             // Keep clearance on the final, stationary interception frame.
@@ -153,7 +154,7 @@ namespace PlayerX.Practice
             {
                 // A cancelled shot starts from the exact charged pose, even
                 // if the replacement input is a pass on the next 50 ms tick.
-                var target = CapturedMotion.Strike(time,delivery.Event);
+                var target = CapturedMotion.Strike(time, delivery.Event, Takes);
                 shot = age < 0 ? CapturedMotion.Pose.Between(shot,target,Ease(t)) : target;
             }
             float cadence = Pitch.StrideHz(speed);

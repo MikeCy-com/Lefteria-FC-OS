@@ -20,10 +20,41 @@ namespace PlayerX.Practice
         private int target;
         private bool replay, reset, changeView, cut, changeLight;
 
+#if UNITY_EDITOR
+        internal static System.Func<FootballTakes> LoadTakes { get; set; }
+        internal static System.Action<PracticeGame> StartCheck { get; set; }
+        internal PlaySequence Review { get; private set; }
+        internal int HudFrame { get; private set; } = -1;
+        internal MatchView View => view;
+        private System.Action stopCheck;
+        private Lighting originalLight;
+
+        internal void BeginReview(PlaySequence sequence, System.Action stop)
+        {
+            Cancel();
+            originalLight = view.Conditions;
+            Review = sequence;
+            stopCheck = stop;
+        }
+
+        internal void EndReview()
+        {
+            stopCheck = null;
+            Review = null;
+            Cancel();
+            view.Conditions = originalLight;
+            if (isActiveAndEnabled) view.Draw(game, eye, game.CameraYaw, closeReplay);
+        }
+#endif
+
         private void Awake()
         {
             if (Application.isMobilePlatform) Application.targetFrameRate = 60;
+#if UNITY_EDITOR
+            view = new MatchView(transform, LoadTakes?.Invoke());
+#else
             view = new MatchView(transform);
+#endif
             view.Draw(game, false, 0);
         }
 
@@ -41,6 +72,9 @@ namespace PlayerX.Practice
 
         private void Cancel()
         {
+#if UNITY_EDITOR
+            stopCheck?.Invoke();
+#endif
             stick = look = NoPointer;
             travel = Vector2.zero;
             shot.Cancel();
@@ -54,6 +88,22 @@ namespace PlayerX.Practice
             Keyboard keys = Keyboard.current;
             bool Held(Key key) => keys != null && keys[key].isPressed;
             bool Press(Key key) => keys != null && keys[key].wasPressedThisFrame;
+#if UNITY_EDITOR
+            if (Review == null && Press(Key.F8)) StartCheck?.Invoke(this);
+            if (Review != null)
+            {
+                if (Press(Key.Escape)) { stopCheck(); return; }
+                try
+                {
+                    Review.Step();
+                    var session = Review.Game;
+                    view.Conditions = Review.Light;
+                    view.Draw(session, Review.Eye, session.CameraYaw, session.Watching);
+                }
+                catch { stopCheck(); throw; }
+                return;
+            }
+#endif
             float Axis(Key plus, Key minus) => (Held(plus) ? 1 : 0) - (Held(minus) ? 1 : 0);
             float dt = Mathf.Min(.2f, Time.unscaledDeltaTime);
             var touches = FingerTouch.activeTouches;
@@ -180,6 +230,14 @@ namespace PlayerX.Practice
         {
             if (view == null || Event.current.type != EventType.Repaint) return;
             hud.Layout();
+#if UNITY_EDITOR
+            if (Review != null)
+            {
+                hud.Draw(Review.Game, view, Review.Eye, Review.Game.CameraYaw, Vector2.zero, shot);
+                HudFrame = Time.frameCount;
+                return;
+            }
+#endif
             hud.Draw(game, view, eye, game.CameraYaw, travel, shot);
         }
     }

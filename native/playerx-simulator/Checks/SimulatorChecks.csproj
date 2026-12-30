@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>9.0</LangVersion>
+    <DefineConstants>$(DefineConstants);PLAYERX_CHECKS</DefineConstants>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
@@ -21,6 +22,9 @@
     <Compile Include="../Assets/PlayerX/Runtime/ShirtPrint.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/FootballerData.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/PlayerPose.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/FootballTakes.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/PlaySequence.cs" />
+    <Compile Include="../Assets/PlayerX/Editor/FootballBvh.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/CapturedMotion*.cs" />
     <None Include="../Assets/PlayerX/Resources/Footballer/*.json" CopyToOutputDirectory="PreserveNewest" Link="Footballer/%(Filename)%(Extension)" />
   </ItemGroup>

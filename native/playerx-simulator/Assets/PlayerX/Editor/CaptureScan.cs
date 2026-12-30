@@ -64,6 +64,24 @@ namespace PlayerX.Editor
             }
         }
 
+        // Check the existing lime strip against its dark backing at the top
+        // left of the safe area. A camera-only render must not pass as Play.
+        internal void RequireHud(byte[] rgba, int width, int height, float left, float top, float scale)
+        {
+            int matches = 0;
+            for (int row = 16; row <= 56; row += 8)
+            {
+                int y = (int)(top - row * scale);
+                int x = (int)(left + 12 * scale), background = (int)(left + 16 * scale);
+                if (y < 0 || y >= height || x < 0 || background >= width) continue;
+                int i = 4 * (y * width + x);
+                int j = 4 * (y * width + background);
+                if (rgba[i+1] > 180 && rgba[i+1] > rgba[i] + 60 && rgba[i+1] > rgba[i+2] + 80 &&
+                    rgba[j+1] < 145) matches++;
+            }
+            if (matches < 5) throw new InvalidDataException("PlayerX HUD absent from game output.");
+        }
+
         public bool Distinct(byte[] other)
         {
             long difference = 0;

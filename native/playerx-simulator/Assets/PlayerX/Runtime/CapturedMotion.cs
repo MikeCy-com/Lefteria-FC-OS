@@ -87,11 +87,12 @@ namespace PlayerX.Practice
             return Smooth(poses[Math.Max(0,i-1)], poses[i], poses[i+1], poses[Math.Min(last,i+2)], frame-i);
         }
 
-        internal static Pose Strike(float seconds, Moment action = Moment.Shot)
+        internal static Pose Strike(float seconds, Moment action = Moment.Shot, FootballTakes takes = null)
         {
             // 40 Hz, impact at sample 8. Hold the end rather than looping
             // straight from follow-through back into the backswing.
-            Pose[] samples = action == Moment.Pass ? PassSamples : action == Moment.Cross ? CrossSamples : KickSamples;
+            Pose[] samples = takes?.For(action)?.Samples ??
+                (action == Moment.Pass ? PassSamples : action == Moment.Cross ? CrossSamples : KickSamples);
             float frame = Math.Clamp(8 + seconds * 40, 0, samples.Length - 1);
             int index = Math.Min((int)frame, samples.Length - 2);
             return Pose.Between(samples[index], samples[index + 1], frame - index);

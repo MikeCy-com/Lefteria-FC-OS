@@ -161,7 +161,7 @@ namespace PlayerX.Practice
             }
         }
 
-        public Team(Transform parent, ViewAssets assets, Texture grass)
+        public Team(Transform parent, ViewAssets assets, Texture grass, FootballTakes takes)
         {
             var model = Read("player-mesh");
             var body = Prepare(model, detail, assets, true);
@@ -169,7 +169,10 @@ namespace PlayerX.Practice
             Prepare(Read("player-mesh-low"), distance, assets, false);
             Shader shader = Resources.Load<Shader>("PlayerXAthlete");
             for (int i = 0; i < athletes.Length; i++)
+            {
                 athletes[i] = new Athlete(parent,model,shader,i,assets,grass,scalp);
+                athletes[i].Pose.Takes = takes;
+            }
         }
 
         public static FootballerData Read(string asset) =>

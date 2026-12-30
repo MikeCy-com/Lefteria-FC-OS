@@ -94,7 +94,7 @@ namespace PlayerX.Editor
             if (!Application.isBatchMode) EditorUtility.RevealInFinder(zip);
         }
 
-        private static void VerifyShaders()
+        internal static void VerifyShaders()
         {
             foreach (var name in new[] { "PlayerXMatch", "PlayerXContact", "PlayerXAthlete" })
             {
@@ -221,7 +221,7 @@ namespace PlayerX.Editor
             Render("20-floodlights",new Session(),eye:true);
         }
 
-        private static void Write(ZipArchive zip, string name, byte[] data)
+        internal static void Write(ZipArchive zip, string name, byte[] data)
         {
             if (data == null || data.Length == 0) throw new BuildFailedException("Empty output " + name);
             using (var stream = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.NoCompression).Open())

@@ -63,8 +63,10 @@ internal static partial class Program
         Check(KickAndWait(new Session(), Kick.Shot, receiver: 9).Event == Moment.Saved, "shots ignore receiver");
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
+        CheckMotionImports(args);
+        CheckPlaySequence();
         var s = new Session();
         Check(s.Live.Tick == 0 && Pitch.Number(s.Live.Controlled) == 9 && Pitch.Count == 7 &&
               s.Live.Position(0).X == 15.5f && s.Live.Position(0).Y == 10.5f, "4v3 starts with #9");

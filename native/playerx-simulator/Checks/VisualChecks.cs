@@ -38,6 +38,20 @@ internal static partial class Program
             pixels[i+3] = 255;
         }
         var normal = new CaptureScan(pixels,width,height);
+        bool HasHud()
+        {
+            try { normal.RequireHud(pixels,width,height,7,160,1.25f); return true; }
+            catch (InvalidDataException) { return false; }
+        }
+        Check(!HasHud(), "camera pixels alone do not prove Play mode HUD rendering");
+        for (int y = 84; y <= 146; y++)
+        {
+            int i = 4 * (width * y + 22);
+            pixels[i] = 63;
+            pixels[i+1] = 252;
+            pixels[i+2] = 16;
+        }
+        Check(HasHud(), "HUD stripe is accepted inside a scaled and inset safe area");
         Check(normal.PitchFraction > .49f && normal.Contrast > .4f && !normal.Distinct(normal.Preview),
               "synthetic camera samples measure contrast and reject duplicate frames");
         pixels[0] = pixels[2] = 255;

@@ -10,7 +10,18 @@ One local attacking possession with four attackers, three defenders and a goalke
 4. Tap **Σουτ** or F with no direction. The keeper should stop the central shot. Watch the save at half speed and restart.
 5. In TV view, tap number 11 on the map in the lower right. As number 11 receives the pass, aim down with the left pad or S and release a short shot toward the far corner. Try the same shot with a longer hold to see it go over the bar.
 
-### Capture a visual check on your computer
+### Record the Game view in Play Mode
+
+1. Open only `Assets/PlayerX/Scenes/Practice.unity` in the licensed Unity 6000.3.31f1 Editor. Use the built-in renderer. Set the Game view to **1280 × 720** or **1920 × 1080**.
+2. Press Play, click inside Game and press **F8** once. Leave the Game tab active at the same size until the folder opens. Esc, switching away, pausing, recompiling or resizing cancels the recording. Finish any live input first. The check clears held inputs and restores your live session, camera and lighting.
+3. Extract the entire `Builds/PlayChecks/PlayerX-Play-*.zip` locally. Open **review.html** in the extracted folder. Choose **Πάσα**, **Σέντρα**, **Σουτ** or **Απόκρουση** and click **Επαφή**. Use **−1** and **+1** to inspect adjacent frames, or loop at quarter, half or normal speed. The two live views are stills.
+4. Compare the plant, ankle alignment, torso and return to stride. At the save inspect both palms, the ball and the landing. The report names the actual source for each test. A private take is an adaptation onto a fictional right-footed player. The keeper remains procedural.
+
+F8 drives a separate scripted possession through the normal simulation and replay path. It checks the current camera, HUD repaint, visible HUD pixels, pitch, shaders and changing frames. A successful export contains 123 Game-view JPEGs, a local viewer and `report.json`. Replay images are spaced by 1/60 s of simulation time. Image encoding can slow down the Editor while recording. The report measures 60 real Editor intervals during the TV sprint, after 18 warmup frames and before any image readback. This is a short Editor sample. Test physical controls, sustained performance and temperature separately on each target device. No desktop recording or upload takes place.
+
+Use the [football capture guide](FootballCapture.md) for private recordings. F8 works with the bundled movement when no recording is available. Keep raw recordings outside this repository. Only share the review ZIP if its images are cleared for review.
+
+### Capture a visual check in Edit mode
 
 1. Open `native/playerx-simulator` from the PR branch as the project in Unity Hub. Use the licensed Editor with a graphics device. Wait for import and script compilation to finish. Stay outside Play mode.
 2. Select **PlayerX → Capture visual check**. The command renders the saved practice scene in a private preview using the game camera. It leaves edits in open scenes alone.

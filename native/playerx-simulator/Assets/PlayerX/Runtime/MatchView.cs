@@ -31,8 +31,11 @@ namespace PlayerX.Practice
         public Vector3 Position(int slot) => positions[slot];
         public Vector3 Label(int slot) => lens.WorldToScreenPoint(positions[slot] + Vector3.up * 2.12f);
 
-        public MatchView(Transform root)
+        internal FootballTakes Takes { get; }
+
+        public MatchView(Transform root, FootballTakes takes = null)
         {
+            Takes = takes ?? new FootballTakes(null, null, null);
             try
             {
                 pitch = assets.Keep(new GameObject("PlayerX view")).transform;
@@ -46,7 +49,7 @@ namespace PlayerX.Practice
                 grass.Apply(true, true);
                 material = assets.Keep(new Material(Resources.Load<Shader>("PlayerXMatch")));
                 material.SetTexture("_FieldTex", grass);
-                team = new Team(pitch, assets, grass);
+                team = new Team(pitch, assets, grass, takes);
 
                 Ground.Build(shape);
                 StaticLayer("Academy ground");
