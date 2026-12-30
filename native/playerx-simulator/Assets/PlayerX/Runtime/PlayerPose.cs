@@ -468,7 +468,7 @@ namespace PlayerX.Practice
                         z = Mix(z,MathF.Max(z,.395f),open);
                     }
                     float clear = turnKick && side > 0 ? clearance*Ease(Sat(age*12)) : clearance;
-                    contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clear,immediate);
+                    contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clear,immediate,turnKick);
                 }
                 if (turnKick && delivery.Event == Moment.Cross && age > 0)
                 {

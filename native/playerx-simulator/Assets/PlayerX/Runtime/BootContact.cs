@@ -29,8 +29,9 @@ namespace PlayerX.Practice
             Smooth((z+.46f)/.18f)*(1-Smooth((z-.32f)/.23f))*
             Smooth((y-radius-.015f)/.06f)*(1-Smooth((y-.51f)/.21f));
         public float UnderHeight => MathF.Max(0,y-radius-.14f);
+        // Stop drawing the boot back once the cross has passed the heel.
         public float TrailCross(float forward) =>
-            forward + MathF.Min(0,z-.345f-forward)*(1-Smooth((y-radius-.12f)/.11f));
+            forward + MathF.Min(0,MathF.Max(-.24f,z-.345f)-forward)*(1-Smooth((y-radius-.12f)/.11f));
 
         // When the leg has already lifted to step over a low return,
         // keep the studs up until the ball has passed underneath.
@@ -74,7 +75,7 @@ namespace PlayerX.Practice
         // Work in local metres before the two-link leg solve. Both feet can
         // cross the flight path during a diagonal pass or a back pass.
         public void ClearDelivery(int side, ref float offset, ref float forward,
-                                  ref float lift, float sole, float weight, bool returning = false)
+                                  ref float lift, float sole, float weight, bool returning = false, bool turning = false)
         {
             float across = side*x;
             float lateral = .101f + side*offset;
@@ -117,7 +118,10 @@ namespace PlayerX.Practice
                 // foot trail in depth before bringing it down.
                 bool supporting = side < 0;
                 float highBall = supporting ? Smooth((y-radius-.13f)/.10f) : 0;
-                float behind = Smooth((z+.058f+.11f*highBall)/.18f);
+                // During a reversal the ball sweeps faster in the local
+                // frame. Widen the blend about the same 32 mm centre.
+                float behind = turning ? Smooth((z+.105f+.11f*highBall)/.274f)
+                                       : Smooth((z+.058f+.11f*highBall)/.18f);
                 float lead = MathF.Max(forward,z+.232f);
                 float trail = MathF.Min(forward,z-.36f);
                 forward += (lead+(trail-lead)*behind-forward)*sweepAcross;
@@ -127,7 +131,8 @@ namespace PlayerX.Practice
                 float under = Smooth((y-radius-.025f)/.14f)*action*acrossFoot;
                 lift += under*(MathF.Min(lift,MathF.Max(0,y-radius-.21f))-lift);
                 float stepOver = Smooth((across-.11f)/.18f)*(1-Smooth((across-.43f)/.28f));
-                stepOver *= Smooth((z+.30f)/.22f)*(1-Smooth((z-.26f)/.22f));
+                float recover = turning ? Smooth((z+.53f)/.45f) : Smooth((z+.30f)/.22f);
+                stepOver *= recover*(1-Smooth((z-.26f)/.22f));
                 // The instep that delivered the ball follows through
                 // higher and later than the recovering plant.
                 stepOver *= 1-(supporting ? Smooth((y-.27f)/.12f) : Smooth((y-.295f)/.14f));

@@ -148,6 +148,8 @@ internal static partial class Program
     {
         var pose = new PlayerPose();
         float peak = 0, nearest = 10, farthest = 0;
+        var ankles = new Vector3[2];
+        float travel = 0;
         int releases = 0;
         foreach (var (run, lane, incoming, number, delay, wait, direction, cut) in new[] {
             (18,1,Kick.Pass,11,5,0,new Point(0,1),false),
@@ -158,6 +160,9 @@ internal static partial class Program
             (20,1,Kick.Pass,7,6,0,new Point(0,-1),true),
             (20,1,Kick.Pass,11,7,0,new Point(1,1),false),
             (16,1,Kick.Pass,10,6,0,new Point(1,1),false),
+            (16,1,Kick.Pass,10,6,0,new Point(-1,0),false),
+            (18,-1,Kick.Pass,7,9,0,new Point(1,0),false),
+            (20,0,Kick.Pass,10,5,0,new Point(0,-1),false),
             (12,1,Kick.Cross,11,9,0,new Point(0,1),true) })
         foreach (Kick kick in new[] { Kick.Shot,Kick.Pass,Kick.Cross })
         {
@@ -169,6 +174,8 @@ internal static partial class Program
             if (game.Live.ExitSlot != slot || !game.Live.CanKick) throw new Exception("Missing delayed turn");
             pose.Outfield(game.Live,game.Live,0,slot);
             float previous = pose.Yaw, closest = 10, impact = 10;
+            for (int leg=0; leg<2; ++leg)
+                ankles[leg] = BootMatrix(pose,slot,leg==0 ? 8 : 11,game.Live.Position(slot)).Translation;
             for (int step=0; step<7 && !game.Live.Finished; ++step)
             {
                 var a = game.Live;
@@ -192,6 +199,8 @@ internal static partial class Program
                     for (int leg=0; leg<2; ++leg)
                     {
                         var matrix = BootMatrix(pose,slot,leg==0 ? 8 : 11,root);
+                        travel = Math.Max(travel,Vector3.Distance(ankles[leg],matrix.Translation));
+                        ankles[leg] = matrix.Translation;
                         foreach (var vertex in leg==0 ? left : right)
                         {
                             float d = Vector3.Distance(Vector3.Transform(vertex,matrix),ball);
@@ -207,7 +216,8 @@ internal static partial class Program
             nearest = Math.Min(nearest,closest);
             ++releases;
         }
-        Check(releases==27 && peak<=6, $"27 delayed turn releases, peak yaw {peak:F2} degrees at 120 Hz, " +
+        Check(releases==36 && peak<=6, $"36 delayed turn releases, peak yaw {peak:F2} degrees at 120 Hz, " +
               $"1200 Hz nearest {nearest:F5} m, impact up to {farthest:F5} m");
+        Check(travel < .1f,$"delayed releases at 1200 Hz, largest ankle step {travel*1000:F1} mm");
     }
 }
