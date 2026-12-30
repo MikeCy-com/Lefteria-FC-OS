@@ -143,8 +143,10 @@ namespace PlayerX.Practice
             // loaded ankle with the same exit beat on both sides.
             float takeTime = direction > 0 ? progress*(2-progress) : progress;
             var redirect = transfer > 0 ? CapturedMotion.Sidestep(direction,takeTime) : default;
-            var shot = CapturedMotion.Strike(time, Moment.Shot, Takes);
             bool passing = releasing && delivery.Event != Moment.Shot;
+            // A plain pass starts from the calibrated transition. Only an
+            // actual cancelled wind-up carries an imported shot into a pass.
+            var shot = CapturedMotion.Strike(time, Moment.Shot, passing && a.Backswing == 0 ? null : Takes);
             // A defender may stop the pass in its very first interval.
             // Keep clearance on the final, stationary interception frame.
             bool blocked = b.Controlled == slot && b.Event == Moment.Intercepted && b.Tackler < 0;

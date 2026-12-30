@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using PlayerX.Editor;
 using PlayerX.Practice;
@@ -54,6 +55,30 @@ internal static partial class Program
         Check(stock.Local[14].Y != custom.Local[14].Y && stock.Drop == custom.Drop &&
               stock.Local[11].X == custom.Local[11].X && stock.Local[12].X == custom.Local[12].X &&
               game.Live.Event == Moment.Pass, "private movement reaches the releasing player while preserving impact");
+        var privateShot = FootballBvh.Read(fixture, Moment.Shot, 30, false).Build(Moment.Shot);
+        custom.Takes = new FootballTakes(null, null, privateShot);
+        int leaks = 0;
+        foreach (var kick in new[] { Kick.Pass, Kick.Cross })
+        {
+            var clean = new Session();
+            Run(clean,1,new Controls(default,action:kick,receiver:11));
+            foreach (float t in new[] { 1f/3, 2f/3 })
+            {
+                stock.Outfield(clean.From,clean.To,t,0);
+                custom.Outfield(clean.From,clean.To,t,0);
+                if (!stock.Local.SequenceEqual(custom.Local) || stock.Drop != custom.Drop) leaks++;
+            }
+            var charged = new Session();
+            Run(charged,4,new Controls(default,preparing:true));
+            custom.Outfield(charged.From,charged.To,1,0);
+            float turn = custom.Local[14].Y, drop = custom.Drop;
+            stock.Outfield(charged.From,charged.To,1,0);
+            Run(charged,1,new Controls(default,action:kick,receiver:11));
+            custom.Outfield(charged.From,charged.To,0,0);
+            Check(turn != stock.Local[14].Y && Math.Abs(turn-custom.Local[14].Y) < .001f &&
+                  Math.Abs(drop-custom.Drop) < .0001f, "private backswing survives replacement by " + kick);
+        }
+        Check(leaks == 0, $"private shot changed {leaks} of four uncharged pass and cross subframes");
         bool Reject(Action test)
         {
             try { test(); return false; }
