@@ -24,6 +24,7 @@ final class Learning {
     interface ReadingHost {
         void practice(MemberActivity ui,PracticeTarget target);
         void display(MemberActivity ui,LinearLayout content,Route route,String name);
+        void journeyIntro(MemberActivity ui,String title,String detail);
         void unit(MemberActivity ui,JSONObject page,boolean completed,Runnable complete,Runnable test,Runnable advance);
         void assessment(MemberActivity ui,JSONObject grade,JSONObject questions,JSONObject submission);
         void completed(MemberActivity ui,String title,String detail,boolean personal);
@@ -290,20 +291,28 @@ final class Learning {
         return ui.button(external ? "Επόμενο μάθημα" : "Οι τάξεις μου",
                 ()->ui.schoolLink(external ? Route.LESSON : Route.CLASSES));
     }
+    private void intro(String title,String detail) {
+        if (ui.practiceAllowed() && ui.getApplication() instanceof ReadingHost host)
+            host.journeyIntro(ui,title,detail);
+    }
+    private void journeyLinks() {
+        ui.group(ui.button("Ανανέωση",this::journey),schoolSwitch());
+    }
     void journey() {
         if (!ui.practiceAllowed()) return;
         ui.section(Route.JOURNEY.title,Route.JOURNEY);
-        schoolSwitch();
-        ui.button("Ανανέωση",this::journey);
+        journeyLinks();
         ui.get(HUB+"training-enrollment",r -> {
             ui.section(Route.JOURNEY.title,Route.JOURNEY);
-            schoolSwitch();
             switch (require(r,"status")) {
-                case "not_started" -> ui.primary("Εγγραφή στη σχολή",() ->
-                        ui.post(HUB+"training-enrollment/start",null,x -> journey()));
-                case "enrolled" -> delivery(object("operation","read"));
+                case "not_started" -> {
+                    intro("Το πρώτο σου μάθημα","Διάβασε το μάθημα, δοκίμασε τις γνώσεις σου και δες την πρόοδό σου.");
+                    ui.primary("Εγγραφή στη σχολή",() -> ui.post(HUB+"training-enrollment/start",null,x -> journey()));
+                }
+                case "enrolled" -> { delivery(object("operation","read")); return; }
                 default -> ui.text("Η σχολή ελέγχει την προηγούμενη πρόοδό σου.");
             }
+            journeyLinks();
         });
     }
     private JSONObject operation(String verb, JSONObject unit) {
@@ -325,15 +334,14 @@ final class Learning {
                 return;
             }
             if ("ready".equals(state) || "assessed".equals(state)) ui.page(Route.JOURNEY.title);
-            else {
-                ui.section(Route.JOURNEY.title,Route.JOURNEY);
-                if (!"released".equals(state)) schoolSwitch();
-            }
+            else ui.section(Route.JOURNEY.title,Route.JOURNEY);
             switch (state) {
                 case "not_released", "no_approved_unit" -> {
-                    ui.text("Επίλεξε γλώσσα για την πρώτη διαθέσιμη ενότητα.");
-                    ui.primary("Ελληνικά",() -> delivery(object("operation","release","locale","el")));
-                    ui.button("English",() -> delivery(object("operation","release","locale","en")));
+                    intro("Σε ποια γλώσσα;","no_approved_unit".equals(state)
+                            ? "Δεν υπάρχει ακόμη εγκεκριμένη ενότητα. Δοκίμασε άλλη γλώσσα ή έλεγξε ξανά αργότερα."
+                            : "Επίλεξε γλώσσα για την πρώτη διαθέσιμη ενότητα.");
+                    ui.group(ui.primary("Ελληνικά",() -> delivery(object("operation","release","locale","el"))),
+                            ui.button("English",() -> delivery(object("operation","release","locale","en"))));
                 }
                 case "ready" -> questions(r,this::journey,answers -> delivery(object("operation","submit",
                     "assignment_id",require(r,"assignment_id"),"unit_version_id",require(r,"unit_version_id"),"answers",answers),r));
@@ -346,16 +354,18 @@ final class Learning {
                         delivery(operation("complete",r));
                     },()->delivery(operation("assessment",r)),()->delivery(operation("advance",r)));
                 }
-                case "locked" -> ui.text("Η ενότητα δεν έχει ξεκλειδώσει ακόμη.");
-                case "no_approved_next_unit" -> ui.text("Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη.");
+                case "locked","no_approved_next_unit" -> {
+                    intro("Ώρα για εξάσκηση","locked".equals(state) ? "Η ενότητα δεν έχει ξεκλειδώσει ακόμη." :
+                            "Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη.");
+                    ui.primary("Εξάσκηση ανά θέση",()->ui.schoolLink(Route.PRACTICE));
+                }
                 default -> ui.text("Η σχολή ελέγχει τη διαθεσιμότητα της ενότητάς σου.");
             }
             String operation=require(body,"operation");
             if ("set_reminders".equals(operation) && !body.opt("reminders_enabled").equals(r.opt("quiz_reminders_enabled")))
                 throw new SecurityException();
             if (r.opt("quiz_reminders_enabled") instanceof Boolean enabled) reminder(enabled);
-            if ("released".equals(state)) ui.group(ui.button("Ανανέωση",this::journey),schoolSwitch());
-            else if (!"ready".equals(state) && !"assessed".equals(state)) ui.button("Ανανέωση",this::journey);
+            if (!"ready".equals(state) && !"assessed".equals(state)) journeyLinks();
         });
     }
     private void reminder(boolean enabled) {
@@ -378,7 +388,8 @@ final class Learning {
         toggle.setTrackTintList(ColorStateList.valueOf(enabled ? 0xff406d26 : 0xff464a46));
         row.addView(toggle);
         // Keep the last confirmed value until the server returns the preference.
-        toggle.setOnClickListener(v->{
+        toggle.setOnCheckedChangeListener((v,checked)->{
+            if (checked==enabled) return;
             toggle.setChecked(enabled);
             if (!ui.quizActive(v)) return;
             ui.page("Ρύθμιση υπενθύμισης");

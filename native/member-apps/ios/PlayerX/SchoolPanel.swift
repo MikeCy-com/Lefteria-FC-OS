@@ -27,6 +27,21 @@ struct FieldArt: View {
     }
 }
 
+struct JourneyIntro: View {
+    let title, detail: String
+    var body: some View {
+        VStack(alignment:.leading,spacing:9) {
+            Text("//  ΣΧΟΛΗ").font(.caption.bold()).foregroundStyle(lime)
+            Text(title).font(.title.bold()).accessibilityAddTraits(.isHeader)
+            Text(detail).font(.body.weight(.medium)).fixedSize(horizontal:false,vertical:true)
+        }.padding(17).shadow(radius:4).frame(maxWidth:.infinity,minHeight:165,alignment:.leading)
+            .background {
+                FieldArt(name:"midfielder").overlay(LinearGradient(colors:[.black.opacity(0.86),.black.opacity(0.22)],
+                                                                   startPoint:.leading,endPoint:.trailing))
+            }.clipShape(RoundedRectangle(cornerRadius:18))
+    }
+}
+
 private struct JourneyHero: View {
     @ObservedObject var model: MemberSession
     let plan: PlayerProgress.Journey?

@@ -1206,23 +1206,44 @@ private struct MemberView: View {
         }
     }
 
+    #if PLAYER_X
+    private var journeyLinks: some View {
+        ViewThatFits(in:.horizontal) {
+            HStack {
+                action("Ανανέωση") { model.journey() }
+                otherCourse
+            }
+            VStack {
+                action("Ανανέωση") { model.journey() }
+                otherCourse
+            }
+        }
+    }
+    #endif
     @ViewBuilder private var journey: some View {
         switch model.screen {
         case .enrollment:
             heading("Η διαδρομή μου")
+            if page["status"] == "not_started" {
+                #if PLAYER_X
+                JourneyIntro(title:"Το πρώτο σου μάθημα",detail:"Διάβασε το μάθημα, δοκίμασε τις γνώσεις σου και δες την πρόοδό σου.")
+                #endif
+                action("Εγγραφή στη σχολή",true) { model.journey(true) }
+            } else { note("Η σχολή ελέγχει την προηγούμενη πρόοδό σου.") }
             #if PLAYER_X
-            otherCourse
+            journeyLinks
             #endif
-            if page["status"] == "not_started" { action("Εγγραφή στη σχολή",true) { model.journey(true) } }
-            else { note("Η σχολή ελέγχει την προηγούμενη πρόοδό σου.") }
         case .unit:
             heading("Η διαδρομή μου")
-            #if PLAYER_X
-            if page["status"] != "released" { otherCourse }
-            #endif
             switch page["status"] {
             case "not_released","no_approved_unit":
+                #if PLAYER_X
+                JourneyIntro(title:"Σε ποια γλώσσα;",detail:page["status"] == "no_approved_unit"
+                             ? "Δεν υπάρχει ακόμη εγκεκριμένη ενότητα. Δοκίμασε άλλη γλώσσα ή έλεγξε ξανά αργότερα."
+                             : "Επίλεξε γλώσσα για την πρώτη διαθέσιμη ενότητα.")
+                #else
                 note("Επίλεξε γλώσσα για την πρώτη διαθέσιμη ενότητα.")
+                #endif
                 action("Ελληνικά",true) { model.delivery("release",locale:"el") }
                 action("English") { model.delivery("release",locale:"en") }
             case "released":
@@ -1233,8 +1254,15 @@ private struct MemberView: View {
                 #else
                 unit
                 #endif
-            case "locked": note("Η ενότητα δεν έχει ξεκλειδώσει ακόμη.")
-            case "no_approved_next_unit": note("Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη.")
+            case "locked","no_approved_next_unit":
+                let detail = page["status"] == "locked" ? "Η ενότητα δεν έχει ξεκλειδώσει ακόμη."
+                             : "Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη."
+                #if PLAYER_X
+                JourneyIntro(title:"Ώρα για εξάσκηση",detail:detail)
+                action("Εξάσκηση ανά θέση",true) { model.schoolLink(.practice) }
+                #else
+                note(detail)
+                #endif
             default: note("Η σχολή ελέγχει τη διαθεσιμότητα της ενότητάς σου.")
             }
             #if PLAYER_X
@@ -1246,18 +1274,7 @@ private struct MemberView: View {
                     }
                 }.tint(accent).padding(14).background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:16))
             }
-            if page["status"] == "released" {
-                ViewThatFits(in:.horizontal) {
-                    HStack {
-                        action("Ανανέωση") { model.journey() }
-                        otherCourse
-                    }
-                    VStack {
-                        action("Ανανέωση") { model.journey() }
-                        otherCourse
-                    }
-                }
-            } else { action("Ανανέωση") { model.journey() } }
+            journeyLinks
             #else
             action("Ανανέωση") { model.journey() }
             #endif

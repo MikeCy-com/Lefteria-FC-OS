@@ -500,6 +500,12 @@ final class SchoolPanel {
         heading.setAccessibilityHeading(true);
         return art;
     }
+    void intro(String title,String detail) {
+        LinearLayout panel=box(false);
+        ui.illustration(panel);
+        LinearLayout art=hero(panel,"midfielder","ΣΧΟΛΗ",title);
+        text(art,detail,16,PAPER,true).setShadowLayer(dp(4),0,dp(1),Color.BLACK);
+    }
     private boolean narrow() {
         var config=ui.getResources().getConfiguration();
         return config.screenWidthDp<355 || config.fontScale>1.16f;

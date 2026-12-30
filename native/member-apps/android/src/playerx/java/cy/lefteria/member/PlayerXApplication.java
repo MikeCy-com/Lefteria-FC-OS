@@ -21,6 +21,10 @@ public final class PlayerXApplication extends Application
         new SchoolPanel(ui).display(content,route,name);
     }
 
+    @Override public void journeyIntro(MemberActivity ui,String title,String detail) {
+        new SchoolPanel(ui).intro(title,detail);
+    }
+
     @Override public void unit(MemberActivity ui,org.json.JSONObject page,boolean completed,
                                Runnable complete,Runnable test,Runnable advance) {
         new SchoolPanel(ui).unit(page,completed,complete,test,advance);
