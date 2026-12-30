@@ -85,8 +85,7 @@ final class ClubLineup {
         attendance=Collections.unmodifiableList(order);
 
         var eligible=new LinkedHashMap<String,Player>();
-        var names=new HashMap<String,List<Player>>();
-        var duplicates=new HashSet<String>();
+        var names=new ClubMatch.PlayerNames();
         var ranks=new HashSet<Integer>();
         var players=ClubDay.rows(page,"roster",500);
         for (var row:players) {
@@ -101,15 +100,9 @@ final class ClubLineup {
             var player=new Player(id,name,number,position,last,ClubDay.count(row.get("starts")),
                     ClubDay.count(row.get("reserves")),rank);
             require(eligible.put(id,player)==null);
-            String key=ClubAnnouncements.folded(name.replaceAll("\\p{Z}+"," "));
-            names.computeIfAbsent(key,unused->new ArrayList<>()).add(player);
+            names.add(id,name,number);
         }
-        for (var group:names.values()) {
-            if (group.size()>1 && (group.stream().anyMatch(p->p.number<=0) ||
-                    group.stream().map(Player::number).distinct().count()!=group.size()))
-                for (Player player:group) duplicates.add(player.id);
-        }
-        ambiguous=Collections.unmodifiableSet(duplicates);
+        ambiguous=names.ambiguous();
         roster=Collections.unmodifiableMap(eligible);
         var selected=new ArrayList<Pick>();
         var rows=ClubDay.rows(page,"squad",60);

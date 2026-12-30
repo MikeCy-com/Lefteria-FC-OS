@@ -19,10 +19,25 @@ struct ClubMatch {
     let id, owner, host, date, role, state: String
     let version, duration, format, settingsVersion: Int
     let attendanceOrder: [String]
-    let stale, completed, confirmed: Bool
+    let stale, completed, confirmed, ambiguousSquad: Bool
     let squad: [Player]
     let present: Set<String>
     private let selected: Set<String>
+
+    /// Also used for the eligible roster and legacy sheets without lineup fields.
+    static func ambiguousIDs(_ players: [(id:String,name:String,number:Int)]) -> Set<String> {
+        let groups = Dictionary(grouping:players) { player in
+            player.name.folding(options:[.caseInsensitive,.diacriticInsensitive],locale:Locale(identifier:"el_GR"))
+                .replacingOccurrences(of:"ς",with:"σ").split(whereSeparator:\.isWhitespace).joined(separator:" ")
+        }
+        var result = Set<String>()
+        for group in groups.values where group.count > 1 {
+            if group.contains(where:{ $0.number <= 0 }) || Set(group.map { $0.number }).count != group.count {
+                result.formUnion(group.map { $0.id })
+            }
+        }
+        return result
+    }
 
     static func path(_ target: ClubAgenda.ResponseTarget) -> String? {
         let suffix = "/responses?offset=0"
@@ -96,6 +111,7 @@ struct ClubMatch {
               stale || state == "draft" || starters > 0 && (academy || starters == 11),
               completed || state == "draft" || state == "selected" else { return nil }
         squad = players
+        ambiguousSquad = !Self.ambiguousIDs(players.map { ($0.id,$0.name,$0.number) }).isEmpty
         selected = ids
 
         if timing["settings_version"] is NSNull {
@@ -136,7 +152,7 @@ struct ClubMatch {
     // Kickoff requires confirmed attendance. Keep all previously confirmed sheets read-only.
     func canEdit(_ now: Date = Date()) -> Bool {
         role == "coach" && owner == "lefteria_fc_academy" && state == "selected" &&
-            !stale && !completed && !confirmed && duration > 0 && (1...999999).contains(version) &&
+            !ambiguousSquad && !stale && !completed && !confirmed && duration > 0 && (1...999999).contains(version) &&
             Self.day().string(from: now) == date
     }
 
@@ -168,7 +184,7 @@ struct ClubMatch {
 
     // Rotation order is calculated on the server and can differ from squad order.
     func accepts(_ saved: ClubMatch, _ ids: Set<String>) -> Bool {
-        !confirmed && role == "coach" && saved.role == role && saved.confirmed &&
+        !ambiguousSquad && !saved.ambiguousSquad && !confirmed && role == "coach" && saved.role == role && saved.confirmed &&
             saved.version == version + 1 && saved.id == id && saved.owner == owner &&
             saved.host == host && saved.date == date && state == "selected" &&
             saved.state == state && saved.selected == selected && saved.present == ids

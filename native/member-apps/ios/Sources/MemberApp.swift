@@ -594,6 +594,7 @@ private struct MemberView: View {
         VStack(alignment:.leading,spacing:14) {
             Text(verbatim:title).font(.subheadline).foregroundStyle(.secondary)
             heading(sheet.confirmed || sheet.canEdit() ? "Παρουσίες αγώνα" : "Κατάσταση παικτών")
+            if sheet.ambiguousSquad { note("Μόνο προβολή. Χρειάζονται διαφορετικοί αριθμοί για τους παίκτες με το ίδιο όνομα.") }
             if sheet.stale { note("Η σύνθεση άλλαξε. Έλεγξε ξανά την αποστολή.") }
             else if sheet.squad.isEmpty { note("Δεν έχει οριστεί αποστολή.") }
             else if let review = model.matchReview {

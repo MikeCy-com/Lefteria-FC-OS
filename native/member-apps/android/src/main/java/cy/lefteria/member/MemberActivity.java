@@ -1831,7 +1831,8 @@ public final class MemberActivity extends Activity {
                     row(rows,editable||sheet.confirmed?"Παρουσίες στο γήπεδο":"Κατάσταση παικτών",caption,
                             R.drawable.member_today,()->attendance(sheet));
                 }
-                if (!sheet.completed && "coach".equals(viewer) && ClubAgenda.ACADEMY.equals(owner)) {
+                if (sheet.ambiguousSquad) text("Υπάρχουν παίκτες με ίδιο όνομα χωρίς διακριτό αριθμό. Ζήτησε από τη Διοίκηση να ελέγξει τα στοιχεία τους.");
+                else if (!sheet.completed && "coach".equals(viewer) && ClubAgenda.ACADEMY.equals(owner)) {
                     if (ClubRotation.eligible(sheet)) row(rows,"Χρονόμετρο αλλαγών",format,R.drawable.member_alerts,
                             ()->clock(sheet,data));
                     else text("Το χρονόμετρο ανοίγει μετά την επιβεβαίωση παρουσιών.");
@@ -2015,6 +2016,7 @@ public final class MemberActivity extends Activity {
     }
 
     private void confirmedSquad(ClubMatch sheet) {
+        if (sheet.ambiguousSquad) text("Μόνο προβολή. Χρειάζονται διαφορετικοί αριθμοί για τους παίκτες με το ίδιο όνομα.");
         title(sheet.confirmed ? "Παρόντες · "+sheet.present.size()+" / "+sheet.squad.size() :
                 "Προβολή αποστολής · "+sheet.squad.size()+" παίκτες");
         for (ClubMatch.Player player:sheet.squad)

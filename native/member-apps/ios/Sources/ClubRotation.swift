@@ -15,7 +15,7 @@ struct ClubRotation: Identifiable {
     let periods: [Period]
     let players: [String:ClubMatch.Player]
     static func eligible(_ sheet: ClubMatch) -> Bool {
-        sheet.role == "coach" && sheet.owner == "lefteria_fc_academy" && !sheet.stale && sheet.confirmed &&
+        sheet.role == "coach" && sheet.owner == "lefteria_fc_academy" && !sheet.ambiguousSquad && !sheet.stale && sheet.confirmed &&
         sheet.duration > 0 && sheet.version > 0 && (sheet.state == "selected" || sheet.completed)
     }
 

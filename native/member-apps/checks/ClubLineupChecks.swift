@@ -105,6 +105,11 @@ struct ClubLineupChecks {
         blank["squad"] = [Payload]()
         blank["rotation_note"] = ""
         precondition(draft.accept(actor:actor,saved:read(blank)!))
+        for hint in ["", "  ", String(repeating:"x",count:41)] {
+            let team = read(change(fixture(first:true),"roster",0,"position",hint))!
+            precondition(team.members["p1"]?.position == nil && team.squad.first?.position == "Μέσος")
+            precondition(read(change(fixture(first:true),"squad",0,"position",hint)) == nil)
+        }
         let first = read(fixture("draft",first:true))!
         var teamRows = first.squad
         teamRows[0].position = nil

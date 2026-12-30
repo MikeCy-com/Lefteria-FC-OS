@@ -89,7 +89,6 @@ struct ClubLineup: Identifiable {
         else { return nil }
 
         var roster = [Member](), members = [String:Member](), ranks = Set<Int>()
-        var names = [String:[Member]]()
         for row in eligible {
             guard let id = row["player_id"] as? String, Self.valid(id,limit:128), members[id] == nil,
                   let name = row["name"] as? String, Self.valid(name,limit:200),
@@ -103,21 +102,14 @@ struct ClubLineup: Identifiable {
             if academy {
                 guard let rank, rank > 0, rank <= eligible.count, ranks.insert(rank).inserted else { return nil }
             } else if !(rawRank is NSNull) { return nil }
-            let suggested = position as? String
-            if let suggested, !Self.valid(suggested,limit:40) { return nil }
+            // The profile is an optional hint. A selected first-team starter still needs a valid position.
+            let suggested = (position as? String).flatMap { Self.clean($0,limit:40) }.flatMap { $0.isEmpty ? nil : $0 }
             let member = Member(id:id,name:name,number:number,position:suggested,
                                 last:last as? String,starts:starts,reserves:reserves,rank:rank)
             roster.append(member)
             members[id] = member
-            names[Self.fold(name),default:[]].append(member)
         }
-        // Two identical names are safe to distinguish only by distinct, visible shirt numbers.
-        var ambiguous = Set<String>()
-        for group in names.values where group.count > 1 {
-            if group.contains(where:{ $0.number <= 0 }) || Set(group.map(\.number)).count != group.count {
-                ambiguous.formUnion(group.map(\.id))
-            }
-        }
+        let ambiguous = ClubMatch.ambiguousIDs(roster.map { ($0.id,$0.name,$0.number) })
         var squad = [Slot]()
         for (row,player) in zip(slots,sheet.squad) {
             guard let raw = row["position"], raw is NSNull || (!academy && raw is String) else { return nil }

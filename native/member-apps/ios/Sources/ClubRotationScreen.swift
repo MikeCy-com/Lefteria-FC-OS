@@ -92,7 +92,10 @@ struct ClubMatchHub: View {
                         }
                         Divider()
                     }
-                    if !sheet.completed && sheet.role == "coach" && sheet.owner == "lefteria_fc_academy" {
+                    if sheet.ambiguousSquad {
+                        Text("Υπάρχουν παίκτες με ίδιο όνομα χωρίς διακριτό αριθμό. Ζήτησε από τη Διοίκηση να ελέγξει τα στοιχεία τους.")
+                            .foregroundStyle(matchGold).padding(.vertical,12)
+                    } else if !sheet.completed && sheet.role == "coach" && sheet.owner == "lefteria_fc_academy" {
                         if ClubRotation.eligible(sheet) {
                             row("Χρονόμετρο αλλαγών",timing,"stopwatch") { model.matchSection(.clock) }
                         } else {

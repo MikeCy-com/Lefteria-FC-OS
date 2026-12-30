@@ -16,12 +16,16 @@ final class ClubRotationChecks {
         throw new AssertionError("Accepted invalid rotation");
     }
     static ClubMatch sheet(String role,String host,int count) {
+        return sheet(role,host,count,null);
+    }
+    static ClubMatch sheet(String role,String host,int count,Integer duplicateNumber) {
         var roster=new ArrayList<Map<String,Object>>();
         var picks=new ArrayList<Map<String,String>>();
         for (int i=1;i<=6;i++) {
             roster.add(Map.of("player_id","p"+i,"name","Παίκτης "+i,"number",i));
             picks.add(Map.of("player_id","p"+i,"assignment",i==6?"reserve":"starter"));
         }
+        if (duplicateNumber!=null) roster.set(1,Map.of("player_id","p2","name","ΠΑΙΚΤΗΣ  1","number",duplicateNumber));
         var timing=new HashMap<String,Object>();
         timing.putAll(Map.of("settings_version",1,"duration_minutes",1,"players_on_field",5,"frozen",count>0));
         timing.put("attendance_ids",count>0?IDS.subList(0,count):null);
@@ -56,6 +60,14 @@ final class ClubRotationChecks {
         return new ClubRotation(sheet("coach","group",6),page(state,version,seconds,step,6),1000);
     }
     public static void main(String[] args) {
+        var day=java.time.Clock.fixed(java.time.Instant.parse("2026-12-31T12:15:00Z"),java.time.ZoneOffset.UTC);
+        for (int number:List.of(0,1,-1)) {
+            var sheet=sheet("coach","group",0,number);
+            expect(sheet.ambiguousSquad && !sheet.canEdit(day) && sheet.review(Set.of("p1"),"actor",1,day)==null);
+            reject(()->sheet.command(Set.of("p1"),day));
+            expect(!ClubRotation.eligible(sheet("coach","group",6,number)));
+        }
+        expect(sheet("coach","group",0,2).canEdit(day) && ClubRotation.eligible(sheet("coach","group",6,2)));
         var ready=clock("ready",3,0,0);
         expect(!ClubRotation.eligible(sheet("management","group",6)) && !ClubRotation.eligible(sheet("coach","group",0)));
         expect(ready.command(ready,"start",DATE).equals(Map.of("action","start","version",3)));

@@ -20,7 +20,7 @@ final class ClubMatch {
     final String id, owner, host, date, role, state;
     final int version, duration, format, settingsVersion;
     final List<String> attendanceOrder;
-    final boolean completed, stale, confirmed;
+    final boolean completed, stale, confirmed, ambiguousSquad;
     final List<Player> squad;
     final Set<String> present;
     private final Set<String> selected=new HashSet<>();
@@ -44,6 +44,22 @@ final class ClubMatch {
             name=text(row.get("name"),200);
             number=integer(row.get("number"),-1,100000);
             this.starter=starter;
+        }
+    }
+
+    /** A player must have a distinguishable label, including on legacy attendance-only replies. */
+    static final class PlayerNames {
+        private final Map<String,Map<String,Integer>> groups=new HashMap<>();
+        void add(String id,String name,int number) {
+            String key=Player.fold(name).replaceAll("\\p{Z}+"," ").trim();
+            groups.computeIfAbsent(key,unused->new HashMap<>()).put(id,number);
+        }
+        Set<String> ambiguous() {
+            var result=new HashSet<String>();
+            for (var group:groups.values())
+                if (group.size()>1 && (group.values().stream().anyMatch(n->n<=0) ||
+                        new HashSet<>(group.values()).size()!=group.size())) result.addAll(group.keySet());
+            return Collections.unmodifiableSet(result);
         }
     }
 
@@ -90,6 +106,9 @@ final class ClubMatch {
             players.add(new Player(key,roster.get(key),starter));
         }
         squad=Collections.unmodifiableList(players);
+        var names=new PlayerNames();
+        for (var player:players) names.add(player.id,player.name,player.number);
+        ambiguousSquad=!names.ambiguous().isEmpty();
         if (starters>11 || stale && !squad.isEmpty() || version==0 && (!state.equals("draft") || !squad.isEmpty()) ||
                 !stale && !state.equals("draft") && (starters<1 || !academy && starters!=11) ||
                 !completed && !state.equals("draft") && !state.equals("selected")) throw new SecurityException();
@@ -139,7 +158,7 @@ final class ClubMatch {
     // Kickoff requires confirmed attendance. Keep all previously confirmed sheets read-only.
     boolean canEdit(Clock clock) {
         return role.equals("coach") && owner.equals(ClubAgenda.ACADEMY) && state.equals("selected") &&
-                !stale && !completed && !confirmed && duration>0 && version>0 && version<1000000 &&
+                !ambiguousSquad && !stale && !completed && !confirmed && duration>0 && version>0 && version<1000000 &&
                 LocalDate.now(clock.withZone(CYPRUS)).toString().equals(date);
     }
 
@@ -181,7 +200,7 @@ final class ClubMatch {
 
     // The server returns the rotation order, which need not match the order on screen.
     boolean accepts(ClubMatch saved,Set<String> ids) {
-        return !confirmed && role.equals("coach") && role.equals(saved.role) && saved.confirmed &&
+        return !ambiguousSquad && !saved.ambiguousSquad && !confirmed && role.equals("coach") && role.equals(saved.role) && saved.confirmed &&
                 saved.version==version+1 && id.equals(saved.id) && owner.equals(saved.owner) &&
                 host.equals(saved.host) && date.equals(saved.date) && state.equals("selected") &&
                 state.equals(saved.state) && selected.equals(saved.selected) && saved.present.equals(ids);

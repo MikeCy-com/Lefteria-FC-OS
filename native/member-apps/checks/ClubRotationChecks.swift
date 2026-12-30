@@ -5,12 +5,13 @@ struct ClubRotationChecks {
     static let day = "2026-12-31", owner = "lefteria_fc_academy"
     static let ids = (1...6).map { "p\($0)" }
 
-    static func sheet(_ role: String = "coach",_ host: String = "group",_ count: Int = 6) -> ClubMatch {
+    static func sheet(_ role: String = "coach",_ host: String = "group",_ count: Int = 6,duplicate: Int? = nil) -> ClubMatch {
         var roster = [Payload](), picks = [Payload]()
         for i in 1...6 {
             roster.append(["player_id":"p\(i)","name":"Παίκτης \(i)","number":i])
             picks.append(["player_id":"p\(i)","assignment":i == 6 ? "reserve" : "starter"])
         }
+        if let duplicate { roster[1] = ["player_id":"p2","name":"ΠΑΙΚΤΗΣ  1","number":duplicate] }
         let timing: Payload = ["settings_version":1,"duration_minutes":1,"players_on_field":5,"frozen":count>0,
                                "attendance_ids":count>0 ? Array(ids.prefix(count)) as Any : NSNull()]
         let page: Payload = ["match_id":"fixture","organization_id":owner,"host_id":host,"mode":"grassroots",
@@ -39,6 +40,14 @@ struct ClubRotationChecks {
         return ClubRotation(Record(try! JSONSerialization.jsonObject(with:bytes) as! Payload),sheet:match,sampled:1)
     }
     static func main() {
+        let today = ISO8601DateFormatter().date(from:"2026-12-31T12:15:00Z")!
+        for number in [0,1,-1] {
+            let match = sheet("coach","group",0,duplicate:number)
+            precondition(match.ambiguousSquad && !match.canEdit(today))
+            precondition(match.review(["p1"],actor:"actor",request:1,now:today) == nil)
+            precondition(match.command(["p1"],now:today) == nil && !ClubRotation.eligible(sheet(duplicate:number)))
+        }
+        precondition(sheet("coach","group",0,duplicate:2).canEdit(today) && ClubRotation.eligible(sheet(duplicate:2)))
         let ready = read(page("ready",3,0,0))!
         precondition(!ClubRotation.eligible(sheet("management")) && !ClubRotation.eligible(sheet("coach","group",0)))
         let start = ready.command("start",fresh:ready,today:day)!

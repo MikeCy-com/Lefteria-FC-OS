@@ -16,7 +16,7 @@ final class ClubRotation {
 
     static boolean eligible(ClubMatch sheet) {
         return sheet!=null && "coach".equals(sheet.role) && ClubAgenda.ACADEMY.equals(sheet.owner) &&
-                !sheet.stale && sheet.confirmed && sheet.duration>0 && sheet.version>0 &&
+                !sheet.ambiguousSquad && !sheet.stale && sheet.confirmed && sheet.duration>0 && sheet.version>0 &&
                 ("selected".equals(sheet.state) || sheet.completed);
     }
 
