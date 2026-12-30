@@ -91,7 +91,8 @@ public final class FootVersActivity extends Activity {
     private final Button[] tabs = new Button[TABS.length];
     private final Cards adapter = new Cards();
     private TextView notice, collectionTitle;
-    private LinearLayout arena, dock, detail;
+    private LinearLayout arena, detail;
+    private DockRail dock;
     private HorizontalScrollView channels;
     private Button videos, collections;
     private ImageButton discover, menu, back, detailVideos;
@@ -1183,83 +1184,163 @@ public final class FootVersActivity extends Activity {
 
     private void updateDock() {
         List<FeedDestination> next = visibleDestinations();
-        // Keep focus on an existing control while a write is in flight. Views from
-        // a previous account or channel never dispatch into its replacement.
-        if (dockScope != feedScope || !destinations.equals(next)) {
+        boolean nested = selected >= SAVED;
+        // A busy change should neither rebuild the buttons nor reset a manual scroll.
+        // A changed scope still invalidates every old click listener.
+        if (dockScope != feedScope || dock.nested != nested || !destinations.equals(next)) {
+            dock.nested = nested;
             dockScope = feedScope;
             destinations = next;
-            dock.removeAllViews();
-            for (FeedDestination item : next) {
-                dock.addView(dockButton(item), new LinearLayout.LayoutParams(0, -2, 1));
-            }
+            dock.row.removeAllViews();
+            for (FeedDestination item : next) dock.row.addView(new DockItem(item, nested), -2, -1);
         }
-        for (int i = 0; i < dock.getChildCount(); i++) dock.getChildAt(i).setEnabled(!busy);
+        for (int i = 0; i < dock.row.getChildCount(); i++) dock.row.getChildAt(i).setEnabled(!busy);
     }
 
-    private View dockButton(FeedDestination item) {
-        int symbol = switch (item) {
-            case FEED -> R.drawable.feed_home;
-            case WORLD -> R.drawable.feed_world;
-            case CREATE -> R.drawable.feed_add;
-            case INBOX -> R.drawable.feed_inbox;
-            case PROFILE, SIGN_IN -> R.drawable.feed_profile;
-            case STADIUM -> R.drawable.feed_pitch;
-        };
-        String name = switch (item) {
-            case FEED -> selected >= SAVED ? "Επιστροφή στη ροή" : "Αρχή ροής";
-            case WORLD -> "Χάρτης 3D · Λεμεσός";
-            case CREATE -> "Νέα ανάρτηση";
-            case STADIUM -> "Περιήγηση στο γήπεδο";
-            default -> item.label;
-        };
-        boolean active = item == FeedDestination.FEED && selected < SAVED;
-        LinearLayout button = new LinearLayout(this) {
-            @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
-        };
-        button.setOrientation(LinearLayout.VERTICAL);
-        button.setGravity(Gravity.CENTER);
-        button.setMinimumHeight(dp(58));
-        button.setPadding(dp(2), dp(5), dp(2), dp(5));
-        button.setBackgroundResource(android.R.drawable.list_selector_background);
-        button.setSelected(active);
-        button.setContentDescription(name);
-        button.setTooltipText(name);
-        button.setFocusable(true);
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(symbol);
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        if (item == FeedDestination.CREATE) {
-            icon.setColorFilter(INK);
-            icon.setBackground(pill(FEED_ACCENT));
-            icon.setPadding(dp(8), dp(6), dp(8), dp(6));
-            button.addView(icon, dp(46), dp(36));
-        } else {
-            icon.setColorFilter(active ? FEED_ACCENT : WHITE);
-            button.addView(icon, dp(24), dp(24));
-            TextView label = text(item.label, 12, active ? FEED_ACCENT : WHITE, Typeface.BOLD);
-            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            label.setPadding(0, dp(3), 0, 0);
-            button.addView(label, -2, -2);
-            // Keep the icon, full spoken name and long-press tooltip when a
-            // split window or larger font leaves no room for an uncut caption.
-            button.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
-                    label.setVisibility(r - l - dp(4) >= label.getPaint().measureText(item.label) ? View.VISIBLE : View.GONE));
-        }
-        Object source = feedScope;
-        button.setOnClickListener(v -> {
-            if (!readyToNavigate() || source != feedScope || !v.isAttachedToWindow()
-                    || !visibleDestinations().contains(item)) return;
-            switch (item) {
-                case FEED -> returnToFeed();
-                case WORLD -> member("world", null);
-                case CREATE -> member("compose", null);
-                case INBOX -> member("inbox", null);
-                case PROFILE -> member("profile", null);
-                case STADIUM -> guestStadium();
-                case SIGN_IN -> chooseLogin();
+    private final class DockRail extends HorizontalScrollView {
+        final LinearLayout row = group(LinearLayout.HORIZONTAL);
+        boolean nested;
+        private FeedDestination.DockWindow previous;
+
+        DockRail() {
+            super(FootVersActivity.this);
+            setBackgroundColor(SURFACE);
+            setScrollbarFadingEnabled(false);
+            setScrollBarStyle(SCROLLBARS_INSIDE_OVERLAY);
+            setScrollBarSize(dp(3));
+            if (Build.VERSION.SDK_INT >= 29) {
+                GradientDrawable thumb = new GradientDrawable();
+                thumb.setCornerRadius(dp(2));
+                thumb.setColor(FEED_ACCENT);
+                setHorizontalScrollbarThumbDrawable(thumb);
             }
-        });
-        return button;
+            setPadding(dp(4), dp(2), dp(4), dp(5));
+            addView(row, -2, -2);
+        }
+
+        private FeedDestination.DockFit fit(int available, boolean inline) {
+            int[] natural = new int[row.getChildCount()];
+            for (int i = 0; i < natural.length; i++)
+                natural[i] = ((DockItem) row.getChildAt(i)).naturalWidth(inline);
+            return FeedDestination.fitDock(natural, available, dp(48));
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int available = Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
+            boolean inline = getResources().getConfiguration().screenHeightDp < 480;
+            FeedDestination.DockFit fit = fit(available, inline);
+            if (inline && fit.overflow()) {
+                inline = false;
+                fit = fit(available, false);
+            }
+            for (int i = 0; i < row.getChildCount(); i++) {
+                DockItem button = (DockItem) row.getChildAt(i);
+                if (button.arrange(fit.widths()[i], inline)) row.forceLayout();
+            }
+            if (isHorizontalScrollBarEnabled() != fit.overflow()) setHorizontalScrollBarEnabled(fit.overflow());
+            super.onMeasure(widthSpec, heightSpec);
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            int viewport = r - l - getPaddingLeft() - getPaddingRight();
+            if (viewport <= 0 || row.getChildCount() == 0) return;
+            FeedDestination.DockWindow current = new FeedDestination.DockWindow(
+                    viewport, b - t, row.getWidth(), row.getHeight(), nested, destinations);
+            if (current.equals(previous)) return;
+            previous = current;
+            // Keep hardware-keyboard focus visible. Touch navigation starts at Feed or Back.
+            View target = isInTouchMode() ? null : row.getFocusedChild();
+            if (target == null) target = row.getChildAt(0);
+            scrollTo(current.reveal(getScrollX(), target.getLeft(), target.getRight()), 0);
+        }
+    }
+
+    private final class DockItem extends LinearLayout {
+        private final TextView caption;
+        private final int iconWidth = dp(40), gap = dp(6);
+
+        @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
+
+        DockItem(FeedDestination item, boolean nested) {
+            super(FootVersActivity.this);
+            int symbol = switch (item) {
+                case FEED -> nested ? R.drawable.feed_back : R.drawable.feed_home;
+                case WORLD -> R.drawable.feed_world;
+                case CREATE -> R.drawable.feed_add;
+                case INBOX -> R.drawable.feed_inbox;
+                case PROFILE, SIGN_IN -> R.drawable.feed_profile;
+                case STADIUM -> R.drawable.feed_pitch;
+            };
+            String name = switch (item) {
+                case FEED -> nested ? item.caption(true) : "Feed · Αρχή ροής";
+                case WORLD -> "Χάρτης 3D · Λεμεσός";
+                case CREATE -> "Νέα ανάρτηση";
+                case STADIUM -> "Περιήγηση στο γήπεδο";
+                default -> item.label;
+            };
+            boolean active = item.active(nested);
+            setGravity(Gravity.CENTER);
+            setBackgroundResource(android.R.drawable.list_selector_background);
+            setPadding(dp(4), dp(4), dp(4), dp(4));
+            setSelected(active);
+            setContentDescription(name);
+            setTooltipText(name);
+            setFocusable(true);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+
+            ImageView icon = new ImageView(FootVersActivity.this);
+            icon.setImageResource(symbol);
+            icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            icon.setColorFilter(item == FeedDestination.CREATE ? INK : active ? FEED_ACCENT : WHITE);
+            if (active || item == FeedDestination.CREATE) {
+                GradientDrawable badge = new GradientDrawable();
+                badge.setCornerRadius(dp(14));
+                badge.setColor(active ? 0x2070ff28 : FEED_ACCENT);
+                if (active) badge.setStroke(dp(1), FEED_ACCENT);
+                icon.setBackground(badge);
+            }
+            icon.setPadding(dp(8), dp(2), dp(8), dp(2));
+            addView(icon, iconWidth, dp(28));
+            addView(new View(FootVersActivity.this), gap, dp(3));
+            caption = text(item.caption(nested), 12, active ? FEED_ACCENT : WHITE, Typeface.BOLD);
+            caption.setSingleLine();
+            caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(caption, -2, -2);
+
+            Object source = feedScope;
+            setOnClickListener(v -> {
+                if (!readyToNavigate() || source != feedScope || !v.isAttachedToWindow()
+                        || !visibleDestinations().contains(item)) return;
+                switch (item) {
+                    case FEED -> returnToFeed();
+                    case WORLD -> member("world", null);
+                    case CREATE -> member("compose", null);
+                    case INBOX -> member("inbox", null);
+                    case PROFILE -> member("profile", null);
+                    case STADIUM -> guestStadium();
+                    case SIGN_IN -> chooseLogin();
+                }
+            });
+        }
+
+        int naturalWidth(boolean inline) {
+            int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            caption.measure(free, free);
+            int title = caption.getMeasuredWidth();
+            return getPaddingLeft() + getPaddingRight() +
+                    (inline ? iconWidth + gap + title : Math.max(iconWidth, title));
+        }
+
+        boolean arrange(int width, boolean inline) {
+            int orientation = inline ? HORIZONTAL : VERTICAL;
+            if (getLayoutParams().width == width && getOrientation() == orientation) return false;
+            getLayoutParams().width = width;
+            setOrientation(orientation);
+            setMinimumHeight(dp(inline ? 48 : 56));
+            forceLayout();
+            return true;
+        }
     }
 
     private void guestStadium() {
@@ -1621,9 +1702,7 @@ public final class FootVersActivity extends Activity {
             }
         });
         root.addView(timeline, new LinearLayout.LayoutParams(-1, 0, 1));
-        dock = group(LinearLayout.HORIZONTAL);
-        dock.setBackgroundColor(SURFACE);
-        dock.setPadding(dp(4), dp(2), dp(4), dp(2));
+        dock = new DockRail();
         root.addView(dock, -1, -2);
         updateControls();
         return root;

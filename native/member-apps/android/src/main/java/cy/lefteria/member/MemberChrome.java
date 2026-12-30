@@ -20,6 +20,9 @@ final class MemberChrome {
     final LinearLayout root;
     private ImageButton alerts;
     private TextView unread;
+    private TabBar tabBar;
+    private TabLayout previousLayout;
+    private int previousOffset;
     MemberChrome(MemberActivity host, ScrollView body) {
         this.host=host;
         root=column();
@@ -101,6 +104,9 @@ final class MemberChrome {
         if (bold) label.setTypeface(Typeface.DEFAULT_BOLD);
         return label;
     }
+    private static int labelWidth(String label,TextView view) {
+        return (int)Math.ceil(android.text.Layout.getDesiredWidth(label,view.getPaint()));
+    }
     private ImageButton tool(int id,String label,Runnable action) {
         ImageButton button=new ImageButton(host);
         button.setImageDrawable(glyph(id,PAPER));
@@ -141,6 +147,11 @@ final class MemberChrome {
         alerts=null;
         unread=null;
         header.removeAllViews();
+        if (tabBar!=null) {
+            previousLayout=tabBar.placed;
+            previousOffset=tabBar.getScrollX();
+            tabBar=null;
+        }
         dock.removeAllViews();
     }
     void show(String caption,MemberNavigation nav,Route current,Runnable menu,Runnable back,Consumer<Route> go) {
@@ -148,23 +159,45 @@ final class MemberChrome {
         boolean home=current==Route.HOME;
         LinearLayout bar=row();
         bar.setPadding(dp(6),dp(6),dp(6),dp(6));
+        bar.setBaselineAligned(false);
         bar.setMinimumHeight(dp(64));
         bar.addView(home ? tool(R.drawable.member_menu,"Μενού εφαρμογής",menu) :
                 tool(R.drawable.member_back,"Πίσω",back),dp(48),dp(48));
         ImageView mark=new ImageView(host);
         mark.setImageResource(SCHOOL ? R.drawable.member_header : R.drawable.crest);
         mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        mark.setContentDescription(SCHOOL ? "PlayerX" : null);
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         bar.addView(mark,dp(SCHOOL ? 82 : 38),dp(48));
-        LinearLayout brand=column();
-        brand.setPadding(dp(8),0,dp(4),0);
-        TextView title=text(SCHOOL ? "PlayerX" : "ΛΕΥΤΕΡΙΑ FC OS",16,PAPER,true);
+        String name=SCHOOL ? "PlayerX" : "ΛΕΥΤΕΡΙΑ FC OS";
+        mark.setContentDescription(name+" · "+caption);
+        TextView title=text(name,16,PAPER,true);
         title.setSingleLine();
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        brand.addView(title);
         TextView detail=text(caption,13,ACCENT,true);
-        detail.setSingleLine();
+        detail.setMaxLines(2);
         detail.setEllipsize(TextUtils.TruncateAt.END);
+        TextView below=text(caption,13,ACCENT,true);
+        below.setPadding(dp(8),0,dp(8),dp(6));
+        below.setGravity(Gravity.CENTER);
+        below.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Keep the actual mark and the role, even when a single word cannot fit beside the buttons.
+        int nameWidth=labelWidth(name,title), captionWidth=labelWidth(caption,detail);
+        int longest=0;
+        for (String word:caption.split(" ")) longest=Math.max(longest,labelWidth(word,detail));
+        int wordWidth=longest;
+        LinearLayout brand=new LinearLayout(host) {
+            @Override protected void onMeasure(int widthSpec,int heightSpec) {
+                int width=MeasureSpec.getSize(widthSpec)-getPaddingLeft()-getPaddingRight();
+                var mode=MemberNavigation.identity(width,nameWidth,captionWidth,wordWidth);
+                title.setVisibility(mode==MemberNavigation.Identity.FULL ? VISIBLE : GONE);
+                detail.setVisibility(mode==MemberNavigation.Identity.BELOW ? GONE : VISIBLE);
+                below.setVisibility(mode==MemberNavigation.Identity.BELOW ? VISIBLE : GONE);
+                super.onMeasure(widthSpec,heightSpec);
+            }
+        };
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setPadding(dp(8),0,dp(4),0);
+        brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        brand.addView(title);
         brand.addView(detail);
         bar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         Route bell=SCHOOL ? Route.UPDATES : Route.ALERTS;
@@ -174,44 +207,122 @@ final class MemberChrome {
         if (current!=null && !home)
             bar.addView(tool(R.drawable.member_menu,"Μενού εφαρμογής",menu),dp(48),dp(48));
         header.addView(bar,-1,-2);
+        header.addView(below,-1,-2);
         line(header);
         if (current==null) return;
         line(dock);
-        // Preserve the text at large font sizes and on small windows. Overflow scrolls horizontally.
-        HorizontalScrollView rail=new HorizontalScrollView(host);
-        rail.setFillViewport(true);
-        rail.setHorizontalScrollBarEnabled(false);
-        LinearLayout tabs=row();
-        tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
-        for (Route route:nav.tabs) {
-            boolean active=route==current || current==Route.TODAY && route==Route.CALENDAR && !nav.tabs.contains(current);
-            int color=active ? ACCENT : MUTED;
-            Button tab=new Button(host);
-            tab.setAllCaps(false);
-            tab.setText(route.label);
-            tab.setTextColor(color);
-            tab.setTextSize(12);
-            tab.setGravity(Gravity.CENTER);
-            tab.setSingleLine(true);
-            tab.setMinWidth(dp(48));
-            tab.setMinimumWidth(dp(48));
-            tab.setTooltipText(route.title);
-            tab.setEllipsize(TextUtils.TruncateAt.END);
-            tab.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            tab.setCompoundDrawablesRelativeWithIntrinsicBounds(null,glyph(icon(route),color),null,null);
-            tab.setCompoundDrawablePadding(dp(4));
-            tab.setSelected(active);
-            tab.setContentDescription(route.title);
-            tab.setBackground(background(active ? (SCHOOL ? 0xff10270e : 0xff2b2110) : INK,14));
-            tab.setPadding(dp(5),dp(7),dp(5),dp(7));
-            tab.setMinHeight(dp(58));
-            tab.setOnClickListener(v -> { if (v.isAttachedToWindow()) go.accept(route); });
-            tabs.addView(tab,new LinearLayout.LayoutParams(-2,-2,1));
-            if (active) rail.post(()->rail.scrollTo(tab.getLeft()+(tab.getWidth()-rail.getWidth())/2,0));
-        }
-        rail.addView(tabs,-2,-2);
-        dock.addView(rail,-1,-2);
+        tabBar=new TabBar(nav,current,go);
+        dock.addView(tabBar,-1,-2);
     }
+
+    private record TabLayout(java.util.List<Route> routes,Route selected,int viewport,int total,boolean inline) {}
+
+    /** One focusable target per route. Measure again on split-screen and rotation, without navigating. */
+    private final class TabBar extends HorizontalScrollView {
+        private final LinearLayout row;
+        private final java.util.List<Route> routes;
+        private final Route selected;
+        private final Button[] buttons;
+        private final Drawable[] icons;
+        private final int[] stacked,sideBySide;
+        private MemberNavigation.Dock plan;
+        private TabLayout placed;
+        private int viewport;
+
+        TabBar(MemberNavigation nav,Route current,Consumer<Route> go) {
+            super(host);
+            routes=nav.tabs;
+            selected=nav.selectedTab(current);
+            buttons=new Button[routes.size()];
+            icons=new Drawable[routes.size()];
+            stacked=new int[routes.size()];
+            sideBySide=new int[routes.size()];
+            setHorizontalScrollBarEnabled(true);
+            setScrollbarFadingEnabled(false);
+            setScrollBarStyle(SCROLLBARS_INSIDE_OVERLAY);
+            setScrollBarSize(dp(3));
+            if (android.os.Build.VERSION.SDK_INT>=29) setHorizontalScrollbarThumbDrawable(shape(ACCENT,2));
+            setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
+            row=row();
+            row.setPadding(dp(4),dp(4),dp(4),dp(5));
+            for (int i=0;i<routes.size();i++) {
+                Route route=routes.get(i);
+                boolean active=route==selected;
+                int color=active ? ACCENT : MUTED;
+                icons[i]=glyph(icon(route),color);
+                Button tab=buttons[i]=new Button(host);
+                tab.setAllCaps(false);
+                tab.setText(route.label);
+                tab.setTextColor(color);
+                tab.setTextSize(12);
+                tab.setTypeface(Typeface.DEFAULT_BOLD);
+                tab.setGravity(Gravity.CENTER);
+                tab.setSingleLine(true);
+                tab.setHorizontallyScrolling(false);
+                tab.setMinWidth(dp(48));
+                tab.setMinimumWidth(dp(48));
+                tab.setTooltipText(route.title);
+                tab.setSelected(active);
+                tab.setContentDescription(route.title);
+                GradientDrawable surface=shape(active ? (SCHOOL ? 0xff10270e : 0xff2b2110) : INK,14);
+                if (active) surface.setStroke(dp(2),ACCENT);
+                tab.setBackground(pressed(surface));
+                tab.setOnClickListener(v -> {
+                    if (v.isAttachedToWindow() && v.isShown() && tabBar==this) go.accept(route);
+                });
+                row.addView(tab,new LinearLayout.LayoutParams(-2,-2));
+            }
+            addView(row,-2,-2);
+        }
+
+        @Override protected void onMeasure(int widthSpec,int heightSpec) {
+            int width=MeasureSpec.getSize(widthSpec);
+            for (int i=0;i<buttons.length;i++) {
+                int text=labelWidth(routes.get(i).label,buttons[i]);
+                int icon=icons[i].getIntrinsicWidth();
+                stacked[i]=Math.max(text,icon)+2*dp(5);
+                sideBySide[i]=text+icon+dp(6)+2*dp(5);
+            }
+            int gutter=MemberNavigation.dockGutter(width,dp(48),dp(4),stacked);
+            if (row.getPaddingLeft()!=gutter) row.setPadding(gutter,dp(4),gutter,dp(5));
+            viewport=Math.max(0,width-2*gutter);
+            boolean compact=getResources().getConfiguration().screenHeightDp<480 || width>=dp(600);
+            MemberNavigation.Dock next=MemberNavigation.dock(viewport,dp(48),stacked,sideBySide,compact);
+            boolean inline=next.inline();
+            for (int i=0;i<buttons.length;i++) {
+                Button tab=buttons[i];
+                if (plan==null || plan.inline()!=inline) {
+                    tab.setCompoundDrawablesRelativeWithIntrinsicBounds(inline ? icons[i] : null,inline ? null : icons[i],null,null);
+                    tab.setCompoundDrawablePadding(dp(inline ? 6 : 4));
+                    tab.setPadding(dp(4),dp(inline ? 4 : 7),dp(4),dp(inline ? 4 : 7));
+                    tab.setMinHeight(dp(inline ? 48 : 58));
+                }
+                if (tab.getLayoutParams().width!=next.widths()[i]) {
+                    tab.getLayoutParams().width=next.widths()[i];
+                    tab.forceLayout();
+                    row.forceLayout();
+                }
+            }
+            boolean overflow=next.total()>viewport;
+            if (isHorizontalScrollBarEnabled()!=overflow) setHorizontalScrollBarEnabled(overflow);
+            plan=next;
+            super.onMeasure(widthSpec,heightSpec);
+        }
+
+        @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom) {
+            super.onLayout(changed,left,top,right,bottom);
+            TabLayout layout=new TabLayout(routes,selected,viewport,plan.total(),plan.inline());
+            if (layout.equals(placed)) return;
+            int focused=isInTouchMode() ? -1 : row.indexOfChild(row.getFocusedChild());
+            int x=plan.offset(focused>=0 ? focused : routes.indexOf(selected),viewport);
+            if (getLayoutDirection()==LAYOUT_DIRECTION_RTL) x=Math.max(0,plan.total()-viewport-x);
+            // Refreshing a page must not undo the user's manual horizontal scroll.
+            if (focused<0 && placed==null && layout.equals(previousLayout)) x=previousOffset;
+            placed=layout;
+            scrollTo(x,0);
+        }
+    }
+
     /** A quick action and the matching menu entry dispatch to the same route. */
     Button shortcut(Route route,String label,Runnable action) {
         Button item=new Button(host);

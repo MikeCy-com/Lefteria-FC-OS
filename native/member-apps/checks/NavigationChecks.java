@@ -13,6 +13,41 @@ public final class NavigationChecks {
         try { action.run(); } catch (IllegalArgumentException expected) { return; }
         throw new AssertionError("Invalid choice accepted");
     }
+    private static void dock() {
+        check(MemberNavigation.identity(155,132,84,84)==MemberNavigation.Identity.FULL);
+        check(MemberNavigation.identity(110,132,84,84)==MemberNavigation.Identity.ROLE);
+        check(MemberNavigation.identity(92,75,127,92)==MemberNavigation.Identity.ROLE);
+        check(MemberNavigation.identity(91,75,127,92)==MemberNavigation.Identity.BELOW);
+        check(MemberNavigation.identity(0,75,127,92)==MemberNavigation.Identity.BELOW);
+        // The labels fit after reclaiming a single pixel from the outer margin.
+        int[] coach={54,80,75,48,56};
+        check(MemberNavigation.dockGutter(320,48,4,coach)==3);
+        check(MemberNavigation.dockGutter(360,48,4,coach)==4);
+        check(MemberNavigation.dockGutter(280,48,4,coach)==0);
+        check(MemberNavigation.dockGutter(240,48,4,new int[]{20,24,34,41,20})==0);
+        // Synthetic measured sizes include label padding. The first and last targets
+        // must remain whole even when the middle label is much wider than its peers.
+        for (int viewport:new int[]{240,320,360,390,568,640,768}) for (int scale:new int[]{1,2}) {
+            int[] stacked={42*scale,80*scale,64*scale,27*scale,54*scale};
+            int[] inline=Arrays.stream(stacked).map(w->w+30).toArray();
+            int available=viewport-2*MemberNavigation.dockGutter(viewport,48,4,stacked);
+            var plan=MemberNavigation.dock(available,48,stacked,inline,viewport>=568);
+            boolean fits=Arrays.stream(inline).map(w->Math.max(w,48)).sum()<=available;
+            check(plan.inline()==(viewport>=568 && fits));
+            int[] natural=plan.inline() ? inline : stacked;
+            int total=0;
+            for (int i=0;i<natural.length;i++) {
+                check(plan.widths()[i]>=Math.max(48,natural[i]));
+                total+=plan.widths()[i];
+            }
+            check(total==Math.max(available,Arrays.stream(natural).map(w->Math.max(w,48)).sum()));
+            check(plan.total()==total);
+            check(plan.offset(0,available)==0);
+            check(plan.offset(4,available)==Math.max(0,total-available));
+            check(plan.offset(-1,available)==0);
+        }
+        check(MemberNavigation.dock(300,48,new int[]{20,20},new int[]{75,75},false).widths()[0]==150);
+    }
     private static void inventory() {
         var routes=java.util.EnumSet.noneOf(MemberNavigation.Route.class);
         var tasks=java.util.EnumSet.noneOf(Quick.class);
@@ -30,6 +65,9 @@ public final class NavigationChecks {
             if (valid && !school && !ready) check(n.menu.equals(Arrays.asList(HOME,ACCOUNT)));
             for (var route:n.menu) check(route.matches(route.title) && route.matches(route.label));
             for (var task:n.shortcuts) check(n.menu.contains(task.route) && task.matches(task.title));
+            for (var tab:n.tabs) check(n.selectedTab(tab)==tab);
+            check(n.selectedTab(TODAY)==(n.tabs.contains(TODAY) ? TODAY : n.tabs.contains(CALENDAR) ? CALENDAR : null));
+            check(n.selectedTab(ALERTS)==null && n.selectedTab(PARENTS)==null);
             routes.addAll(n.menu);
             tasks.addAll(n.shortcuts);
         }
@@ -38,6 +76,7 @@ public final class NavigationChecks {
     }
     public static void main(String[] args) {
         inventory();
+        dock();
         String academy="lefteria_fc_academy", team="lefteria_fc";
         var child=new MemberNavigation.Child("selected",academy);
         check(child.academy() && child.matches("selected",academy));

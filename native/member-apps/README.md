@@ -38,6 +38,16 @@ The menu places frequently used tasks above the sections. Search locally with te
 
 Detail views keep a contextual Back action. Check menu dismissal, nested announcements, quizzes with unsent answers, account changes, document export, a subscription change during navigation, large type and rotation on both platforms. Opening a route must never enroll a learner, complete a lesson or mark an alert as seen. Run `sh native/member-apps/checks/run.sh` from the repository root for the portable role and route checks.
 
+### Adaptive bottom navigation
+
+Club OS and PlayerX measure each label at the current text size. Short landscape and wider windows can put icons beside their labels. A compact row gives up spare spacing before it scrolls. A visible scroll indicator signals more destinations. The selected tab has an outline. **Σήμερα** selects the calendar unless it has its own tab. Screens found only in the menu leave the bar unselected.
+
+Check the following on both platforms before release.
+
+- Try a narrow split view, portrait and short landscape with standard and enlarged text, including 200% where available. Check the crest or wordmark and the role in the header. If a word cannot fit next to the controls the role moves below them. Each tab needs at least 48 × 48 dp on Android and 44 × 44 pt on iOS.
+- Swipe to the final tab, refresh without navigating and verify the row stays in place. Rotate or resize and check the active or keyboard-focused tab is in view. Confirm both ends of a scrolling bar remain reachable.
+- Use TalkBack and VoiceOver to verify names and selection. Change role or subscription and verify only the allowed destinations remain. Moving focus, scrolling or resizing must never activate a task.
+
 ## Native screens and Back navigation
 
 This inventory follows the dispatchers in Android's `MemberActivity` and `Learning` and in Apple's `MemberSession`, `MemberApp` and `ReadingView`. In each client the portable tests check 96 combinations of product, role, agenda availability, subscription and school code. They cover the 15 menu routes and eight shortcuts, including label search, disabled routes, duplicate actions and tab membership. Test layout, screen readers and physical gestures on devices separately.

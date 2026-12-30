@@ -158,6 +158,24 @@ struct MemberNavigation {
         return fold(query).split(whereSeparator:\.isWhitespace).allSatisfy { index.contains($0) }
     }
 
+    func selectedTab(_ current: Route) -> Route? {
+        if tabs.contains(current) { return current }
+        return current == .today && tabs.contains(.calendar) ? .calendar : nil
+    }
+
+    // Preserve each measured caption first, then share the remaining points.
+    static func dockWidths(_ measured: [CGFloat],available: CGFloat) -> [CGFloat] {
+        guard !measured.isEmpty else { return [] }
+        let widths = measured.map { max(44,ceil($0)) }
+        let extra = max(0,available-widths.reduce(0,+))/CGFloat(widths.count)
+        return widths.map { $0 + extra }
+    }
+
+    static func scrollFraction(offset: CGFloat,visible: CGFloat,total: CGFloat) -> CGFloat {
+        guard total-visible > 0.5 else { return 0 }
+        return max(0,min(1,offset/(total-visible)))
+    }
+
     private(set) var shortcuts = [Quick]()
     private(set) var tabs = [Route]()
     private(set) var menu = [Route]()

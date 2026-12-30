@@ -14,6 +14,36 @@ enum FeedDestination {
     final String label;
     FeedDestination(String label) { this.label = label; }
 
+    String caption(boolean nested) { return this == FEED && nested ? "Πίσω στη ροή" : label; }
+    boolean active(boolean nested) { return this == FEED && !nested; }
+
+    record DockFit(int[] widths, boolean overflow) {}
+
+    // Only reflow or a new selection/role invalidates a manual scroll.
+    record DockWindow(int width, int height, int contentWidth, int contentHeight,
+                      boolean nested, List<FeedDestination> items) {
+        int reveal(int offset, int left, int right) {
+            return Math.min(left, Math.max(offset, right - width));
+        }
+    }
+
+    /** Use the padded button measurements. Only surplus pixels are shared. */
+    static DockFit fitDock(int[] natural, int available, int minimum) {
+        int[] widths = new int[natural.length];
+        int remaining = available;
+        for (int i = 0; i < widths.length; i++) {
+            widths[i] = Math.max(minimum, natural[i]);
+            remaining -= widths[i];
+        }
+        if (remaining < 0) return new DockFit(widths, true);
+        for (int i = 0; i < widths.length; i++) {
+            int extra = remaining / (widths.length - i);
+            widths[i] += extra;
+            remaining -= extra;
+        }
+        return new DockFit(widths, false);
+    }
+
     static List<FeedDestination> dock(boolean signedIn, boolean posts, boolean messages) {
         if (!signedIn) return Arrays.asList(FEED, STADIUM, SIGN_IN);
         List<FeedDestination> result = new ArrayList<>();

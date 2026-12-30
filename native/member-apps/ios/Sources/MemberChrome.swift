@@ -14,26 +14,35 @@ struct MemberHeader: View {
 
     private func tool(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action:action) {
-            Image(systemName:symbol).font(.title3.weight(.medium)).frame(width:44,height:48)
+            Image(systemName:symbol).font(.system(size:20,weight:.medium)).frame(width:44,height:48)
                 .contentShape(Rectangle())
         }.foregroundStyle(.white).accessibilityLabel(label)
+            .accessibilityShowsLargeContentViewer { Label(label,systemImage:symbol) }
     }
 
-    var body: some View {
+    private enum Identity { case full, role, below }
+
+    private func bar(_ identity: Identity) -> some View {
+        let name = Client.school ? "PlayerX" : "ΛΕΥΤΕΡΙΑ FC OS"
         let bell: MemberNavigation.Route = Client.school ? .updates : .alerts
-        HStack(spacing:4) {
+        return HStack(spacing:4) {
             if model.section == .home { tool("Μενού εφαρμογής","line.3.horizontal",menu) }
             else { tool("Πίσω","chevron.backward",back) }
-            #if PLAYER_X
-            Image("PlayerXWordmark").resizable().scaledToFit().frame(width:78,height:52).accessibilityHidden(true)
-            #else
-            Image("crest-512").resizable().scaledToFit().frame(width:38,height:48).accessibilityHidden(true)
-            #endif
-            VStack(alignment:.leading,spacing:2) {
-                Text(Client.school ? "PlayerX" : "ΛΕΥΤΕΡΙΑ FC OS").font(.headline)
-                Text(caption).font(.footnote.weight(.semibold)).foregroundStyle(tint)
-            }.lineLimit(1).minimumScaleFactor(0.75).padding(.leading,4)
-                .frame(maxWidth:.infinity,alignment:.leading).accessibilityElement(children:.combine)
+            HStack(spacing:8) {
+                #if PLAYER_X
+                Image("PlayerXWordmark").resizable().scaledToFit().frame(width:78,height:52)
+                #else
+                Image("crest-512").resizable().scaledToFit().frame(width:38,height:48)
+                #endif
+                if identity != .below {
+                    VStack(alignment:.leading,spacing:2) {
+                        if identity == .full { Text(name).font(.headline) }
+                        Text(identity == .full ? caption : caption.replacingOccurrences(of:" ",with:"\n"))
+                            .font(.footnote.weight(.semibold)).foregroundStyle(tint)
+                    }.fixedSize()
+                }
+            }.accessibilityElement(children:.ignore).accessibilityLabel(name+" · "+caption)
+            Spacer(minLength:0)
             if let current = model.section {
                 if model.navigation.menu.contains(bell) && current != bell {
                     let unread = model.homeUnread
@@ -50,6 +59,19 @@ struct MemberHeader: View {
                 }
                 if current != .home { tool("Μενού εφαρμογής","line.3.horizontal",menu) }
             }
+        }
+    }
+
+    var body: some View {
+        ViewThatFits(in:.horizontal) {
+            bar(.full)
+            bar(.role)
+            VStack(spacing:2) {
+                bar(.below)
+                Text(caption).font(.footnote.weight(.semibold)).foregroundStyle(tint)
+                    .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+                    .accessibilityHidden(true)
+            }
         }.frame(maxWidth:680).padding(.horizontal,6).padding(.vertical,6)
             .frame(maxWidth:.infinity).background(.ultraThinMaterial)
             .overlay(alignment:.bottom) { Divider() }
@@ -57,32 +79,74 @@ struct MemberHeader: View {
     }
 }
 
+/// Measure the real labels at the current Dynamic Type size. An ideal-width probe
+/// must return the sum of those widths so ViewThatFits can reject a row that clips.
+private struct MemberTabLayout: Layout {
+    let gap: CGFloat
+
+    private func sizes(_ subviews: Subviews, width: CGFloat?) -> ([CGFloat], CGSize) {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+        let spacing = CGFloat(max(0,ideal.count-1))*gap
+        let available = width.flatMap { $0.isFinite ? $0 : nil } ?? 0
+        let widths = MemberNavigation.dockWidths(ideal.map(\.width),available:available-spacing)
+        return (widths,CGSize(width:widths.reduce(0,+)+spacing,height:ideal.map(\.height).max() ?? 0))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize,subviews: Subviews,cache: inout ()) -> CGSize {
+        sizes(subviews,width:proposal.width).1
+    }
+
+    func placeSubviews(in bounds: CGRect,proposal: ProposedViewSize,subviews: Subviews,cache: inout ()) {
+        let widths = sizes(subviews,width:bounds.width).0
+        var x = bounds.minX
+        for (item,width) in zip(subviews,widths) {
+            item.place(at:CGPoint(x:x,y:bounds.midY),anchor:.leading,
+                       proposal:ProposedViewSize(width:width,height:bounds.height))
+            x += width + gap
+        }
+    }
+}
+
+private struct MemberTabFrame: PreferenceKey {
+    static var defaultValue: CGRect { .zero }
+    static func reduce(value: inout CGRect,nextValue: () -> CGRect) { value = nextValue() }
+}
+
 struct MemberDock: View {
     let navigation: MemberNavigation
     let current: MemberNavigation.Route
     let tint: Color
     let choose: (MemberNavigation.Route) -> Void
+    @Environment(\.verticalSizeClass) private var vertical
+    @Environment(\.horizontalSizeClass) private var horizontal
+    @Environment(\.dynamicTypeSize) private var type
+    @Namespace private var viewport
+    @FocusState private var focusedTab: MemberNavigation.Route?
 
-    private var activeTab: MemberNavigation.Route {
-        current == .today && !navigation.tabs.contains(.today) ? .calendar : current
-    }
+    private var active: MemberNavigation.Route? { navigation.selectedTab(current) }
 
-    private var tabs: some View {
-        HStack(alignment:.top,spacing:2) {
+    private func row(inline: Bool, tight: Bool = false) -> some View {
+        let layout = inline ? AnyLayout(HStackLayout(spacing:6)) : AnyLayout(VStackLayout(spacing:4))
+        return MemberTabLayout(gap:tight ? 0 : 2) {
             ForEach(navigation.tabs,id:\.self) { route in
-                let selected = route == activeTab
+                let selected = route == active
                 Button { choose(route) } label: {
-                    VStack(spacing:5) {
-                        Image(systemName:route.symbol).font(.system(size:21,weight:selected ? .semibold : .regular))
-                            .frame(height:24)
-                        Text(route.label).font(.caption.weight(selected ? .bold : .medium))
-                            .lineLimit(1).fixedSize(horizontal:true,vertical:false)
-                    }.padding(.vertical,7).padding(.horizontal,4).frame(minWidth:48,maxWidth:.infinity,minHeight:58)
-                        .foregroundStyle(selected ? tint : Color(white:0.76))
-                        .background(selected ? tint.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:14))
-                        .contentShape(Rectangle())
+                    layout {
+                        Image(systemName:route.symbol).font(.system(size:21,weight:.medium))
+                            .frame(height:24).fixedSize()
+                        Text(route.label).font(.caption.bold()).lineLimit(1).fixedSize()
+                    }
+                    .padding(.vertical,inline ? 4 : 7).padding(.horizontal,4)
+                    .frame(minWidth:44,maxWidth:.infinity,minHeight:inline ? 48 : 58)
+                    .foregroundStyle(selected ? tint : Color(white:0.76))
+                    .background(selected ? tint.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:14))
+                    .overlay {
+                        if selected { RoundedRectangle(cornerRadius:14).strokeBorder(tint,lineWidth:2) }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).id(route)
+                .focused($focusedTab,equals:route)
                 .accessibilityLabel(route.title)
                 .accessibilityShowsLargeContentViewer { Label(route.title,systemImage:route.symbol) }
                 .accessibilityAddTraits(selected ? .isSelected : [])
@@ -90,18 +154,54 @@ struct MemberDock: View {
         }
     }
 
+    private struct Reveal: Equatable {
+        let tabs: [MemberNavigation.Route]
+        let active: MemberNavigation.Route?
+        let width,content: CGFloat
+        let type: DynamicTypeSize
+    }
+
+    private var overflow: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal,showsIndicators:false) {
+                row(inline:false,tight:true).background {
+                    GeometryReader { inner in
+                        Color.clear.preference(key:MemberTabFrame.self,value:inner.frame(in:.named(viewport)))
+                    }
+                }
+            }
+            .coordinateSpace(name:viewport)
+            .overlayPreferenceValue(MemberTabFrame.self) { frame in
+                GeometryReader { outer in
+                    let width = outer.size.width
+                    let progress = MemberNavigation.scrollFraction(offset:-frame.minX,visible:width,total:frame.width)
+                    let length = min(width,max(24,width*width/max(1,frame.width)))
+                    let target = Reveal(tabs:navigation.tabs,active:active,width:width,content:frame.width,type:type)
+                    Capsule().fill(tint).frame(width:length,height:3)
+                        .offset(x:(width-length)*progress,y:outer.size.height+1)
+                        .opacity(frame.width > width ? 1 : 0)
+                        .onChange(of:target,initial:true) { _,state in
+                            // Scrolling only changes the origin. Do not steal focus on each drag or refresh.
+                            guard state.content > state.width, state.width > 0 else { return }
+                            if let tab = focusedTab, state.tabs.contains(tab) { reader.scrollTo(tab,anchor:.center) }
+                            else if let tab = state.active { reader.scrollTo(tab,anchor:.center) }
+                            else if let first = state.tabs.first { reader.scrollTo(first,anchor:.leading) }
+                        }
+                }.accessibilityHidden(true).allowsHitTesting(false)
+            }
+        }
+    }
+
     var body: some View {
         ViewThatFits(in:.horizontal) {
-            tabs
-            ScrollViewReader { reader in
-                ScrollView(.horizontal,showsIndicators:false) { tabs }
-                    .onChange(of:activeTab,initial:true) { _,tab in
-                        if navigation.tabs.contains(tab) { reader.scrollTo(tab,anchor:.center) }
-                        else { reader.scrollTo(MemberNavigation.Route.home,anchor:.leading) }
-                    }
-            }
-        }.frame(maxWidth:680).padding(5).frame(maxWidth:.infinity)
-            .background(.ultraThinMaterial).overlay(alignment:.top) { Divider() }
+            if vertical == .compact || horizontal == .regular { row(inline:true) }
+            row(inline:false)
+            row(inline:false,tight:true)
+            overflow
+        }
+        .fixedSize(horizontal:false,vertical:true)
+        .frame(maxWidth:680).padding(5).frame(maxWidth:.infinity)
+        .background(.ultraThinMaterial).overlay(alignment:.top) { Divider() }
     }
 }
 

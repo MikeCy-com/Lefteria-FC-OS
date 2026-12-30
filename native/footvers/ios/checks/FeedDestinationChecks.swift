@@ -106,7 +106,45 @@ struct FeedDestinationChecks {
         precondition(menu(true, false, true, true, "unknown choice").isEmpty)
     }
 
+    static func dockLayout() {
+        for item in [FeedDestination.feed, .world, .create, .inbox, .profile, .stadium, .signIn] {
+            precondition(!item.caption(nested: false).isEmpty && !item.caption(nested: true).isEmpty)
+            precondition(item.active(nested: false) == (item == .feed) && !item.active(nested: true))
+        }
+        precondition(FeedDestination.feed.caption(nested: false) == "Feed")
+        precondition(FeedDestination.feed.caption(nested: true) == "Πίσω στη ροή")
+        precondition(FeedDestination.create.caption(nested: true) == "Ανάρτηση")
+
+        // Natural widths include symbol, caption, gap and padding at the current text size.
+        let natural: [CGFloat] = [36, 57, 78, 93, 52]
+        let ideal = FeedDockFit(natural: natural, available: nil)
+        precondition(ideal.widths == [44, 57, 78, 93, 52] && ideal.span == 324)
+        precondition(FeedDockFit(natural: natural, available: 324).widths == ideal.widths)
+        precondition(FeedDockFit(natural: natural, available: 323).widths == ideal.widths)
+        let expanded = FeedDockFit(natural: natural, available: 379)
+        precondition(expanded.widths == [55, 68, 89, 104, 63] && expanded.span == 379)
+        precondition(FeedDockFit(natural: [25, 30, 30], available: 131).span == 132)
+        precondition(FeedDockFit(natural: [65.5, 80, 110, 125, 94], available: 379).span > 379)
+        precondition(FeedDockFit(natural: [146, 151, 220, 275, 177], available: 320).widths[3] == 275)
+        precondition(FeedDockFit(natural: natural, available: 0).widths == ideal.widths)
+        precondition(FeedDockFit(natural: natural, available: .infinity).span == ideal.span)
+
+        let tabs = FeedDestination.dock(signedIn: true, posts: true, messages: true)
+        func window(_ width: CGFloat, _ content: CGFloat, nested: Bool = false,
+                    items: [FeedDestination]) -> FeedDockWindow {
+            FeedDockWindow(viewport: CGSize(width: width, height: 54),
+                           content: CGSize(width: content, height: 54), nested: nested, items: items)
+        }
+        let current = window(240, 410, items: tabs)
+        precondition(current == window(240, 410, items: tabs))
+        precondition(current != window(225, 410, items: tabs))
+        precondition(current != window(240, 420, items: tabs))
+        precondition(current != window(240, 410, nested: true, items: tabs))
+        precondition(current != window(240, 410, items: [.feed, .stadium, .signIn]))
+    }
+
     static func main() {
+        dockLayout()
         finder()
         returns()
         guides()
@@ -130,6 +168,6 @@ struct FeedDestinationChecks {
                 precondition(FeedDestination.root(signedIn: true, selected: detail, previous: .tag) == .community)
             }
         }
-        print("FootVers · guest, tool finder, feature controls, collection routing and fresh-page return passed.")
+        print("FootVers · dock sizing and captions, guest, tool finder, feature controls, collection routing and fresh-page return passed.")
     }
 }

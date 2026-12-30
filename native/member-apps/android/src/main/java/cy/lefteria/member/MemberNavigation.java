@@ -120,6 +120,56 @@ final class MemberNavigation {
         return true;
     }
 
+    /** Menu-only sections have no selected tab. Today belongs to the schedule unless it has its own tab. */
+    Route selectedTab(Route current) {
+        if (tabs.contains(current)) return current;
+        return current==Route.TODAY && tabs.contains(Route.CALENDAR) ? Route.CALENDAR : null;
+    }
+
+    record Dock(boolean inline,int[] widths,int total) {
+        int offset(int index,int viewport) {
+            if (index<0 || index>=widths.length || viewport>=total) return 0;
+            int left=0;
+            for (int i=0;i<index;i++) left+=widths[i];
+            int inset=Math.max(0,viewport-widths[index])/2;
+            return Math.max(0,Math.min(total-viewport,left-inset));
+        }
+    }
+
+    enum Identity { FULL, ROLE, BELOW }
+
+    static Identity identity(int available,int title,int caption,int longestWord) {
+        if (Math.max(title,caption)<=available) return Identity.FULL;
+        return longestWord<=available ? Identity.ROLE : Identity.BELOW;
+    }
+
+    // Give up the outer margin first when it would be the only cause of overflow.
+    static int dockGutter(int width,int minimum,int preferred,int[] stacked) {
+        for (int w:stacked) width-=Math.max(minimum,w);
+        return Math.max(0,Math.min(preferred,width/2));
+    }
+
+    // Work in measured pixels. Never divide the viewport before reserving each label and touch target.
+    static Dock dock(int available,int minimum,int[] stacked,int[] sideBySide,boolean preferInline) {
+        int[] widths=new int[stacked.length];
+        int inlineTotal=0;
+        for (int w:sideBySide) inlineTotal+=Math.max(minimum,w);
+        boolean inline=preferInline && inlineTotal<=available;
+        int total=0;
+        for (int i=0;i<widths.length;i++) {
+            widths[i]=Math.max(minimum,inline ? sideBySide[i] : stacked[i]);
+            total+=widths[i];
+        }
+        int spare=Math.max(0,available-total);
+        for (int i=0;i<widths.length;i++) {
+            int extra=spare/(widths.length-i);
+            widths[i]+=extra;
+            spare-=extra;
+            total+=extra;
+        }
+        return new Dock(inline,widths,total);
+    }
+
     final List<Route> tabs, menu;
     final List<Quick> shortcuts;
     private MemberNavigation(List<Route> tabs, List<Route> menu,String role) {

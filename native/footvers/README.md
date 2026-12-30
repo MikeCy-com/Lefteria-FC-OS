@@ -31,13 +31,15 @@ Before distribution, verify portrait and landscape cold starts on both platforms
 
 ## Feed and menu
 
-The header keeps discovery, activity and the menu near the channel selector. The bottom bar offers **Feed**, **Γήπεδο** and **Σύνδεση** to guests. Signed-in fans can reach **Feed**, **Χάρτης** and **Προφίλ**, plus **Ανάρτηση** and **Μηνύματα** when enabled. Tap **Feed** to scroll to the top, or to return from a collection or topic to the last primary channel. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
+The header keeps discovery, activity and the menu near the channel selector. The bottom bar offers **Feed**, **Γήπεδο** and **Σύνδεση** to guests. Signed-in fans can reach **Feed**, **Χάρτης** and **Προφίλ**, plus **Ανάρτηση** and **Μηνύματα** when enabled. Tap the outlined **Feed** button to scroll to the top. In a collection or topic, its arrow and **Πίσω στη ροή** caption take you to the last primary channel. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
+
+Each bottom button keeps its full caption, including **Ανάρτηση**. The app measures the icon, caption and padding, then shares spare width between the buttons. Short windows use side-by-side icons and captions when all of them fit. If stacked buttons still need more room, a bar underneath shows where to swipe horizontally. Resizing reveals the Feed or return button, or the focused button during keyboard navigation.
 
 Signed-in fans can type in **Αναζήτηση στο μενού** to filter the tools available to their account. Try **μηνυματα**, **bookmarks** or **map ΛΕΜΕΣΟΣ**. The app matches Greek with or without accents and accepts either form of sigma. **Δραστηριότητα** and **Εξερεύνηση** open the same screens as the header controls. The query stays on the device. Pressing Return closes the keyboard. Tap a result to open it, or clear the search to restore the full menu including **Αποσύνδεση**.
 
 Use the green bookmark and chevron beside the channels to open **Συλλογές**. Signed-in fans can switch between **Αποθηκευμένα**, **Αναδημοσιεύσεις** and **Θέματα που ακολουθείς** from any feed. The same choices are in **Μενού**. The checkmark shows the current collection.
 
-The back arrow, **Feed** and Android Back return to the original channel even after several switches. FootVers remembers only the channel and first visible item in memory for this account. It checks the post ID and revision or the public news key against a freshly loaded first page. If the item changed, disappeared or moved to a later page, start at the top and page normally. Returning never searches later pages, replays a failed request or asks for a new sponsored placement.
+The header arrow, **Πίσω στη ροή** and Android Back return to the original channel even after several switches. FootVers remembers only the channel and first visible item in memory for this account. It checks the post ID and revision or the public news key against a freshly loaded first page. If the item changed, disappeared or moved to a later page, start at the top and page normally. Returning never searches later pages, replays a failed request or asks for a new sponsored placement.
 
 An empty feed offers shortcuts that match the channel and current account. Guests can open the stadium or refresh public news. Members can explore topics, return to **Για εσένα** or move between collections. If a filtered page still has a continuation, **Περισσότερα** keeps the same channel.
 
@@ -85,6 +87,14 @@ This is a source review of the native entry points. The dispatchers are Android�
 | Teams, businesses and owner tools | Directory and venue links open official or business pages, follows, fixtures, posts and video. Owner access governs page editing, insights, promotions, audience, estimates, spending limits, wallet and funding history. | Return to the originating page or map. A stale page or campaign requires a fresh read before another change. |
 
 **Device checks still needed.** Compare Android toolbar Back with system Back on API 32 and API 33 or later. Exercise iOS Back, edge swipe and sheet dismissal. Try an open keyboard, a confirmation dialog, a picker and a busy send. On each platform search, page forward, edit and undo, then open a thread or share and return. Repeat after contact removal, a network failure, an uncertain receipt, backgrounding and an account change. Check screen reader labels and large text on a compact display.
+
+### Bottom bar device checklist
+
+These checks require rendered builds. The portable tests below cover caption and selection rules, measured width allocation and when a resize should reveal a button.
+
+- Try a guest and a member with each combination of posting and messaging permissions. Check all captions at default and maximum text sizes in portrait, short landscape and split view. Measure at least 48 × 48 dp per Android button and 44 × 44 pt on iOS.
+- Swipe to the final action, scroll the feed and verify the bar stays put. Resize the window and switch between a primary channel and a collection. Check the first and last actions, bottom system insets and visible overflow hint.
+- Navigate with a hardware keyboard, TalkBack and VoiceOver. Expect one spoken button per action. Only the primary Feed shows selected. Verify the plus opens creation, the return arrow opens the original channel and disabled controls cannot navigate.
 
 ### Feed checks
 

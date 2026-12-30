@@ -2,6 +2,26 @@ import Foundation
 
 @main
 struct NavigationChecks {
+    static func dock() {
+        for viewport: CGFloat in [240,320,360,390,568,640,768] {
+            for scale: CGFloat in [1,2] {
+                let natural: [CGFloat] = [42,80,64,27,54].map { $0 * scale }
+                let available = viewport - 8
+                let widths = MemberNavigation.dockWidths(natural,available:available)
+                let total = widths.reduce(0,+)
+                let minimum = natural.map { max(44,$0) }.reduce(0,+)
+                precondition(widths.count == natural.count && abs(total-max(minimum,available)) < 0.001)
+                for i in natural.indices { precondition(widths[i] >= max(44,natural[i])) }
+                let start = MemberNavigation.scrollFraction(offset:0,visible:available,total:total)
+                let end = MemberNavigation.scrollFraction(offset:total-available,visible:available,total:total)
+                precondition(start == 0 && end == (minimum > available ? 1 : 0))
+            }
+        }
+        precondition(MemberNavigation.dockWidths([20,20],available:300) == [150,150])
+        precondition(MemberNavigation.dockWidths([],available:300).isEmpty)
+        precondition(MemberNavigation.scrollFraction(offset:-100,visible:320,total:500) == 0)
+        precondition(MemberNavigation.scrollFraction(offset:800,visible:320,total:500) == 1)
+    }
     static func inventory() {
         typealias Route = MemberNavigation.Route
         typealias Quick = MemberNavigation.Quick
@@ -21,6 +41,10 @@ struct NavigationChecks {
                             if valid && !school && !ready { precondition(n.menu == [.home,.account]) }
                             precondition(n.menu.allSatisfy { $0.matches($0.title) && $0.matches($0.label) })
                             precondition(n.shortcuts.allSatisfy { n.menu.contains($0.route) && $0.matches($0.title) })
+                            precondition(n.tabs.allSatisfy { n.selectedTab($0) == $0 })
+                            let today: Route? = n.tabs.contains(.today) ? .today : n.tabs.contains(.calendar) ? .calendar : nil
+                            precondition(n.selectedTab(.today) == today)
+                            precondition(n.selectedTab(.alerts) == nil && n.selectedTab(.parents) == nil)
                             routes.formUnion(n.menu)
                             tasks.formUnion(n.shortcuts)
                         }
@@ -34,6 +58,7 @@ struct NavigationChecks {
     }
     static func main() {
         inventory()
+        dock()
         typealias Child = MemberNavigation.Child
         typealias Position = MemberNavigation.Position
         let academy = "lefteria_fc_academy", team = "lefteria_fc"

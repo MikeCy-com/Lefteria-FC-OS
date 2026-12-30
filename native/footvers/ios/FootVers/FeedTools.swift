@@ -320,9 +320,9 @@ struct FeedChannels: View {
 }
 
 private extension FeedDestination {
-    var symbol: String {
+    func symbol(nested: Bool) -> String {
         switch self {
-        case .feed: return "house"
+        case .feed: return nested ? "arrow.backward" : "house.fill"
         case .world: return "map"
         case .create: return "plus"
         case .inbox: return "bubble.left"
@@ -333,7 +333,7 @@ private extension FeedDestination {
 
     func title(nested: Bool) -> String {
         switch self {
-        case .feed: return nested ? "Επιστροφή στη ροή" : "Αρχή ροής"
+        case .feed: return nested ? caption(nested: true) : "Feed · Αρχή ροής"
         case .world: return "Χάρτης 3D · Λεμεσός"
         case .create: return "Νέα ανάρτηση"
         case .stadium: return "Περιήγηση στο γήπεδο"
@@ -342,45 +342,134 @@ private extension FeedDestination {
     }
 }
 
+/// Report the full width of every button to ViewThatFits, including the glyph,
+/// caption in the current Dynamic Type size, spacing and padding.
+private struct DockRow: Layout {
+    private func measure(_ buttons: Subviews, available: CGFloat?) -> (FeedDockFit, CGFloat) {
+        let sizes = buttons.map { $0.sizeThatFits(.unspecified) }
+        return (FeedDockFit(natural: sizes.map(\.width), available: available), sizes.map(\.height).max() ?? 44)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (fit, height) = measure(subviews, available: proposal.width)
+        return CGSize(width: fit.span, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (fit, _) = measure(subviews, available: bounds.width)
+        var x = bounds.minX
+        for (index, button) in subviews.enumerated() {
+            let width = fit.widths[index]
+            button.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
+                         proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width
+        }
+    }
+}
+
+private struct DockBounds: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
 struct FeedDock: View {
     let destinations: [FeedDestination]
     let nested: Bool
     let choose: (FeedDestination) -> Void
+    @Environment(\.verticalSizeClass) private var vertical
+    @FocusState private var keyboardFocus: FeedDestination?
 
-    private func item(_ destination: FeedDestination) -> some View {
-        let active = destination == .feed && !nested
+    private func item(_ destination: FeedDestination, inline: Bool) -> some View {
+        let active = destination.active(nested: nested)
         let title = destination.title(nested: nested)
+        let symbol = destination.symbol(nested: nested)
+        let layout = inline ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(spacing: 3))
         return Button { choose(destination) } label: {
-            Group {
-                if destination == .create {
-                    Image(systemName: destination.symbol)
-                        .font(.system(size: 20, weight: .bold)).foregroundStyle(.black)
-                        .frame(width: 46, height: 36).background(feedAccent, in: Capsule())
-                } else {
-                    VStack(spacing: 3) {
-                        Image(systemName: active ? "house.fill" : destination.symbol).font(.system(size: 21, weight: .medium))
-                            .frame(height: 24)
-                        ViewThatFits(in: .horizontal) {
-                            Text(destination.rawValue).font(.caption2.bold()).fixedSize()
-                            Color.clear.frame(width: 0, height: 0)
+            layout {
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: destination == .create ? .bold : .medium))
+                    .foregroundStyle(destination == .create ? Color.black : active ? feedAccent : Color.white)
+                    .frame(width: 40, height: 28)
+                    .background {
+                        if destination == .create {
+                            Capsule().fill(feedAccent)
+                        } else if active {
+                            Capsule().fill(feedAccent.opacity(0.13))
+                                .overlay(Capsule().strokeBorder(feedAccent, lineWidth: 1))
                         }
                     }
+                    .accessibilityHidden(true)
+                Text(destination.caption(nested: nested)).font(.caption.bold()).fixedSize()
                     .foregroundStyle(active ? feedAccent : Color.white)
-                }
             }
-            .frame(maxWidth: .infinity, minHeight: 58)
+            .padding(4)
+            .frame(minWidth: 44, maxWidth: .infinity, minHeight: inline ? 44 : 54, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .focused($keyboardFocus, equals: destination)
         .accessibilityLabel(title)
         .accessibilityAddTraits(active ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer { Label(title, systemImage: destination.symbol) }
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+        .id(destination)
+    }
+
+    private func row(inline: Bool) -> some View {
+        DockRow {
+            ForEach(destinations, id: \.self) { destination in item(destination, inline: inline) }
+        }.padding(.bottom, 5)
+    }
+
+    // Keep an overflow cue visible without covering the labels or adding a focus stop.
+    private func indicator(_ viewport: CGSize, content: CGRect) -> some View {
+        let track = viewport.width
+        let thumb = min(track, max(24, track * track / content.width))
+        let progress = min(1, max(0, -content.minX / (content.width - track)))
+        return ZStack {
+            Capsule().fill(Color.white.opacity(0.16)).frame(width: track, height: 3)
+                .position(x: track / 2, y: viewport.height - 2)
+            Capsule().fill(feedAccent).frame(width: thumb, height: 3)
+                .position(x: thumb / 2 + progress * (track - thumb), y: viewport.height - 2)
+        }
+    }
+
+    private var scrolling: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                row(inline: false).anchorPreference(key: DockBounds.self, value: .bounds) { $0 }
+            }
+            .overlayPreferenceValue(DockBounds.self) { anchor in
+                GeometryReader { viewport in
+                    if let anchor {
+                        let frame = viewport[anchor]
+                        if frame.width > viewport.size.width, viewport.size.width > 0 {
+                            let window = FeedDockWindow(viewport: viewport.size, content: frame.size,
+                                                        nested: nested, items: destinations)
+                            indicator(viewport.size, content: frame)
+                                .onChange(of: window, initial: true) { _, _ in
+                                    if let keyboardFocus, destinations.contains(keyboardFocus) {
+                                        reader.scrollTo(keyboardFocus)
+                                    } else {
+                                        reader.scrollTo(FeedDestination.feed, anchor: .leading)
+                                    }
+                                }
+                        }
+                    }
+                }.accessibilityHidden(true).allowsHitTesting(false)
+            }
+        }
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(destinations, id: \.self) { destination in item(destination) }
+        ViewThatFits(in: .horizontal) {
+            if vertical == .compact { row(inline: true) }
+            row(inline: false)
+            scrolling
         }
-        .padding(.horizontal, 4).padding(.vertical, 2)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 4).padding(.top, 2)
         .frame(maxWidth: .infinity)
         .background(Color(white: 18 / 255).ignoresSafeArea(edges: .bottom))
     }

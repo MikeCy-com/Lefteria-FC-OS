@@ -5,6 +5,9 @@ enum FeedDestination: String {
     case feed = "Feed", world = "Χάρτης", create = "Ανάρτηση", inbox = "Μηνύματα"
     case profile = "Προφίλ", stadium = "Γήπεδο", signIn = "Σύνδεση"
 
+    func caption(nested: Bool) -> String { self == .feed && nested ? "Πίσω στη ροή" : rawValue }
+    func active(nested: Bool) -> Bool { self == .feed && !nested }
+
     static func dock(signedIn: Bool, posts: Bool, messages: Bool) -> [Self] {
         guard signedIn else { return [.feed, .stadium, .signIn] }
         var result: [Self] = [.feed, .world]
@@ -23,6 +26,29 @@ enum FeedDestination: String {
         if Channel.tabs.contains(selected) { return selected }
         return Channel.tabs.contains(previous) ? previous : .community
     }
+}
+
+/// Keep the intrinsic width of each padded label and share only the remaining space.
+struct FeedDockFit {
+    let widths: [CGFloat]
+    let span: CGFloat
+
+    init(natural: [CGFloat], available: CGFloat?) {
+        let minimums = natural.map { max(44, $0) }
+        let required = minimums.reduce(0, +)
+        let proposed = available.flatMap { $0.isFinite ? $0 : nil } ?? 0
+        span = max(required, proposed)
+        let extra = (span - required) / CGFloat(max(minimums.count, 1))
+        widths = minimums.map { $0 + extra }
+    }
+}
+
+/// The horizontal offset changes during a gesture and must never trigger a reset.
+struct FeedDockWindow: Equatable {
+    let viewport: CGSize
+    let content: CGSize
+    let nested: Bool
+    let items: [FeedDestination]
 }
 
 /// A local menu index. A query can filter explicit controls, never dispatch them.
