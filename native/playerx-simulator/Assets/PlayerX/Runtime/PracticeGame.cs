@@ -8,6 +8,8 @@ namespace PlayerX.Practice
 {
     public sealed class PracticeGame : MonoBehaviour
     {
+        [SerializeField, Tooltip("Optional reviewed PlayerX Humanoid prefab. Leave empty for the native academy squad.")]
+        private PlayerAppearance reviewedOutfield;
         private readonly Session game = new Session();
         private readonly Hud hud = new Hud();
         private readonly ShotButton shot = new ShotButton();
@@ -26,6 +28,7 @@ namespace PlayerX.Practice
         internal PlaySequence Review { get; private set; }
         internal int HudFrame { get; private set; } = -1;
         internal MatchView View => view;
+        internal PlayerAppearance ReviewedOutfield => reviewedOutfield;
         private System.Action stopCheck;
         private Lighting originalLight;
 
@@ -50,9 +53,9 @@ namespace PlayerX.Practice
         private void Awake()
         {
 #if UNITY_EDITOR
-            view = new MatchView(transform, LoadTakes?.Invoke());
+            view = new MatchView(transform, LoadTakes?.Invoke(), reviewedOutfield);
 #else
-            view = new MatchView(transform);
+            view = new MatchView(transform, reviewedOutfield: reviewedOutfield);
 #endif
             const string preference = "PlayerX.Practice.Quality";
             int stored = PlayerPrefs.GetInt(preference,0);

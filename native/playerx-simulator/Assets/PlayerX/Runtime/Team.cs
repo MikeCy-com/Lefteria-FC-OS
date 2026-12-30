@@ -12,13 +12,19 @@ namespace PlayerX.Practice
         private readonly Shader single, full;
         private static readonly int MaterialLevel = Shader.PropertyToID("_MaterialLevel");
         private readonly Athlete[] athletes = new Athlete[Pitch.Count + 1];
+        private Light avatarSun;
 
         private sealed class Athlete
         {
             public readonly Transform Root;
+            public PlayerAppearance Avatar;
+            public bool Visible { get; private set; }
+            public Transform[] Joints => Avatar ? Avatar.Motion.Bones : Bones;
+            public Transform Model => Avatar ? Avatar.transform : Root;
             private readonly float scale;
             public readonly SkinnedMeshRenderer Skin;
             public readonly Material Kit;
+            private readonly Color jersey, trim;
             public readonly Texture2D Number;
             public readonly Transform[] Bones;
             public readonly PlayerPose Pose = new PlayerPose();
@@ -86,12 +92,20 @@ namespace PlayerX.Practice
                 Portrait face = Portrait.At(slot);
                 Kit.SetVector("_Features", new Vector4(face.Centre, face.Eyes, face.HalfSpan, face.LipDistance));
                 Kit.SetVector("_Finish", new Vector4(face.Tint, face.Hair, 0, 0));
-                Kit.SetColor("_Jersey", keeper ? Tint(0x55d6fc) : attack ? Tint(0xffda28) : Tint(0xf64a65));
-                Kit.SetColor("_Trim", keeper ? Tint(0x082b44) : attack ? Tint(0x141923) : Tint(0x32182d));
                 Kit.SetColor("_Boot", slot % 2 == 0 ? Tint(0x6ee5fa) : Tint(0x273881));
                 Kit.SetFloat("_Keeper", keeper ? 1 : 0);
                 Skin.sharedMaterial = Kit;
+                jersey = keeper ? Tint(0x55d6fc) : attack ? Tint(0xffda28) : Tint(0xf64a65);
+                trim = keeper ? Tint(0x082b44) : attack ? Tint(0x141923) : Tint(0x32182d);
+                PlayerAppearance.DressAcademy(Skin, jersey, trim);
                 hair = MakeHair(slot,assets,scalp);
+            }
+
+            public void SetShader(Shader shader)
+            {
+                if (Kit.shader == shader) return;
+                Kit.shader = shader;
+                PlayerAppearance.DressAcademy(Skin, jersey, trim);
             }
 
             private MeshRenderer MakeHair(int slot, ViewAssets assets, HairMesh.Scalp scalp)
@@ -131,11 +145,22 @@ namespace PlayerX.Practice
             }
 
 #if UNITY_EDITOR
+            private readonly MaterialPropertyBlock dye = new MaterialPropertyBlock();
+
+            // Allow one 8-bit channel step after a linear/sRGB round trip.
+            private static bool SameDye(Color a,Color b) =>
+                Mathf.Abs(a.r-b.r) <= .004f && Mathf.Abs(a.g-b.g) <= .004f && Mathf.Abs(a.b-b.b) <= .004f;
+
             public void Validate(Mesh expected, bool visible, Shader shader, VisualBudget budget)
             {
                 Mesh body = Skin.sharedMesh;
                 Mesh locks = hair.GetComponent<MeshFilter>().sharedMesh;
-                if (Skin.enabled != visible || hair.enabled != visible ||
+                Skin.GetPropertyBlock(dye);
+                if (!SameDye(Kit.GetColor("_Jersey"),jersey) || !SameDye(Kit.GetColor("_Trim"),trim) ||
+                    !SameDye(dye.GetColor("_Jersey"),jersey) || !SameDye(dye.GetColor("_Trim"),trim))
+                    throw new System.InvalidOperationException("Academy kit colours changed on " + Root.name);
+                if (Visible != visible || (Avatar && !Avatar.IsVisible(visible)) ||
+                    Skin.enabled != (visible && !Avatar) || hair.enabled != (visible && !Avatar) ||
                     !Skin.gameObject.activeInHierarchy || !hair.gameObject.activeInHierarchy ||
                     !body || body != expected || body.subMeshCount != 1 || body.GetTopology(0) != MeshTopology.Triangles ||
                     body.GetIndexCount(0) != 3*VisualBudget.BodyTriangles || body.blendShapeCount != AthleteDetail.Count ||
@@ -150,7 +175,9 @@ namespace PlayerX.Practice
 
             public void Place(Vector3 position, bool visible, AthleteDetail detail)
             {
-                Skin.enabled = hair.enabled = visible;
+                Visible = visible;
+                Skin.enabled = hair.enabled = visible && !Avatar;
+                if (Avatar) Avatar.Show(visible);
                 if (!visible) return;
                 for (int k = 0; k < AthleteDetail.Count; k++)
                     Skin.SetBlendShapeWeight(k,100*detail.Weight(k));
@@ -191,9 +218,17 @@ namespace PlayerX.Practice
                     Bones[j].localRotation = Quaternion.AngleAxis(a.Z,Vector3.forward)*Quaternion.Euler(a.X,a.Y,0);
                 }
             }
+            public void Restore()
+            {
+                if (!Avatar) return;
+                Avatar.gameObject.SetActive(false);
+                Object.Destroy(Avatar.gameObject);
+                Avatar = null;
+                Skin.enabled = hair.enabled = Visible;
+            }
         }
 
-        public Team(Transform parent, ViewAssets assets, Texture grass, FootballTakes takes)
+        public Team(Transform parent, ViewAssets assets, Texture grass, FootballTakes takes, PlayerAppearance reviewedOutfield)
         {
             var model = Read("player-mesh");
             var body = Prepare(model, detail, assets);
@@ -206,6 +241,33 @@ namespace PlayerX.Practice
                 athletes[i] = new Athlete(parent,model,full,detail[Build.Profile(i)],i,assets,grass,scalp);
                 athletes[i].Pose.Takes = takes;
             }
+            if (!reviewedOutfield || !Application.isPlaying) return;
+            try
+            {
+                if (reviewedOutfield.gameObject.scene.IsValid())
+                    throw new System.InvalidOperationException("Assign a prefab asset instead of another scene player.");
+                reviewedOutfield.CheckSource();
+                for (int i = 0; i < Pitch.Count; ++i)
+                {
+                    var avatar = Object.Instantiate(reviewedOutfield, parent, false);
+                    athletes[i].Avatar = avatar;
+                    avatar.Configure(Pitch.Number(i), i >= Pitch.Attackers);
+                }
+                // The native kit and pitch implement their own lighting. Imported
+                // skinned materials need a conventional key following the same sun.
+                avatarSun = new GameObject("Humanoid key").AddComponent<Light>();
+                avatarSun.transform.SetParent(parent,false);
+                avatarSun.type = LightType.Directional;
+                avatarSun.shadows = LightShadows.Soft;
+            }
+            catch (System.Exception failure) { RestoreSquad(failure); }
+        }
+
+        private void RestoreSquad(System.Exception failure)
+        {
+            foreach (var actor in athletes) actor.Restore();
+            if (avatarSun) avatarSun.enabled = false;
+            Debug.LogWarning("PlayerX restored the academy squad. " + failure.Message);
         }
 
         public static FootballerData Read(string asset) =>
@@ -321,29 +383,50 @@ namespace PlayerX.Practice
             Shader shader = budget.Silhouette ? full : single;
             foreach (var actor in athletes)
             {
-                if (actor.Kit.shader != shader) actor.Kit.shader = shader;
+                actor.SetShader(shader);
                 actor.Kit.SetFloat(MaterialLevel,(float)budget.Mode);
             }
         }
 
 #if UNITY_EDITOR
+        internal (int count,int triangles) Imported()
+        {
+            int count = 0, triangles = 0;
+            foreach (var actor in athletes)
+            {
+                if (!actor.Visible || !actor.Avatar) continue;
+                ++count;
+                triangles += actor.Avatar.TriangleCount;
+            }
+            return (count, triangles);
+        }
+
         internal int Validate(int hidden, VisualBudget budget)
         {
             int visible = 0;
             for (int slot = 0; slot < athletes.Length; slot++)
             {
                 athletes[slot].Validate(detail[Build.Profile(slot)],slot != hidden,budget.Silhouette ? full : single,budget);
-                if (athletes[slot].Skin.enabled) visible++;
+                if (athletes[slot].Visible) visible++;
             }
             return visible;
         }
 #endif
 
-        public void Outfield(int slot, Vector3 position, Frame a, Frame b, float t, bool hidden)
+        public void Outfield(int slot, Vector3 position, Frame a, Frame b, float t, bool hidden, Vector3 ball)
         {
             var athlete = athletes[slot];
             athlete.Pose.Outfield(a, b, t, slot);
             athlete.Place(position,!hidden,hidden ? default : new AthleteDetail(a,b,t,slot));
+            if (hidden || !athlete.Avatar) return;
+            try
+            {
+                var pitch = athlete.Root.parent;
+                if (!athlete.Avatar.Motion.Sample(a,b,t,slot,athlete.Bones,pitch.TransformPoint(position),
+                    pitch.TransformPoint(ball),pitch.rotation*Quaternion.Euler(0,athlete.Pose.Yaw,0)))
+                    throw new System.InvalidOperationException("The selected Animator did not evaluate its IK Pass.");
+            }
+            catch (System.Exception failure) { RestoreSquad(failure); }
         }
 
         public void Goalkeeper(Vector3 position, KeeperPose keeper, Frame a, Frame b, float t)
@@ -356,12 +439,12 @@ namespace PlayerX.Practice
         internal void FrameDetail(Camera camera, int slot, DetailView framing)
         {
             var athlete = athletes[slot];
-            if (!athlete.Skin.enabled || athlete.Skin.sharedMesh != detail[Build.Profile(slot)])
+            if (!athlete.Visible || athlete.Skin.sharedMesh != detail[Build.Profile(slot)])
                 throw new System.InvalidOperationException("Portrait requires the visible, detailed athlete.");
             camera.orthographic = false;
             if (framing == DetailView.Hand)
             {
-                Transform wrist = athlete.Bones[7];
+                Transform wrist = athlete.Joints[7];
                 camera.fieldOfView = 29;
                 camera.transform.position = wrist.TransformPoint(.43f,-.12f,.15f);
                 camera.transform.LookAt(wrist.TransformPoint(-.019f,-.098f,-.018f));
@@ -370,11 +453,11 @@ namespace PlayerX.Practice
             if (framing == DetailView.Stride)
             {
                 camera.fieldOfView = 35;
-                camera.transform.position = athlete.Root.TransformPoint(-3.3f,1.01f,.4f);
-                camera.transform.LookAt(athlete.Root.TransformPoint(0,.94f,0));
+                camera.transform.position = athlete.Model.TransformPoint(-3.3f,1.01f,.4f);
+                camera.transform.LookAt(athlete.Model.TransformPoint(0,.94f,0));
                 return;
             }
-            Transform head = athlete.Bones[1];
+            Transform head = athlete.Joints[1];
             bool profile = framing == DetailView.Profile;
             camera.fieldOfView = profile ? 21 : 23;
             float angle = slot % 2 == 0 ? .29f : -.32f;
@@ -385,6 +468,12 @@ namespace PlayerX.Practice
 
         public void Illuminate(int keyId,Vector4 key,int airId,Vector4 air)
         {
+            if (avatarSun && avatarSun.enabled)
+            {
+                avatarSun.transform.localRotation = Quaternion.LookRotation(new Vector3(-key.x,-key.y,-key.z));
+                avatarSun.color = Color.Lerp(Color.white, new Color(1,.79f,.66f), air.y);
+                avatarSun.intensity = .85f + .3f*air.w;
+            }
             foreach (var athlete in athletes)
             {
                 athlete.Kit.SetVector(keyId,key);
@@ -398,14 +487,14 @@ namespace PlayerX.Practice
             Vector3 Project(Vector3 p) => p + ray*Mathf.Max(0,p.y);
             foreach (var athlete in athletes)
             {
-                if (!athlete.Skin.enabled) continue;
-                Vector3 At(int joint) => pitch.InverseTransformPoint(athlete.Bones[joint].position);
+                if (!athlete.Visible) continue;
+                Vector3 At(int joint) => pitch.InverseTransformPoint(athlete.Joints[joint].position);
                 Vector3 hips = At(0), neck = At(1);
-                Vector3 head = pitch.InverseTransformPoint(athlete.Bones[1].TransformPoint(0,.1f,.035f));
-                float scale = athlete.Root.localScale.x;
+                Vector3 head = pitch.InverseTransformPoint(athlete.Joints[1].TransformPoint(0,.1f,.035f));
+                float scale = athlete.Model.localScale.x;
                 // The full shader already projects the opaque core. Give it
                 // only the soft halo. Lower budgets use the moving skeleton.
-                float density = light.Air.W*(budget.Silhouette ? .10f : .45f);
+                float density = light.Air.W*(budget.Silhouette && !athlete.Avatar ? .10f : .45f);
                 void Cast(Vector3 a, Vector3 b, float width, float opacity)
                 {
                     float blur = .019f*Mathf.Max(0,a.y+b.y);
@@ -436,7 +525,7 @@ namespace PlayerX.Practice
                 }
                 for (int j = 10; j <= 13; j += 3)
                 {
-                    Vector3 sole = pitch.InverseTransformPoint(athlete.Bones[j].TransformPoint(0,-.074f,.046f));
+                    Vector3 sole = pitch.InverseTransformPoint(athlete.Joints[j].TransformPoint(0,-.074f,.046f));
                     float load = Mathf.Clamp01(1 - sole.y * 3.8f);
                     g.Contact(sole, .183f, .156f, load * .55f);
                 }

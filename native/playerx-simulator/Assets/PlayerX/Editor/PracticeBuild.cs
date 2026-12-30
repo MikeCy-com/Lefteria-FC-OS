@@ -22,8 +22,9 @@ namespace PlayerX.Editor
                 throw new BuildFailedException("Practice check cancelled");
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             var roots = scene.GetRootGameObjects();
-            if (roots.Length != 1 || !roots[0].TryGetComponent<PracticeGame>(out _))
+            if (roots.Length != 1 || !roots[0].TryGetComponent<PracticeGame>(out var game))
                 throw new BuildFailedException("Missing practice component");
+            if (game.ReviewedOutfield) HumanoidBuilder.Validate(game.ReviewedOutfield);
             VerifyResources();
         }
 

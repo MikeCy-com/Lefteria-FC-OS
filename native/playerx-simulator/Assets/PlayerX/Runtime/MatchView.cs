@@ -48,7 +48,7 @@ namespace PlayerX.Practice
         internal FootballTakes Takes { get; }
         internal MatchMotion.Layer Movement(int slot) => team.Movement(slot);
 
-        public MatchView(Transform root, FootballTakes takes = null)
+        public MatchView(Transform root, FootballTakes takes = null, PlayerAppearance reviewedOutfield = null)
         {
             Takes = takes ?? new FootballTakes(null, null, null);
             try
@@ -63,7 +63,7 @@ namespace PlayerX.Practice
                 grass.Apply(true, true);
                 material = assets.Keep(new Material(Resources.Load<Shader>("PlayerXMatch")));
                 material.SetTexture("_FieldTex", grass);
-                team = new Team(pitch, assets, grass, takes);
+                team = new Team(pitch, assets, grass, takes, reviewedOutfield);
 
                 Ground.Build(shape);
                 StaticLayer("Academy ground");
@@ -191,7 +191,7 @@ namespace PlayerX.Practice
             for (int i = 0; i < Pitch.Count; i++)
             {
                 bool hidden = firstPerson && i == Display.Controlled;
-                team.Outfield(i, positions[i], a, b, t, hidden);
+                team.Outfield(i, positions[i], a, b, t, hidden, Ball);
             }
             team.Goalkeeper(KeeperPosition, goalie, a,b,t);
             if (portrait >= 0) team.FrameDetail(lens, portrait, framing);
@@ -217,6 +217,7 @@ namespace PlayerX.Practice
         }
 
 #if UNITY_EDITOR
+        internal (int count,int triangles) Imported => team.Imported();
         internal int VerifyPlayers(bool firstPerson)
         {
             if (lens.allowMSAA != (Budget.Mode != VisualMode.Performance) ||

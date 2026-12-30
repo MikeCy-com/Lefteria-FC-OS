@@ -33,7 +33,7 @@ namespace PlayerX.Editor
             public string file, stage, camera, light, moment, source;
             public int unityFrame, tick, fromTick, toTick, actor;
             public string quality;
-            public int visiblePlayers, bodyTriangles, hairTriangles;
+            public int visiblePlayers, bodyTriangles, hairTriangles, importedPlayers, importedTriangles;
             public float blend, pitchFraction, contrast, matchWeight;
             public bool contact, preparing, mirrored;
         }
@@ -205,16 +205,22 @@ namespace PlayerX.Editor
             string file = sequence.Name + "-" + (report.samples.Count + 1).ToString("D3") + ".jpg";
             PracticeCapture.Write(archive, file, buffer.EncodeToJPG(94));
             int visible = owner.View.VerifyPlayers(sequence.Eye);
+            var imported = owner.View.Imported;
+            int native = visible-imported.count;
+            string source = sequence.Source(owner.View.Takes,applied);
+            if (imported.count != 0 && !sequence.IsKeeper && !sequence.Eye)
+                source = "Mecanim · στόχοι επαφής · " + source;
             report.samples.Add(new Sample
             {
                 quality = owner.View.Budget.Mode.ToString(), visiblePlayers = visible,
-                bodyTriangles = visible*VisualBudget.BodyTriangles, hairTriangles = visible*VisualBudget.HairTriangles,
+                bodyTriangles = native*VisualBudget.BodyTriangles, hairTriangles = native*VisualBudget.HairTriangles,
+                importedPlayers = imported.count, importedTriangles = imported.triangles,
                 file = file, stage = sequence.Name,
                 camera = sequence.FollowReceiver ? "Receiver" : sequence.IsKeeper ? "Goalkeeper" :
                          game.Watching ? "Replay" : sequence.Eye ? "First person" : "TV",
                 preparing = applied.Preparing, mirrored = applied.Mirrored,
                 light = sequence.Light.ToString(), moment = current.Event.ToString(),
-                actor = sequence.Actor, source = sequence.Source(owner.View.Takes,applied), matchWeight = applied.Weight,
+                actor = sequence.Actor, source = source, matchWeight = applied.Weight,
                 unityFrame = rendered, tick = current.Tick, fromTick = game.From.Tick, toTick = game.To.Tick,
                 blend = game.Blend, pitchFraction = scan.PitchFraction, contrast = scan.Contrast,
                 contact = game.Watching && sequence.Index == sequence.Contact

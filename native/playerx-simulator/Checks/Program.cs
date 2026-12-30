@@ -67,6 +67,7 @@ internal static partial class Program
     {
         CheckMotionImports(args);
         CheckPlaySequence();
+        CheckHumanoidMotion();
         CheckMatchMotion();
         var s = new Session();
         Check(s.Live.Tick == 0 && Pitch.Number(s.Live.Controlled) == 9 && Pitch.Count == 7 &&
