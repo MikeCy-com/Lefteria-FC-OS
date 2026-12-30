@@ -87,11 +87,12 @@ final class Learning {
             ui.text(require(item,"body"));
             String id = require(item,"id"), revision = require(item,"revision_id");
             JSONObject payload = object("content_id",id,"revision_id",revision);
+            Runnable nextLesson = external ? () -> ui.schoolLink(Route.LESSON) : () -> article(owner);
             ui.primary("Ολοκλήρωση μαθήματος",() -> {
                 if (!actor.equals(ui.role)) throw new SecurityException();
                 if (MemberActivity.SCHOOL) {
                     ui.page("Ολοκλήρωση μαθήματος");
-                    ui.button("Έλεγχος κατάστασης",()->article(owner));
+                    ui.button("Έλεγχος κατάστασης",nextLesson);
                 }
                 ui.post(complete,payload,r -> {
                     owner.verify(value(r,"organization_id"));
@@ -102,7 +103,7 @@ final class Learning {
                     ui.page("Το μάθημά μου");
                     ui.title(require(item,"title"));
                     ui.accent("Το μάθημα ολοκληρώθηκε.");
-                    ui.primary("Επόμενο μάθημα",()->article(owner));
+                    ui.primary("Επόμενο μάθημα",nextLesson);
                     if (!external) {
                         ui.returnTo(this::classes);
                         ui.button("Εβδομαδιαίο κουίζ",()->weekly(owner));
