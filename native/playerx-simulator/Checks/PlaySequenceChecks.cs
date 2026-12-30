@@ -15,7 +15,7 @@ internal static partial class Program
         int observed = 0;
         bool attribution = true, directions = true;
         int time = 0, contacts = 0, step = 0;
-        int receiverFrames = 0;
+        int receiverFrames = 0, blocks = 0;
         float clear = 10;
         double previous = -1;
         bool advancing = true, cameras = true, timing = true;
@@ -33,12 +33,12 @@ internal static partial class Program
                 if (s.IsKeeper) pose.InGoal(KeeperPose.Sample(game.From,game.To,game.Blend));
                 else pose.Outfield(game.From,game.To,game.Blend,s.Actor);
                 var motion = pose.MatchLayer;
-                if (s.IsReception)
+                if (s.FollowReceiver)
                 {
                     // Bound obstruction by the other outfield players in
                     // plan view, also covering the camera end of each ray.
                     Point Position(int i) => game.From.Position(i)*(1-game.Blend)+game.To.Position(i)*game.Blend;
-                    Point camera = Position(s.Actor)+PlaySequence.ReceiverOffset(s.Actor);
+                    Point camera = Position(s.Actor)+s.ReceiverOffset;
                     Point ball = game.From.Ball*(1-game.Blend)+game.To.Ball*game.Blend;
                     foreach (Point focus in new[] { Position(s.Actor),ball })
                     {
@@ -47,7 +47,16 @@ internal static partial class Program
                         {
                             if (i == s.Actor) continue;
                             Point relative = Position(i)-camera;
-                            Point nearest = ray.Unit*Math.Clamp(Point.Dot(relative,ray.Unit),0,ray.Length);
+                            float depth = Point.Dot(relative,ray.Unit);
+                            // The defender intercepts at the end of the return.
+                            // A nearby root beyond the ball cannot obscure it.
+                            if (s.IsTurnPass && s.Index > s.Contact && i >= Pitch.Attackers &&
+                                (Position(i)-focus).Length < 1 && depth >= ray.Length)
+                            {
+                                ++blocks;
+                                continue;
+                            }
+                            Point nearest = ray.Unit*Math.Clamp(depth,0,ray.Length);
                             clear = Math.Min(clear,(relative-nearest).Length);
                         }
                     }
@@ -79,7 +88,10 @@ internal static partial class Program
                                       s.Display.Reception.Foot == (s.Stage == 12 ? -1 : 1) &&
                                       motion.Mirrored == (s.Stage == 14) && motion.Weight > .99f;
                     if (s.IsKeeper) attribution &= !measured && s.Source(takes,motion) == "Procedural goalkeeper";
-                    if (s.Stage >= 2 && s.Stage <= 4)
+                    if (s.IsTurnPass)
+                        directions &= s.Display.TurningRelease && s.Actor == s.Display.Controlled &&
+                                      Pitch.Number(s.Actor) == 7 && s.Display.TurnTouch.Length > .55f;
+                    if ((s.Stage >= 2 && s.Stage <= 4) || s.IsTurnPass)
                     {
                         // Feed the same base samples through the private path.
                         // Only the stock path should add the match shoulders.
@@ -100,11 +112,12 @@ internal static partial class Program
             }
             counts[s.Stage]++;
         }
-        Check(s.Done && string.Join(",",counts) == "1,1,22,22,34,43,31,31,31,31,43,55,37,37,37,58,58" &&
-              captures == PlaySequence.ImageCount, "Play check covers seventeen views with 572 captures");
-        Check(advancing && contacts == 15 && timing && contacts == PlaySequence.ReplayCount, "replays advance at 60 samples per second through fifteen marked actions");
-        Check(receiverFrames == 111 && clear > 1,$"receiver and ball sightlines clear other outfield roots by {clear:F3} m");
-        Check(observed == (32767 << 2) && directions, "all fifteen sequences reach the correct actors and mark controls and braking turns");
+        Check(s.Done && string.Join(",",counts) == "1,1,22,22,34,43,31,31,31,31,43,55,37,37,37,58,58,31" &&
+              captures == PlaySequence.ImageCount, "Play check covers eighteen views with 603 captures");
+        Check(advancing && contacts == 16 && timing && contacts == PlaySequence.ReplayCount, "replays advance at 60 samples per second through sixteen marked actions");
+        Check(receiverFrames == 142 && clear > 1 && blocks > 0,
+              $"receiver and ball sightlines clear by {clear:F3} m with the intercepting defender beyond the ball");
+        Check(observed == (1 << PlaySequence.SceneCount)-4 && directions, "all sixteen replays mark the correct players, controls, braking turns and return pass");
         Check(attribution, "review sources follow the applied pose and stop crediting match channels at keeper contact");
         Check(releases, "match arms and trunk respect private overrides and preserve all six leg rotations at release");
         Check(cameras && time == 61, "60 timing intervals separate from replay captures");

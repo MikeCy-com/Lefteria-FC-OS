@@ -166,6 +166,11 @@ namespace PlayerX.Practice
             return new Layer(primary,Sample.Blend(cycle,cut,fraction),weight);
         }
 
+        // Both event markers align to sample 14. Use the outside ankle's
+        // measured fore-aft reach at that marker, independent of render time.
+        internal static float PlantReach(int turnSide) =>
+            .001f * (turnSide < 0 ? PivotLeft[14].Right : PivotRight[14].Left).Forward;
+
         // The reference braking window is centred on sample fourteen.
         // Fit the incoming half to the observed deceleration. The exit
         // plays for eleven ticks regardless of the initial running speed.

@@ -53,10 +53,25 @@ float3 skinLight(float3 colour, float3 n, float3 eye, float ao, float oil, float
     return (colour * (sky+bounce+direct+indirect) + shine) * ao;
 }
 
+// Gradient of a scalar carried by the deforming mesh, in world metres.
+// The camera position is constant across the quad. Negating the unnormalised
+// view derivatives gives the two world-space surface tangents. Mirrored
+// triangles retain their sign, and edge-on triangles fade out safely.
+float3 surfaceGradient(float3 n, float3 viewDir, float value)
+{
+    float3 dx = -ddx(viewDir);
+    float3 dy = -ddy(viewDir);
+    float3 u = cross(dy,n);
+    float3 v = cross(n,dx);
+    float area = dot(dx,u);
+    float bound = max(1e-18, .0025 * dot(dx,dx) * dot(dy,dy));
+    return (ddx(value)*u + ddy(value)*v) * (area/max(area*area,bound));
+}
+
 // The atlas follows the iris, the eyelid stays fixed on the face. Build
 // a shallow cornea in the local eye plane for the two stadium reflections.
 // The detailed head already supplies the coordinates, no extra sampler.
-float3 corneaLight(float2 location, float2 gaze, float3 n, float3 eye, float3 fill,
+float3 corneaLight(float2 location, float2 gaze, float3 n, float3 right, float3 eye, float3 fill,
                    float blink, float closed, float focus, float resolved)
 {
     float across = abs(location.x)-1.0;
@@ -65,8 +80,6 @@ float3 corneaLight(float2 location, float2 gaze, float3 n, float3 eye, float3 fi
     float visible = (1.0-smoothstep(aperture,aperture+.014,abs(location.y))) *
                     opening * (1.0-closed) * (1.0-smoothstep(.64,.97,blink)) * resolved;
     if (visible <= .001) return float3(0,0,0);
-    float3 right = float3(-n.z,0,n.x);
-    right *= rsqrt(max(.001,dot(right,right)));
     float3 up = cross(right,n);
     float2 dome = float2((gaze.x-sign(location.x))*2.45,-gaze.y*5.6);
     float3 surface = normalize(n + right*dome.x + up*dome.y);
@@ -128,10 +141,15 @@ float3 portraitColour(float2 location, float2 gaze, float coverage, float3 norma
     float fine = saturate(1.0-length(fwidth(grainUV))*.57);
     float grain = sin(grainUV.x+2.7*sin(grainUV.y)) * sin(grainUV.y+.65*grainUV.x);
     pigment *= 1.0 + .029 * grain * fine * blend;
-    // Vary the reflected light with the same filtered grain as the
-    // pigment. Keep the lip opening and the wet eye surface smooth.
+    // The local eye axis follows head roll as well as yaw. Use the fixed
+    // face registration, independent of the moving iris and skin relief.
+    float3 eyeNormal = n;
+    float3 right = surfaceGradient(n,viewDir,location.x);
+    right *= rsqrt(max(.001,dot(right,right)));
     float relief = fine*blend*(1.0-lid)*(1.0-cavity);
-    n = normalize(n + relief*.038*float3(grain,sin(grainUV.y-grainUV.x),0));
+    float3 pores = surfaceGradient(n,viewDir,grain)*.000010;
+    pores *= rsqrt(max(1.0,dot(pores,pores)*156.25));
+    n = normalize(n - relief*pores);
     float occlusion = (.72+.28*neck) * (1.0-.27*hairline) * (1.0-.069*brow);
     occlusion *= 1.0 - resolved*hollow*(.04+.095*saturate(key.y)+.035*expression.y);
     float ears = smoothstep(1.91,2.13,span)*(1.0-smoothstep(.4,.96,abs(location.y-.13)));
@@ -143,7 +161,7 @@ float3 portraitColour(float2 location, float2 gaze, float coverage, float3 norma
     float sheen = pow(reflection,16.0)*wet;
     float3 reflected = pigment * (.109*bounced) + float3(.054,.061,.071)*sheen;
     return skinLight(pigment,n,eye,occlusion,wet,ears) + reflected*occlusion*blend
-           + corneaLight(location,gaze,n,eye,fill,blink,closed,expression.y,resolved);
+           + corneaLight(location,gaze,eyeNormal,right,eye,fill,blink,closed,expression.y,resolved);
 }
 
 // Close hands store the facing of the back of the hand and the transverse
@@ -210,12 +228,20 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
         float piping = 1.0 - smoothstep(.013,.029,band);
         float freedom = 1.0 - smoothstep(1.12,1.385,height);
         float sway = (3.0*drape.x + 2.2*drape.z + panel.y*drape.y*17.0) * freedom;
-        float ripple = sin(height * 94.0 + 1.87 * sin(panel.x * 24.0 + height * 8.0) + panel.y * 13.0 + sway);
+        // The same fold that darkens the knit also bends the highlight.
+        // Fade before the ripple becomes finer than the projected pixel.
+        float phase = height * 94.0 + 1.87 * sin(panel.x * 24.0 + height * 8.0) + panel.y * 13.0 + sway;
+        float resolved = 1.0 - smoothstep(.72,2.7,fwidth(phase));
+        float wave = sin(phase);
+        float3 ridge = surfaceGradient(n,viewDir,wave) * (.00047 + .00092*freedom);
+        ridge *= rsqrt(max(1.0,dot(ridge,ridge)*25.0));
+        n = normalize(n - resolved*ridge);
+        float ripple = wave*resolved;
         float weave = sin(uv.x * 864.0) * sin(uv.y * 1054.0);
-        float filterWidth = length(fwidth(uv)) * 118.0;
+        float filterWidth = length(fwidth(uv) * float2(864.0,1054.0)) * .37;
         float fibre = .032 * weave * saturate(1.0 - filterWidth);
         float fold = ripple * (.029 + freedom*(.036+.069*abs(drape.z))) -
-                     .076*freedom*drape.y*pow(.5+.5*ripple,5.0);
+                     .076*freedom*drape.y*resolved*pow(.5+.5*ripple,5.0);
         if (slot < 3.5)
         {
             float side = abs(panel.x);

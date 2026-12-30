@@ -99,7 +99,7 @@ namespace PlayerX.Practice
                     var session = Review.Game;
                     view.Conditions = Review.Light;
                     view.Draw(session, Review.Eye, session.CameraYaw, session.Watching, keeperReview:Review.IsKeeper,
-                              receiverReview:Review.IsReception ? Review.Actor : -1);
+                              receiverReview:Review.FollowReceiver ? Review.Actor : -1, receiverOffset:Review.ReceiverOffset);
                 }
                 catch { stopCheck(); throw; }
                 return;

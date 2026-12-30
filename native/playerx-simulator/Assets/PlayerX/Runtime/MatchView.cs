@@ -110,7 +110,8 @@ namespace PlayerX.Practice
         private static Vector3 World(Point p) => new Vector3(p.X, 0, -p.Y);
 
         public void Draw(Session game, bool firstPerson, float yaw, bool closeReplay = false, int portrait = -1,
-                         DetailView framing = DetailView.Head, bool keeperReview = false, int receiverReview = -1)
+                         DetailView framing = DetailView.Head, bool keeperReview = false, int receiverReview = -1,
+                         Point receiverOffset = default)
         {
             if (portrait >= 0 && (portrait > Pitch.Count || firstPerson || closeReplay))
                 throw new System.ArgumentException("Use a visible subject in a dedicated camera check.");
@@ -159,7 +160,7 @@ namespace PlayerX.Practice
                 // Look across the passing lane. Never jump between players
                 // when ownership changes at the centre of the review.
                 Vector3 target = positions[receiverReview] + Vector3.up*.90f;
-                lens.transform.position = target + World(PlaySequence.ReceiverOffset(receiverReview)) + Vector3.up*.80f;
+                lens.transform.position = target + World(receiverOffset) + Vector3.up*.80f;
                 lens.fieldOfView = 38;
                 lens.transform.LookAt(target);
             }

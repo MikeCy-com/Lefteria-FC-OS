@@ -32,7 +32,7 @@ namespace PlayerX.Editor
         public static FootballBvh Read(string text, Moment action, int impact, bool left)
         {
             Require(!string.IsNullOrEmpty(text) && text.Length <= Limit, "Expected a BVH up to 16 MiB.");
-            var rig = new Rig(text, impact);
+            var rig = new Rig(text, impact, left);
             var result = new FootballBvh { action = action, impact = impact, mirrored = left, hz = rig.Hz,
                 id = Guid.NewGuid().ToString("N"), targets = new float[Width * Count] };
             result.Reduce(rig);
@@ -56,6 +56,7 @@ namespace PlayerX.Editor
             private int cursor, channels;
             public readonly float Hz;
             public readonly float Scale;
+            public readonly float SupportDrift;
 
             private string Next()
             {
@@ -158,7 +159,7 @@ namespace PlayerX.Editor
                 return world;
             }
 
-            public Rig(string text, int impact)
+            public Rig(string text, int impact, bool left)
             {
                 int motion = text.IndexOf("MOTION", StringComparison.Ordinal);
                 Require(motion > 0 && motion < 131072, "Missing MOTION or oversized hierarchy.");
@@ -190,6 +191,11 @@ namespace PlayerX.Editor
                 Require(Hz >= 59.9f && Hz <= 240.1f, "Expected 60–240 Hz capture.");
                 Require(impact >= .2f * Hz - .05f && impact + .3f * Hz <= count - 1 + .05f,
                     "Contact needs 200 ms before and 300 ms after it.");
+                // Check the planted ankle at the source rate. At 240 Hz a
+                // slip and return can fit entirely between retained samples.
+                int support = Find(left ? "RightFoot" : "LeftFoot");
+                int window = (int)MathF.Floor(.05f * Hz + .001f);
+                Vector3 anchor = default;
                 var row = new float[channels];
                 Vector3[] previous = null;
                 int next = 0;
@@ -201,8 +207,17 @@ namespace PlayerX.Editor
                     string[] parts = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
                     Require(parts.Length == channels, "Incomplete BVH frame " + n);
                     for (int j = 0; j < channels; j++) row[j] = Number(parts[j]);
-                    if (next == Count || n < At() - 1) continue;
+                    bool checkSupport = Math.Abs(n-impact) <= window;
+                    bool resample = next < Count && n >= At()-1;
+                    if (!checkSupport && !resample) continue;
                     var current = Positions(row);
+                    if (checkSupport)
+                    {
+                        if (n == impact-window) anchor = current[support];
+                        float drift = Vector3.Distance(anchor,current[support]) * Scale;
+                        SupportDrift = MathF.Max(SupportDrift, drift);
+                    }
+                    if (!resample) continue;
                     if (n >= At())
                     {
                         var sample = frames[next] = new Vector3[bones.Count];
@@ -231,6 +246,8 @@ namespace PlayerX.Editor
             float plant = Vector3.Distance(Foot(Impact-2, support), Foot(Impact+2, support));
             Require(travel > .15f && travel < 2.8f && plant < MathF.Min(.16f, travel * .45f),
                 "Check the selected foot, support foot and contact frame.");
+            Require(rig.SupportDrift < MathF.Min(.16f, travel * .45f),
+                "The support foot moved too far near contact. Check for tracking gaps or a sliding plant.");
             forward /= travel;
             var right = Vector3.Cross(forward, Vector3.UnitY);
             if (Vector3.Dot(right, rig.At(Impact, strike + "Arm") - rig.At(Impact, support + "Arm")) < 0) right = -right;

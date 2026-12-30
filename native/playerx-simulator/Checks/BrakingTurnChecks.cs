@@ -13,6 +13,7 @@ internal static partial class Program
         var feet = new Vector3[2];
         float nearest = 10, floor = 10;
         int pivots = 0;
+        float drift = 0, gap = 0;
         foreach (int side in new[] { -1, 1 })
         foreach (float lateral in new[] { .01f, .55f, 1f })
         {
@@ -21,6 +22,7 @@ internal static partial class Program
             var reverse = new Controls(new Point(-1,lateral*side),true);
             Frame entry = game.Live;
             Frame plant = null;
+            Vector3 planted = default;
             for (int step=1; step<=19; ++step)
             {
                 Run(game,1,reverse);
@@ -35,6 +37,15 @@ internal static partial class Program
                     Point root = a.Position(0)*(1-t) + b.Position(0)*t;
                     Point xy = a.Ball*(1-t) + b.Ball*t;
                     var ball = new Vector3(xy.X,a.Height*(1-t)+b.Height*t,-xy.Y);
+                    // Half a tick either side of the measured weight transfer.
+                    int instant = (step-1-b.Pivot.PlantTick)*12+sub;
+                    if (Math.Abs(instant) <= 6)
+                    {
+                        Vector3 stud = Stud(pose,0,side > 0 ? 8 : 11,root);
+                        if (instant == -6) planted = stud;
+                        drift = Math.Max(drift,Vector3.Distance(stud,planted));
+                        gap = Math.Max(gap,Math.Abs(stud.Y));
+                    }
                     for (int leg=0; leg<2; ++leg)
                     {
                         var matrix = BootMatrix(pose,0,leg==0 ? 8 : 11,root);
@@ -52,7 +63,9 @@ internal static partial class Program
                 throw new Exception("Expected deceleration and a running exit");
             pose.Outfield(plant,plant,0,0);
             var expected = side < 0 ? MatchMotion.Move.PivotLeft : MatchMotion.Move.PivotRight;
-            if (pose.MatchLayer.Action != expected || pose.MatchLayer.Weight < .999f || pose.Drop < .04f)
+            float marker = pose.MatchLayer.Target.Side(-side).Forward*.001f;
+            if (pose.MatchLayer.Action != expected || pose.MatchLayer.Weight < .999f ||
+                pose.Drop < .04f || marker != MatchMotion.PlantReach(side))
                 throw new Exception("Missing measured pivot or loaded stance");
             probe.Outfield(plant,plant,0,1);
             if (probe.MatchLayer.Action != MatchMotion.Move.None) throw new Exception("Turn leaked to teammate");
@@ -67,6 +80,9 @@ internal static partial class Program
         }
         Check(pivots == 6 && nearest >= Pitch.Radius-.002f && floor >= -.001f,
               $"six measured braking turns replay both ways, 240 Hz nearest {nearest:F5} m, floor {floor:F5} m");
+
+        Check(drift < .002f && gap < .001f,
+              $"outside stud through 50 ms of braking, drift {drift*1000:F3} mm, height {gap*1000:F3} mm");
 
         // Check real display intervals too. A continuous curve can still
         // put nearly an entire reversal into the fifth post-receipt tick.
@@ -148,9 +164,94 @@ internal static partial class Program
     {
         var pose = new PlayerPose();
         float peak = 0, nearest = 10, farthest = 0;
-        var ankles = new Vector3[2];
         float travel = 0;
+        const int parts = 60; // 1,200 samples per second
+        int[] spans = { 40,20,10 };
+        var peaks = new float[spans.Length];
+        var path = new Vector3[2,7*parts+1];
         int releases = 0;
+        float floor = 10;
+        var game = new Session();
+        var recorded = new PlayerPose();
+        Kick[] actions = { Kick.Shot,Kick.Pass,Kick.Cross };
+
+        bool Release(int run, int lane, Kick incoming, int number, int delay, int wait, Point direction, bool cut, Kick kick)
+        {
+            game.Reset();
+            if (game.Live.TurningRelease || game.Live.TurnTouch.Length != 0)
+                throw new Exception("Reset retained the launch point");
+            game.Advance(0,default); // release held controls after reset
+            Run(game,run,new Controls(new Point(1,lane),true));
+            Frame arrival = KickAndWait(game,incoming,number);
+            if (arrival.Event != Moment.Received) return false;
+            int slot = arrival.Controlled;
+            for (int i=0; i<delay; ++i)
+                Run(game,1,new Controls(i<wait ? default : direction,true,cut:cut && i==wait));
+            if (game.Live.ExitSlot != slot || !game.Live.CanKick) return false;
+            int launch = game.Live.Tick+1;
+            pose.Outfield(game.Live,game.Live,0,slot);
+            float previous = pose.Yaw, closest = 10, impact = 10;
+            for (int leg=0; leg<2; ++leg)
+                path[leg,0] = BootMatrix(pose,slot,leg==0 ? 8 : 11,game.Live.Position(slot)).Translation;
+            for (int step=0; step<7 && !game.Live.Finished; ++step)
+            {
+                var a = game.Live;
+                Run(game,1,step==0 ? new Controls(default,action:kick,receiver:9) : default);
+                var b = game.Live;
+                if (step==0 && !b.TurningRelease) throw new Exception("Lost release on turn");
+                for (int sub=1; sub<=parts; ++sub)
+                {
+                    float t = sub/(float)parts;
+                    pose.Outfield(a,b,t,slot);
+                    if (step==1 && sub==parts/2) recorded.Outfield(a,b,t,slot);
+                    if (sub%(parts/6)==0)
+                    {
+                        peak = Math.Max(peak,MathF.Abs((pose.Yaw-previous+540)%360-180));
+                        previous = pose.Yaw;
+                    }
+                    Point root = a.Position(slot)*(1-t) + b.Position(slot)*t;
+                    Point xy = a.Ball*(1-t) + b.Ball*t;
+                    var ball = new Vector3(xy.X,a.Height*(1-t)+b.Height*t,-xy.Y);
+                    for (int leg=0; leg<2; ++leg)
+                    {
+                        var matrix = BootMatrix(pose,slot,leg==0 ? 8 : 11,root);
+                        int index = step*parts+sub;
+                        travel = Math.Max(travel,Vector3.Distance(path[leg,index-1],matrix.Translation));
+                        path[leg,index] = matrix.Translation;
+                        // All display phases, starting with the instant of impact.
+                        for (int h=0; h<spans.Length; ++h)
+                            if (index >= parts+spans[h])
+                                peaks[h] = Math.Max(peaks[h],Vector3.Distance(path[leg,index-spans[h]],matrix.Translation));
+                        foreach (var vertex in leg==0 ? left : right)
+                        {
+                            Vector3 world = Vector3.Transform(vertex,matrix);
+                            floor = Math.Min(floor,world.Y);
+                            float d = Vector3.Distance(world,ball);
+                            closest = Math.Min(closest,d);
+                            if (step==0 && sub==parts) impact = Math.Min(impact,d);
+                        }
+                    }
+                }
+            }
+            if (!(closest >= Pitch.Radius-.002f && impact <= Pitch.Radius+.016f))
+                throw new Exception($"Run {run},{lane}, {incoming} #{number}, wait {wait}/{delay}, " +
+                    $"move {direction.X},{direction.Y}, cut {cut}, {kick}, closest {closest}, impact {impact}");
+
+            // Seek back after the outgoing flight. The local ball position
+            // at release must survive independently of the current bearing.
+            game.ToggleReplay();
+            for (int i=0; i<launch; ++i) game.Advance(Pitch.Step*2,default);
+            game.Advance(Pitch.Step,default);
+            pose.Outfield(game.From,game.To,game.Blend,slot);
+            if (game.From.Tick != launch || pose.Yaw != recorded.Yaw || pose.Drop != recorded.Drop ||
+                !System.Linq.Enumerable.SequenceEqual(pose.Local,recorded.Local))
+                throw new Exception("Delayed release changed when replayed");
+            farthest = Math.Max(farthest,impact);
+            nearest = Math.Min(nearest,closest);
+            ++releases;
+            return true;
+        }
+
         foreach (var (run, lane, incoming, number, delay, wait, direction, cut) in new[] {
             (18,1,Kick.Pass,11,5,0,new Point(0,1),false),
             (12,1,Kick.Pass,11,5,0,new Point(1,1),false),
@@ -164,60 +265,42 @@ internal static partial class Program
             (18,-1,Kick.Pass,7,9,0,new Point(1,0),false),
             (20,0,Kick.Pass,10,5,0,new Point(0,-1),false),
             (12,1,Kick.Cross,11,9,0,new Point(0,1),true) })
-        foreach (Kick kick in new[] { Kick.Shot,Kick.Pass,Kick.Cross })
-        {
-            var game = new Session();
-            Run(game,run,new Controls(new Point(1,lane),true));
-            int slot = KickAndWait(game,incoming,number).Controlled;
-            for (int i=0; i<delay; ++i)
-                Run(game,1,new Controls(i<wait ? default : direction,true,cut:cut && i==wait));
-            if (game.Live.ExitSlot != slot || !game.Live.CanKick) throw new Exception("Missing delayed turn");
-            pose.Outfield(game.Live,game.Live,0,slot);
-            float previous = pose.Yaw, closest = 10, impact = 10;
-            for (int leg=0; leg<2; ++leg)
-                ankles[leg] = BootMatrix(pose,slot,leg==0 ? 8 : 11,game.Live.Position(slot)).Translation;
-            for (int step=0; step<7 && !game.Live.Finished; ++step)
-            {
-                var a = game.Live;
-                Run(game,1,step==0 ? new Controls(default,action:kick,receiver:9) : default);
-                var b = game.Live;
-                if (step==0 && !b.TurningRelease) throw new Exception("Lost release on turn");
-                int parts = step<4 ? 60 : 6;
-                for (int sub=1; sub<=parts; ++sub)
-                {
-                    float t = sub/(float)parts;
-                    pose.Outfield(a,b,t,slot);
-                    if (sub%(parts/6)==0)
-                    {
-                        peak = Math.Max(peak,MathF.Abs((pose.Yaw-previous+540)%360-180));
-                        previous = pose.Yaw;
-                    }
-                    if (step>=4) continue;
-                    Point root = a.Position(slot)*(1-t) + b.Position(slot)*t;
-                    Point xy = a.Ball*(1-t) + b.Ball*t;
-                    var ball = new Vector3(xy.X,a.Height*(1-t)+b.Height*t,-xy.Y);
-                    for (int leg=0; leg<2; ++leg)
-                    {
-                        var matrix = BootMatrix(pose,slot,leg==0 ? 8 : 11,root);
-                        travel = Math.Max(travel,Vector3.Distance(ankles[leg],matrix.Translation));
-                        ankles[leg] = matrix.Translation;
-                        foreach (var vertex in leg==0 ? left : right)
-                        {
-                            float d = Vector3.Distance(Vector3.Transform(vertex,matrix),ball);
-                            closest = Math.Min(closest,d);
-                            if (step==0 && sub==parts) impact = Math.Min(impact,d);
-                        }
-                    }
-                }
-            }
-            if (closest < Pitch.Radius-.002f || impact > Pitch.Radius+.016f)
-                throw new Exception($"Turn {incoming} #{number} after {delay} into {kick}, closest {closest}, impact {impact}");
-            farthest = Math.Max(farthest,impact);
-            nearest = Math.Min(nearest,closest);
-            ++releases;
-        }
+        foreach (Kick kick in actions)
+            if (!Release(run,lane,incoming,number,delay,wait,direction,cut,kick))
+                throw new Exception("Missing delayed turn fixture");
+
         Check(releases==36 && peak<=6, $"36 delayed turn releases, peak yaw {peak:F2} degrees at 120 Hz, " +
               $"1200 Hz nearest {nearest:F5} m, impact up to {farthest:F5} m");
-        Check(travel < .1f,$"delayed releases at 1200 Hz, largest ankle step {travel*1000:F1} mm");
+        float[] limits = { .70f,.51f,.31f };
+        for (int h=0; h<spans.Length; ++h)
+            Check(peaks[h] < limits[h],
+                  $"turn follow-through at {1200/spans[h]} Hz, largest ankle step {1000*peaks[h]:F1} mm");
+        Check(travel < .035f && floor >= -.001f,
+              $"delayed releases at 1200 Hz, largest ankle step {travel*1000:F1} mm, floor {floor:F5} m");
+
+        // Vary the approach, wait and direction independently. Include only
+        // real receptions where a turn is still active when the kick starts.
+        // Seed 302 also covers a feint after 19 diagonal ticks, return to #7
+        // and a one-tick pause before cutting across the planted left leg.
+        var tests = new Random(302);
+        releases = 0;
+        nearest = floor = 10;
+        farthest = travel = peak = 0;
+        for (int i=0; i<2200; ++i)
+        {
+            int run = tests.Next(6,21), lane = tests.Next(-1,2);
+            int delay = tests.Next(5,10), wait = tests.Next(3);
+            Kick incoming = tests.Next(2)==0 ? Kick.Pass : Kick.Cross;
+            int number = Pitch.Number(tests.Next(1,4));
+            Point direction = new Point(tests.Next(-1,2),tests.Next(-1,2));
+            bool cut = tests.Next(3)==0;
+            if (direction.Length == 0) continue;
+            foreach (Kick kick in actions)
+                if (!Release(run,lane,incoming,number,delay,wait,direction,cut,kick)) break;
+        }
+        Check(releases==1278 && peak<=6 && floor>=-.001f && travel<.041f,
+              $"{releases} varied turn releases replay at 25 ms after launch, 1200 Hz sweep, " +
+              $"nearest {nearest:F5} m, impact up to {farthest:F5} m, floor {floor:F5} m, " +
+              $"peak yaw {peak:F2} degrees at 120 Hz, largest ankle step {travel*1000:F1} mm");
     }
 }

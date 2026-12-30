@@ -22,6 +22,7 @@ namespace PlayerX.Simulation
             f.Pivot = default;
             f.ReleaseFacing = default;
             f.TurningRelease = false;
+            f.TurnTouch = default;
             f.KeeperVelocity = 0;
             f.Tackler = -1;
             f.Net = default;

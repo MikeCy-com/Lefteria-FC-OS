@@ -190,6 +190,8 @@ namespace PlayerX.Editor
             if (expected != MatchMotion.Move.None)
             {
                 observed |= applied.Action == expected && applied.Weight >= .5f &&
+                            (!sequence.IsTurnPass || (sequence.Index == sequence.Contact &&
+                             current.TurningRelease && current.Controlled == sequence.Actor)) &&
                             (!sequence.IsPivot || (sequence.Index == sequence.Contact &&
                              current.Pivot.Tick == current.Pivot.PlantTick && current.Pivot.Slot == sequence.Actor)) &&
                             (!sequence.IsReception || (sequence.Index == sequence.Contact && !applied.Preparing &&
@@ -203,7 +205,7 @@ namespace PlayerX.Editor
             report.samples.Add(new Sample
             {
                 file = file, stage = sequence.Name,
-                camera = sequence.IsReception ? "Receiver" : sequence.IsKeeper ? "Goalkeeper" :
+                camera = sequence.FollowReceiver ? "Receiver" : sequence.IsKeeper ? "Goalkeeper" :
                          game.Watching ? "Replay" : sequence.Eye ? "First person" : "TV",
                 preparing = applied.Preparing, mirrored = applied.Mirrored,
                 light = sequence.Light.ToString(), moment = current.Event.ToString(),

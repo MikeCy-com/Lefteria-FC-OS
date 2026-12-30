@@ -79,7 +79,8 @@ Shader "PlayerX/Athlete"
                 float2 uv : TEXCOORD0;
                 float2 surface : TEXCOORD1;
                 half3 normal : TEXCOORD2;
-                half3 view : TEXCOORD3;
+                // Preserve length for world-space surface derivatives in the pixel shader.
+                float3 view : TEXCOORD3;
                 float2 panel : TEXCOORD4;
                 float2 field : TEXCOORD5;
             };
@@ -92,7 +93,7 @@ Shader "PlayerX/Athlete"
                 o.panel = panel;
                 o.field = mul(unity_ObjectToWorld,vertex).xz;
                 o.normal = UnityObjectToWorldNormal(normal);
-                o.view = normalize(WorldSpaceViewDir(vertex));
+                o.view = WorldSpaceViewDir(vertex);
                 return o;
             }
             fixed4 frag(Varyings i) : SV_Target

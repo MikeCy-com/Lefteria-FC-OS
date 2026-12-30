@@ -93,6 +93,19 @@ namespace PlayerX.Simulation
         {
             KitMotion.Record(previous,current);
             current.Pivot = BrakingTurn.Observe(previous,current,input);
+            // The ball can cross both legs on the following tick. Retain
+            // the launch point in the original facing basis for replay.
+            current.TurnTouch = default;
+            if (current.TurningRelease)
+            {
+                if (current.Tick == current.EventTick)
+                {
+                    Point f = current.ReleaseFacing;
+                    Point ball = current.Ball - current.Position(current.Controlled);
+                    current.TurnTouch = new Point(Point.Dot(ball,new Point(-f.Y,f.X)),Point.Dot(ball,f));
+                }
+                else current.TurnTouch = previous.TurnTouch;
+            }
             (current.ExitSlot,current.ExitFacing) = Reception.Exit(previous,current);
             current.KeeperVelocity = (current.Keeper.Y - previous.Keeper.Y) / Pitch.Step;
             bool released = current.Tick == current.EventTick &&

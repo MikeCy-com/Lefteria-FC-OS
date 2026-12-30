@@ -91,6 +91,28 @@ namespace PlayerX.Practice
             return take.Slot == slot && take.Plant > 0 ? take.Facing : frame.Heading(slot);
         }
 
+        // Pin one stud in pitch space, not the entire boot. Let the ankle
+        // rotate around it as the pelvis turns. Reconstruct the anchor from
+        // the adjacent recorded samples so seeking needs no previous pose.
+        private static float PinnedStud(Frame a, Frame b, float t, int slot, int side, float scale,
+                                        Point right, Point forward, out Point ankle)
+        {
+            ankle = default;
+            bool Centre(Frame frame) => frame.Pivot.Side == -side && frame.Pivot.Slot == slot &&
+                                        frame.Pivot.Tick == frame.Pivot.PlantTick;
+            Frame plant = Centre(a) ? a : Centre(b) ? b : null;
+            if (plant == null) return 0;
+            float distance = a == b ? 0 : plant == a ? t : 1-t;
+            if (distance >= 1) return 0;
+            Point axis = plant.Heading(slot);
+            const float stud = .046f;
+            Point pin = axis * (MatchMotion.PlantReach(-side)+stud) + new Point(-axis.Y,axis.X) * (side*.17f);
+            Point root = a.Position(slot)*(1-t) + b.Position(slot)*t;
+            pin += (plant.Position(slot)-root)*(1/scale);
+            ankle = new Point(Point.Dot(right,pin)-side*.101f,Point.Dot(forward,pin)-stud);
+            return Ease(Sat(2*(1-distance)));
+        }
+
         public void Outfield(Frame a, Frame b, float t, int slot)
         {
             Bank = 0;
@@ -207,14 +229,7 @@ namespace PlayerX.Practice
             // Sink into the plant and meet it closer to the front of the boot.
             float turnHit = turnKick ? Ease(Sat(1-MathF.Abs(age))) : 0;
             float stretch = turnHit*Ease(Sat((ball.Length/stature-.48f)/.11f));
-            Point launch = default;
-            if (turnHit > 0)
-            {
-                var frame = b.Tick == delivery.EventTick ? b : a;
-                Point touchAtLaunch = (frame.Ball-frame.Position(slot))*(1/stature);
-                Point aim = frame.ReleaseFacing;
-                launch = new Point(Point.Dot(touchAtLaunch,new Point(-aim.Y,aim.X)),Point.Dot(touchAtLaunch,aim));
-            }
+            Point launch = turnKick ? delivery.TurnTouch * (1/stature) : default;
             float carrying = Mix(a.Controlled == slot && a.CanKick ? 1 : 0,
                                  b.Controlled == slot && b.CanKick ? 1 : 0, t);
             float firstTurn = Mix(a.Controlled == slot && a.Event == Moment.Received ? 1 : 0,
@@ -276,7 +291,7 @@ namespace PlayerX.Practice
             // Flex the knees under the hips while the outside boot
             // supports the change of direction, then rise into the exit.
             Drop += .038f*brakeLoad + .024f*unwind;
-            float holdBack = immediate && passing ? Ease(Sat(age+1))*(1-Ease(Sat((age-1.6f)/1.8f))) : 0;
+            float holdBack = immediate && (passing || turnKick) ? Ease(Sat(age+1))*(1-Ease(Sat((age-1.6f)/1.8f))) : 0;
             Drop = Mix(Drop,MathF.Max(.096f,Drop),holdBack);
             float extend = MathF.Max(stretch,turnHit*Ease(Sat((MathF.Abs(launch.X)-.08f)/.1f)));
             Drop += extend*MathF.Max(0,.154f-Drop);
@@ -405,6 +420,28 @@ namespace PlayerX.Practice
                     height = Mix(height,trap ? .018f + Math.Clamp(limb.Lift*.00022f,0,.028f) : 0,settle);
                     toe = Mix(toe,0,settle);
                 }
+                // Approach and leave the plant with the measured outside leg.
+                // Reduce the running stride before constraining the sole.
+                Point planted = default;
+                float pin = 0;
+                bool outside = side < 0 ? pivotCue.Action == MatchMotion.Move.PivotRight :
+                                          pivotCue.Action == MatchMotion.Move.PivotLeft;
+                float braceFoot = 0;
+                if (outside)
+                {
+                    braceFoot = Ease(Sat((brakeLoad-.45f)*2));
+                    var leg = pivotCue.Target.Side(side);
+                    z = Mix(z,Math.Clamp(.001f*leg.Forward,-.24f,.2f),braceFoot);
+                    height = Mix(height,Math.Clamp(.001f*leg.Lift,0,.065f),braceFoot);
+                    toe *= 1-braceFoot;
+                    pin = PinnedStud(a,b,t,slot,side,stature,right,facing.Unit,out planted);
+                }
+                if (pin > 0)
+                {
+                    z = Mix(z,planted.Y,pin);
+                    height *= 1-pin;
+                    toe *= 1-pin;
+                }
                 // Raise the ankle as the heel comes up so the toe stays on
                 // the surface even on a shorter leg than the recorded actor's.
                 float sin = MathF.Sin(toe * Rad), cos = MathF.Cos(toe * Rad);
@@ -420,6 +457,11 @@ namespace PlayerX.Practice
                     float aim = Math.Clamp(side*meet.X-.031f+.061f*stepAround,-.08f,.272f);
                     offset = Mix(offset,side*(trap ? aim : .049f+.155f*stepAround),settle);
                     if (!trap) offset += side*.125f*widePlant*Ease(Sat(settle*2));
+                }
+                if (outside)
+                {
+                    offset = Mix(offset,side*.069f,braceFoot);
+                    offset = Mix(offset,Math.Clamp(planted.X,-.2f,.2f),pin);
                 }
                 float ankle = .101f*side + offset;
                 float control = trap ? Ease(Sat(settle*2)) : 0;
@@ -440,7 +482,7 @@ namespace PlayerX.Practice
                     // instep for the swing, then let it follow through.
                     float reach = Ease(Sat(1 - MathF.Abs(age) / (age < 0 ? 1 : 2)));
                     offset = Mix(offset,contact.InsideEdge,reach * (handoff ? 1-Ease(t) : 1));
-                    if (passing && age > 0)
+                    if (passing && age > 0 && !turnKick)
                     {
                         float open = Ease(Sat(age*2)) * (1-Ease(Sat((age-1.25f)/1.5f))) * strike;
                         offset = Mix(offset,MathF.Max(offset,contact.InsideEdge+.008f),open);
@@ -457,31 +499,23 @@ namespace PlayerX.Practice
                     if (turnKick)
                         contact.KeepOutside(side,ref offset,ref z,height,sin,cos,Drop,
                                             firstTurn*MathF.Max(cutting,runningOut)*(1-Ease(t)),false);
-                    contact.OpenForRelease(side,ref offset,ref z,height,sin,cos,t);
+                    if (!turnKick || side*launch.X <= .3f)
+                        contact.OpenForRelease(side,ref offset,ref z,height,sin,cos,t,turnKick);
                 }
                 else if (clearance > 0)
                 {
-                    if (immediate && passing && side > 0)
+                    if (immediate && (passing || turnKick) && side > 0)
                     {
-                        // Continue the swing as the diagonal pass departs.
+                        // Continue the swing as the ball departs.
                         float open = Ease(Sat(age/.62f))*(1-Ease(Sat((age-1)/1.4f)));
                         z = Mix(z,MathF.Max(z,.395f),open);
                     }
-                    float clear = turnKick && side > 0 ? clearance*Ease(Sat(age*12)) : clearance;
-                    contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clear,immediate,turnKick);
+                    if (turnKick)
+                        contact.TurnExit(side,ref offset,ref z,ref height,sole,age,launch,delivery.Event == Moment.Cross,clearance);
+                    else contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clearance,immediate);
                 }
-                if (turnKick && delivery.Event == Moment.Cross && age > 0)
-                {
-                    float under = contact.UnderCross(side);
-                    toe *= 1-under;
-                    z = Mix(z,contact.TrailCross(z),under);
-                    height = Mix(height,Math.Min(height,contact.UnderHeight),under);
-                    sin = MathF.Sin(toe*Rad);
-                    cos = MathF.Cos(toe*Rad);
-                }
-                else if (turnKick && age > 0) height = contact.HoldStep(height,sole);
-                if (protect > 0) contact.KeepOutside(side,ref offset,ref z,height,sin,cos,Drop,protect,immediate);
-                if (turnHit > 0)
+                if (protect > 0 && !turnKick) contact.KeepOutside(side,ref offset,ref z,height,sin,cos,Drop,protect,immediate);
+                if (turnKick)
                     contact.TurnContact(side,age,launch,stretch,ref offset,ref z,ref height,ref toe);
                 float rollAngle = MathF.Atan2(offset, MathF.Max(.18f, .85f - Drop - height)) / Rad;
                 // Soften the airborne return from a fully extended pass.

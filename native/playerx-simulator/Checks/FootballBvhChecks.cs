@@ -97,6 +97,23 @@ internal static partial class Program
             Reject(() => FootballBvh.Read(fixture,Moment.Shot,45,false)) &&
             Reject(() => FootballBvh.Read(fixture,Moment.Shot,13,false)),
             "reject planted striking foot, clipped windows and inactive contact markers");
+        // A bad frame between two retained samples can disappear in the
+        // 40 Hz reduction. The support boot returns before the next sample.
+        string Slip(int fps, int delta, int cm)
+        {
+            string data = BvhFixture(fps);
+            int start = data.IndexOf("0 94 0",StringComparison.Ordinal);
+            for (int i=0; i<fps/2+delta; ++i) start = data.IndexOf('\n',start)+1;
+            return data.Substring(0,start)+cm+data.Substring(start+1);
+        }
+        foreach (int hz in new[] { 60,120,240 })
+        {
+            int frame = hz/2;
+            Check(Reject(() => FootballBvh.Read(Slip(hz,-1,24),Moment.Pass,frame,false)) &&
+                  Reject(() => FootballBvh.Read(Slip(hz,1,24),Moment.Pass,frame,false)) &&
+                  FootballBvh.Read(Slip(hz,1,1),Moment.Pass,frame,false).Build(Moment.Pass) != null,
+                  $"native {hz} Hz support-foot excursions on both sides of contact");
+        }
         capture.targets[0] = float.NaN;
         Check(Reject(() => capture.Build(Moment.Shot)) && Reject(() => capture.Build(Moment.Pass)) &&
             float.IsFinite(pass.Samples[0].Drop), "invalid reload cannot change the active take");
