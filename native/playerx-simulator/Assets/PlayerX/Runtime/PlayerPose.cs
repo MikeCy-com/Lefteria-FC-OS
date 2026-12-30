@@ -570,6 +570,15 @@ namespace PlayerX.Practice
                 float flex = elbow - 12 * brace;
                 flex = Adapt(flex,-24,.64f*armReach,42);
                 flex = Adapt(flex,-83,.51f*tuck,38);
+                // During recovery a bent elbow can swing the palm through
+                // the shorts as the upper arm passes the hip. Leave room
+                // only on that part of the arc, with a soft shoulder limit.
+                float acrossHip = Ease(Sat((-flex-23)/55))*Ease(Sat((forward+6)/28));
+                float margin = 13 + 13*acrossHip - abduction;
+                float blend = Sat(.5f+margin/8);
+                float space = margin > 4 ? margin : 4*blend*blend;
+                float returning = (1-jog)*(1-strike)*Ease(Sat((9-forward)/11));
+                abduction += space*MathF.Max(active,returning);
                 Local[arm] = new Rotation(forward, side*(swivel-8), side*abduction);
                 Local[arm + 1] = new Rotation(flex,side*(7*armReach - 6*tuck),side*3*armReach);
                 Local[arm + 2] = new Rotation(7 - 12 * jog + .10f * forward + 6*tuck - 5*armReach,

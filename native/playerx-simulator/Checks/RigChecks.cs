@@ -70,6 +70,75 @@ internal static partial class Program
               $"all builds preserve {pieces[4]} plate and stud, {pieces[7]} upper and {pieces[8]} lace vertices");
     }
 
+    // The closing hand passed through the shorts before the right plant,
+    // before the lofted return and on recovery. Sample the skinned vertices
+    // of the close model, including the knuckles and moving fabric.
+    static void CheckHandToShorts()
+    {
+        var model = ReadMesh("player-mesh");
+        var mesh = new FootballerData.Decoded(model);
+        Anatomy.SplitSpine(mesh,model.positionScale);
+        var pose = new PlayerPose();
+        var game = new Session();
+        float Gap(int slot, float t)
+        {
+            var build = Build.For(slot);
+            pose.Outfield(game.From,game.To,t,slot);
+            var detail = new AthleteDetail(game.From,game.To,t,slot);
+            var skin = FingerMatrices(Anatomy.Skeleton(model,build,true),detail,false,pose);
+            var fabric = new System.Collections.Generic.List<Vector3>();
+            var hand = new System.Collections.Generic.List<Vector3>();
+            for (int i=0; i<mesh.Surface.Length; i++)
+            {
+                byte surface = mesh.Surface[i];
+                if (surface != 1 && surface != 4) continue;
+                Anatomy.Shape(mesh,model.positionScale,i,build,out var p,out var normal);
+                if (p.Y<.6f || (surface==1 && p.Y>=.782f)) continue;
+                Anatomy.Refine(surface,build,ref p,ref normal);
+                var point = p;
+                for (int d=0; d<AthleteDetail.Count; d++)
+                    point += detail.Weight(d)*AthleteDetail.Delta(d,surface,p,normal,build);
+                if (surface == 1)
+                {
+                    var w = FingerRig.Bind(p,build);
+                    hand.Add(w.Wa*Vector3.Transform(point,skin[w.A]) + w.Wb*Vector3.Transform(point,skin[w.B]) +
+                             w.Wc*Vector3.Transform(point,skin[w.C]) + w.Wd*Vector3.Transform(point,skin[w.D]));
+                }
+                else
+                {
+                    Vector3 vertex = default;
+                    for (int k=4*i; k<4*i+4; k++)
+                        vertex += (mesh.Weights[k]/255f)*Vector3.Transform(point,skin[mesh.Bones[k]]);
+                    fabric.Add(vertex);
+                }
+            }
+            float nearest = float.PositiveInfinity;
+            foreach (var palm in hand)
+            foreach (var shorts in fabric)
+                nearest = Math.Min(nearest,Vector3.DistanceSquared(palm,shorts));
+            return build.Scale*MathF.Sqrt(nearest);
+        }
+        Run(game,12,new Controls(new Point(1,0),true));
+        Run(game,7,new Controls(new Point(-1,.55f),true));
+        float plant = Gap(0,.25f);
+        game = new Session();
+        Run(game,8,new Controls(new Point(1,-1),true));
+        int winger = KickAndWait(game,Kick.Cross,11).Controlled;
+        Run(game,1,new Controls(default,true));
+        Run(game,1,new Controls(new Point(1,0),true,cut:true));
+        Run(game,2,new Controls(new Point(1,0),true));
+        float approach = Gap(winger,1);
+        Run(game,1,new Controls(new Point(1,0),true));
+        Run(game,1,new Controls(default,action:Kick.Cross,receiver:10));
+        if (Pitch.Number(winger)!=11 || !game.Live.TurningRelease)
+            throw new Exception("Missing lofted return from 11");
+        Run(game,5);
+        float recovery = Gap(winger,5/6f);
+        float minimum = Math.Min(plant,Math.Min(approach,recovery));
+        Check(float.IsFinite(minimum) && minimum>.01f,
+              $"hand to shorts vertex gap, turn {plant*1000:F1} mm, cross {approach*1000:F1} mm, recovery {recovery*1000:F1} mm");
+    }
+
     static void CheckTurnBalance()
     {
         foreach (int side in new[] {-1,1})
@@ -133,6 +202,7 @@ internal static partial class Program
         Check(rejected, "reject a cyclic skeleton");
 
         CheckTurnBalance();
+        CheckHandToShorts();
         var session = new Session();
         var pose = new PlayerPose();
         bool finite = true;

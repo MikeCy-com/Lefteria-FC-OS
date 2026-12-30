@@ -7,7 +7,7 @@ using PlayerX.Simulation;
 internal static partial class Program
 {
     // Compose the extended bind hierarchy independently of Unity's renderer.
-    static Matrix4x4[] FingerMatrices(FootballerData.Bone[] rig,AthleteDetail detail,bool full)
+    static Matrix4x4[] FingerMatrices(FootballerData.Bone[] rig,AthleteDetail detail,bool full,PlayerPose player=null)
     {
         var bind = new Matrix4x4[rig.Length];
         var pose = new Matrix4x4[rig.Length];
@@ -21,6 +21,11 @@ internal static partial class Program
             bind[j] = offset*(parent<0 ? Matrix4x4.Identity : bind[parent]);
             var angles = j<FingerRig.Start ? Vector3.Zero : full ?
                 FingerRig.Angles(j,1,1,0) : FingerRig.Angles(j,detail);
+            if (j<FingerRig.Start && player!=null)
+            {
+                var joint = player.Local[j];
+                angles = new Vector3(joint.X,joint.Y,joint.Z);
+            }
             angles *= MathF.PI/180;
             pose[j] = Matrix4x4.CreateRotationX(angles.X)*Matrix4x4.CreateRotationY(angles.Y)*
                       Matrix4x4.CreateRotationZ(angles.Z)*offset*(parent<0 ? Matrix4x4.Identity : pose[parent]);
