@@ -229,18 +229,19 @@ public final class MemberActivity extends Activity {
         clubDialog = null;
         if (current != null) current.dismiss();
     }
-    void showClubDialog(AlertDialog.Builder builder) {
-        if (!foreground || busy || recheck || bearer == null || isFinishing() || isDestroyed()) return;
+    AlertDialog showClubDialog(AlertDialog.Builder builder) {
+        if (!foreground || busy || recheck || bearer == null || isFinishing() || isDestroyed()) return null;
         dismissClubDialog();
         AlertDialog dialog = builder.create();
         Window window = dialog.getWindow();
-        if (window == null) return;
+        if (window == null) return null;
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.setOnDismissListener(closed -> {
             if (clubDialog == closed) clubDialog = null;
         });
         clubDialog = dialog;
         dialog.show();
+        return dialog;
     }
     boolean dialogOpen() { return clubDialog!=null; }
     void schoolDialog(AlertDialog.Builder builder) {

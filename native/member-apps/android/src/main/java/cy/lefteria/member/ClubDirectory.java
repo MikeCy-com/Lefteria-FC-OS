@@ -133,7 +133,8 @@ final class ClubDirectory {
             if (page.items().isEmpty()) ui.text("Δεν υπάρχουν μηνύματα σε αυτή τη σελίδα.");
             for (int i=page.items().size()-1;i>=0;i--) {
                 var item=page.items().get(i);
-                bubble(ui,own.get(i),item.author(),item.time(),item.body(),item.deleted());
+                bubble(ui,own.get(i),item.author(),item.time(),item.body(),item.deleted(),
+                        ClubPrivate.groupReactions(source.get(i)));
             }
             if (offset==0) composer(ui,name(room)+(teamOnly ? " · Παίκτες" : " · Κοινή συζήτηση"),content->{
                 if (!model.current(ui.directoryActor(),ui.role) || !ui.directoryOwner(room.owner())) return;
@@ -265,6 +266,11 @@ final class ClubDirectory {
     }
 
     static void bubble(MemberActivity ui,boolean own,String author,String time,String body,boolean deleted) {
+        bubble(ui,own,author,time,body,deleted,"");
+    }
+
+    private static void bubble(MemberActivity ui,boolean own,String author,String time,String body,
+                               boolean deleted,String reactions) {
         LinearLayout line=new LinearLayout(ui);
         line.setGravity(own ? Gravity.END : Gravity.START);
         int gap=ui.dp(30);
@@ -280,6 +286,7 @@ final class ClubDirectory {
         message.setBackground(shape);
         if (!own) ui.label(message,author,14,ACCENT,true);
         ui.label(message,deleted ? "Το μήνυμα διαγράφηκε." : body,16,deleted ? MUTED : own ? INK : PAPER,false);
+        if (!deleted && !reactions.isEmpty()) ui.label(message,reactions,14,own ? INK : ACCENT,true);
         TextView stamp=ui.label(message,time,12,highlighted ? 0xff493200 : MUTED,false);
         if (own) stamp.setContentDescription("Δικό σου μήνυμα · "+time);
         stamp.setGravity(Gravity.END);

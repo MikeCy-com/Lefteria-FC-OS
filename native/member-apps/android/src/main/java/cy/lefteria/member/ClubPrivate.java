@@ -38,6 +38,22 @@ final class ClubPrivate {
     }
     private static boolean staff(String role) { return "coach".equals(role) || "management".equals(role); }
     private static boolean member(String role) { return staff(role) || ClubAgenda.member(role); }
+    // A group reaction summary is optional. Unknown metadata cannot hide a valid message.
+    static String groupReactions(Map<String,Object> row) {
+        if (!Boolean.FALSE.equals(row.get("is_deleted")) || !(row.get("reactions") instanceof List<?> entries)
+                || entries.size()>8) return "";
+        var seen=new HashSet<String>();
+        var labels=new ArrayList<String>();
+        for (Object value:entries) {
+            if (!(value instanceof Map<?,?> reaction) || !(reaction.get("emoji") instanceof String emoji)
+                    || !java.util.Arrays.asList("👍","❤️","😂","⚽","👏","🎉","🙏","🔥").contains(emoji)
+                    || !seen.add(emoji) || !(reaction.get("count") instanceof Integer count) || count<=0
+                    || !(reaction.get("mine") instanceof Boolean)) return "";
+            labels.add(emoji+" "+count);
+        }
+        return String.join("   ",labels);
+    }
+
     boolean mayInvite() { return staff(role) || "parent".equals(role); }
 
     record Contact(UUID id,String name,String role) {}

@@ -69,6 +69,8 @@ final class ClubPollScreen {
         private final List<CompoundButton> controls=new ArrayList<>();
         private Button submit;
         private boolean retired;
+        private AlertDialog confirmation;
+        private final Runnable deadline=this::checkDeadline;
 
         Ballot(ClubPolls.Poll poll) {
             this.poll=poll;
@@ -112,14 +114,35 @@ final class ClubPollScreen {
             ui.text("Συμμετοχές · "+poll.total());
             submit=ui.primary(poll.previous().isEmpty()?"Υποβολή ψήφου":"Αλλαγή ψήφου",this::confirm);
             update();
+            if (poll.expires()!=null) {
+                submit.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    public void onViewAttachedToWindow(View view) { checkDeadline(); }
+                    public void onViewDetachedFromWindow(View view) { view.removeCallbacks(deadline); }
+                });
+                if (submit.isAttachedToWindow()) checkDeadline();
+            }
+        }
+
+        private void checkDeadline() {
+            submit.removeCallbacks(deadline);
+            if (retired || !submit.isAttachedToWindow()) return;
+            long delay=poll.nextCheckMillis(Instant.now());
+            if (delay>0) submit.postDelayed(deadline,delay);
+            else update();
         }
 
         private void update() {
             for (int i=0;i<controls.size();i++) controls.get(i).setChecked(picks.contains(poll.options().get(i).id()));
-            boolean valid=!retired && !poll.command(picks,Instant.now()).isEmpty();
+            Instant now=Instant.now();
+            if (!poll.open(now)) {
+                retired=true;
+                for (var control:controls) control.setEnabled(false);
+                if (confirmation!=null && confirmation.isShowing()) confirmation.dismiss();
+                submit.setText("Η ψηφοφορία έληξε");
+            }
+            boolean valid=!retired && !poll.command(picks,now).isEmpty();
             submit.setEnabled(valid);
             submit.setAlpha(valid?1f:0.55f);
-            if (!poll.open(Instant.now())) submit.setText("Η ψηφοφορία έληξε");
         }
 
         private void confirm() {
@@ -128,11 +151,11 @@ final class ClubPollScreen {
             StringBuilder summary=new StringBuilder(poll.question());
             for (var option:poll.options()) if (picks.contains(option.id())) summary.append("\n\n✓  ").append(option.label());
             var chosen=new HashSet<>(picks);
-            ui.showClubDialog(new AlertDialog.Builder(ui)
+            confirmation=ui.showClubDialog(new AlertDialog.Builder(ui)
                     .setTitle("Επιβεβαίωση ψήφου").setMessage(summary.toString())
                     .setNegativeButton("Ακύρωση",null)
                     .setPositiveButton("Υποβολή",(dialog,which)->{
-                        if (retired || !ui.dialogOpen() || !submit.isAttachedToWindow() || !chosen.equals(picks)) return;
+                        if (retired || confirmation!=dialog || !ui.dialogOpen() || !submit.isAttachedToWindow() || !chosen.equals(picks)) return;
                         retired=true;
                         verify(poll,chosen);
                     }));

@@ -43,6 +43,11 @@ final class ClubPollChecks {
         check(ClubPolls.votePath(owner,id).equals("/api/mobile/polls/"+id+"/vote?organization_id="+owner));
         reject(() -> ClubPolls.listPath("all"));
         var poll=ClubPolls.read(row(),owner,"parent");
+        check(poll.nextCheckMillis(now)==3_600_000);
+        check(poll.nextCheckMillis(poll.expires().minusMillis(875))==875);
+        check(poll.nextCheckMillis(poll.expires().minusNanos(1))==1);
+        check(poll.nextCheckMillis(poll.expires())==0);
+        check(change("expires_at",null).nextCheckMillis(now)==0);
         check(poll.canSubmit(poll,Set.of(a),now));
         check(!poll.canSubmit(poll,Set.of(a),poll.expires()));
         check(poll.command(Set.of(),now).isEmpty() && poll.command(Set.of(id),now).isEmpty());

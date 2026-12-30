@@ -164,7 +164,26 @@ final class ClubPrivateChecks {
         rows.add(message(999,PARTNER));
         reject(()->model.messages(Map.of("messages",rows),item,0));
     }
+    private static void groupReactions() {
+        var like=Map.of("emoji","👍","count",3,"mine",true);
+        var goal=Map.of("emoji","⚽","count",1,"mine",false);
+        var row=new HashMap<String,Object>();
+        row.put("is_deleted",false);
+        row.put("reactions",List.of(like,goal));
+        check(ClubPrivate.groupReactions(row).equals("👍 3   ⚽ 1"));
+        row.put("is_deleted",true);
+        check(ClubPrivate.groupReactions(row).isEmpty());
+        row.put("is_deleted",false);
+        row.put("reactions",List.of(like,like));
+        check(ClubPrivate.groupReactions(row).isEmpty());
+        row.put("reactions",List.of(Map.of("emoji","unknown","count",2,"mine",true)));
+        check(ClubPrivate.groupReactions(row).isEmpty());
+        row.put("reactions",List.of(Map.of("emoji","👍","count",-1,"mine",false)));
+        check(ClubPrivate.groupReactions(row).isEmpty());
+    }
+
     public static void main(String[] args) {
+        groupReactions();
         roles();
         invitations();
         history();

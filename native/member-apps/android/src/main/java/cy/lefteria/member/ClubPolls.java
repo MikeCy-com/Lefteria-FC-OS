@@ -30,6 +30,12 @@ final class ClubPolls {
     record Poll(UUID id,String owner,String question,String details,String image,Instant expires,
                 boolean multi,List<Option> options,int total,Set<UUID> previous) {
         boolean open(Instant now) { return expires==null || now.isBefore(expires); }
+        // A wall-clock deadline is recalculated when the view returns or the timer fires.
+        long nextCheckMillis(Instant now) {
+            if (expires==null || !open(now)) return 0;
+            if (expires.isAfter(now.plusSeconds(3600))) return 3_600_000;
+            return Math.max(1,java.time.Duration.between(now,expires).toMillis());
+        }
         List<String> command(Set<UUID> picks,Instant now) {
             if (!open(now) || picks.isEmpty() || (!multi && picks.size()!=1) || picks.equals(previous))
                 return Collections.emptyList();
