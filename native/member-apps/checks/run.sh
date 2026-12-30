@@ -94,9 +94,9 @@ print('Application identity and link manifests passed')
 # must use server feedback and fetch a new plan before showing the tutor again.
 for path,anchor,source,refresh in [
     ('android/src/playerx/java/cy/lefteria/member/Reading.java','ReadingLesson.Feedback answer =','answer.',
-     'ui.primary("Ενημέρωση διαδρομής",() -> load(step.position()))'),
+     'ui.button("Ενημέρωση διαδρομής",() -> load(step.position()))'),
     ('ios/PlayerX/ReadingView.swift','private func feedback(','result.',
-     'action("Ενημέρωση διαδρομής",true) { model.readingList(item.position) }'),
+     'action("Ενημέρωση διαδρομής") { model.readingList(item.position) }'),
 ]:
     earlier,feedback=Path(path).read_text().split(anchor,1)
     feedback=feedback.split('\n    }',1)[0]

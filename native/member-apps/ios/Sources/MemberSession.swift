@@ -83,7 +83,8 @@ final class MemberSession: ObservableObject {
     #if PLAYER_X
     @Published private(set) var lastPosition: MemberNavigation.Position?
     @Published private(set) var practiceFilter = ReadingGuide.Filter.all
-    private var practiceRetry: (position: String?, startNext: Bool)?
+    private var practiceRetry: (position: String?, startNext: Bool, jump: PracticeTarget?)?
+    private var reviewOrigin = false
     #endif
     private func forgetChoices() {
         familyChoice = nil
@@ -176,6 +177,7 @@ final class MemberSession: ObservableObject {
     @Published private(set) var trainingStats: (tried: Int, good: Int, count: Int)?
     @Published private(set) var awardsFinished = false
     @Published private(set) var historyFinished = false
+    @Published private(set) var reviews: [String:Int] = [:]
     @Published private(set) var guideFinished = false
     @Published private(set) var schoolPopup: PlayerProgress.Popup?
     private var schoolJobs: [Task<Void,Never>] = []
@@ -187,6 +189,7 @@ final class MemberSession: ObservableObject {
         collection = nil
         history = nil
         trainingStats = nil
+        reviews.removeAll()
         awardsFinished = false
         historyFinished = false
         guideFinished = false
@@ -259,6 +262,7 @@ final class MemberSession: ObservableObject {
             guard let self else { return }
             self.guideFinished = true
             guard let record, let guide = try? ReadingGuide(record.values) else { return }
+            self.reviews = Dictionary(uniqueKeysWithValues:guide.tracks.map { ($0.position,$0.reviewCount) })
             let items = guide.lessons
             self.trainingStats = (items.filter { $0.lastCorrect != nil }.count,
                                   items.filter { $0.lastCorrect == true }.count, items.count)
@@ -310,6 +314,7 @@ final class MemberSession: ObservableObject {
         #if PLAYER_X
         clearSchool()
         practiceRetry = nil
+        reviewOrigin = false
         if case .reading(.video) = screen { film.close() }
         #endif
         if screen == .announcements {
@@ -572,7 +577,13 @@ final class MemberSession: ObservableObject {
         }
     }
 
-    enum PracticeTarget: Equatable { case track, next, position(MemberNavigation.Position) }
+    enum PracticeTarget: Equatable {
+        case track, next, position(MemberNavigation.Position)
+        #if PLAYER_X
+        case reviews(MemberNavigation.Position,Bool)
+        case follow(MemberNavigation.Position,ReadingGuide.Follow)
+        #endif
+    }
     private func subscription(continuing destination: MemberNavigation.Route? = nil,
                               practice: PracticeTarget? = nil) {
         guard external, signedIn, !busy, !revisit else { return }
@@ -584,8 +595,7 @@ final class MemberSession: ObservableObject {
             #if PLAYER_X
             if practice == nil && destination == nil && subscriptionActive { homePreview() }
             if let practice, subscriptionActive {
-                if case .position(let position) = practice { readGuide(position.rawValue,startNext:false) }
-                else if let lastPosition { readGuide(lastPosition.rawValue,startNext:practice == .next) }
+                openPractice(practice)
                 return
             }
             #endif
@@ -759,7 +769,8 @@ final class MemberSession: ObservableObject {
         #if PLAYER_X
         if case .reading(let page) = screen {
             switch page {
-            case .track: readingList()
+            case .track:
+                if reviewOrigin { schoolLink(.progress) } else { readingList() }
             case .tutor(let step),.feedback(let step,_,_),.video(let step): readingList(step.position)
             case .scan,.decide:
                 if let previous = page.previousObservation { readingStep(previous) }
@@ -1594,15 +1605,39 @@ final class MemberSession: ObservableObject {
     }
     func readingList(_ position: String? = nil) { readGuide(position,startNext:false) }
 
+    func reviewPractice(_ position: MemberNavigation.Position) {
+        guard screen == .progress, canStudy, canNavigate, let count = reviews[position.rawValue] else { return }
+        let target = PracticeTarget.reviews(position,count > 0)
+        if external { subscription(practice:target) }
+        else { show(.home); openPractice(target) }
+    }
+    func afterPractice(_ item: ReadingGuide.Step, again: Bool) {
+        guard readingAllowed, canStudy, schoolPopup == nil, case .reading(.feedback(let current,_,_)) = screen,
+              current == item, let position = lastPosition, position.rawValue == item.position else { return }
+        let lesson = current.lesson
+        let follow = ReadingGuide.Follow(topic:lesson.topic,revision:lesson.revision,version:lesson.version,again:again)
+        let target = PracticeTarget.follow(position,follow)
+        if external { subscription(practice:target) } else { openPractice(target) }
+    }
+    private func openPractice(_ target: PracticeTarget) {
+        switch target {
+        case .position(let position): readGuide(position.rawValue,startNext:false)
+        case .track,.next:
+            if let lastPosition { readGuide(lastPosition.rawValue,startNext:target == .next) }
+        case .reviews(let position,_),.follow(let position,_):
+            readGuide(position.rawValue,startNext:false,jump:target)
+        }
+    }
     func retryPractice() {
         guard readingAllowed, screen == .reading(.waiting), let target = practiceRetry else { return }
-        readGuide(target.position,startNext:target.startNext)
+        if let jump = target.jump, external { subscription(practice:jump) }
+        else { readGuide(target.position,startNext:target.startNext,jump:target.jump) }
     }
 
-    private func readGuide(_ position: String?,startNext: Bool) {
+    private func readGuide(_ position: String?,startNext: Bool,jump: PracticeTarget? = nil) {
         guard readingAllowed else { return }
         show(.reading(.waiting))
-        practiceRetry = (position,startNext)
+        practiceRetry = (position,startNext,jump)
         send(MemberAPI.playerx+"reading/guided") { [self] data in
             guard readingAllowed, screen == .reading(.waiting) else { return }
             let guide = try ReadingGuide(data.values)
@@ -1620,6 +1655,18 @@ final class MemberSession: ObservableObject {
             } else {
                 rememberPosition(track)
                 show(.reading(.track(track)))
+                if case .reviews(_,let review) = jump {
+                    practiceFilter = review ? .review : .all
+                    reviewOrigin = true
+                }
+                if case .follow(_,let follow) = jump {
+                    guard let next = track.resolve(follow,filter:practiceFilter) else {
+                        warning = follow.again ? "Η φάση άλλαξε. Διάλεξε από τη νέα λίστα." :
+                            "Δεν υπάρχει άλλη φάση σε αυτή τη λίστα."
+                        return
+                    }
+                    readingStep(.tutor(next))
+                }
             }
         }
     }
@@ -1667,7 +1714,7 @@ final class MemberSession: ObservableObject {
               let data = try? step.lesson.submission(choice) else { return }
         // A timeout leaves only a read action. Never resend a choice implicitly.
         show(.reading(.waiting))
-        practiceRetry = (step.position,false)
+        practiceRetry = (step.position,false,nil)
         send(MemberAPI.playerx+"reading/answer","POST",data) { [self] response in
             guard readingAllowed, screen == .reading(.waiting) else { return }
             let result = try step.lesson.feedback(response.values)

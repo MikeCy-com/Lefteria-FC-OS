@@ -103,6 +103,22 @@ struct ReadingLessonChecks {
             precondition(track.steps.filter(ReadingGuide.Filter.core.includes).map(\.lesson.topic) == ["example"])
             precondition(track.steps.filter(ReadingGuide.Filter.review.includes).map(\.lesson.topic) == ["due"])
         }
+        var correctDue = due
+        correctDue["last_correct"] = true
+        let recalled = try ReadingGuide(page([correctDue],[review]))
+        precondition(recalled.tracks.allSatisfy { $0.reviewCount == 1 && $0.steps.first?.lesson.lastCorrect == true })
+        let follow = ReadingGuide.Follow(topic:"example",revision:7,version:1,again:false)
+        let same = ReadingGuide.Follow(topic:"example",revision:7,version:1,again:true)
+        let stale = ReadingGuide.Follow(topic:"example",revision:8,version:1,again:true)
+        precondition(empty.tracks.allSatisfy { $0.reviewCount == 0 && $0.resolve(follow,filter:.all) == nil })
+        precondition(plans.tracks.allSatisfy { $0.resolve(follow,filter:.all) == nil })
+        for track in mixed.tracks {
+            precondition(track.reviewCount == 1)
+            precondition(track.resolve(follow,filter:.review)?.lesson.topic == "due")
+            precondition(track.resolve(follow,filter:.core) == nil)
+            precondition(track.resolve(same,filter:.all)?.lesson.topic == "example")
+            precondition(track.resolve(stale,filter:.all) == nil)
+        }
         review["priority"] = "retry"
         let retry = try ReadingGuide(page([initial,due],[review,tip]))
         precondition(retry.tracks[0].recommendation?.lesson.topic == "due")

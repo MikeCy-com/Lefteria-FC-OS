@@ -213,6 +213,14 @@ final class SchoolPanel {
         }
         LinearLayout positions=add(stack,false,15);
         text(positions,"Εξάσκηση ανά θέση",19,PAPER,true).setAccessibilityHeading(true);
+        positions(positions,null);
+        LinearLayout more=add(stack,false,12);
+        boolean club="player".equals(ui.role);
+        ui.action(more,club ? "Τάξεις και εβδομαδιαίο κουίζ" : "Επόμενο μάθημα",
+                ()->ui.schoolLink(club ? Route.CLASSES : Route.LESSON),false);
+        ui.action(more,"Καθοδήγηση και βίντεο ανά θέση",()->ui.schoolLink(Route.PRACTICE),false);
+    }
+    private void positions(LinearLayout positions,ReadingGuide guide) {
         int cols=ui.getResources().getConfiguration().fontScale>1.3f ||
                 ui.getResources().getConfiguration().screenWidthDp<350 ? 1 : 2;
         LinearLayout row=null;
@@ -225,18 +233,20 @@ final class SchoolPanel {
             playerCard(ui,tile,item.target.position,true);
             TextView label=text(tile,item.title,14,PAPER,true);
             label.setShadowLayer(dp(4),0,dp(1),Color.BLACK);
-            clickable(tile,item.title,()->ui.openTask(item));
+            if (guide==null) clickable(tile,item.title,()->ui.openTask(item));
+            else {
+                ReadingGuide.Track path=guide.track(item.target.position);
+                int count=path.reviewCount();
+                String caption=count==0 ? "Όλες οι φάσεις" : count==1 ? "1 για επανάληψη" : count+" για επανάληψη";
+                text(tile,caption,13,count>0 ? ACCENT : PAPER,true).setShadowLayer(dp(4),0,dp(1),Color.BLACK);
+                clickable(tile,item.title+" · "+caption,()->new Reading(ui).fromProgress(path.position(),count>0));
+            }
             tile.setMinimumHeight(dp(cols==1 ? 93 : 119));
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
             if (col>0) p.leftMargin=dp(10);
             row.addView(tile,p);
             col=(col+1)%cols;
         }
-        LinearLayout more=add(stack,false,12);
-        boolean club="player".equals(ui.role);
-        ui.action(more,club ? "Τάξεις και εβδομαδιαίο κουίζ" : "Επόμενο μάθημα",
-                ()->ui.schoolLink(club ? Route.CLASSES : Route.LESSON),false);
-        ui.action(more,"Καθοδήγηση και βίντεο ανά θέση",()->ui.schoolLink(Route.PRACTICE),false);
     }
     private void banner(LinearLayout box,JSONObject unit) {
         box.removeAllViews();
@@ -335,8 +345,15 @@ final class SchoolPanel {
                 String caption=tried+" / "+n+" φάσεις";
                 text(stats,caption,20,ACCENT,true);
                 meter(stats,tried,n,ACCENT,caption);
-                text(stats,good+" σωστές επιλογές  ·  "+(tried-good)+" για επανάληψη",14,MUTED,false);
-                ui.action(stats,"Διάλεξε θέση",()->ui.schoolLink(Route.PRACTICE),false);
+                if (tried>0) text(stats,"Τελευταίες επιλογές · "+good+" σωστές σε "+tried+" φάσεις",14,MUTED,false);
+                if (guide.tracks.stream().anyMatch(track->track.reviewCount()>0)) {
+                    text(stats,"Επανάληψη ανά θέση",17,PAPER,true).setAccessibilityHeading(true);
+                    text(stats,"Η ίδια φάση μπορεί να εμφανίζεται σε περισσότερες θέσεις.",13,MUTED,false);
+                    positions(stats,guide);
+                } else {
+                    text(stats,"Δεν έχεις φάσεις για επανάληψη τώρα.",14,MUTED,false);
+                    ui.action(stats,"Διάλεξε θέση",()->ui.schoolLink(Route.PRACTICE),false);
+                }
             } catch (RuntimeException invalid) { unavailable(stats,"Δεν φορτώθηκαν οι φάσεις.",Route.PROGRESS); }
         });
         LinearLayout title=add(parent,false,19);

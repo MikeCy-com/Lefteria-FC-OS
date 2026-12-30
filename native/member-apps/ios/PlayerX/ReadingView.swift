@@ -98,8 +98,13 @@ struct ReadingView: View {
     }
 
     @ViewBuilder private func path(_ track: ReadingGuide.Track) -> some View {
-        heading(track.title)
-        Text(track.focus)
+        VStack(alignment:.leading,spacing:8) {
+            Text("//  ΔΙΑΔΡΟΜΗ").font(.caption.bold()).foregroundStyle(green)
+            heading(track.title)
+            Text(track.focus).font(.subheadline)
+        }.padding(.trailing,56).padding(16).frame(maxWidth:.infinity,minHeight:138,alignment:.leading)
+            .background { FieldArt(name:track.position).overlay(Color.black.opacity(0.35)) }
+            .clipShape(RoundedRectangle(cornerRadius:18))
         if track.steps.isEmpty {
             Text("Δεν υπάρχουν διαθέσιμες φάσεις.")
         } else {
@@ -113,8 +118,8 @@ struct ReadingView: View {
                         "Δεν υπάρχουν βασικές φάσεις για αυτή τη θέση.")
             }
             ForEach(shown,id:\.lesson.topic) { item in
-                if item == track.recommendation {
-                    MemberFeature(overline:"Πρόταση για σένα · "+item.tip.priority.label,
+                if item == shown.first {
+                    MemberFeature(overline:(item == track.recommendation ? "Πρόταση για σένα · " : "Πρώτη στη λίστα · ")+item.tip.priority.label,
                                   title:item.lesson.title,tint:green) { detail(item,first:true) }
                 } else {
                     panel {
@@ -145,13 +150,27 @@ struct ReadingView: View {
     }
 
     @ViewBuilder private func tutor(_ item: ReadingGuide.Step) -> some View {
-        stage(item.lesson,"Ο οδηγός μου",index:0)
+        VStack(alignment:.leading,spacing:10) {
+            Text("//  "+item.tip.priority.label).font(.subheadline.bold()).foregroundStyle(green)
+            Text(item.lesson.title).font(.title.bold()).accessibilityAddTraits(.isHeader).padding(.trailing,56)
+            Text(item.lesson.objective).font(.callout).padding(.trailing,56)
+            action("Παρατήρηση στο γήπεδο",true) { model.readingStep(.scan(item,0)) }
+        }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
+            .background {
+                FieldArt(name:item.position).overlay(LinearGradient(colors:[.black.opacity(0.8),.clear],
+                                                                   startPoint:.leading,endPoint:.trailing))
+            }.clipShape(RoundedRectangle(cornerRadius:18))
+        Text("Ο οδηγός μου · "+item.lesson.position).font(.headline).foregroundStyle(green)
+        ProgressView(value:1,total:Double(item.lesson.scan.count+3)).tint(green)
+            .accessibilityLabel("Πορεία εξάσκησης")
         if let correct = item.lesson.lastCorrect, let reminder = item.lesson.reminder {
-            Text((correct ? "Στην τελευταία φάση επέλεξες σωστά. " :
-                    "Στην τελευταία προσπάθεια δυσκολεύτηκες. ") + reminder)
-        } else { Text(item.lesson.objective) }
-        action("Παρατήρηση στο γήπεδο",true) { model.readingStep(.scan(item,0)) }
+            panel {
+                Text(correct ? "Το βρήκες την προηγούμενη φορά" : "Πριν δοκιμάσεις ξανά").foregroundStyle(green)
+                Text(reminder)
+            }
+        }
         action("Ανάλυση δικού μου βίντεο") { model.readingStep(.video(item)) }
+        conversation(item.lesson.term,item.lesson.definition)
         conversation("Γιατί αυτή η φάση;",item.tip.reason)
         conversation("Τι να προσέξω;",item.tip.observe)
         conversation("Τι να σκεφτώ πριν αποφασίσω;",item.tip.question)
@@ -228,14 +247,26 @@ struct ReadingView: View {
         if let point = lesson.markers.first(where: { $0.number == result.target }) {
             Text("Σημείο προσοχής · " + point.description(ball:lesson.ball))
         }
-        Text("Θυμήσου").font(.headline).foregroundStyle(green)
-        Text(result.reminder)
-        Text("Στον επόμενο αγώνα").font(.headline)
-        Text(result.reflection)
-        if let review = ReadingLesson.date(result.reviewAt) {
-            Text(result.reviewDue ? "Ώρα για επανάληψη" : "Επανάληψη · " + review).foregroundStyle(green)
+        ViewThatFits(in:.horizontal) {
+            HStack(spacing:8) { followActions(item,correct:result.correct).fixedSize(horizontal:true,vertical:false) }
+                .frame(maxWidth:.infinity)
+            VStack(spacing:8) { followActions(item,correct:result.correct) }
         }
-        action("Ενημέρωση διαδρομής",true) { model.readingList(item.position) }
+        panel {
+            Text("Θυμήσου").font(.headline).foregroundStyle(green)
+            Text(result.reminder)
+            Text("Στον επόμενο αγώνα").font(.headline).foregroundStyle(green)
+            Text(result.reflection)
+            if let review = ReadingLesson.date(result.reviewAt) {
+                Text(result.reviewDue ? "Ώρα για επανάληψη" : "Επανάληψη · " + review).foregroundStyle(.secondary)
+            }
+        }
+        action("Η πρόοδός μου") { model.schoolLink(.progress) }
+        action("Ενημέρωση διαδρομής") { model.readingList(item.position) }
+    }
+    @ViewBuilder private func followActions(_ item: ReadingGuide.Step,correct: Bool) -> some View {
+        action("Άλλη φάση",correct) { model.afterPractice(item,again:false) }
+        action("Δοκίμασε ξανά",!correct) { model.afterPractice(item,again:true) }
     }
 }
 

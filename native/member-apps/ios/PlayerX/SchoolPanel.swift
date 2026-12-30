@@ -15,7 +15,7 @@ private struct SchoolAction: ButtonStyle {
     }
 }
 
-private struct FieldArt: View {
+struct FieldArt: View {
     let name: String
     var body: some View {
         GeometryReader { geo in
@@ -161,6 +161,25 @@ struct SchoolPanel: View {
             Text(label+"  ·  \(amount)%").font(.subheadline.bold())
         }.tint(lime)
     }
+    private var reviewGrid: some View {
+        LazyVGrid(columns:[GridItem(.adaptive(minimum:143),spacing:10)],spacing:10) {
+            ForEach(MemberNavigation.Position.allCases,id:\.self) { position in
+                if let count = model.reviews[position.rawValue] {
+                    Button { model.reviewPractice(position) } label: {
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(position.label).font(.subheadline.bold())
+                            Text(count == 0 ? "Όλες οι φάσεις" : "\(count) για επανάληψη")
+                                .font(.caption.bold()).foregroundStyle(count > 0 ? lime : Color.white)
+                        }.multilineTextAlignment(.leading).shadow(radius:4).padding(10)
+                            .frame(maxWidth:.infinity,minHeight:116,alignment:.bottomLeading)
+                            .background { FieldArt(name:position.rawValue) }
+                            .clipShape(RoundedRectangle(cornerRadius:16))
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     @ViewBuilder private var progress: some View {
         Text("Η πρόοδός μου").font(.title.bold()).accessibilityAddTraits(.isHeader)
         Text("Εξάσκηση ανά θέση").font(.title3.bold())
@@ -169,7 +188,13 @@ struct SchoolPanel: View {
                 ProgressView(value:Double(stats.tried),total:Double(stats.count)) {
                     Text("Δοκίμασες \(stats.tried) από \(stats.count) φάσεις")
                 }.tint(lime)
-                Text("Τελευταίες επιλογές · \(stats.good) σωστές · \(stats.tried-stats.good) για εξάσκηση")
+                if stats.tried > 0 { Text("Τελευταίες επιλογές · \(stats.good) σωστές σε \(stats.tried) φάσεις") }
+                if model.reviews.values.contains(where:{ $0 > 0 }) {
+                    Text("Επανάληψη ανά θέση").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("Η ίδια φάση μπορεί να εμφανίζεται σε περισσότερες θέσεις.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    reviewGrid
+                } else { Text("Δεν έχεις φάσεις για επανάληψη τώρα.").font(.subheadline) }
             } else { Text("Δεν υπάρχουν ακόμη διαθέσιμες φάσεις.") }
         } else if model.guideFinished { Text("Η εξάσκηση δεν είναι διαθέσιμη.") }
         else { ProgressView() }

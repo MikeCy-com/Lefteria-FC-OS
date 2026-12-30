@@ -69,11 +69,19 @@ final class ReadingPitch extends View {
         PitchPlan.Layout layout=geometry();
         float r=layout.radius(), inset=layout.inset(), mid=w/2;
         float fw=w-2*inset, fh=h-2*inset;
+        if (r<=0 || fw<=0 || fh<=0) return;
+        c.save();
+        Path clip=new Path();
+        clip.addRoundRect(0,0,w,h,r,r,Path.Direction.CW);
+        c.clipPath(clip);
         brush.setStyle(Paint.Style.FILL);
-        for (int i=0;i<8;i++) {
-            brush.setColor(i%2==0 ? 0xff0c402f : 0xff104936);
-            c.drawRect(i*w/8,0,(i+1)*w/8,h,brush);
+        for (int i=0;i<12;i++) {
+            brush.setColor(i%2==0 ? 0xff10553c : 0xff166245);
+            c.drawRect(i*w/12,0,(i+1)*w/12+1,h,brush);
         }
+        brush.setShader(new RadialGradient(mid,.42f*h,w*.58f,0x151aff83,0x9c020f0c,Shader.TileMode.CLAMP));
+        c.drawRect(0,0,w,h,brush);
+        brush.setShader(null);
         brush.setStyle(Paint.Style.STROKE);
         brush.setStrokeWidth(r*.085f);
         brush.setColor(0x9fe5fff0);
@@ -86,10 +94,37 @@ final class ReadingPitch extends View {
             c.drawRect(inset,h/2-.28f*fh,inset+.16f*fw,h/2+.28f*fh,brush);
             c.drawRect(inset,h/2-.13f*fh,inset+.055f*fw,h/2+.13f*fh,brush);
             c.drawRect(inset*.55f,h/2-.08f*fh,inset,h/2+.08f*fh,brush);
+            float spot=inset+.105f*fw;
+            c.drawCircle(spot,h/2,r*.08f,brush);
+            c.drawArc(spot-fw*.085f,h/2-.133f*fh,spot+fw*.085f,h/2+.133f*fh,-49,98,false,brush);
+            c.drawArc(inset-r*.55f,inset-r*.55f,inset+r*.55f,inset+r*.55f,0,90,false,brush);
+            c.drawArc(inset-r*.55f,h-inset-r*.55f,inset+r*.55f,h-inset+r*.55f,-90,90,false,brush);
             c.restore();
+        }
+        c.drawCircle(mid,h/2,r*.095f,brush);
+        // Trace the learner's current focus, never a predicted pass or an answer.
+        int focus=inspected!=0 ? inspected : highlight;
+        if (focus>0) {
+            PitchPlan.Mark from=pitch.marker(pitch.ball), to=pitch.marker(focus);
+            float x=layout.x(to), y=layout.y(to);
+            brush.setStyle(Paint.Style.FILL);
+            brush.setShader(new RadialGradient(x,y,2.7f*r,0x89fbe056,0x00fbe056,Shader.TileMode.CLAMP));
+            c.drawCircle(x,y,2.7f*r,brush);
+            brush.setShader(null);
+            if (from!=to) {
+                brush.setStyle(Paint.Style.STROKE);
+                brush.setStrokeWidth(.12f*r);
+                brush.setColor(0xa6fff6a8);
+                brush.setPathEffect(new DashPathEffect(new float[]{r*.3f,r*.4f},0));
+                c.drawLine(layout.x(from),layout.y(from),x,y,brush);
+                brush.setPathEffect(null);
+            }
         }
         for (PitchPlan.Mark marker:pitch.markers) {
             float x=layout.x(marker), y=layout.y(marker);
+            brush.setStyle(Paint.Style.FILL);
+            brush.setColor(0x65000a06);
+            c.drawCircle(x,y+.13f*r,1.08f*r,brush);
             if (marker.number()==highlight || marker.number()==inspected) {
                 brush.setStyle(Paint.Style.STROKE); brush.setStrokeWidth(.19f*r);
                 brush.setColor(marker.number()==highlight ? 0xffffd247 : 0xff3ffc10);
@@ -119,5 +154,6 @@ final class ReadingPitch extends View {
                 c.drawCircle(layout.ballX(marker),layout.ballY(marker),.29f*r,brush);
             }
         }
+        c.restore();
     }
 }

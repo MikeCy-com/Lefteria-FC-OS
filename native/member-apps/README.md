@@ -15,6 +15,10 @@ A completed personal lesson or submitted test can reveal a pending award from th
 
 To verify a release, sign in with a club player, active subscriber and inactive subscriber. Try both classrooms, turn reminders off and back on, edit a test answer, submit once, defer a pending medal and confirm it from the album. Check a lost response, sign-out during a delayed read, and subscription expiry when switching tabs. Confirm that voice controls, larger text, back navigation and media selection work on signed iOS and Android devices.
 
+In **Πρόοδος**, each position opens its own current practice list. A review includes both scheduled and retry items, even when the most recent decision was correct. A topic can appear in more than one position. Counts never pool positions or credit a Football IQ run. The field highlights only the current point of attention until the server returns feedback.
+
+After feedback **Άλλη φάση** reads the latest plan and opens a different topic within the selected filter. **Δοκίμασε ξανά** requires the same topic, revision and version. If a phase has changed or the list is exhausted, choose from the refreshed list. Both choices start with the tutor and observation steps. Only **Έλεγχος επιλογής** submits an answer.
+
 ## PlayerX artwork
 
 The V2 position photos and seven award illustrations live in `playerx-art/res/drawable-nodpi`. The two PlayerX targets share these files. The icon license is in `playerx-art/Lucide-LICENSE.txt`. ClubOS does not package this directory.
