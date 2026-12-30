@@ -28,6 +28,9 @@ namespace PlayerX.Practice
             private static readonly int HeadShade = Shader.PropertyToID("_HeadShade");
             private static readonly int LeftArm = Shader.PropertyToID("_LeftArmShade");
             private static readonly int RightArm = Shader.PropertyToID("_RightArmShade");
+            private static readonly int ContactBones = Shader.PropertyToID("_KitBones");
+            private readonly Garment.Anchor[] anchors;
+            private readonly Vector4[] contacts = new Vector4[Garment.Count];
             private readonly MeshRenderer hair;
 
             public Athlete(Transform parent, FootballerData model, Shader shader, Mesh body, int slot, ViewAssets assets,
@@ -39,6 +42,7 @@ namespace PlayerX.Practice
                 Root.SetParent(parent, false);
                 var build = Build.For(slot);
                 scale = build.Scale;
+                anchors = Garment.Anchors(build);
                 Root.localScale = Vector3.one * scale;
                 var rig = Anatomy.Skeleton(model, build, !keeper);
                 Bones = new Transform[rig.Length];
@@ -165,6 +169,13 @@ namespace PlayerX.Practice
                     Bones[j].localRotation = Quaternion.AngleAxis(rotation.Z, Vector3.forward)
                                              * Quaternion.Euler(rotation.X, rotation.Y, 0);
                 }
+                for (int j = 0; j < anchors.Length; j++)
+                {
+                    var anchor = anchors[j];
+                    Vector3 p = Bones[anchor.Joint].TransformPoint(anchor.Local.X,anchor.Local.Y,anchor.Local.Z);
+                    contacts[j] = new Vector4(p.x,p.y,p.z,anchor.Radius*scale);
+                }
+                Kit.SetVectorArray(ContactBones,contacts);
                 Vector3 centre = Bones[1].TransformPoint(0,.102f,.035f);
                 Kit.SetVector(HeadShade,new Vector4(centre.x,centre.y,centre.z,.112f*scale));
                 Vector4 Shade(int joint)

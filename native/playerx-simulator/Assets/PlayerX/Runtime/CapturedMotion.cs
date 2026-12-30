@@ -97,6 +97,17 @@ namespace PlayerX.Practice
             return jog >= 1 ? gait : Pose.Between(Loop(WalkSamples, cycle), gait, jog);
         }
 
+        // A second optical recording for each strike, aligned at the low
+        // right-ankle marker. Never use these tracks to displace the ball.
+        internal static Pose Balance(Moment action,float seconds)
+        {
+            var poses = action == Moment.Pass ? PassBalance : action == Moment.Cross ? CrossBalance : KickBalance;
+            int last = poses.Length-1;
+            float frame = Math.Clamp(8+seconds*40,0,last);
+            int i = Math.Min((int)frame,last-1);
+            return Smooth(poses[Math.Max(0,i-1)],poses[i],poses[i+1],poses[Math.Min(last,i+2)],frame-i);
+        }
+
         internal static Pose Recovery(Moment action, float seconds)
         {
             var poses = action == Moment.Pass ? PassRecovery : action == Moment.Cross ? CrossRecovery : KickRecovery;

@@ -105,7 +105,7 @@ namespace PlayerX.Practice
 
         // Close mesh only. The profile deforms the entire head, including
         // eye surfaces, along a shared curve so lids stay over the eyeballs.
-        public static void Refine(int surface, Build build, ref Vector3 p, ref Vector3 n)
+        public static void Refine(int surface, Build build, ref Vector3 p, ref Vector3 n, bool useScan = true)
         {
             float y = p.Y, x = MathF.Abs(p.X);
             float side = Math.Sign(p.X);
@@ -289,6 +289,7 @@ namespace PlayerX.Practice
                 n.Y -= .11f*taper*(y-1.153f)/.16f;
                 Gather(ref p,ref n);
             }
+            if (useScan) ScanRelief.Apply(surface,build,ref p,ref n);
             n = Vector3.Normalize(n);
         }
 

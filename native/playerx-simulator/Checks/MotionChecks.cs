@@ -63,6 +63,13 @@ internal static partial class Program
         foreach (var action in new[] {Moment.Pass,Moment.Cross,Moment.Shot})
         {
             Verify(action.ToString(),t=>CapturedMotion.Strike(.5f*t-.2f,action));
+            Verify($"{action} paired kick",t=>CapturedMotion.Balance(action,.8f*t-.2f));
+            var aligned = CapturedMotion.Balance(action,0);
+            Check(CapturedMotion.Balance(action,-1).Equals(CapturedMotion.Balance(action,-.2f)) &&
+                  CapturedMotion.Balance(action,1).Equals(CapturedMotion.Balance(action,.6f)) &&
+                  Math.Abs(aligned.Left.Arm-CapturedMotion.Balance(action,.3f).Left.Arm)>5 &&
+                  aligned.Right.Elbow!=CapturedMotion.Strike(0,action).Right.Elbow,
+                  $"{action} optical counterbalance is independent and clamps at both ends");
             Verify($"{action} recovery",t=>CapturedMotion.Recovery(action,.10f+.5f*t));
             var hit = CapturedMotion.Recovery(action,.10f);
             var exit = CapturedMotion.Recovery(action,.60f);

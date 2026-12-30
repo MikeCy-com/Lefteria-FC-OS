@@ -14,3 +14,5 @@
 /*.user
 /Checks/bin/
 /Checks/obj/
+
+/Tools/__pycache__/

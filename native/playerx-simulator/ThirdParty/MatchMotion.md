@@ -61,11 +61,13 @@ For the compiled samples, take the median of the absolute sum of left and right 
 
 ## Reduction and playback
 
-[The converter](../Tools/bake_match.py) checks five source hashes and the copyright notice, streams selected frames, requires visible skeletons, and rejects a tracking to hip discrepancy over 32 cm. Each included joint must have a reported p90 error of at most 20 cm. The mean of the per-joint estimates across each clip must be below 12 cm. Those thresholds are selection criteria, not measured animation accuracy.
+[The converter](../Tools/bake_match.py) checks five source hashes and the copyright notice, streams selected frames, requires visible skeletons, and rejects a tracking to hip discrepancy over 32 cm. Each required joint must have a reported p90 error of at most 20 cm. The mean of the per-joint estimates across each clip must be below 12 cm. Those thresholds are selection criteria, not measured animation accuracy.
 
 The horizontal hip axis defines left and right. Its perpendicular is forward. Compute trunk angles, shoulder rotation, upper arm and thigh directions in this basis. For outfield legs, measure ankle reach from the hip and lift relative to the lower ankle. Absolute source z is unreliable. Omit the final phase endpoint of each stride and align its left lead to the gait clock. Smooth three adjacent samples with weights ¼, ½, ¼ and round to whole degrees and millimetres. The [243 samples](../Assets/PlayerX/Runtime/MatchMotion.Samples.cs) are compiled into the game, with no external service or importer on the device.
 
 [MatchMotion](../Assets/PlayerX/Runtime/MatchMotion.cs) interpolates these samples at the recorded gait or action phase. A cut blends out of the carry. A defender's challenge follows the simulation reach. The keeper starts after the existing four-tick delay and fades out by contact. Support, ball clearance and palm constraints stay authoritative. F8 records the primary applied movement and its blend weight before joint-specific adjustments. It is not an accuracy metric.
+
+The optional wrist channel estimates elbow flexion from the shoulder, elbow and wrist. Forearm lengths outside 15–45 cm or missing wrist positions give zero weight. For valid wrist estimates the weight falls linearly from one at 12 cm p90 to zero at 20 cm. The exporter filters the weighted angle and the weight separately. The player interpolates the pair and uses a bounded residual to adapt the optical or procedural elbow. Invalid wrists leave the existing arm motion intact. The keeper retains the hand targets for the save.
 
 ## Reproduce the samples
 

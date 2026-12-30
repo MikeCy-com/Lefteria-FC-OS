@@ -24,6 +24,15 @@ STRIDES_AND_SHOT = [
 OUTPUT = Path(__file__).resolve().parents[1] / "Assets/PlayerX/Runtime/CapturedMotion.Runs.cs"
 
 
+# Separate right-foot kicks. Frame markers are lowest ankle positions
+# near peak right-foot speed, not measured ball events.
+SUPPORT = [
+    ("Pass", "10_01", "850b830cc7ecc3077e16fc9efeb6f68334275ec8", 600),
+    ("Kick", "10_02", "186f8060e928d712fefa6142e2b78f84d8fd56f7", 353),
+    ("Cross", "10_06", "2a4fce887e73aa0ec17b4cc2a36695cc23eba18b", 412),
+]
+
+
 def positions(path, expected):
     raw = path.read_bytes()
     blob = b"blob %d\0" % len(raw) + raw
@@ -192,6 +201,24 @@ def export(folder):
             torso, left, right = (", ".join(map(str, group)) for group in (row[:4], row[4:11], row[11:]))
             lines.append(f"            new Pose({torso}, new Side({left}), new Side({right})),")
         lines.append("        };")
+    for name, take, blob, hit in SUPPORT:
+        data, hands = positions(folder / (take+".bvh"), blob)
+        start, end = hit-24, hit+72
+        ankle = data["RightFoot"]
+        speed = 120*np.linalg.norm(np.gradient(ankle,axis=0),axis=1)
+        if abs(np.argmax(speed[15:-15])+15-hit)>4 or speed[hit]<7 or ankle[hit,1]>.145:
+            raise ValueError(f"{take} marker is not a low fast strike")
+        lines.append(f"        private static readonly Pose[] {name}Balance = {{")
+        for row in targets(data,start,end,32,False):
+            torso, left, right = (", ".join(map(str, group)) for group in (row[:4],row[4:11],row[11:]))
+            lines.append(f"            new Pose({torso}, new Side({left}), new Side({right})),")
+        lines.append("        };")
+        tracks.append(f"            ApplyHands({name}Balance, new sbyte[] {{")
+        for row in wrists(data,hands,start,end,32,name):
+            if np.abs(row).max()>90:
+                raise ValueError(f"{take} check hand calibration")
+            tracks.append("                " + ", ".join(map(str,row)) + ",")
+        tracks.append("            });")
     return {OUTPUT: "\n".join(lines + ["    }", "}", ""]),
             OUTPUT.with_name("CapturedMotion.Hands.cs"): "\n".join(tracks + ["        }", "    }", "}", ""])}
 
@@ -208,4 +235,4 @@ if __name__ == "__main__":
         else:
             path.write_bytes(content.encode())
     if args.check:
-        print("Verified 124 body samples, 189 paired arm targets and 63 additional recovery samples with both arms across eight CMU takes")
+        print("Verified 124 body samples, 189 paired arm targets plus 63 recovery and 99 new balance samples with both arms across eleven CMU takes")

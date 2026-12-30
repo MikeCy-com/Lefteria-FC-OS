@@ -15,7 +15,7 @@ namespace PlayerX.Practice
         private const int NoPointer = -2, MousePointer = -1, KeyShot = -3;
         private int stick = NoPointer, look = NoPointer;
         private Vector2 travel;
-        private bool eye, closeReplay, paused, unfocused;
+        private bool eye, closeReplay, paused, unfocused, credits;
         private Kick kick;
         private int target;
         private bool replay, reset, changeView, cut, changeLight, changeQuality;
@@ -97,7 +97,7 @@ namespace PlayerX.Practice
             bool Held(Key key) => keys != null && keys[key].isPressed;
             bool Press(Key key) => keys != null && keys[key].wasPressedThisFrame;
 #if UNITY_EDITOR
-            if (Review == null && Press(Key.F8)) StartCheck?.Invoke(this);
+            if (!credits && Review == null && Press(Key.F8)) StartCheck?.Invoke(this);
             if (Review != null)
             {
                 if (Press(Key.Escape)) { stopCheck(); return; }
@@ -119,6 +119,19 @@ namespace PlayerX.Practice
             var mouse = Mouse.current;
             bool mouseDown = mouse != null && mouse.leftButton.isPressed;
             bool anyHeld = touches.Count != 0 || mouseDown || (keys != null && keys.anyKey.isPressed);
+
+            bool info = Press(Key.F1) || (credits && Press(Key.Escape)) ||
+                (mouse != null && mouse.leftButton.wasPressedThisFrame &&
+                 (credits || hud.Info.Contains(hud.Local(mouse.position.ReadValue()))));
+            for (int i = 0; i < touches.Count && !info; i++)
+                info = touches[i].began && (credits || hud.Info.Contains(hud.Local(touches[i].screenPosition)));
+            if (info)
+            {
+                credits = !credits;
+                Cancel();
+                return;
+            }
+            if (credits) return;
 
             // No new capture until all old touches/keys have cleared. Replay has its own exit.
             if (game.WaitingForNeutral && !game.Watching)
@@ -254,7 +267,7 @@ namespace PlayerX.Practice
                 return;
             }
 #endif
-            hud.Draw(game, view, eye, game.CameraYaw, travel, shot);
+            hud.Draw(game, view, eye, game.CameraYaw, travel, shot, credits);
         }
     }
 }

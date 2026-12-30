@@ -13,8 +13,10 @@ namespace PlayerX.Practice
         internal readonly struct Limb
         {
             internal readonly float Arm, Spread, Thigh, Open, Forward, Lift;
+            internal readonly float Flex, Confidence;
 
-            internal Limb(float arm, float spread, float thigh = 0, float open = 0, float forward = 0, float lift = 0)
+            internal Limb(float arm, float spread, float thigh = 0, float open = 0, float forward = 0, float lift = 0,
+                          float flex = 0, float confidence = 0)
             {
                 Arm = arm;
                 Spread = spread;
@@ -22,13 +24,26 @@ namespace PlayerX.Practice
                 Open = open;
                 Forward = forward;
                 Lift = lift;
+                Flex = flex;
+                Confidence = confidence;
             }
 
-            internal Limb Mirror() => new Limb(Arm, -Spread, Thigh, -Open, Forward, Lift);
+            internal Limb Mirror() => new Limb(Arm, -Spread, Thigh, -Open, Forward, Lift, Flex, Confidence);
+
+            internal float Elbow(float current, float weight)
+            {
+                // Flex is already multiplied by confidence. Avoid dividing
+                // by a small number when crossing an occlusion boundary.
+                float trust = Math.Clamp(Confidence*.01f,0,1);
+                if (trust <= 0 || weight <= 0) return current;
+                float residual = Math.Clamp(-Flex-current*trust,-38*trust,38*trust);
+                return current + .54f*weight*residual;
+            }
 
             internal static Limb Blend(Limb a, Limb b, float t) =>
                 new Limb(Mix(a.Arm,b.Arm,t), Mix(a.Spread,b.Spread,t), Mix(a.Thigh,b.Thigh,t),
-                         Mix(a.Open,b.Open,t), Mix(a.Forward,b.Forward,t), Mix(a.Lift,b.Lift,t));
+                         Mix(a.Open,b.Open,t), Mix(a.Forward,b.Forward,t), Mix(a.Lift,b.Lift,t),
+                         Mix(a.Flex,b.Flex,t), Mix(a.Confidence,b.Confidence,t));
         }
 
         internal readonly struct Sample

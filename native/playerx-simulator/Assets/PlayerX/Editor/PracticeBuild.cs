@@ -33,6 +33,10 @@ namespace PlayerX.Editor
             if (!licence || !licence.text.Contains("Copyright (c) 2020 SkillCorner") ||
                 !licence.text.Contains("INCLUDING BUT NOT LIMITED TO"))
                 throw new BuildFailedException("Missing SkillCorner MIT notice.");
+            var scan = Resources.Load<TextAsset>("Scan-LICENSE");
+            if (!scan || !scan.text.Contains("Lee Perry-Smith") ||
+                !scan.text.Contains("The Database Center for Life Science") || !scan.text.Contains("NSF EIA-0196217"))
+                throw new BuildFailedException("Missing scan or optical motion credits.");
             foreach (var name in new[] { "PlayerXMatch", "PlayerXAthlete", "PlayerXSingle", "PlayerXContact" })
             {
                 var shader = Resources.Load<Shader>(name);

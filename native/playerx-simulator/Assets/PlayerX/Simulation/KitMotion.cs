@@ -26,6 +26,22 @@ namespace PlayerX.Simulation
             v -= axis * MathF.Max(0,Vector3.Dot(axis,v));
         }
 
+        // The panels may drift towards the ribs as the player turns.
+        // On contact remove inward velocity and attenuate tangential slip.
+        // Limits are in the player's moving frame. There is no render history.
+        internal static void RibContact(ref Vector3 p, ref Vector3 v, int side)
+        {
+            const float gap = .008f;
+            if (side*p.X >= -gap) return;
+            p.X = -side*gap;
+            float pressure = MathF.Max(0,-side*v.X);
+            v.X += side*pressure;
+            float speed = MathF.Sqrt(v.Y*v.Y + v.Z*v.Z);
+            float slip = MathF.Max(0,1-.28f*pressure/MathF.Max(.0001f,speed));
+            v.Y *= slip;
+            v.Z *= slip;
+        }
+
         private void StepKit(Vector3 force, float pull)
         {
             // Semi-implicit Euler with 10 ms substeps. A stiffer shoulder
@@ -44,6 +60,8 @@ namespace PlayerX.Simulation
                 Advance(ref hem,ref hemSpeed,force - seam - .65f*(a+b),272,13,.034f);
                 Advance(ref left,ref leftSpeed,force*.67f + a + twist,322,14,.023f);
                 Advance(ref right,ref rightSpeed,force*.67f + b - twist,322,14,.023f);
+                RibContact(ref left,ref leftSpeed,-1);
+                RibContact(ref right,ref rightSpeed,1);
             }
         }
 

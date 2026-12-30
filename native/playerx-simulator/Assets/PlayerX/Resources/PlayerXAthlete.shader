@@ -35,6 +35,7 @@ Shader "PlayerX/Athlete"
             #pragma vertex projectShadow
             #pragma fragment shade
             #include "UnityCG.cginc"
+            #include "../Runtime/Garment.cginc"
             #include "../Runtime/StadiumLight.cginc"
             #include "../Runtime/PitchLight.cginc"
             struct Projected
@@ -42,10 +43,10 @@ Shader "PlayerX/Athlete"
                 float4 position : SV_POSITION;
                 float2 pitch : TEXCOORD0;
             };
-            Projected projectShadow(float4 vertex : POSITION)
+            Projected projectShadow(float4 vertex : POSITION, float2 surface : TEXCOORD1, float2 panel : TEXCOORD2)
             {
                 Projected o;
-                float3 world = mul(unity_ObjectToWorld, vertex).xyz;
+                float3 world = clothSurface(mul(unity_ObjectToWorld, vertex).xyz,surface,panel.x);
                 world.xz -= world.y * _MatchKey.xz / max(.1,_MatchKey.y);
                 world.y = .002;
                 o.pitch = world.xz;
@@ -71,6 +72,7 @@ Shader "PlayerX/Athlete"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../Runtime/Garment.cginc"
             #include "../Runtime/StadiumLight.cginc"
             #include "../Runtime/KitLight.cginc"
             sampler2D _Skin, _Hair, _Print, _Faces;
@@ -93,13 +95,16 @@ Shader "PlayerX/Athlete"
             Varyings vert(float4 vertex : POSITION, float3 normal : NORMAL, float2 uv : TEXCOORD0, float2 surface : TEXCOORD1, float2 panel : TEXCOORD2)
             {
                 Varyings o;
-                o.position = UnityObjectToClipPos(vertex);
+                float3 initial = mul(unity_ObjectToWorld,vertex).xyz;
+                float3 world = clothSurface(initial,surface,panel.x);
+                o.position = mul(UNITY_MATRIX_VP,float4(world,1));
                 o.uv = uv;
                 o.surface = surface;
                 o.panel = panel;
-                o.field = mul(unity_ObjectToWorld,vertex).xz;
-                o.normal = UnityObjectToWorldNormal(normal);
-                o.view = WorldSpaceViewDir(vertex);
+                o.field = world.xz;
+                float3 shaded = UnityObjectToWorldNormal(normal);
+                o.normal = normalize(shaded + (world-initial)*11.0);
+                o.view = _WorldSpaceCameraPos.xyz-world;
                 return o;
             }
             fixed4 frag(Varyings i) : SV_Target

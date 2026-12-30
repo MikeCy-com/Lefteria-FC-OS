@@ -12,6 +12,16 @@ internal static partial class Program
         run.Velocities[0] = new Point(5,0);
         pose.Outfield(run,run,0,0);
         var carry = pose.MatchLayer;
+        var valid = new MatchMotion.Limb(0,0,flex:78,confidence:100);
+        var uncertain = new MatchMotion.Limb(0,0,flex:50,confidence:0);
+        var mixed = MatchMotion.Limb.Blend(valid,default,.5f);
+        Check(uncertain.Elbow(-17,1)==-17 && valid.Elbow(-17,0)==-17 &&
+              Math.Abs(mixed.Elbow(-44,1)-(.5f*valid.Elbow(-44,1)-22))<.001f &&
+              valid.Mirror().Elbow(-44,1)==valid.Elbow(-44,1),
+              "wrist occlusion fades to optical flexion and mirroring retains measured elbow bend");
+        Check(carry.Target.Left.Confidence>0 && carry.Target.Right.Confidence>0 &&
+              Math.Abs(carry.Target.Left.Elbow(-10,1)+10)>2,
+              "reliable professional carry wrists actively drive the arm");
         float chest = pose.Local[14].Y, arm = pose.Local[2].X;
         run.Controlled = 1;
         pose.Outfield(run,run,0,0);

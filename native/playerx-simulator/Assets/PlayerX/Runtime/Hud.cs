@@ -16,6 +16,7 @@ namespace PlayerX.Practice
         private Rect safe;
         private float width, height;
         public float Scale { get; private set; }
+        public Rect Info => new Rect(10, 10, 102, 52);
         public Rect Reset => new Rect(width - 104, 10, 94, 52);
         public Rect Replay => new Rect(width - 218, 10, 108, 52);
         public Rect Camera => new Rect(width - 355, 10, 131, 52);
@@ -88,13 +89,41 @@ namespace PlayerX.Practice
             }
         }
 
-        public void Draw(Session game, MatchView view, bool eye, float yaw, Vector2 travel, ShotButton shot)
+        private void Credits()
+        {
+            float x = (width-816)*.5f, y = (height-384)*.5f;
+            Fill(new Rect(0,0,width,height), Dark, 212);
+            Fill(new Rect(x,y,816,384), Card);
+            Fill(new Rect(x,y,816,4), Accent);
+            void Line(float top, string value, int size = 15, int tint = White) =>
+                Text(new Rect(x+8,y+top,800,26), value, size, tint);
+
+            Line(19, "PLAYERX    /    Πηγές και άδειες", 21, Accent);
+            Line(60, "Infinite, 3D Head Scan by Lee Perry-Smith  ·  CC BY 3.0", 17);
+            Line(84, "Morgan McGuire, Guedis Cardenas, Keijiro Takahashi  ·  github.com/keijiro/InfiniteScan", 14);
+            Line(107, "Προσαρμογή ανάγλυφου προσώπου και θώρακα  ·  creativecommons.org/licenses/by/3.0/", 14);
+            Line(147, "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International", 14);
+            Line(169, "dbarchive.biosciencedbc.jp  ·  Διατομές άκρων  ·  creativecommons.org/licenses/by/4.0/", 14);
+            Line(216, "Κίνηση    /    Carnegie Mellon University Graphics Lab", 17);
+            Line(240, "mocap.cs.cmu.edu  ·  NSF EIA-0196217  ·  BVH by Bruce Hahne", 14);
+            Line(271, "Εκτιμήσεις στάσης από αγώνες    /    © 2020 SkillCorner  ·  MIT  ·  skillcorner.com", 15);
+            Button(new Rect(x+250,y+316,316,48), "Άγγιξε για επιστροφή    /    F1", true);
+        }
+
+        public void Draw(Session game, MatchView view, bool eye, float yaw, Vector2 travel, ShotButton shot,
+                         bool credits = false)
         {
             label ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold,
                                                       padding = new RectOffset(0, 0, 0, 0), wordWrap = false };
             Matrix4x4 old = GUI.matrix;
             GUI.matrix = Matrix4x4.TRS(new Vector3(safe.xMin, Screen.height - safe.yMax, 0),
                                        Quaternion.identity, new Vector3(Scale, Scale, 1));
+            if (credits)
+            {
+                Credits();
+                GUI.matrix = old;
+                return;
+            }
             Frame frame = view.Display;
             for (int i = 0; i < Pitch.Count; i++)
             {
@@ -110,7 +139,7 @@ namespace PlayerX.Practice
 
             Fill(new Rect(10, 10, 290, 52), Dark, 240);
             Fill(new Rect(10, 10, 4, 52), Accent);
-            Text(new Rect(18, 10, 91, 52), "PLAYERX", 17, Accent);
+            Text(new Rect(18, 10, 91, 52), "PLAYERX  ·  i", 15, Accent);
             Text(new Rect(113, 10, 178, 52), game.Watching ? "Επανάληψη  ×0,5" :
                  frame.Tackler >= 0 ? "#" + Names[frame.Tackler] + "   Τάκλιν" :
                  frame.Controlled < 0 ? Events[(int)frame.Event] :

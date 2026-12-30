@@ -349,6 +349,13 @@ namespace PlayerX.Practice
                 return power * Ease(Sat((elapsed-1)/3)) * Ease(Sat((10-elapsed)/5));
             }
             float carry = Mix(Finish(a),Finish(b),t);
+            // A second, phase-aligned studio kick supplies upper-body
+            // counterbalance. Leave the calibrated ankle and hip solve intact.
+            float captureBlend = release.Weight;
+            var filmed = captureBlend > 0 ? CapturedMotion.Balance(delivery.Event,time) : default;
+            chest = Adapt(chest,filmed.Lean,.36f*captureBlend,12);
+            turn = Adapt(turn,filmed.Turn,.31f*captureBlend,19);
+            tilt = Adapt(tilt,filmed.Roll,.38f*captureBlend,14);
             // Use the source take past the foot release. Sample on the event
             // clock and fade through either endpoint of an early reception.
             float ReturnWeight(Frame f)
@@ -361,6 +368,9 @@ namespace PlayerX.Practice
             float returnBlend = fromTake + toTake;
             var source = fromTake > 0 ? a : b;
             var returnPose = returnBlend > 0 ? CapturedMotion.Recovery(source.Event,(tick-source.EventTick)*Pitch.Step) : default;
+            if (returnBlend > 0)
+                returnPose = CapturedMotion.Pose.Between(returnPose,
+                    CapturedMotion.Balance(source.Event,(tick-source.EventTick)*Pitch.Step),.41f);
             chest = Adapt(chest,returnPose.Lean,.57f*returnBlend,12);
             turn = Adapt(turn,returnPose.Turn,.48f*returnBlend,25);
             tilt = Adapt(tilt,returnPose.Roll,.52f*returnBlend,13);
@@ -606,8 +616,14 @@ namespace PlayerX.Practice
                 spread = Adapt(spread,strikingArm.Spread,.70f*release.Weight,48) + side*24*shield;
                 elbow -= 12*shield;
                 // Let the braking arm open, then tuck the recovering arm.
-                // Broadcast samples resolve the upper arm. Layer the lab
-                // tracks below using the same clock as the elbow and foot.
+                // Calibrate elbow flexion to the observed forearm when both
+                // endpoints are reliable. The optical take fills other frames.
+                var extra = side < 0 ? filmed.Left : filmed.Right;
+                forward = Adapt(forward,extra.Arm,.39f*captureBlend,26);
+                spread = Adapt(spread,extra.Spread,.39f*captureBlend,35);
+                elbow = Adapt(elbow,extra.Elbow,.42f*captureBlend,35);
+                elbow = limb.Elbow(elbow,influence*(1-strike));
+                elbow = strikingArm.Elbow(elbow,release.Weight);
                 float armReach = Sat(side*(.72f*reachBias-leadTurn));
                 float tuck = Sat(-side*(.64f*reachBias-.8f*leadTurn));
                 float sweep = Math.Clamp(-forward/42f,-1,1)*active;
@@ -654,6 +670,9 @@ namespace PlayerX.Practice
                 float forearm = Channel(step.Forearm,kick.Forearm,weightShift.Forearm);
                 float twist = Channel(step.Twist,kick.Twist,weightShift.Twist);
                 float palm = Channel(step.Palm,kick.Palm,weightShift.Palm);
+                forearm = Adapt(forearm,extra.Forearm,.38f*captureBlend,22);
+                twist = Adapt(twist,extra.Twist,.36f*captureBlend,21);
+                palm = Adapt(palm,extra.Palm,.37f*captureBlend,21);
                 forearm = Adapt(forearm,settling.Forearm,.54f*returnBlend,24);
                 twist = Adapt(twist,settling.Twist,.58f*returnBlend,26);
                 palm = Adapt(palm,settling.Palm,.58f*returnBlend,24);

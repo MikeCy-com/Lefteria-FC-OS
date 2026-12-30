@@ -276,8 +276,11 @@ namespace PlayerX.Editor
             Render("20-floodlights",new Session(),eye:true);
         }
 
-        internal static void WriteNotice(ZipArchive zip) =>
+        internal static void WriteNotice(ZipArchive zip)
+        {
             Write(zip, "SkillCorner-LICENSE.txt", Resources.Load<TextAsset>("SkillCorner-LICENSE").bytes);
+            Write(zip, "Scan-LICENSE.txt", Resources.Load<TextAsset>("Scan-LICENSE").bytes);
+        }
 
         internal static void Write(ZipArchive zip, string name, byte[] data)
         {
