@@ -81,7 +81,8 @@ namespace PlayerX.Practice
         {
             if (frame.Controlled == slot && frame.FirstTimeRelease) return frame.ReleaseFacing;
             if (frame.ExitSlot == slot && frame.ExitFacing.Length > .5f) return frame.ExitFacing;
-            if (slot < Pitch.Attackers && frame.FollowFacing[slot].Length > .5f) return frame.FollowFacing[slot];
+            Point follow = frame.FollowHeading(slot);
+            if (follow.Length > .5f) return follow;
             if (frame.Controlled == slot && frame.Tick == frame.EventTick &&
                 (frame.Event == Moment.Pass || frame.Event == Moment.Cross))
             {

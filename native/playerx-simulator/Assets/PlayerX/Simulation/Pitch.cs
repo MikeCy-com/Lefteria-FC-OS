@@ -100,6 +100,7 @@ namespace PlayerX.Simulation
         internal readonly Point[] Headings = new Point[Pitch.Count];
         public float Phase(int slot) => Phases[slot];
         public Point Heading(int slot) => Headings[slot];
+        public Point FollowHeading(int slot) => slot >= 0 && slot < Pitch.Attackers ? FollowFacing[slot] : default;
         public Keeper Keeper { get; internal set; }
         public Quaternion Orientation { get; internal set; }
 
