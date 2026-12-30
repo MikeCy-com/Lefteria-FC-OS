@@ -127,7 +127,7 @@ namespace PlayerX.Practice
             }
 
 #if UNITY_EDITOR
-            public void Validate(Mesh expected, bool visible, Shader shader)
+            public void Validate(Mesh expected, bool visible, Shader shader, VisualBudget budget)
             {
                 Mesh body = Skin.sharedMesh;
                 Mesh locks = hair.GetComponent<MeshFilter>().sharedMesh;
@@ -137,7 +137,9 @@ namespace PlayerX.Practice
                     body.GetIndexCount(0) != 3*VisualBudget.BodyTriangles || body.blendShapeCount != AthleteDetail.Count ||
                     !locks || locks.subMeshCount != 1 || locks.GetTopology(0) != MeshTopology.Triangles ||
                     locks.GetIndexCount(0) != 3*VisualBudget.HairTriangles ||
-                    Skin.sharedMaterial != Kit || hair.sharedMaterial != Kit || Kit.shader != shader)
+                    Skin.sharedMaterial != Kit || hair.sharedMaterial != Kit || Kit.shader != shader ||
+                    Kit.GetFloat(MaterialLevel) != (float)budget.Mode ||
+                    Kit.passCount != (budget.Silhouette ? 2 : 1))
                     throw new System.InvalidOperationException("Unexpected detail or visibility on " + Root.name);
             }
 #endif
@@ -319,7 +321,7 @@ namespace PlayerX.Practice
             int visible = 0;
             for (int slot = 0; slot < athletes.Length; slot++)
             {
-                athletes[slot].Validate(detail[Build.Profile(slot)],slot != hidden,budget.Silhouette ? full : single);
+                athletes[slot].Validate(detail[Build.Profile(slot)],slot != hidden,budget.Silhouette ? full : single,budget);
                 if (athletes[slot].Skin.enabled) visible++;
             }
             return visible;

@@ -31,7 +31,7 @@ The TV, cut, tackle, goal and portrait views are 1600 × 900. First person uses 
 
 Compare the height of the boot in frames 17 and 18, 150 ms after the pass and cross. In frame 19, check the nose, eyelids and jaw in three-quarter view under low sunlight. Frame 20 repeats the first-person view of 02 under floodlights. Check the lit pitch against the darker stands.
 
-The report records time, Unity version, graphics backend, colour space, frame identifiers and contrast. Each shot records the active quality, enabled player renderers and bound triangle counts before frustum culling. Compare the three matching TV views and three player close-ups in the compare files. These intentionally repeat the same instant, have separate report entries and still pass the colour and contrast checks. In addition the Editor checks the actual shared meshes, shader, visibility, hair, blend shape count and triangle totals when cycling TV, first person, replay and TV at all four settings. Field views check the pitch colour. Portrait and hand views use a separate central contrast and warm-pixel check calibrated for these three materials. All 20 views check for missing contrast, duplicates and conspicuous magenta errors. This is a camera readback check. Inspect HUD, controls, animation continuity, frame time and memory separately in Play mode and on target hardware.
+The report records time, Unity version, graphics backend, colour space, frame identifiers and contrast. Each shot records the active quality, enabled player renderers and bound triangle counts before frustum culling. Compare the three matching TV views and three player close-ups in the compare files. These intentionally repeat the same instant, have separate report entries and still pass the colour and contrast checks. The comparison targets use one sample per pixel. Evaluate MSAA on the actual device separately. In addition the Editor checks the actual shared meshes, shader, pass count, material level, camera, grass filtering, visibility, hair, blend shape count and triangle totals when cycling TV, first person, replay and TV at all four settings. Field views check the pitch colour. Portrait and hand views use a separate central contrast and warm-pixel check calibrated for these three materials. All 20 views check for missing contrast, duplicates and conspicuous magenta errors. This is a camera readback check. Inspect HUD, controls, animation continuity, frame time and memory separately in Play mode and on target hardware.
 
 For a graphics-enabled batch run, launch the matching licensed Editor from the project directory. Keep graphics enabled. A failed run leaves no new completed archive.
 
@@ -61,7 +61,7 @@ From a fresh start, release a short shot while aiming down to stretch the rear p
 | Pass | Πάσα, a teammate number in TV view, or a teammate on the map | Space |
 | Cross | Σέντρα | X |
 | Shoot on release | Tap Σουτ or hold to raise the shot | Tap or hold F |
-| Graphics setting | Αυτόμ. or Γραφικά, then the active profile | G |
+| Graphics setting | Αυτόμ. or Γραφικά, then the active profile | H |
 | Switch TV and first-person camera | Πρώτο πρόσωπο or Τηλεοπτική | C |
 | Look around in first person | Drag sideways beyond the controls, including while moving with the other thumb | Q and E |
 | Face the centre of goal | Προς το τέρμα | G |
@@ -129,7 +129,7 @@ Use a standalone Unity client for the first local exercise. The existing web pra
 
 ### Graphics settings for each device
 
-Use **G** or the on-screen graphics button to cycle through Auto, Performance, Balanced and Ultra. The app remembers the selection on that device. A Windows installation using the default Unity Hub editor location can start **PlayerX.cmd** in the project root to open the Editor, capture the same poses across settings, or generate a Windows or Android development build. Close the project before running a batch action. Use Unity Hub directly for a custom installation.
+Use **H** or the on-screen graphics button to cycle through Auto, Performance, Balanced and Ultra. The app remembers the selection on that device. A Windows installation using the default Unity Hub editor location can start **PlayerX.cmd** in the project root to open the Editor, capture the same poses across settings, or generate a Windows or Android development build. Close the project before running a batch action. Use Unity Hub directly for a custom installation.
 
 | Profile | Shadow and surface work | Mobile target |
 | --- | --- | --- |

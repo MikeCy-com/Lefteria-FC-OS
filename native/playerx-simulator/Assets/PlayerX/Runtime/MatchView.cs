@@ -219,6 +219,9 @@ namespace PlayerX.Practice
 #if UNITY_EDITOR
         internal int VerifyPlayers(bool firstPerson)
         {
+            if (lens.allowMSAA != (Budget.Mode != VisualMode.Performance) ||
+                grass.anisoLevel != (Budget.Silhouette ? 8 : Budget.Limbs ? 4 : 1))
+                throw new System.InvalidOperationException("Camera or grass quality did not follow the graphics profile.");
             int hidden = firstPerson && !CloseReplay && Display.Controlled >= 0 ? Display.Controlled : -1;
             return team.Validate(hidden,Budget);
         }

@@ -208,4 +208,4 @@ if __name__ == "__main__":
         else:
             path.write_bytes(content.encode())
     if args.check:
-        print("Verified 124 body samples and 189 bilateral arm and hand targets across eight CMU takes")
+        print("Verified 124 body samples, 189 paired arm targets and 63 additional recovery samples with both arms across eight CMU takes")

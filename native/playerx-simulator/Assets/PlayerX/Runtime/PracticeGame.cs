@@ -131,7 +131,7 @@ namespace PlayerX.Practice
             cut = Press(Key.Z);
             changeView = Press(Key.C);
             changeLight = Press(Key.L);
-            changeQuality = Press(Key.G);
+            changeQuality = Press(Key.H);
             replay = Press(Key.Tab);
             target = 0;
             kick = Press(Key.Space) ? Kick.Pass : Press(Key.X) ? Kick.Cross : Kick.None;
