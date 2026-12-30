@@ -141,6 +141,38 @@ internal static partial class Program
                   $"dive {aim}, no knee lock through contact, largest 240 Hz change {peak:F2} degrees");
         }
 
+        foreach (var delivery in new[] { Kick.Pass, Kick.Cross })
+        {
+            var play = new Session();
+            Run(play,1,new Controls(default,action:delivery,receiver:11));
+            Run(play,3);
+            float peak = 0, prior = 0, bend = 180;
+            for (int i=0; i<=12; ++i)
+            {
+                pose.Outfield(play.From,play.To,i/12f,0);
+                float current = pose.Local[12].X;
+                if (i > 0) peak = Math.Max(peak,MathF.Abs(current-prior));
+                bend = Math.Min(bend,current);
+                prior = current;
+            }
+            Check(play.From.Tick == play.From.EventTick+2 && peak < 7 && bend > 10,
+                  $"{delivery} knee stays flexed 100 to 150 ms after release, largest 240 Hz change {peak:F2} degrees");
+        }
+
+        var charged = new Session();
+        Run(charged,4,new Controls(default,preparing:true));
+        Run(charged,1,new Controls(default,action:Kick.Shot,aim:2.25f));
+        float largest = 0, ankle = 0;
+        for (int i=0; i<=12; ++i)
+        {
+            pose.Outfield(charged.From,charged.To,i/12f,0);
+            float pitch = pose.Local[13].X;
+            if (i > 0) largest = Math.Max(largest,MathF.Abs(pitch-ankle));
+            ankle = pitch;
+        }
+        Check(charged.From.Backswing == 1 && largest < 13 && charged.To.EventTick == 5,
+              $"full shot stays on tick five, largest 240 Hz ankle pitch change {largest:F2} degrees");
+
         void SampleLayers()
         {
             pose.Outfield(run,run,.5f,0);

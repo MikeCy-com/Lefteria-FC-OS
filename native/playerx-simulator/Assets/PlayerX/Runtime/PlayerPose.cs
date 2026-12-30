@@ -26,10 +26,14 @@ namespace PlayerX.Practice
         private static float Adapt(float current, float target, float weight, float limit) =>
             current + weight * Math.Clamp(target-current, -limit, limit);
 
+        private static float EaseExtension(float length) =>
+            length <= .775f ? length : .775f + .07f*MathF.Tanh((length-.775f)/.07f);
+
         // Two-segment solve. Positive pitch bends the shin behind the thigh.
         // Set the ankle target relative to the moving hip, keeping the sole
         // down throughout support and lifting the heel on the return stroke.
-        private void Leg(int thigh, float forward, float lift, float roll, float toe, bool ground = false)
+        private void Leg(int thigh, float forward, float lift, float roll, float toe, bool ground = false,
+                         float recovery = 0)
         {
             const float upper = .43f, lower = .42f;
             float down = MathF.Max(.16f, .85f - Drop - lift);
@@ -42,6 +46,7 @@ namespace PlayerX.Practice
                 forward = Math.Clamp(forward, -span, span);
             }
             float length = MathF.Min(upper + lower, MathF.Sqrt(forward * forward + down * down));
+            if (recovery > 0) length = Mix(length,EaseExtension(length),recovery);
             float alpha = MathF.Acos(Math.Clamp((upper * upper + length * length - lower * lower) /
                                               (2 * upper * length), -1, 1));
             float knee = MathF.Acos(Math.Clamp((length * length - upper * upper - lower * lower) /
@@ -131,6 +136,11 @@ namespace PlayerX.Practice
                 // The early backswing samples cover little distance. Advance
                 // those faster so the last 12 ms don't contain half the kick.
                 float swing = t * (1.93f - t * (1.50f - .57f * t));
+                // A full wind-up can start too fast at the ankle. Redistribute
+                // travel inside the release tick, keeping both endpoints and
+                // the velocity at contact. Preserve private take timing.
+                if (delivery.Event == Moment.Shot && a.Backswing == 1 && Takes?.For(Moment.Shot) == null)
+                    swing -= .6f*t*(1-t)*(1-t);
                 time = age < 0 ? (swing - 1) * MathF.Max(.05f, .20f * a.Backswing) : age * Pitch.Step;
                 if (handoff) strike *= 1-Ease(t);
             }
@@ -320,7 +330,11 @@ namespace PlayerX.Practice
                 if (clearance>0)
                     contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clearance);
                 float rollAngle = MathF.Atan2(offset, MathF.Max(.18f, .85f - Drop - height)) / Rad;
-                Leg(side < 0 ? 8 : 11, z, height, rollAngle, toe, true);
+                // Soften the airborne return from a fully extended pass.
+                // The standing leg and the actual impact keep their reach.
+                float recovery = passing && side > 0 ? strike * Ease(Sat(age)) *
+                    Ease(Sat((height-.06f)/.08f)) * Ease(Sat((ball.Length-.55f)/.3f)) : 0;
+                Leg(side < 0 ? 8 : 11, z, height, rollAngle, toe, true, recovery);
 
                 int arm = side < 0 ? 2 : 5;
                 float forward = Mix(Mix(9, step.Arm, motion), kick.Arm, strike);

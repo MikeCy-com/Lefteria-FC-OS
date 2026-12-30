@@ -166,8 +166,7 @@ namespace PlayerX.Practice
             // A hard stop at .85 m sends the knee through the singularity
             // of the two-link solve. Ease the final stretch and retain a
             // small bend in the airborne leg, without extending into turf.
-            float length = MathF.Sqrt(back*back+down*down);
-            if (length > .775f) length = .775f + .07f*MathF.Tanh((length-.775f)/.07f);
+            float length = EaseExtension(MathF.Sqrt(back*back+down*down));
             float bend = MathF.Acos(Math.Clamp((length*length-.43f*.43f-.42f*.42f)/(.86f*.42f),-1,1));
             float swing = MathF.Atan2(.42f*MathF.Sin(bend),.43f+.42f*MathF.Cos(bend));
             float pitch = -(MathF.Atan2(back,down) + swing)/Rad;
