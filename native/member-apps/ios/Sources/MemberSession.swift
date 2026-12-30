@@ -512,6 +512,11 @@ final class MemberSession: ObservableObject {
             subscription(continuing:destination)
             return
         }
+        // Open the same attendance detail from the calendar button, dock or menu.
+        if destination == .report && screen == .calendar {
+            attendanceReport(min(result["month"],ClubAgenda.current()))
+            return
+        }
         // Home-only API handlers keep their original ownership and screen checks.
         if !external && screen != .home && [.news,.alerts,.finance,.report,.parents,.practice].contains(destination) {
             show(.home)

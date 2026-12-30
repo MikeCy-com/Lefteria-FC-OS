@@ -134,7 +134,7 @@ struct Friends: View {
         }
         .disabled(!active)
         .navigationDestination(item: $selected) { friend in
-            Conversation(token: token, friend: friend, sharing: sharing)
+            Conversation(token: token, friend: friend, sharing: sharing, selection: applied)
         }
         .task(id: generation) { await reload() }
         .onDisappear { invalidate() }
@@ -221,6 +221,7 @@ struct Conversation: View {
     let token: String
     let friend: Friend
     let sharing: Post?
+    var selection: ContactQuery? = nil
     @StateObject private var job = RequestState()
     @State private var messages = [Note]()
     @State private var before: Int64?
@@ -253,7 +254,16 @@ struct Conversation: View {
         guard live(current), let query = ContactQuery(friend.handle), !query.text.isEmpty,
               try await API.settings().messages, live(current) else { throw ClientFailure.unauthorised }
         let picker = try await FriendPage.read(query, token: token)
-        guard live(current), picker.contains(friend) else { throw ClientFailure.unauthorised }
+        guard live(current) else { throw CancellationError() }
+        switch picker.recipientCheck(friend, selection: selection) {
+        case .verified: return
+        case .denied: throw ClientFailure.unauthorised
+        case .checkSelection:
+            guard let selection else { throw ClientFailure.unauthorised }
+            let refreshed = try await FriendPage.read(selection, token: token)
+            guard live(current), refreshed.contains(friend, at: selection.offset)
+            else { throw ClientFailure.unauthorised }
+        }
     }
 
     private func load(_ cursor: Int64? = nil) async {

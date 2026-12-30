@@ -16,6 +16,7 @@ import org.json.JSONObject;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,38 +28,33 @@ final class Conversations {
     UUID post;
     Runnable backToPost;
     int revision;
-    private String previous, threadDraft = "", referenceDraft = "";
+    private String threadDraft = "", referenceDraft = "";
     private String recipientHandle;
-    private UUID attempt;
-    private DiscoveryPolicy.Attempt pending;
+    private ContactQuery selection;
+    private final DiscoveryPolicy.Delivery textDelivery = new DiscoveryPolicy.Delivery();
+    private final DiscoveryPolicy.Delivery referenceDelivery = new DiscoveryPolicy.Delivery();
     private Runnable backToMember;
     Conversations(CommunityActivity page) { this.page = page; }
-
-    private UUID identify(String fingerprint) {
-        if (!fingerprint.equals(previous)) {
-            previous = fingerprint;
-            attempt = UUID.randomUUID();
-        }
-        return attempt;
-    }
 
     private void sendReference(int origin, String path, UUID member, int version, String body,
                                long deadline, Runnable complete) {
         if (!page.live(origin)) return;
-        UUID client = identify(path + "|" + member + "|" + version + "|" + body);
+        DiscoveryPolicy.Attempt sent = referenceDelivery.reference(member, body, path, version);
+        UUID client = sent.id;
         page.run(() -> {
             if (post != null) verifyRecipient(member, origin);
             else ClubApi.require("messages");
-            if (!page.live(origin) || deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Denied();
             JSONObject data = new JSONObject().put("client_id", client.toString())
                     .put("expected_revision", version).put("body", body);
-            return ClubApi.json(ClubApi.SOCIAL + path, "POST", data, page.token);
+            if (!page.live(origin) || deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Denied();
+            return referenceDelivery.dispatch(sent, () -> ClubApi.json(ClubApi.SOCIAL + path, "POST", data, page.token));
         }, reply -> {
             if (!page.live(origin)) { page.finish(); return; }
             DiscoveryPolicy.sequence(reply.get("number"), 0, 0);
-            if (!member.toString().equals(reply.opt("member_id")) || !client.toString().equals(reply.opt("client_id")))
+            if (!referenceDelivery.owns(sent) || !member.toString().equals(reply.opt("member_id"))
+                    || !client.toString().equals(reply.opt("client_id")))
                 throw new ClubApi.Changed();
-            previous = null;
+            referenceDelivery.clear();
             referenceDraft = "";
             complete.run();
         });
@@ -160,6 +156,7 @@ final class Conversations {
 
     private static final class Contacts {
         final List<Contact> items = new ArrayList<>();
+        final HashMap<UUID, String> handles = new HashMap<>();
         final boolean more;
         Contacts(JSONObject reply, ContactQuery applied) throws Exception {
             if (!Boolean.TRUE.equals(reply.opt("enabled"))) throw new ClubApi.Denied();
@@ -169,6 +166,7 @@ final class Conversations {
             for (int i = 0; i < rows.length(); i++) {
                 Contact contact = new Contact(rows.getJSONObject(i));
                 members.add(contact.id);
+                handles.put(contact.id, contact.handle);
                 items.add(contact);
             }
             more = !reply.isNull("next_offset");
@@ -184,6 +182,10 @@ final class Conversations {
 
     private Contacts eligible(ContactQuery query) throws Exception {
         ClubApi.require("messages");
+        return readContacts(query);
+    }
+
+    private Contacts readContacts(ContactQuery query) throws Exception {
         if (!page.sameAccount()) throw new ClubApi.Denied();
         JSONObject reply = ClubApi.json(ClubApi.SOCIAL + "/share-friends?offset=" + query.offset + "&query="
                 + android.net.Uri.encode(query.text), "GET", null, page.token);
@@ -192,7 +194,17 @@ final class Conversations {
 
     private void verifyRecipient(UUID member, int origin) throws Exception {
         if (!page.live(origin)) throw new ClubApi.Denied();
-        eligible(new ContactQuery(recipientHandle, 0)).require(member, recipientHandle);
+        String handle = recipientHandle;
+        ContactQuery applied = selection;
+        ClubApi.require("messages");
+        if (!page.live(origin)) throw new ClubApi.Denied();
+        Contacts first = readContacts(new ContactQuery(handle, 0));
+        if (!page.live(origin)) throw new ClubApi.Denied();
+        switch (DiscoveryPolicy.recipientCheck(first.handles, first.more, member, handle, applied)) {
+            case VERIFIED -> { return; }
+            case DENIED -> throw new ClubApi.Denied();
+            case CHECK_SELECTION -> readContacts(applied).require(member, handle);
+        }
         if (!page.live(origin)) throw new ClubApi.Denied();
     }
 
@@ -201,11 +213,12 @@ final class Conversations {
         ProfilePages screen = new ProfilePages(page);
         screen.begin("Μηνύματα", back, () -> contact(member, handle, back));
         screen.request(() -> eligible(new ContactQuery(handle, 0)).require(member, handle),
-                friend -> select(friend, back));
+                friend -> select(friend, null, back));
     }
 
-    private void select(Contact friend, Runnable back) {
+    private void select(Contact friend, ContactQuery applied, Runnable back) {
         backToMember = back;
+        selection = applied;
         recipientHandle = friend.handle;
         if (post == null) thread(friend.id, friend.label, 0);
         else share(friend.id, friend.label);
@@ -268,7 +281,7 @@ final class Conversations {
                     16, CommunityActivity.WHITE));
             for (Contact friend : contacts.items) {
                 Button row = page.action(friend.label + (post == null ? friend.preview : ""), () -> {
-                    if (valid.getAsBoolean()) select(friend, reload);
+                    if (valid.getAsBoolean()) select(friend, applied, reload);
                 });
                 row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                 results.addView(row, -1, -2);
@@ -281,10 +294,11 @@ final class Conversations {
     }
 
     private Runnable guardDraft(boolean reference, Runnable parent) {
+        DiscoveryPolicy.Delivery delivery = reference ? referenceDelivery : textDelivery;
         return () -> page.leaveMessage(DiscoveryPolicy.exit(reference ? referenceDraft : threadDraft,
-                reference ? previous != null : pending != null), () -> {
-            if (reference) { previous = null; referenceDraft = ""; }
-            else { pending = null; threadDraft = ""; }
+                delivery.uncertain()), () -> {
+            delivery.clear();
+            if (reference) referenceDraft = ""; else threadDraft = "";
             parent.run();
         });
     }
@@ -327,13 +341,13 @@ final class Conversations {
             page.paragraph(source.headline);
             page.paragraph(source.body);
             EditText note = page.input("Σχόλιο (προαιρετικό)", referenceDraft, DiscoveryPolicy.MESSAGE_LIMIT);
-            if (previous != null) {
+            if (referenceDelivery.uncertain()) {
                 note.setEnabled(false);
                 page.paragraph("Η αποστολή δεν επιβεβαιώθηκε. Νέα προσπάθεια με το ίδιο μήνυμα.");
             }
             int origin = page.screenId();
             String path = "/posts/" + post + "/messages/" + member;
-            Button send = page.action((previous == null ? "Αποστολή στον χρήστη " : "Νέα προσπάθεια · ") + label, () ->
+            Button send = page.action((referenceDelivery.uncertain() ? "Νέα προσπάθεια · " : "Αποστολή στον χρήστη ") + label, () ->
                 sendReference(origin, path, member, revision, note.getText().toString().trim(), Long.MAX_VALUE, () -> {
                     page.page("Αποστολή σε φίλο", backToMember);
                     page.paragraph("Το μήνυμα στάλθηκε στον χρήστη " + label + ".");
@@ -448,23 +462,24 @@ final class Conversations {
         });
         if (before == 0) {
             int origin = page.screenId();
-            if (pending != null) {
+            if (textDelivery.uncertain()) {
                 composer.setEnabled(false);
                 page.paragraph("Η αποστολή δεν επιβεβαιώθηκε. Έλεγξε τα νεότερα μηνύματα πριν δοκιμάσεις ξανά.");
             }
-            Button send = screen.primary(page.fields, pending == null ? "Αποστολή" : "Νέα προσπάθεια", () -> {
+            Button send = screen.primary(page.fields, textDelivery.uncertain() ? "Νέα προσπάθεια" : "Αποστολή", () -> {
                 if (!page.live(origin)) return;
                 String text = composer.getText().toString().trim();
                 if (text.isEmpty()) { composer.setError("Γράψε ένα μήνυμα."); return; }
-                pending = DiscoveryPolicy.Attempt.begin(pending, member, text, data.latest);
-                DiscoveryPolicy.Attempt sent = pending;
+                DiscoveryPolicy.Attempt sent = textDelivery.prepare(member, text, data.latest);
                 screen.request(() -> {
                     verifyRecipient(member, origin);
                     JSONObject payload = new JSONObject().put("client_id", sent.id.toString()).put("body", text);
-                    return new History(ClubApi.json(path, "POST", payload, page.token), 0);
+                    if (!page.live(origin)) throw new ClubApi.Denied();
+                    JSONObject response = textDelivery.dispatch(sent, () -> ClubApi.json(path, "POST", payload, page.token));
+                    return new History(response, 0);
                 }, result -> {
-                    if (pending != sent || !result.confirms(sent)) throw new ClubApi.Changed();
-                    pending = null;
+                    if (!textDelivery.owns(sent) || !result.confirms(sent)) throw new ClubApi.Changed();
+                    textDelivery.clear();
                     threadDraft = "";
                     history(member, label, path, result, 0, parent);
                     page.message("Το μήνυμα στάλθηκε.");
@@ -538,9 +553,10 @@ final class Conversations {
 
     private void open(String path, boolean story, JSONObject original, Runnable back) {
         Runnable parent = story ? guardDraft(true, back) : back;
-        page.page(story ? "Ιστορία" : "Ανάρτηση", parent);
+        ProfilePages screen = new ProfilePages(page);
+        screen.begin(story ? "Ιστορία" : "Ανάρτηση", parent, () -> open(path, story, original, back));
         long start = SystemClock.elapsedRealtime();
-        page.run(() -> {
+        screen.request(() -> {
             if (story) ClubApi.require("stories");
             if (original == null) ClubApi.require("messages");
             return ClubApi.json(ClubApi.SOCIAL + path, "GET", null, page.token);
@@ -568,13 +584,16 @@ final class Conversations {
                 page.paragraph(row.getString("body"));
                 if (page.settings.getBoolean("messages") && source.getBoolean("can_reply") && !row.getBoolean("own")) {
                     UUID member = UUID.fromString(author.getString("member_id"));
-                    EditText answer = page.input("Ιδιωτική απάντηση", "", DiscoveryPolicy.MESSAGE_LIMIT);
+                    EditText answer = page.input("Ιδιωτική απάντηση", referenceDraft, DiscoveryPolicy.MESSAGE_LIMIT);
+                    answer.setEnabled(!referenceDelivery.uncertain());
                     int origin = page.screenId();
                     String route = "/stories/" + id + "/replies";
+                    if (referenceDelivery.uncertain()) page.message("Η αποστολή δεν επιβεβαιώθηκε. Νέα προσπάθεια με την ίδια απάντηση.");
                     Button send = page.action("Αποστολή", () -> {
                         String body = answer.getText().toString().trim();
                         if (body.isEmpty()) { answer.setError("Γράψε μια απάντηση."); return; }
                         sendReference(origin, route, member, version, body, deadline, () -> {
+                            answer.setEnabled(true);
                             answer.setText(""); page.message("Η ιδιωτική απάντηση στάλθηκε.");
                         });
                     });

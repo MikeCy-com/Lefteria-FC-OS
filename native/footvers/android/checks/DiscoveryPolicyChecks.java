@@ -2,6 +2,7 @@ package cy.lefteria.footvers;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 
@@ -152,6 +153,36 @@ public final class DiscoveryPolicyChecks {
         expect(!sent(33, 45, true, false, "Άλλο", first.body));
     }
 
+    private static void delivery() throws Exception {
+        Delivery text = new Delivery();
+        Attempt first = text.prepare(MEMBER, "Γεια", 33);
+        // A failed eligibility read never reaches dispatch.
+        expect(!text.uncertain() && exit(first.body, text.uncertain()) == Exit.DISCARD);
+        try {
+            text.dispatch(first, () -> {
+                expect(text.owns(first));
+                throw new IOException("unconfirmed");
+            });
+            throw new AssertionError();
+        } catch (IOException expected) {
+            expect(text.uncertain() && text.prepare(MEMBER, "Γεια", 47) == first);
+        }
+        // A subsequent failed preflight leaves the original attempt untouched.
+        text.prepare(MEMBER, "Άλλο", 51);
+        expect(text.owns(first) && first.watermark == 33);
+        text.clear();
+        expect(!text.uncertain() && text.prepare(MEMBER, "Γεια", 47) != first);
+        Delivery share = new Delivery();
+        Attempt post = share.reference(MEMBER, "", "/posts/1", 4);
+        expect(exit("", share.uncertain()) == Exit.LEAVE);
+        share.dispatch(post, () -> null);
+        expect(exit("", share.uncertain()) == Exit.UNCERTAIN);
+        expect(share.reference(MEMBER, "", "/posts/1", 4) == post);
+        expect(share.reference(MEMBER, "", "/posts/1", 5) != post);
+        expect(share.reference(MEMBER, "", "/stories/1", 4) != post);
+        expect(share.reference(MEMBER, "Ναι", "/posts/1", 4) != post && share.owns(post));
+    }
+
     private static void contacts() {
         ContactQuery applied = new ContactQuery(" Νίκος ", 20);
         expect(applied.number() == 2 && applied.matches("Νίκος") && !applied.matches("Μαρία"));
@@ -164,6 +195,21 @@ public final class DiscoveryPolicyChecks {
         List<UUID> ids = new ArrayList<>();
         for (int i = 1; i <= 20; i++) ids.add(new UUID(0, i));
         expect(applied.accepts(ids, 40) && applied.accepts(ids, null));
+        HashMap<UUID, String> handles = new HashMap<>();
+        for (int i = 0; i < ids.size(); i++) handles.put(ids.get(i), "nikos" + i);
+        expect(recipientCheck(handles, true, MEMBER, "nikos", applied) == RecipientCheck.CHECK_SELECTION);
+        expect(recipientCheck(handles, true, MEMBER, "nikos", new ContactQuery("nikos", 40)) == RecipientCheck.CHECK_SELECTION);
+        expect(recipientCheck(handles, true, MEMBER, "nikos", new ContactQuery("", 0)) == RecipientCheck.CHECK_SELECTION);
+        expect(recipientCheck(handles, false, MEMBER, "nikos", applied) == RecipientCheck.DENIED);
+        expect(recipientCheck(handles, true, MEMBER, "nikos", null) == RecipientCheck.DENIED);
+        expect(recipientCheck(handles, true, MEMBER, "nikos", new ContactQuery("NIKOS", 0)) == RecipientCheck.DENIED);
+        expect(recipientCheck(handles, true, MEMBER, "nikos1", applied) == RecipientCheck.DENIED);
+        expect(recipientCheck(handles, true, ids.get(0), "nikos", applied) == RecipientCheck.DENIED);
+        expect(recipientCheck(handles, true, ids.get(0), "nikos0", applied) == RecipientCheck.VERIFIED);
+        handles.clear();
+        handles.put(MEMBER, "nikos");
+        expect(recipientCheck(handles, false, MEMBER, "nikos", null) == RecipientCheck.VERIFIED);
+        expect(recipientCheck(handles, false, MEMBER, "nikos2", null) == RecipientCheck.DENIED);
         expect(!applied.accepts(ids, 20) && !applied.accepts(ids, 60) && !applied.accepts(ids, "40"));
         ContactQuery end = new ContactQuery("", 10_000);
         expect(end.next() == null && !end.accepts(ids, 10_020));
@@ -177,6 +223,7 @@ public final class DiscoveryPolicyChecks {
     }
 
     public static void main(String[] args) throws Exception {
+        delivery();
         contacts();
         topics();
         clips();

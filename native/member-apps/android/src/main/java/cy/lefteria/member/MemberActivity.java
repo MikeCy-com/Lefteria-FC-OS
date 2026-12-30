@@ -64,6 +64,7 @@ public final class MemberActivity extends Activity {
     private List<String> organizationOptions = Collections.emptyList();
     private String organizationFilter;
     private Runnable returnToParent;
+    private Runnable calendarAttendance;
     private NoticeList noticeList;
     private String identity = "";
     private String schoolCode = "";
@@ -246,6 +247,7 @@ public final class MemberActivity extends Activity {
         if (summaryWork!=null) { summaryWork.cancel(true); summaryWork=null; }
         if (badgeWork!=null) { badgeWork.cancel(true); badgeWork=null; }
         returnToParent = null;
+        calendarAttendance = null;
         noticeList = null;
         quiz = false;
         onHome = route==Route.HOME;
@@ -824,7 +826,10 @@ public final class MemberActivity extends Activity {
             case ALERTS -> alerts(0);
             case NEWS -> notices(0);
             case FINANCE -> finance(calendarChild());
-            case REPORT -> report(ClubAgenda.current(Clock.systemUTC()));
+            case REPORT -> {
+                if (calendarAttendance!=null) calendarAttendance.run();
+                else report(ClubAgenda.current(Clock.systemUTC()));
+            }
             case PARENTS, LESSON -> learning.article(ClassroomOwner.ACADEMY);
             case PLAYER_X -> open(Handoff.START,true);
             case JOURNEY -> learning.journey();
@@ -1925,11 +1930,16 @@ public final class MemberActivity extends Activity {
                 : currentMonth ? button("Σήμερα",()->search.range(Filter.TODAY))
                 : button("Τρέχων μήνας",()->calendar(ClubAgenda.current(Clock.systemUTC()),target,0));
         group(stack,range,refresh);
-        if (role.equals("coach") && !month.isAfter(ClubAgenda.current(Clock.systemUTC())))
-            button("Παρουσίες προπόνησης",() -> {
+        if (role.equals("coach")) {
+            // Inline, tab and menu share one entry. Back captures coordinates, never the page.
+            calendarAttendance=() -> {
                 Filter original=search.current();
-                report(month,()->calendar(month,null,offset,original));
-            });
+                YearMonth now=ClubAgenda.current(Clock.systemUTC());
+                report(month.isAfter(now) ? now : month,()->calendar(month,null,offset,original));
+            };
+            if (!month.isAfter(ClubAgenda.current(Clock.systemUTC())))
+                button("Παρουσίες προπόνησης",calendarAttendance);
+        }
         if (offset>0) button("Αρχή του μήνα",() -> calendar(month,target,0,search.current()));
         List<JSONObject> shown=visible;
         if (selectedDay!=null) {

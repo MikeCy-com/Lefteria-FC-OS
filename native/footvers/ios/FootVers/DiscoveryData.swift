@@ -185,8 +185,21 @@ struct FriendPage: Decodable {
     let items: [Friend]
     let next_offset: Int?
 
-    func contains(_ contact: Friend) -> Bool {
-        valid(at: 0) && items.contains { $0.id == contact.id && $0.handle == contact.handle }
+    func contains(_ contact: Friend, at offset: Int = 0) -> Bool {
+        valid(at: offset) && items.contains { $0.id == contact.id && $0.handle == contact.handle }
+    }
+
+    enum RecipientCheck: Equatable { case verified, checkSelection, denied }
+
+    // Substring results are ordered by recent activity. Re-read only the selected
+    // page on a partial miss, never on a conflict, invalid reply or profile link.
+    func recipientCheck(_ contact: Friend, selection: ContactQuery?) -> RecipientCheck {
+        guard valid(at: 0) else { return .denied }
+        if items.contains(where: { $0.id == contact.id && $0.handle == contact.handle }) { return .verified }
+        guard next_offset != nil, let selection,
+              selection.offset != 0 || selection.text.caseInsensitiveCompare(contact.handle) != .orderedSame,
+              !items.contains(where: { $0.id == contact.id || $0.handle == contact.handle }) else { return .denied }
+        return .checkSelection
     }
 
     func valid(at offset: Int) -> Bool {

@@ -7,6 +7,9 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Callable;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -167,6 +170,19 @@ final class DiscoveryPolicy {
         }
     }
 
+    enum RecipientCheck { VERIFIED, CHECK_SELECTION, DENIED }
+
+    // Only a validated, partial handle search can justify one other read. A changed
+    // identity, a direct profile link or the same query never triggers a fallback.
+    static RecipientCheck recipientCheck(Map<UUID, String> handles, boolean more, UUID member,
+                                         String handle, ContactQuery selection) {
+        if (handle.equals(handles.get(member))) return RecipientCheck.VERIFIED;
+        if (!more || handles.size() != 20 || selection == null || handles.containsKey(member)
+                || handles.containsValue(handle) || selection.offset == 0 && handle.equalsIgnoreCase(selection.text))
+            return RecipientCheck.DENIED;
+        return RecipientCheck.CHECK_SELECTION;
+    }
+
     enum Exit { LEAVE, DISCARD, UNCERTAIN }
     static Exit exit(String draft, boolean attempted) {
         return attempted ? Exit.UNCERTAIN : draft.isEmpty() ? Exit.LEAVE : Exit.DISCARD;
@@ -198,19 +214,48 @@ final class DiscoveryPolicy {
     static final class Attempt {
         final UUID member, id;
         final String body;
+        private final String source;
         final long watermark;
 
-        private Attempt(UUID member, String body, long watermark) {
+        private Attempt(UUID member, String body, long watermark, String source) {
             this.member = member;
+            this.source = source;
             this.body = body;
             this.watermark = watermark;
             id = UUID.randomUUID();
         }
 
         static Attempt begin(Attempt previous, UUID member, String body, long watermark) {
-            if (previous != null && previous.member.equals(member) && previous.body.equals(body)) return previous;
-            return new Attempt(member, body, watermark);
+            return begin(previous, member, body, watermark, null);
         }
+
+        private static Attempt begin(Attempt previous, UUID member, String body, long watermark, String source) {
+            if (previous != null && previous.member.equals(member) && previous.body.equals(body)
+                    && Objects.equals(previous.source, source)) return previous;
+            return new Attempt(member, body, watermark, source);
+        }
+    }
+
+    /** Preparation is local. Only the worker dispatching a POST publishes uncertainty to the UI. */
+    static final class Delivery {
+        private volatile Attempt pending;
+
+        Attempt prepare(UUID member, String body, long watermark) {
+            return Attempt.begin(pending, member, body, watermark);
+        }
+
+        Attempt reference(UUID member, String body, String path, int revision) {
+            return Attempt.begin(pending, member, body, 0, path + "|" + revision);
+        }
+
+        <T> T dispatch(Attempt sent, Callable<T> post) throws Exception {
+            pending = sent;
+            return post.call();
+        }
+
+        boolean uncertain() { return pending != null; }
+        boolean owns(Attempt sent) { return pending == sent; }
+        void clear() { pending = null; }
     }
 
     static long sequence(Object number, long previous, long before) throws IOException {

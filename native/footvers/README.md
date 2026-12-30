@@ -65,7 +65,9 @@ Use **Μηνύματα** to search eligible friends, refresh, load older message
 
 Editing the friend search hides the previous results. Choose **Αναζήτηση** to apply the edit, **Επιστροφή στα αποτελέσματα** to undo it or **Όλοι οι φίλοι** to reset. Selecting someone opens a conversation or a share preview. It never sends a message. Back reloads the same applied query and page. Contacts can move when the server order changes. An empty later page still offers **Προηγούμενη σελίδα**.
 
-Back from a typed draft asks before discarding it. An unconfirmed send gets a separate warning, even for a share without a note. **Παραμονή** keeps the attempt. Leaving does not retract a message. Reloading never sends one. A session change or background privacy reset takes priority over preserving drafts.
+Friend searches match parts of names and handles in recent-message order. If a valid first page for the handle has more results but misses the chosen contact, the app may read the original picker query and offset once. It requires the same member ID and handle on a fresh, enabled page. A conflict, rejected read, complete miss or direct profile link never triggers another search. If both reads miss, return to the picker and select the contact again.
+
+Back from a typed draft asks before discarding it. An unconfirmed send gets a separate warning, even for a share without a note. **Παραμονή** keeps the attempt. Leaving does not retract a message. An eligibility check that fails before dispatch leaves a new draft editable. Reloading never sends it. An unavailable attachment clears its content and Back opens a fresh authorized thread. A session change or background privacy reset takes priority over preserving drafts.
 
 ### Navigation inventory
 
