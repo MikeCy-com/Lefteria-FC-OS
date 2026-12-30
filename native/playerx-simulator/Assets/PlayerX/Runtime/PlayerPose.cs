@@ -79,8 +79,9 @@ namespace PlayerX.Practice
         // align to that touch so opposite pass directions use the same plant.
         private static Point DeliveryFacing(Frame frame, int slot)
         {
+            if (frame.Controlled == slot && frame.FirstTimeRelease) return frame.ReleaseFacing;
             if (frame.Controlled == slot && frame.Tick == frame.EventTick &&
-                (frame.Event == Moment.Pass || frame.Event == Moment.Cross || frame.FirstTimeRelease))
+                (frame.Event == Moment.Pass || frame.Event == Moment.Cross))
             {
                 var touch = frame.Ball - frame.Position(slot);
                 if (touch.Length > .12f) return touch.Unit;
@@ -92,7 +93,14 @@ namespace PlayerX.Practice
         public void Outfield(Frame a, Frame b, float t, int slot)
         {
             Bank = 0;
-            Point facing = DeliveryFacing(a,slot) * (1 - t) + DeliveryFacing(b,slot) * t;
+            Point start = DeliveryFacing(a,slot), finish = DeliveryFacing(b,slot);
+            Point facing = start*(1-t) + finish*t;
+            if ((a.FirstTimeRelease && a.Controlled == slot || b.FirstTimeRelease && b.Controlled == slot) && t>0 && t<1)
+            {
+                Point perpendicular = new Point(-start.Y,start.X);
+                float angle = t*MathF.Atan2(Point.Dot(perpendicular,finish),Point.Dot(start,finish));
+                facing = start*MathF.Cos(angle)+perpendicular*MathF.Sin(angle);
+            }
             Yaw = 90 + MathF.Atan2(facing.Y, facing.X) / Rad;
             float speed = Mix(a.Velocity(slot).Length, b.Velocity(slot).Length, t);
             float phase = Mix(a.Phase(slot), b.Phase(slot), t);
@@ -221,6 +229,13 @@ namespace PlayerX.Practice
                 strike*(age < 0 ? Ease(t) : 1),Takes) : default;
             if (release.Weight > MatchLayer.Weight) MatchLayer = release;
             float attention = Point.Dot(right, ball.Unit) * Sat(.58f + .78f * Point.Dot(facing, ball.Unit));
+            // A cut starts immediately. A sprint transfers the weight
+            // after the initial plant. Let a tackle finish clearing the toe.
+            float cutting = Ease(Sat(transfer*3));
+            float runningOut = Ease(Sat((speed-.6f)/1.2f))*Ease(Sat((receiveAge-3)*.8f));
+            float protect = immediate && age > 0 ? Ease(Sat(age*5))*clearance :
+                            !releasing ? firstTurn*MathF.Max(cutting,runningOut)*(1-settle) : 0;
+            bool dispossessed = slot < Pitch.Attackers && b.Event == Moment.Intercepted && b.Tackler >= 0;
             float breath = MathF.Sin(.119f * tick + 1.67f * slot) * (1 - motion);
             float drop = Mix(.029f, Math.Clamp(Mix(.001f,.00059f,run) * gait.Drop + .018f * sprint, .01f, .125f), motion);
             drop = Mix(drop,redirect.Drop * .00058f,.55f * transfer);
@@ -266,7 +281,7 @@ namespace PlayerX.Practice
                 float z = Mix(.001f * scale * step.Forward, .001f * kick.Forward, strike);
                 float height = Mix(step.Lift * .001f * motion * (1 - .12f * run), kick.Lift * .001f, strike);
                 float toe = Math.Clamp(Mix(step.Toe * motion, kick.Toe, strike), -32, 63);
-                if (passing && side > 0)
+                if ((passing || immediate) && side > 0)
                 {
                     // Retarget only around the strike. After impact retain
                     // the measured low drive or raised crossing follow-through.
@@ -372,6 +387,9 @@ namespace PlayerX.Practice
                 float control = trap ? Ease(Sat(settle*2)) : 0;
                 float held = carrying > 0 && control < 1 ? Mix(z,contact.Limit(ankle,z,height,sin,cos),carrying) : z;
                 z = control > 0 ? Mix(held,contact.Cushion(ankle,z,height,sin,cos),control) : held;
+                if (dispossessed) z = contact.Limit(ankle,z,height,sin,cos);
+                if (firstTurn > 0 && !releasing && transfer > 0)
+                    contact.ClearTurn(side,ref offset,cutting*firstTurn);
                 if (releasing && side > 0)
                 {
                     // The contact is on the recorded launch frame. Open the
@@ -388,21 +406,21 @@ namespace PlayerX.Practice
                 {
                     // Set the plant behind a return pass. Keep it there
                     // while the ball crosses the stance on its way out.
-                    z = Mix(z,-.365f,holdBack);
+                    z = Mix(z,-.233f,holdBack);
                 }
-                else if (immediate && age < 0)
+                if (immediate && age < 0)
                     contact.OpenForRelease(side,ref offset,ref z,height,sin,cos,t);
-                else if (clearance>0)
+                else if (clearance > 0)
                 {
-                    if (immediate && passing)
+                    if (immediate && passing && side > 0)
                     {
-                        // Continue the swing above a diagonal ball rather
-                        // than tracking the retreating impact point.
+                        // Continue the swing as the diagonal pass departs.
                         float open = Ease(Sat(age/.62f))*(1-Ease(Sat((age-1)/1.4f)));
                         z = Mix(z,MathF.Max(z,.395f),open);
                     }
-                    contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clearance,immediate && passing);
+                    contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clearance,immediate);
                 }
+                if (protect > 0) contact.KeepOutside(side,ref offset,z,height,sin,cos,Drop,protect,immediate);
                 float rollAngle = MathF.Atan2(offset, MathF.Max(.18f, .85f - Drop - height)) / Rad;
                 // Soften the airborne return from a fully extended pass.
                 // The standing leg and the actual impact keep their reach.

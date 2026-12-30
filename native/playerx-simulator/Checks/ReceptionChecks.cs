@@ -103,12 +103,15 @@ internal static partial class Program
 
         // A shared endpoint alone misses the swing between possession
         // and release. Follow both boots until 350 ms after first touch.
-        int exits = 0;
+        int exits = 0, standing = 0;
         closest = 10;
-        void Exit(Kick incoming, int number, Kick next, int to, Point direction, bool cut)
+        void Exit(int steps, int lane, Kick incoming, int number, Kick next, int to, Point direction, bool cut)
         {
             var game = new Session();
-            int slot = KickAndWait(game,incoming,number).Controlled;
+            Run(game,steps,new Controls(new Point(1,lane),true));
+            Frame reception = KickAndWait(game,incoming,number);
+            if (reception.Event == Moment.Intercepted) return;
+            int slot = reception.Controlled;
             contact = nearest = 10;
             for (int tick=0; tick<7 && !game.Live.Finished; tick++)
             {
@@ -123,27 +126,32 @@ internal static partial class Program
             }
             if (!(nearest >= Pitch.Radius-.002f && floor >= -.001f &&
                   (next == Kick.None || contact <= Pitch.Radius+.016f)))
-                throw new Exception($"{incoming} #{number} into {next} #{to} cut {cut} at {direction.X},{direction.Y}, nearest {nearest}, strike {contact}");
+                throw new Exception($"run {steps},{lane} {incoming} #{number} into {next} #{to} cut {cut} at {direction.X},{direction.Y}, nearest {nearest}, strike {contact}");
             closest = Math.Min(closest,nearest);
             exits++;
+            if (steps == 0) standing++;
         }
+        foreach (int steps in new[] { 0,4,6,8,12,16,18,20 })
+        for (int lane=-1; lane<=1; lane++)
         foreach (Kick kick in new[] { Kick.Pass,Kick.Cross })
         foreach (int number in new[] { 11,7,10 })
         {
-            Exit(kick,number,Kick.Shot,0,default,false);
+            if (steps == 0 && lane != 0) continue;
+            Exit(steps,lane,kick,number,Kick.Shot,0,default,false);
             foreach (int to in new[] { 9,11,7,10 })
             {
                 if (to == number) continue;
-                Exit(kick,number,Kick.Pass,to,default,false);
-                Exit(kick,number,Kick.Cross,to,default,false);
+                Exit(steps,lane,kick,number,Kick.Pass,to,default,false);
+                Exit(steps,lane,kick,number,Kick.Cross,to,default,false);
             }
             foreach (int side in new[] { -1,1 })
-                Exit(kick,number,Kick.None,0,new Point(0,side),true);
+                Exit(steps,lane,kick,number,Kick.None,0,new Point(0,side),true);
             for (int x=-1; x<=1; x++)
             for (int y=-1; y<=1; y++)
-                if (x != 0 || y != 0) Exit(kick,number,Kick.None,0,new Point(x,y).Unit,false);
+                if (x != 0 || y != 0) Exit(steps,lane,kick,number,Kick.None,0,new Point(x,y).Unit,false);
         }
-        Check(exits == 102,$"240 Hz first-touch exits, 42 kicks, 12 cuts and 48 sprints, nearest {closest:F5} m");
+        Check(standing == 102 && exits == 2210,
+              $"240 Hz first-touch exits, {standing} standing and {exits-standing} after a run, nearest {closest:F5} m");
 
         int releases = 0;
         foreach (Kick kick in new[] { Kick.Pass,Kick.Cross })

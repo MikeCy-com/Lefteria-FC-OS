@@ -30,7 +30,7 @@ namespace PlayerX.Practice
         // Work in local metres before the two-link leg solve. Both feet can
         // cross the flight path during a diagonal pass or a back pass.
         public void ClearDelivery(int side, ref float offset, ref float forward,
-                                  ref float lift, float sole, float weight, bool openOnly = false)
+                                  ref float lift, float sole, float weight, bool returning = false)
         {
             float across = side*x;
             float lateral = .101f + side*offset;
@@ -38,16 +38,16 @@ namespace PlayerX.Practice
             // Fade outside the heel-to-toe range or above the top of the boot.
             float gap = MathF.Max(0,MathF.Max(-along-.096f,along-.21f));
             float vertical = MathF.Max(0, MathF.Max(y-(lift+.19f),lift+.08f-sole-y));
-            float close = 1-Smooth((MathF.Max(vertical,gap)-radius-.060f)/.17f);
+            float fade = returning ? .43f : .17f;
+            float close = 1-Smooth((MathF.Max(vertical,gap)-radius-.060f)/fade);
             float action = close*weight;
-            if (action==0 || across<-.125f || across>.58f) return;
+            if (action==0 || across<-.125f || across>(returning ? .88f : .58f)) return;
 
             // Open the instep first, keeping the ankle within lateral reach.
-            float target = MathF.Min(openOnly ? .414f : .362f,across + radius+.056f+.011f*Smooth(MathF.Abs(x)/.048f));
-            float taper = openOnly ? Smooth((across-.265f)/.27f) : Smooth((across-.18f)/.32f);
+            float target = MathF.Min(returning ? .432f : .362f,across + radius+.056f+.011f*Smooth(MathF.Abs(x)/.048f));
+            float taper = returning ? Smooth((across-.28f)/.25f) : Smooth((across-.18f)/.32f);
             float spread = MathF.Max(0,target-lateral)*action*Smooth((across+.12f)/.10f)*(1-taper);
             offset += side*spread;
-            if (openOnly) return;
 
             // As the ball crosses the stance, let the boot pass in front
             // of a backward touch or trail a forward one. Lift at the
@@ -57,12 +57,60 @@ namespace PlayerX.Practice
             float back = MathF.Min(forward,z-.356f);
             float blend = Smooth((z-.04f)/.34f);
             float correction = front + (back-front)*blend - forward;
-            float step = action*arc;
+            float sweep = returning ? .28f+.50f*Smooth((.06f-z)/.30f) : 1;
+            float step = sweep*action*arc;
             forward += step*correction;
             float over = 1-Smooth((MathF.Abs(z-.21f)-.095f)/.076f);
             float above = y+radius+sole-.063f;
             float high = MathF.Max(lift+.37f*MathF.Abs(correction),above*over);
             lift += step*(high-lift);
+            if (returning)
+            {
+                // Let an outward pass clear the forefoot before the
+                // heel rises. Trailing in depth avoids a lateral swap.
+                float sweepAcross = Smooth((across-.04f)/.21f)*(1-Smooth((across-.42f)/.46f))*action;
+                float behind = Smooth((z-.12f)/.16f);
+                float lead = MathF.Max(forward,z+.232f);
+                float trail = MathF.Min(forward,z-.36f);
+                forward += (lead+(trail-lead)*behind-forward)*sweepAcross;
+                float under = Smooth((y-radius-.025f)/.14f)*action;
+                lift += under*(MathF.Min(lift,MathF.Max(0,y-radius-.21f))-lift);
+                lift = MathF.Max(lift,sole-.08f);
+            }
+        }
+
+        // Project a near boot away from the ball in the ankle plane.
+        // The rounded forefoot and heel form a conservative capsule.
+        public void KeepOutside(int side, ref float offset, float forward,
+                                float lift, float sin, float cos, float drop, float strength, bool kicking)
+        {
+            if (strength <= 0 || y > lift+.37f || z < -.58f || z > .84f) return;
+            float dx = .101f*side+offset-x;
+            float separation = radius+(kicking ? .076f : .069f);
+            if (MathF.Abs(dx) >= separation) return;
+            float depth = .85f-drop-lift;
+            float span = MathF.Max(0,.85f*.85f-depth*depth);
+            float maxZ = MathF.Sqrt(MathF.Max(0,span-offset*offset));
+            float ankle = Math.Clamp(forward,-maxZ,maxZ);
+            float end = Math.Clamp((z-ankle)*cos-(y-lift-.08f)*sin,-.048f,.166f);
+            float dz = ankle+end*cos-.026f*sin-z;
+            float dy = lift+.08f-end*sin-.026f*cos-y;
+            float room = separation*separation-dy*dy-dz*dz;
+            if (room <= dx*dx) return;
+            float sign = dx < 0 ? -1 : 1;
+            float desired = offset+sign*MathF.Sqrt(room)-dx;
+            float extent = kicking ? 1 : .018f+.22f*(1-Smooth((z-.18f)/.16f));
+            offset += Math.Clamp(desired-offset,-extent,extent)*strength;
+        }
+
+        public void ClearTurn(int side, ref float offset, float weight)
+        {
+            float near = weight * (1-Smooth((z-.17f)/.14f)) * Smooth((z+.32f)/.18f);
+            if (near <= 0) return;
+            float across = side*x;
+            float wide = MathF.Min(.435f,across+radius+.061f);
+            float push = MathF.Max(0,wide-.101f-side*offset);
+            offset += side*push*near*(1-Smooth((across-.28f)/.22f));
         }
 
         public float InsideEdge => Math.Clamp(x + radius + .056f - .101f, -.10f, .156f);
@@ -96,7 +144,8 @@ namespace PlayerX.Practice
             if (z < -.085f || z > .84f || y > .48f) return forward;
             float dx = ankleX-x;
             float reach = Edge(dx,lift,sin,cos,.175f,-.041f,.036f,forward);
-            return Edge(dx,lift,sin,cos,.125f,-.039f,.058f,reach);
+            reach = Edge(dx,lift,sin,cos,.125f,-.039f,.058f,reach);
+            return reach;
         }
 
         private float Edge(float dx, float lift, float sin, float cos,
