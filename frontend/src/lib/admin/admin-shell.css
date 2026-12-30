@@ -179,13 +179,16 @@
 }
 .admin-app .admin-sidebar :is(a,details)[hidden] { display: none; }
 .admin-app .admin-nav-search {
-  display: flex;
+  display: grid;
+  gap: 4px;
+  color: var(--admin-muted);
   position: relative;
   align-items: center;
   margin-block-end: 6px;
 }
 .admin-app .admin-nav-search svg {
   position: absolute;
+  inset-block-end: 14px;
   inset-inline-start: 11px;
   pointer-events: none;
   color: var(--admin-muted);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  const searchId = $props.id();
   import type {GroupChatRoom} from '../group-chat.ts';
   import type {components} from '../../api/schema.d.ts';
   import {managementOwner,managementReady} from '../management-scope.ts';
@@ -38,10 +39,11 @@
   {:else if !rooms}<p role="status">Φόρτωση ομάδων…</p>
   {:else}
     {#if rooms.length>1}
-      <label class="team-search app-search-frame"><MobileIcon name="search" size={18}/>
-        <input type="search" aria-label="Αναζήτηση ομάδας ή τμήματος" placeholder="Ομάδα ή τμήμα" bind:value={query}
+      <label class="lf-field-caption" for={searchId}>Αναζήτηση ομάδας ή τμήματος</label>
+      <div class="team-search app-search-frame"><MobileIcon name="search" size={18}/>
+        <input id={searchId} type="search" aria-label="Αναζήτηση ομάδας ή τμήματος" placeholder="Ομάδα ή τμήμα" bind:value={query}
           data-testid="management-room-search" autocomplete="off" maxlength="100"/>
-      </label>
+      </div>
       {#if term}
         <p class="results" role="status">{found ? 'Αποτελέσματα · '+found+' / '+rooms.length : 'Δεν βρέθηκε ομάδα με αυτό το όνομα.'}</p>
       {/if}

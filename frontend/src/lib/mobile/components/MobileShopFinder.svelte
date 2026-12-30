@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../ui/ChoiceSearch.svelte';
   import type { Snippet } from 'svelte';
   import { merchandiseFilter, ticketFilter, type ShopProduct, type ShopTab, type ShopTicket } from '../../public/shop';
   import MobileIcon from './MobileIcon.svelte';
@@ -47,24 +48,30 @@
         </label>
       {/if}
       {#if current.teams.length > 1 || team}
-        <label>Ομάδα<select bind:value={team}>
-          <option value="">Όλες</option>
-          {#each current.teams as value (value)}<option {value}>{ownerName(value)}</option>{/each}
-        </select></label>
+        <ChoiceSearch title="Ομάδα">
+          <label>Ομάδα<select bind:value={team}>
+            <option value="">Όλες</option>
+            {#each current.teams as value (value)}<option {value}>{ownerName(value)}</option>{/each}
+          </select></label>
+        </ChoiceSearch>
       {/if}
       {#if categories.length > 1 || category}
-        <label>{merch ? 'Κατηγορία' : 'Είδος εισιτηρίου'}
-          <select bind:value={category}>
-            <option value="">Όλα</option>
-            {#each categories as value (value)}<option {value}>{merch ? value : typeName(value)}</option>{/each}
-          </select>
-        </label>
+        <ChoiceSearch title="Κατηγορία">
+          <label>{merch ? 'Κατηγορία' : 'Είδος εισιτηρίου'}
+            <select bind:value={category}>
+              <option value="">Όλα</option>
+              {#each categories as value (value)}<option {value}>{merch ? value : typeName(value)}</option>{/each}
+            </select>
+          </label>
+        </ChoiceSearch>
       {/if}
       {#if merch && products.sizes.length}
-        <label>Μέγεθος<select bind:value={size}>
-          <option value="">Όλα</option>
-          {#each products.sizes as value (value)}<option {value}>{value}</option>{/each}
-        </select></label>
+        <ChoiceSearch title="Μέγεθος">
+          <label>Μέγεθος<select bind:value={size}>
+            <option value="">Όλα</option>
+            {#each products.sizes as value (value)}<option {value}>{value}</option>{/each}
+          </select></label>
+        </ChoiceSearch>
       {/if}
       {#if merch}
         <label>Σειρά<select bind:value={sort}>

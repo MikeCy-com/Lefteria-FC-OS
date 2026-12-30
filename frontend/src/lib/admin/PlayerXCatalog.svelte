@@ -163,12 +163,12 @@
   header,.commands,footer,form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   header{justify-content:space-between}
   h2{margin:0;font:750 1.35rem/1.2 var(--admin-display)}
-  form{align-items:flex-end;margin-top:18px}
-  label{display:grid;gap:5px;color:var(--admin-muted);font-size:.875rem;flex:1 1 124px;min-width:0}
+  form{align-items:flex-end;margin-top:18px;gap:var(--admin-field-gap)}
+  label{display:grid;gap:var(--admin-label-gap);color:var(--admin-muted);font-size:.875rem;flex:1 1 124px;min-width:0}
   label:first-child{flex-basis:180px}
   label:nth-of-type(4){flex-basis:154px}
   label:last-of-type{flex-basis:142px}
-  input,select{min-width:0;width:100%;border-color:var(--admin-border);font-size:1rem}
+  input,select{min-width:0;width:100%;border-radius:var(--admin-inner-radius);border-color:var(--admin-border);font-size:1rem}
   .find{background:var(--admin-accent);color:var(--admin-ink)}
   button.find:enabled:hover{background:var(--admin-tint)}
   ul{padding:0;margin:16px 0 0;list-style:none}

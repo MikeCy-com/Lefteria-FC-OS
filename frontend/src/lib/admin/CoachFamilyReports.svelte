@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import { browser } from '$app/env';
   import { beforeNavigate } from '$app/navigation';
   import { tick, untrack } from 'svelte';
@@ -137,13 +138,15 @@
           </div>
         {/if}
       {/if}
-      <label>Αθλητής
-        <select value={playerId} disabled={publishing} onchange={event=>changePlayer(event.currentTarget)}>
-          <option value="">Επιλέξτε αθλητή</option>
-          {#if selected&&outsideSearch}<option value={selected.id}>{selected.name} · Επιλεγμένος</option>{/if}
-          {#each matches as player (player.id)}<option value={player.id}>{player.name}</option>{/each}
-        </select>
-      </label>
+      <ChoiceSearch title="Αθλητής">
+        <label>Αθλητής
+          <select value={playerId} disabled={publishing} onchange={event=>changePlayer(event.currentTarget)}>
+            <option value="">Επιλέξτε αθλητή</option>
+            {#if selected&&outsideSearch}<option value={selected.id}>{selected.name} · Επιλεγμένος</option>{/if}
+            {#each matches as player (player.id)}<option value={player.id}>{player.name}</option>{/each}
+          </select>
+        </label>
+      </ChoiceSearch>
       {#if outsideSearch}
         <p class="selection-note">Η αναζήτηση δεν αλλάζει τον επιλεγμένο αθλητή.</p>
       {/if}

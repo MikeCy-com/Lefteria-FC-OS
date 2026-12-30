@@ -274,7 +274,7 @@
                         {closed(c)?'Επαλήθευση και πίστωση':funds?'Επαλήθευση διαφοράς':'Επαλήθευση και έναρξη'}
                       {/if}
                     </button>
-                    <button class="admin-secondary" type="button" disabled={busy} onclick={()=>select()}>Άκυρο</button>
+                    <button class="admin-secondary" type="button" disabled={busy} onclick={()=>select()}>Ακύρωση</button>
                   </div>
                 </form>
               {/if}
@@ -306,8 +306,8 @@
   .funds dt{font-size:.875rem}
   .funds dd{margin-top:.25rem;font-weight:700;font-variant-numeric:tabular-nums}
   .placement{margin-top:1rem;border-top:1px solid var(--admin-line);padding:1rem 0}
-  label{display:grid;gap:.3rem;min-width:0;font-size:.95rem}
-  label input,select{min-width:0;min-height:44px;background:var(--admin-rail);color:var(--admin-text);border:1px solid var(--admin-border);border-radius:.5rem;padding:.5rem}
+  label{display:grid;gap:var(--admin-label-gap);min-width:0;font-size:.95rem}
+  label input,select{min-width:0;min-height:44px;background:var(--admin-rail);color:var(--admin-text);border:1px solid var(--admin-border);border-radius:var(--admin-inner-radius);padding:.5rem}
   details{margin-bottom:.75rem}
   summary{cursor:pointer;min-height:44px;padding-block:.625rem;color:var(--admin-gold)}
   dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem 1rem;margin:.5rem 0 1rem}

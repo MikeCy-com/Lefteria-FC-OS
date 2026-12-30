@@ -127,8 +127,9 @@
       onDone={finish} onDismiss={()=>finish('Η ενέργεια έκλεισε.',false)}
       onBusyChange={value=>{saving=value;onSaving(value);}} {onDenied}/>
   {:else}
+    <label for={id+'-prompt'}>Μήνυμα στον βοηθό</label>
     <form onsubmit={event=>{event.preventDefault();void ask(input);}}>
-      <input type="text" aria-label="Μήνυμα στον βοηθό" bind:this={field} bind:value={input}
+      <input id={id+'-prompt'} type="text" aria-label="Μήνυμα στον βοηθό" bind:this={field} bind:value={input}
         placeholder={calendar?'Ρώτησε ή δώσε μια εντολή…':'Τι θέλεις να βρεις;'}
         maxlength="500" autocomplete="off" disabled={waiting} data-testid="assistant-input"/>
       <button type="submit" class="send" disabled={waiting||!input.trim()} aria-label="Αποστολή" data-testid="assistant-send">

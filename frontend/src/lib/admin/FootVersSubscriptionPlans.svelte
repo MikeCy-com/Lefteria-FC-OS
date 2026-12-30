@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ActionReview from './ActionReview.svelte';
   import { onMount, tick } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
   import { createApiClient } from '../api/client';
@@ -25,6 +26,10 @@
     publish:'Να εμφανιστεί το πλάνο σε όλα τα συνδεδεμένα μέλη του FootVers; Μόνο επιλέξιμοι ενήλικες μπορούν να δηλώσουν ενδιαφέρον ή να υποβάλουν αίτημα όταν αυτό είναι διαθέσιμο. Δεν ενεργοποιείται συνδρομή ή χρέωση.',
     pause:'Να αποσυρθεί το πλάνο από την εφαρμογή; Όλες οι δηλώσεις ενδιαφέροντος για το πλάνο θα διαγραφούν οριστικά. '+pendingTerms,
     archive:'Να αρχειοθετηθεί το πλάνο; Θα αφαιρεθεί από τον κατάλογο και δεν θα μπορείς να το δημοσιεύσεις ξανά. '+pendingTerms
+  };
+  const actionLabels = {
+    create:'Αποθήκευση προσχεδίου', edit:'Αποθήκευση αλλαγών', publish:'Δημοσίευση πλάνου',
+    pause:'Παύση δημοσίευσης', archive:'Αρχειοθέτηση πλάνου'
   };
   const success = {
     create:'Το προσχέδιο αποθηκεύτηκε. Από τις περισσότερες ενέργειες μπορείς να το δημοσιεύσεις.',
@@ -102,7 +107,9 @@
     const previous=plans??[];
     const owner=actor;
     if (change) {
-      if (!plans || !confirm('«'+change.name+'» · '+price(change.amount_cents)+' / '+term(change.duration_days)+'\n\n'+confirmation[change.action])) return;
+      if (!plans || !await reviewDialog.ask('«'+change.name+'» · '+price(change.amount_cents)+' / '+term(change.duration_days),
+          confirmation[change.action],actionLabels[change.action])) return;
+      if (locked || scope.signal.aborted || owner!==actor || plans!==previous) return;
     } else {
       if (!abandon()) return;
       reset(); plans=null;
@@ -152,8 +159,11 @@
 
   beforeNavigate(({cancel})=>{if (actor && !denied && !abandon()) cancel();});
   onMount(()=>{void request();return ()=>scope.abort();});
+  let reviewDialog: ActionReview;
 </script>
 
+<ActionReview bind:this={reviewDialog} disabled={locked}
+  context={JSON.stringify([actor,editor?.id,fields,plans?.map(p=>[p.plan_id,p.revision])])}/>
 <section class="plans" data-testid="footvers-subscription-plans" aria-busy={busy}>
   <header class="admin-page-heading">
     <div>
@@ -327,13 +337,13 @@
   .buttons,.list-heading,.identity{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
   .list-heading{justify-content:space-between;margin-bottom:4px}
   .plans form{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin:0}
-  .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+  .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--admin-field-gap)}
   .fields h2,.fields .name,form .buttons{grid-column:1/-1}
   .fields input{display:block;margin:4px 0;font-size:1rem}
   .fields [aria-invalid=true]{border-color:var(--admin-error-border)}
   small,.interest,.list-heading span{font-size:.875rem}
   small{display:block;line-height:1.4}
-  .preview{min-width:0;padding:16px;display:grid;align-content:center;gap:6px;border-radius:var(--admin-radius);background:var(--admin-soft)}
+  .preview{min-width:0;padding:16px;display:grid;align-content:center;gap:6px;border-radius:var(--admin-inner-radius);background:var(--admin-soft)}
   .preview strong,.preview b{font-size:1.25rem}
   .preview b,.amount,.interest b{font-variant-numeric:tabular-nums}
   ul{padding:0;list-style:none;margin:12px 0 0}

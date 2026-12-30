@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import type { PublicSectionStanding } from './types';
   import { comparisonTeams } from './standings-view';
   import Icon from './PublicIcon.svelte';
@@ -27,14 +28,16 @@
       <span class="toggle">Σύγκριση <Icon name="chevron" size={16}/></span>
     </summary>
     <div class="compare-body">
-      <label>Σύγκριση με
-        <select bind:value={opponentId} aria-label={'Σύγκριση ομάδων · ' + label}>
-          <option value="">Επίλεξε ομάδα</option>
-          {#each teams.opponents as team (team.row.id)}
-            <option value={team.row.id}>{team.rank}η · {team.row.team_name}</option>
-          {/each}
-        </select>
-      </label>
+      <ChoiceSearch title="Αντίπαλος">
+        <label>Σύγκριση με
+          <select bind:value={opponentId} aria-label={'Σύγκριση ομάδων · ' + label}>
+            <option value="">Επίλεξε ομάδα</option>
+            {#each teams.opponents as team (team.row.id)}
+              <option value={team.row.id}>{team.rank}η · {team.row.team_name}</option>
+            {/each}
+          </select>
+        </label>
+      </ChoiceSearch>
       <div aria-live="polite">
         {#if opponent}
           <table aria-label={'Στοιχεία ομάδων · ' + label}>

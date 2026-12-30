@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import { completeFixtureFeed } from '../public/fixture-directory';
   import {createApiClient} from '../api/client';
   import {articlePublicSlug,greekDate} from '../public/content';
@@ -127,10 +128,12 @@
           <label>Αναζήτηση αγώνα<input type="search" placeholder="Ομάδα ή ημερομηνία" maxlength="100"
             bind:value={search} oninput={()=>fixture=''}/></label>
         {/if}
-        <label>Τελικό αποτέλεσμα<select bind:value={fixture}>
-          <option value="">{gameOptions.length?'Επιλογή αγώνα':'Δεν βρέθηκε αγώνας'}</option>
-          {#each gameOptions as row}<option value={row.slug}>{row.label}</option>{/each}
-        </select></label>
+        <ChoiceSearch title="Αποτέλεσμα αγώνα">
+          <label>Τελικό αποτέλεσμα<select bind:value={fixture}>
+            <option value="">{gameOptions.length?'Επιλογή αγώνα':'Δεν βρέθηκε αγώνας'}</option>
+            {#each gameOptions as row}<option value={row.slug}>{row.label}</option>{/each}
+          </select></label>
+        </ChoiceSearch>
       {/if}
     {/if}
     {#if categories.length || category}
@@ -146,10 +149,12 @@
       <button type="button" class="admin-secondary" onclick={()=>reloadNews++}>Δοκίμασε ξανά</button>
     {:else}
       {#if stories.length}
-        <label>Δημοσιευμένο άρθρο<select bind:value={article}>
-          <option value="">Επιλογή άρθρου</option>
-          {#each stories as row}<option value={row.slug}>{row.label}</option>{/each}
-        </select></label>
+        <ChoiceSearch title="Δημοσιευμένο άρθρο">
+          <label>Δημοσιευμένο άρθρο<select bind:value={article}>
+            <option value="">Επιλογή άρθρου</option>
+            {#each stories as row}<option value={row.slug}>{row.label}</option>{/each}
+          </select></label>
+        </ChoiceSearch>
       {:else}<p role="status">Δεν υπάρχει διαθέσιμο άρθρο σε αυτή τη σελίδα.</p>{/if}
       {#if total>limit}
         <nav aria-label="Σελίδες άρθρων για το ρεπορτάζ">

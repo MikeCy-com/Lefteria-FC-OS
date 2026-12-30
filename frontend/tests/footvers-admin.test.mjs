@@ -68,7 +68,8 @@ test('staff with optional SMS verification can continue or return to password si
   const page = source('routes/footvers-admin/+page.svelte');
   assert.ok(page.includes("$auth.status === 'sms'"));
   assert.match(page, /onsubmit=\{confirmSms\}/);
-  assert.match(page, /autocomplete="one-time-code"/);
+  assert.match(page, /<VerificationCode id="fv-sms"[^>]+bind:value=\{smsCode\}/);
+  assert.match(source('lib/ui/VerificationCode.svelte'), /autocomplete="one-time-code"/);
   assert.ok(page.includes("smsCode = '';\n    if (await auth.verifySms(code))"));
   assert.ok(page.includes("smsCode = ''; auth.cancelSms()"));
   assert.doesNotMatch(page, /challenge_token|localStorage|sessionStorage/);

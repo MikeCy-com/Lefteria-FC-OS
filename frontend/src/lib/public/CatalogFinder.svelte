@@ -39,18 +39,20 @@
 <div class="catalog-finder" data-testid="catalog-finder">
   {#if data.cards.length > 1 || active}
     <div class="tools" role="search" aria-label="Αναζήτηση στη λίστα">
-      <label>
-        <Icon name="search" size={19}/>
-        <input bind:this={input} type="search" bind:value={query} placeholder={copy[0]} aria-label={copy[0]}
-          maxlength="120" onkeydown={e => { if (e.key === 'Escape' && active) { e.preventDefault(); clearSearch(); } }}/>
+      <label>{copy[0]}
+        <span class="entry"><Icon name="search" size={19}/>
+        <input bind:this={input} type="search" bind:value={query} aria-label={copy[0]}
+          maxlength="120" onkeydown={e => { if (e.key === 'Escape' && active) { e.preventDefault(); clearSearch(); } }}/></span>
       </label>
       {#if index.options.length > 1 || category}
+        <label class="category">{data.kind==='events'?'Μήνας':data.kind==='partners'?'Ειδικότητα':'Κατηγορία'}
         <select bind:value={category} aria-label={copy[1]}>
           <option value="">{copy[1]}</option>
           {#each index.options as [value, title] (value)}
             <option {value}>{title}</option>
           {/each}
         </select>
+        </label>
       {/if}
     </div>
   {/if}
@@ -78,16 +80,18 @@
 
 <style>
   .catalog-finder {max-width:var(--club-page-width);margin:16px auto;color:var(--lf-color-text)}
-  .tools,.summary,label,button {display:flex;align-items:center;gap:10px}
-  .tools {flex-wrap:wrap}
-  label,select {min-width:0;border:1px solid var(--lf-color-border);background:var(--lf-color-surface);padding-inline:10px}
-  label {flex:1 1 270px;color:var(--lf-color-accent)}
+  .tools,.summary,.entry,button {display:flex;align-items:center;gap:10px}
+  .tools {flex-wrap:wrap;align-items:end;gap:12px}
+  .entry,select {min-width:0;border:1px solid var(--lf-color-border);background:var(--lf-color-surface);padding-inline:10px}
+  label {display:grid;gap:6px;min-width:0;flex:1 1 270px;font-weight:650}
+  .entry {color:var(--lf-color-accent)}
+  .category {flex-grow:0}
   input,select,button {font:inherit;font-size:16px;color:var(--lf-color-text);min-height:44px}
   label input {min-width:0;flex:1;border:0;background:transparent;padding:0;outline:none}
-  label:focus-within {border-color:var(--lf-color-accent)}
+  .entry:focus-within {border-color:var(--lf-color-accent)}
   label input:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:-2px}
   input::placeholder {color:var(--lf-color-muted);opacity:1}
-  select {flex:0 1 270px;cursor:pointer;color-scheme:dark}
+  select {width:100%;cursor:pointer;color-scheme:dark}
   .summary {justify-content:space-between;flex-wrap:wrap;gap:0 12px;min-height:44px;color:var(--lf-color-muted)}
   .summary b,.no-match :global(svg) {color:var(--lf-color-accent)}
   button {padding:0;color:var(--lf-color-accent);background:none;border:none;cursor:pointer;font-weight:650}
@@ -100,7 +104,7 @@
   @media(scripting:none) { .tools {display:none} }
   @media(max-width:680px) {
     .tools {gap:8px}
-    select,label {flex-basis:100%}
+    label {flex-basis:100%}
     button,.summary {font-size:14px}
   }
 </style>

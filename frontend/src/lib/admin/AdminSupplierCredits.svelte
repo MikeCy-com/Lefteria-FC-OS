@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {untrack} from 'svelte';
 
   type Bill={id:string;supplier_name:string;invoice_reference:string;
@@ -145,13 +146,15 @@
     <h4>Καταχώριση πιστωτικού</h4>
     <form class="credit-form" onsubmit={submit}>
       <label for="credit-bill">Αρχικό τιμολόγιο</label>
-      <select id="credit-bill" bind:value={billId} required>
-        <option value="">Επιλέξτε παραστατικό με οφειλή</option>
-        {#each bills.filter(b=>b.remaining_cents>0) as bill (bill.id)}
-          <option value={bill.id}>{bill.supplier_name} · {bill.invoice_reference} ·
-            {euro(bill.remaining_cents)}</option>
-        {/each}
-      </select>
+      <ChoiceSearch title="Αρχικό τιμολόγιο">
+        <select id="credit-bill" bind:value={billId} required>
+          <option value="">Επιλέξτε παραστατικό με οφειλή</option>
+          {#each bills.filter(b=>b.remaining_cents>0) as bill (bill.id)}
+            <option value={bill.id}>{bill.supplier_name} · {bill.invoice_reference} ·
+              {euro(bill.remaining_cents)}</option>
+          {/each}
+        </select>
+      </ChoiceSearch>
       <label for="credit-reference">Αριθμός πιστωτικού προμηθευτή</label>
       <input id="credit-reference" required minlength="4" maxlength="80" bind:value={reference}/>
       <label for="credit-date">Ημερομηνία πιστωτικού</label>
@@ -191,12 +194,14 @@
     {#if available.length}
       <form class="credit-form" onsubmit={review}>
         <label for="credit-review-request">Πιστωτικό άλλου χρήστη</label>
-        <select id="credit-review-request" bind:value={approvalId} required>
-          <option value="">Επιλέξτε εκκρεμές πιστωτικό</option>
-          {#each available as credit (credit.id)}
-            <option value={credit.id}>{credit.credit_reference} · {euro(credit.amount_cents)}</option>
-          {/each}
-        </select>
+        <ChoiceSearch title="Πιστωτικό">
+          <select id="credit-review-request" bind:value={approvalId} required>
+            <option value="">Επιλέξτε εκκρεμές πιστωτικό</option>
+            {#each available as credit (credit.id)}
+              <option value={credit.id}>{credit.credit_reference} · {euro(credit.amount_cents)}</option>
+            {/each}
+          </select>
+        </ChoiceSearch>
         <label for="credit-review-decision">Απόφαση</label>
         <select id="credit-review-decision" bind:value={decision}>
           <option value="approve">Έγκριση πιστωτικού</option>

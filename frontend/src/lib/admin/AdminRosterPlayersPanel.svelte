@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import ContextHint from '../ui/ContextHint.svelte';
   import {getContext,onMount,untrack} from 'svelte';
   import IconAction from '../public/IconAction.svelte';
@@ -415,15 +416,17 @@
         data-testid="admin-player-search" placeholder="Όνομα ή αναγνωριστικό…" maxlength="100" disabled={saving||editing!==null} autocomplete="off"/>
     </label>
     {#if !currentGroup}
-      <label for="admin-player-group-filter">Ομάδα / τμήμα
-        <select id="admin-player-group-filter" bind:value={playerGroupFilter}
-          data-testid="admin-player-group-filter" disabled={saving||editing!==null}>
-          <option value="">Όλα τα εξουσιοδοτημένα τμήματα</option>
-          {#each groups as group (group.id)}
-            <option value={group.id}>{group.name}</option>
-          {/each}
-        </select>
-      </label>
+      <ChoiceSearch title="Ομάδα ή τμήμα">
+        <label for="admin-player-group-filter">Ομάδα / τμήμα
+          <select id="admin-player-group-filter" bind:value={playerGroupFilter}
+            data-testid="admin-player-group-filter" disabled={saving||editing!==null}>
+            <option value="">Όλα τα εξουσιοδοτημένα τμήματα</option>
+            {#each groups as group (group.id)}
+              <option value={group.id}>{group.name}</option>
+            {/each}
+          </select>
+        </label>
+      </ChoiceSearch>
     {/if}
     <div class="roster-search-actions">
       <button type="submit" class="admin-primary" disabled={saving||editing!==null}>Αναζήτηση</button>
@@ -491,13 +494,15 @@
                 <div class="admin-player-editor" data-testid="admin-player-assignment-editor">
                   {#if owner==='lefteria_fc'}
                     <label for={'admin-player-team-'+player.id}>Ομάδα</label>
-                    <select id={'admin-player-team-'+player.id} value={selectedGroups[0]??''}
-                      disabled={saving} onchange={event=>selectedGroups=event.currentTarget.value?[event.currentTarget.value]:[]}>
-                      <option value="">Χωρίς ανάθεση</option>
-                      {#each groups as group (group.id)}
-                        <option value={group.id}>{group.name}</option>
-                      {/each}
-                    </select>
+                    <ChoiceSearch title="Ομάδα παίκτη">
+                      <select id={'admin-player-team-'+player.id} value={selectedGroups[0]??''}
+                        disabled={saving} onchange={event=>selectedGroups=event.currentTarget.value?[event.currentTarget.value]:[]}>
+                        <option value="">Χωρίς ανάθεση</option>
+                        {#each groups as group (group.id)}
+                          <option value={group.id}>{group.name}</option>
+                        {/each}
+                      </select>
+                    </ChoiceSearch>
                   {:else}
                     <label>Αναζήτηση τμήματος / πόλης / εγκατάστασης
                       <input type="search" bind:value={transferSearch} maxlength="100" disabled={saving}/>
@@ -670,12 +675,14 @@
                     {/if}
                     {#if canReadAttendance && attendanceGroupChoices.length>0}
                     {#if attendanceGroupChoices.length>1}
-                      <label class="admin-player-attendance-group">Τμήμα παρουσιών
-                        <select data-testid="player360-attendance-group" value={attendanceGroup??''} onchange={event=>{const id=event.currentTarget.value;attendanceGroupSelection=attendanceGroupChoices.includes(id)?id:null;}}>
-                          <option value="">Επιλέξτε τμήμα</option>
-                          {#each groups.filter(g=>attendanceGroupChoices.includes(g.id)) as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
-                        </select>
-                      </label>
+                      <ChoiceSearch title="Τμήμα παρουσιών">
+                        <label class="admin-player-attendance-group">Τμήμα παρουσιών
+                          <select data-testid="player360-attendance-group" value={attendanceGroup??''} onchange={event=>{const id=event.currentTarget.value;attendanceGroupSelection=attendanceGroupChoices.includes(id)?id:null;}}>
+                            <option value="">Επιλέξτε τμήμα</option>
+                            {#each groups.filter(g=>attendanceGroupChoices.includes(g.id)) as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+                          </select>
+                        </label>
+                      </ChoiceSearch>
                     {/if}
                     {#if attendanceGroup}
                       {#key owner+':'+actorId+':'+player.id+':'+attendanceGroup}

@@ -116,8 +116,8 @@
 <style>
   .records{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;margin-block:12px}
   .tools,.paging,.turns,.sort,.paging label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .tools,.sort{align-items:end}
-  .tools label,.sort label{display:grid;gap:6px;min-width:0;flex:1 1 9rem}
+  .tools,.sort{align-items:end;gap:var(--admin-field-gap)}
+  .tools label,.sort label{display:grid;gap:var(--admin-label-gap);min-width:0;flex:1 1 9rem}
   .tools .search{flex:2 1 14rem}
   .records :is(input,select,button){min-width:0;min-height:44px;max-width:100%;font:inherit}
   .records input,.tools select,.sort select{width:100%}

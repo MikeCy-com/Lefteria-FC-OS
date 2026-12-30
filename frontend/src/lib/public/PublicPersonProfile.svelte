@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ExpandableText from '../ui/ExpandableText.svelte';
   import ProfileGallery from './ProfileGallery.svelte';
   import PublicSectionLinks from './PublicSectionLinks.svelte';
   import type { PublicIconName } from './icon-types';
@@ -277,7 +278,7 @@
       {#if staff.bio}
         <section class="person-story" id="staff-bio" tabindex="-1">
           <PublicSectionHeading eyebrow={staff.name} title="ΒΙΟΓΡΑΦΙΚΟ"/>
-          <p class="preserve-lines">{staff.bio}</p>
+          <p class="preserve-lines"><ExpandableText text={staff.bio} context={staff.name}/></p>
         </section>
       {/if}
       {#if staff.qualifications.length || staff.badges.length}

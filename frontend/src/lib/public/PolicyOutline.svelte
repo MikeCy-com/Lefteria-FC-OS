@@ -1,4 +1,5 @@
 <script lang="ts">
+  const searchId = $props.id();
   import { onMount } from 'svelte';
   import { normalizeSearch } from './navigation';
   import PublicIcon from './PublicIcon.svelte';
@@ -97,13 +98,14 @@
         <span class="counter">{current < 0 ? contents.length : (current+1) + ' / ' + contents.length}</span>
       </div>
       {#if ready}
+        <label for={searchId}>Αναζήτηση στις ενότητες</label>
         <form role="search" aria-label="Αναζήτηση στο έγγραφο" onsubmit={event=>{
           event.preventDefault();
           indexList.querySelector('a')?.click();
         }}>
           <PublicIcon name="search" size={16}/>
-          <input type="search" bind:this={search} bind:value={query} onkeydown={closeOrReset}
-            aria-label="Αναζήτηση στις ενότητες" aria-controls="policy-index" placeholder="Βρες ενότητα" />
+          <input id={searchId} type="search" bind:this={search} bind:value={query} onkeydown={closeOrReset}
+            aria-label="Αναζήτηση στις ενότητες" aria-controls="policy-index" placeholder="π.χ. Απόρρητο" />
           {#if query}
             <button type="button" class="clear" aria-label="Καθαρισμός αναζήτησης" onclick={resetSearch} onkeydown={closeOrReset}>
               <PublicIcon name="close" size={16}/>

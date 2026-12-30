@@ -217,10 +217,12 @@
 {/snippet}
 
 {#snippet filterMenu(compact: boolean)}
+  {@const searchId=id+(compact?'-drawer-query':'-rail-query')}
+  <label class="lf-field-caption" for={searchId}>Αναζήτηση στο μενού</label>
   <div class="menu-search">
     <div class="menu-filter app-search-frame">
       <MobileIcon name="search" size={17} />
-      <input type="search" autocomplete="off" placeholder="Βρες ενότητα" aria-label="Αναζήτηση στο μενού"
+      <input id={searchId} type="search" autocomplete="off" placeholder="Όνομα ενότητας" aria-label="Αναζήτηση στο μενού"
         data-testid={compact ? 'drawer-menu-search' : 'rail-menu-search'} maxlength="60"
         bind:value={menuQuery} onkeydown={filterKey} />
       {#if menuQuery}

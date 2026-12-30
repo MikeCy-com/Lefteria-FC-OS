@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ExpandableText from '../ui/ExpandableText.svelte';
   import { reviewRoleLabel, reviewSummary } from './home-reviews';
   import type { PublicReview } from './types';
 
@@ -29,7 +30,7 @@
           <p class="home-review-stars" aria-hidden="true">{'★'.repeat(Number(review.rating))}{'☆'.repeat(5 - Number(review.rating))}</p>
           <p class="sr-only">Βαθμολογία {review.rating} από 5</p>
           {#if review.title}<h3>{review.title}</h3>{/if}
-          <p class="home-review-body">{review.body}</p>
+          <p class="home-review-body"><ExpandableText text={review.body} context={review.author_name}/></p>
           <footer>
             <span>{review.author_name}</span>
             {#if reviewRoleLabel(review.author_role)}
@@ -91,10 +92,6 @@
     color: var(--lf-color-muted, #bdbdbd);
     font-size: 14px;
     line-height: 1.5;
-    display: -webkit-box;
-    -webkit-line-clamp: 4;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
   }
   .home-review-card footer {
     margin-top: 12px;

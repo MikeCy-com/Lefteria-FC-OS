@@ -81,8 +81,8 @@
   gap: 8px;
   margin: 0;
 }
-.admin-app .admin-record-filter label, .admin-app .admin-record-fields > label { display: grid; gap: 4px; min-width: 0; }
-.admin-app .admin-record-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; }
+.admin-app .admin-record-filter label, .admin-app .admin-record-fields > label { display: grid; gap: var(--admin-label-gap); min-width: 0; }
+.admin-app .admin-record-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--admin-field-gap); }
 .admin-app .admin-record-panel { display: grid; align-content: start; gap: 9px; }
 .admin-app .admin-record-panel > :is(h2, p) { margin: 0; }
 .admin-app .admin-record-header { display: flex; justify-content: space-between; gap: 7px 16px; flex-wrap: wrap; }
@@ -116,7 +116,7 @@
   text-align:center;
   padding:7px 10px;
   border:0;
-  border-radius:var(--admin-radius);
+  border-radius:var(--admin-inner-radius);
   background:transparent;
   color:var(--admin-muted);
   font:600 .9375rem/1.3 var(--admin-display);

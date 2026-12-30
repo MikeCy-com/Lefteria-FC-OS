@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../../lib/ui/ChoiceSearch.svelte';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import {fixturePublicLink} from '../../../lib/public/public-urls';
   import IconAction from '../../../lib/public/IconAction.svelte';
@@ -199,18 +200,22 @@
         <section class="admin-matches-panel" aria-label="Δημοσιευμένοι αγώνες">
           <div class="admin-matches-controls">
             <div class="admin-matches-filters">
-              <label>Ομάδα / τμήμα
-                <select bind:this={teamSelect} bind:value={team} aria-label="Φίλτρο ομάδας">
-                  <option value="all">Όλες οι ομάδες</option>
-                  {#each choices as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-                </select>
-              </label>
-              <label>Έτος
-                <select bind:value={season} aria-label="Φίλτρο έτους">
-                  <option value="all">Όλα</option>
-                  {#each seasons as year (year)}<option value={year}>{year}</option>{/each}
-                </select>
-              </label>
+              <ChoiceSearch title="Ομάδα ή τμήμα">
+                <label>Ομάδα / τμήμα
+                  <select bind:this={teamSelect} bind:value={team} aria-label="Φίλτρο ομάδας">
+                    <option value="all">Όλες οι ομάδες</option>
+                    {#each choices as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+                  </select>
+                </label>
+              </ChoiceSearch>
+              <ChoiceSearch title="Έτος">
+                <label>Έτος
+                  <select bind:value={season} aria-label="Φίλτρο έτους">
+                    <option value="all">Όλα</option>
+                    {#each seasons as year (year)}<option value={year}>{year}</option>{/each}
+                  </select>
+                </label>
+              </ChoiceSearch>
               <button type="button" disabled={loading} onclick={() => reload++}>Ανανέωση</button>
               <ContextHint label="Τι περιλαμβάνει η λίστα;" context={[$auth.session?.user.id,organization].join(":")} text="Οι αριθμοί αφορούν μόνο την τρέχουσα προβολή. Η βαθμολογία και η επεξεργασία απαιτούν ξεχωριστά επαληθευμένα API."/>
               {#if team!=='all'||season!=='all'||tab!=='all'}

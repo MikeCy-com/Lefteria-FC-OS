@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import type { PublicSectionStanding } from './types';
   import { clubRow, standingsTables } from './team-tables';
   import Icon from './PublicIcon.svelte';
@@ -25,14 +26,16 @@
 <div class="standings-view">
   <header>
     {#if groups.length > 1}
-      <label class="picker">Διοργάνωση και σεζόν
-        <select bind:value={selected} data-testid="standings-filter">
-          <option value="">Όλες οι βαθμολογίες</option>
-          {#each groups as group (group.key)}
-            <option value={group.key}>{groupLabel(group)}</option>
-          {/each}
-        </select>
-      </label>
+      <ChoiceSearch title="Διοργάνωση και σεζόν">
+        <label class="picker">Διοργάνωση και σεζόν
+          <select bind:value={selected} data-testid="standings-filter">
+            <option value="">Όλες οι βαθμολογίες</option>
+            {#each groups as group (group.key)}
+              <option value={group.key}>{groupLabel(group)}</option>
+            {/each}
+          </select>
+        </label>
+      </ChoiceSearch>
     {/if}
     <label class="lookup">Αναζήτηση ομάδας
       <span>

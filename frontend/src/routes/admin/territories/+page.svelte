@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../../lib/ui/ChoiceSearch.svelte';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import { getContext } from 'svelte';
   import { browser } from '$app/env';
@@ -428,14 +429,16 @@
           <section class="admin-panel" aria-labelledby="city-heading">
             <h2 id="city-heading">Πόλη Ακαδημίας</h2>
             <div class="territory-row">
-              <label>Πόλη
-                <select bind:value={cityId} disabled={saving} data-testid="territory-city"
-                  onchange={()=>{locationId='';selectedGroup='';opponentId='';fieldId='';playingFieldId='';}}>
-                  {#each cities as city (city.id)}
-                    <option value={city.id}>{city.name}{city.is_active?'':' (ανενεργή)'}</option>
-                  {/each}
-                </select>
-              </label>
+              <ChoiceSearch title="Πόλη">
+                <label>Πόλη
+                  <select bind:value={cityId} disabled={saving} data-testid="territory-city"
+                    onchange={()=>{locationId='';selectedGroup='';opponentId='';fieldId='';playingFieldId='';}}>
+                    {#each cities as city (city.id)}
+                      <option value={city.id}>{city.name}{city.is_active?'':' (ανενεργή)'}</option>
+                    {/each}
+                  </select>
+                </label>
+              </ChoiceSearch>
               {#if cityId}<span class="admin-muted">{locations.length} τοποθεσίες · {opponents.length} αντίπαλοι · {fields.length} γήπεδα</span>{/if}
               {#if tab==='cities'&&selectedScope}
                 <button type="button" class="admin-secondary" onclick={()=>selectTab('locations')}>Τοποθεσίες πόλης ›</button>
@@ -522,14 +525,16 @@
           {#if selectedScope && ['locations','groups','bases','matches','finance'].includes(tab)}
             <section class="admin-panel" aria-labelledby="location-heading">
               <h2 id="location-heading">Τοποθεσίες · {cities.find(city=>city.id===cityId)?.name}</h2>
-              <label>Τοποθεσία
-                <select bind:value={locationId} disabled={saving} data-testid="territory-location"
-                  onchange={()=>{selectedGroup='';playingFieldId='';}}>
-                  {#each locations as location (location.id)}
-                    <option value={location.id}>{location.name}{location.is_active?'':' (ανενεργή)'}</option>
-                  {/each}
-                </select>
-              </label>
+              <ChoiceSearch title="Τοποθεσία">
+                <label>Τοποθεσία
+                  <select bind:value={locationId} disabled={saving} data-testid="territory-location"
+                    onchange={()=>{selectedGroup='';playingFieldId='';}}>
+                    {#each locations as location (location.id)}
+                      <option value={location.id}>{location.name}{location.is_active?'':' (ανενεργή)'}</option>
+                    {/each}
+                  </select>
+                </label>
+              </ChoiceSearch>
               {#if !locations.length}<p role="status">Δεν υπάρχει τοποθεσία σε αυτή την πόλη.</p>
               {:else if tab==='locations'&&selectedLocation}<button type="button" class="admin-secondary" onclick={()=>selectTab('groups')}>Τμήματα τοποθεσίας ›</button>{/if}
               {#if mayManageCatalog && (tab==='locations'||!locations.length)}
@@ -576,14 +581,16 @@
                     });
                   }}>
                     <h3>Ανάθεση μη τοποθετημένου τμήματος</h3>
-                    <label>Τμήμα
-                      <select bind:value={selectedGroup} required>
-                        <option value="">Επιλέξτε τμήμα</option>
-                        {#each directory.unassigned_groups as group (group.id)}
-                          <option value={group.id}>{group.name}</option>
-                        {/each}
-                      </select>
-                    </label>
+                    <ChoiceSearch title="Τμήμα">
+                      <label>Τμήμα
+                        <select bind:value={selectedGroup} required>
+                          <option value="">Επιλέξτε τμήμα</option>
+                          {#each directory.unassigned_groups as group (group.id)}
+                            <option value={group.id}>{group.name}</option>
+                          {/each}
+                        </select>
+                      </label>
+                    </ChoiceSearch>
                     <button type="submit" disabled={saving || !selectedGroup}>Ανάθεση στην τοποθεσία</button>
                   </form>
                 {/if}
@@ -593,27 +600,31 @@
         {:else}
           <section class="admin-panel" aria-labelledby="team-heading">
             <h2 id="team-heading">Ομάδα συλλόγου</h2>
-            <label>Επιλογή ομάδας
-              <select bind:value={scopeId} data-testid="territory-team"
-                onchange={()=>{opponentId='';fieldId='';playingFieldId='';}}>
-                {#each directory.scopes as scope (scope.id)}
-                  <option value={scope.id}>{scope.team_name ?? scope.team_id}</option>
-                {/each}
-              </select>
-            </label>
+            <ChoiceSearch title="Ομάδα">
+              <label>Επιλογή ομάδας
+                <select bind:value={scopeId} data-testid="territory-team"
+                  onchange={()=>{opponentId='';fieldId='';playingFieldId='';}}>
+                  {#each directory.scopes as scope (scope.id)}
+                    <option value={scope.id}>{scope.team_name ?? scope.team_id}</option>
+                  {/each}
+                </select>
+              </label>
+            </ChoiceSearch>
             {#if canWrite && $auth.session.user.role==='super_admin' && directory.unscoped_teams.length>0}
               <form class="territory-form" onsubmit={e=>{
                 e.preventDefault();if(unscopedTeam) void createResource('team_scope',{team_id:unscopedTeam});
               }}>
                 <h3>Ενεργοποίηση ανεξάρτητου καταλόγου ομάδας</h3>
-                <label>Ομάδα χωρίς κατάλογο
-                  <select bind:value={unscopedTeam} required>
-                    <option value="">Επιλέξτε ομάδα</option>
-                    {#each directory.unscoped_teams as team (team.id)}
-                      <option value={team.id}>{team.name}</option>
-                    {/each}
-                  </select>
-                </label>
+                <ChoiceSearch title="Ομάδα χωρίς κατάλογο">
+                  <label>Ομάδα χωρίς κατάλογο
+                    <select bind:value={unscopedTeam} required>
+                      <option value="">Επιλέξτε ομάδα</option>
+                      {#each directory.unscoped_teams as team (team.id)}
+                        <option value={team.id}>{team.name}</option>
+                      {/each}
+                    </select>
+                  </label>
+                </ChoiceSearch>
                 <button disabled={saving || !unscopedTeam}>Δημιουργία καταλόγου</button>
               </form>
             {/if}
@@ -682,12 +693,14 @@
                 <label>Όνομα <input bind:value={name} required maxlength="160" /></label>
                 <label>Διεύθυνση <input bind:value={address} maxlength="300" /></label>
                 <label>Google Maps <input type="url" bind:value={googleMapsUrl} maxlength="2048" /></label>
-                <label>Συνδεδεμένο γήπεδο (προαιρετικό)
-                  <select bind:value={playingFieldId}>
-                    <option value="">Χωρίς σύνδεση</option>
-                    {#each fields as field (field.id)}<option value={field.id}>{field.name}</option>{/each}
-                  </select>
-                </label>
+                <ChoiceSearch title="Γήπεδο">
+                  <label>Συνδεδεμένο γήπεδο (προαιρετικό)
+                    <select bind:value={playingFieldId}>
+                      <option value="">Χωρίς σύνδεση</option>
+                      {#each fields as field (field.id)}<option value={field.id}>{field.name}</option>{/each}
+                    </select>
+                  </label>
+                </ChoiceSearch>
                 <button type="submit" disabled={saving}>Αποθήκευση βάσης</button>
               </form>
             {/if}
@@ -707,25 +720,31 @@
             {#if mayManageDraft}
               <form class="territory-form" onsubmit={e=>{e.preventDefault();submitMatch();}}>
                 {#if organization==='lefteria_fc_academy'}
-                  <label>Τμήμα της τοποθεσίας
-                    <select bind:value={selectedGroup} required>
-                      <option value="">Επιλέξτε τμήμα</option>
-                      {#each groups as group (group.id)}<option value={group.id}>{group.name}</option>{/each}
+                  <ChoiceSearch title="Τμήμα της τοποθεσίας">
+                    <label>Τμήμα της τοποθεσίας
+                      <select bind:value={selectedGroup} required>
+                        <option value="">Επιλέξτε τμήμα</option>
+                        {#each groups as group (group.id)}<option value={group.id}>{group.name}</option>{/each}
+                      </select>
+                    </label>
+                  </ChoiceSearch>
+                {/if}
+                <ChoiceSearch title="Αντίπαλος">
+                  <label>Αντίπαλος
+                    <select bind:value={opponentId} required>
+                      <option value="">Επιλέξτε αντίπαλο</option>
+                      {#each opponents as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
                     </select>
                   </label>
-                {/if}
-                <label>Αντίπαλος
-                  <select bind:value={opponentId} required>
-                    <option value="">Επιλέξτε αντίπαλο</option>
-                    {#each opponents as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-                  </select>
-                </label>
-                <label>Γήπεδο αγώνα
-                  <select bind:value={fieldId} required>
-                    <option value="">Επιλέξτε γήπεδο</option>
-                    {#each fields as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-                  </select>
-                </label>
+                </ChoiceSearch>
+                <ChoiceSearch title="Γήπεδο αγώνα">
+                  <label>Γήπεδο αγώνα
+                    <select bind:value={fieldId} required>
+                      <option value="">Επιλέξτε γήπεδο</option>
+                      {#each fields as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+                    </select>
+                  </label>
+                </ChoiceSearch>
                 <label>Ημερομηνία <input type="date" bind:value={matchDate} required /></label>
                 <label>Ώρα έναρξης <input type="time" bind:value={matchTime} required /></label>
                 {#if organization === 'lefteria_fc_academy'}

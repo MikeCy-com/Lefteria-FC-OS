@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ActionReview from './ActionReview.svelte';
   import { onMount } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
   import { createApiClient } from '../api/client';
@@ -40,7 +41,12 @@
 
   async function request(save = false) {
     if (busy || denied || scope.signal.aborted) return;
-    if (save && (!data || !dirty || !confirm('Να αποθηκευτούν οι τρόποι πληρωμής του FootVers;'))) return;
+    if (save) {
+      if (!data || !dirty || !await reviewDialog.ask('Τρόποι πληρωμής FootVers',
+        'Τραπεζική μεταφορά · '+(transfer?'Ενεργή':'Ανενεργή')+'\nΚάρτα · '+(card?'Ενεργή':'Ανενεργή')+
+        '\n\nΗ αποθήκευση δεν ενεργοποιεί χρεώσεις.', 'Αποθήκευση τρόπων πληρωμής')) return;
+      if (busy || denied || scope.signal.aborted || !data || !dirty || $auth.busy) return;
+    }
     if (!save && dirty && !confirm('Να απορριφθούν οι μη αποθηκευμένες αλλαγές;')) return;
     const change = save && data ? {revision:data.revision,bank_transfer:transfer,card} : null;
     const options = {
@@ -82,8 +88,11 @@
     if(dirty && !confirm('Έχεις μη αποθηκευμένες αλλαγές. Θέλεις να φύγεις;')) cancel();
   });
   onMount(()=>{void request();return ()=>scope.abort();});
+  let reviewDialog: ActionReview;
 </script>
 
+<ActionReview bind:this={reviewDialog} disabled={busy||denied||$auth.busy||!dirty}
+  context={JSON.stringify([$auth.session?.user.id,data?.revision,transfer,card])}/>
 <section class="finance" data-testid="footvers-finance" aria-busy={busy}>
   <header class="admin-page-heading">
     <h1>FootVers · Στατιστικά & πληρωμές</h1>
@@ -109,7 +118,7 @@
         <label><input type="checkbox" disabled={busy} bind:checked={transfer} onchange={()=>notice=''}/>Τραπεζική μεταφορά</label>
         <label><input type="checkbox" disabled={busy} bind:checked={card} onchange={()=>notice=''}/>Κάρτα</label>
         <button type="button" class="admin-secondary" disabled={busy||!dirty} onclick={reset}>Αναίρεση</button>
-        <button type="button" class="admin-primary" disabled={busy||!dirty} onclick={()=>void request(true)}>Αποθήκευση</button>
+        <button type="button" class="admin-primary" disabled={busy||!dirty} onclick={()=>void request(true)}>Αποθήκευση τρόπων πληρωμής</button>
       </div>
       {#if dirty}<p role="status">Οι αλλαγές δεν έχουν αποθηκευτεί.</p>{/if}
       {#if notice}<p class="admin-success" role="status">{notice}</p>{/if}

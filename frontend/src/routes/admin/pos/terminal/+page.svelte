@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VerificationCode from '../../../../lib/ui/VerificationCode.svelte';
   import ContextHint from '../../../../lib/ui/ContextHint.svelte';
   import {getContext,onMount} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../lib/admin/controller.ts';
@@ -56,12 +57,13 @@
       {#if $auth.error}<p role="alert" class="admin-error">{$auth.error}</p>{/if}
       {#if $auth.status==='sms'}
       <form onsubmit={verifySms} aria-busy={$auth.busy}>
-        <label>Εξαψήφιος κωδικός SMS
-          <input name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" aria-describedby="pos-sms-help"
-            required pattern={'[0-9]{6}'} maxlength="6" bind:value={smsCode} disabled={$auth.busy}/>
-        </label>
-        <p id="pos-sms-help" class="admin-muted">Ο κωδικός ισχύει για 5 λεπτά. Για νέο κωδικό, επιστρέψτε στη σύνδεση.</p>
-        <button type="submit" class="admin-primary" disabled={$auth.busy||!/^[0-9]{6}$/.test(smsCode)}>{$auth.busy?'Επιβεβαίωση…':'Επιβεβαίωση'}</button>
+        <div class="code-field">
+          <label for="pos-sms-code">Εξαψήφιος κωδικός SMS</label>
+          <VerificationCode id="pos-sms-code" name="otp" describedBy="pos-sms-help"
+            bind:value={smsCode} disabled={$auth.busy}/>
+          <small id="pos-sms-help" class="admin-muted">Ο κωδικός ισχύει για 5 λεπτά. Για νέο κωδικό, επιστρέψτε στη σύνδεση.</small>
+        </div>
+        <button type="submit" class="admin-primary" disabled={$auth.busy||!/^[0-9]{6}$/.test(smsCode)}>{$auth.busy?'Επιβεβαίωση…':'Σύνδεση με SMS'}</button>
         <button type="button" class="admin-secondary" disabled={$auth.busy}
           onclick={()=>{smsCode='';auth.cancelSms();}}>Επιστροφή στη σύνδεση</button>
       </form>
@@ -108,7 +110,7 @@
 .terminal-login .password button{font-size:.8125rem}
 .signing-in .terminal-install{justify-content:center;align-items:center;padding:0;border:0;background:transparent}
 .signing-in .terminal-install button{font-size:.875rem;color:var(--admin-accent);background:transparent;border-color:var(--admin-line)}
-.terminal-login form,.terminal-login label{display:grid;gap:8px}
+.terminal-login form,.terminal-login label,.terminal-login .code-field{display:grid;gap:8px;min-width:0}
 .terminal-login form{gap:16px}
 @media(max-width:440px){.signing-in .terminal-install button{width:100%}}
 </style>

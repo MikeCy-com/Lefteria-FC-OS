@@ -14,6 +14,9 @@
   --admin-line: #303030;
   --admin-border: #6b6b6b;
   --admin-radius: 9px;
+  --admin-inner-radius: max(0px, calc(var(--admin-radius) - 4px));
+  --admin-label-gap: 6px;
+  --admin-field-gap: 12px;
   --admin-type: var(--club-font-body);
   --admin-display: var(--club-font-display);
   --admin-title-size:var(--club-title-size);
@@ -73,7 +76,7 @@
   color:var(--admin-ink);
   font-weight:750;
 }
-.admin-app :where(.admin-primary):not(:disabled):hover { border-color:#ffd16c;background:#ffd16c; }
+.admin-app :where(.admin-primary):not(:disabled):hover { border-color:var(--admin-accent);background:color-mix(in srgb,var(--admin-gold) 84%,var(--admin-text)); }
 .admin-app :where(a.admin-primary,a.admin-secondary) {
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
   padding:8px 14px;text-decoration:none;
@@ -82,11 +85,11 @@
 .admin-app a:where(.admin-secondary) { color:var(--admin-text); }
 .admin-app :where(:focus-visible) { outline:3px solid var(--admin-accent);outline-offset:3px; }
 
-.admin-app :where(form) { display:grid;gap:8px;margin-block-start:18px; }
+.admin-app :where(form) { display:grid;gap:var(--admin-field-gap);margin-block-start:18px; }
 .admin-app :where(label) { font-size:.875rem;font-weight:700; }
 .admin-app :where(input:not([type=checkbox],[type=radio]),select,textarea) {
   width:100%;max-width:100%;min-width:0;min-height:44px;padding:8px 11px;
-  border:1px solid var(--admin-border);border-radius:var(--admin-radius);
+  border:1px solid var(--admin-border);border-radius:var(--admin-inner-radius);
   background:var(--admin-canvas);color:var(--admin-text);
 }
 /* A 36px visible search box with the same 44px touch area as adjacent controls. */
@@ -193,7 +196,7 @@
 }
 /* Summary tiles are shared by every staff workspace and the overview inbox. */
 .admin-app .admin-stat-grid {
-  display:grid; gap:10px; min-width:0;
+  display:grid; gap:var(--admin-field-gap); min-width:0;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));
 }
 .admin-app .admin-stat-tile {
@@ -212,7 +215,7 @@
 .admin-app .admin-stat-value strong.long { font:650 1rem/1.25 var(--admin-type); }
 .admin-app .admin-stat-icon {
   display:grid; flex:none; place-items:center; width:28px; height:28px;
-  border-radius:var(--admin-radius); background:var(--admin-tint); color:var(--admin-gold);
+  border-radius:var(--admin-inner-radius); background:var(--admin-tint); color:var(--admin-gold);
 }
 .admin-app .admin-stat-tile.quiet .admin-stat-icon { background:var(--admin-soft); }
 .admin-app .admin-stat-tile.quiet :is(.admin-stat-icon,strong) { color:var(--admin-muted); }

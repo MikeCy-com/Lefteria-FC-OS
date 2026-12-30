@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import type { PublicOrganization } from '../public/types';
   import { publishedChoices, type CreativeChoice } from '../public/website-campaigns';
   let {owner,kind,approved,change}:{
@@ -32,12 +33,14 @@
     <p role="alert">Η επιλογή άλλαξε ή αποσύρθηκε. Η προβολή κρύβεται μέχρι να εγκριθεί νέα εικόνα.</p>
   {/if}
   {#if items.length}
-    <label>{kind==='sponsor'?'Δημοσιευμένος χορηγός':'Διαθέσιμο προϊόν'}
-      <select required value={selected?.key??''} onchange={event=>{picked=event.currentTarget.value;change('');}}>
-        <option value="">Επιλογή εικόνας</option>
-        {#each items as item}<option value={item.key}>{item.name}</option>{/each}
-      </select>
-    </label>
+    <ChoiceSearch title="Διαθέσιμο υλικό">
+      <label>{kind==='sponsor'?'Δημοσιευμένος χορηγός':'Διαθέσιμο προϊόν'}
+        <select required value={selected?.key??''} onchange={event=>{picked=event.currentTarget.value;change('');}}>
+          <option value="">Επιλογή εικόνας</option>
+          {#each items as item}<option value={item.key}>{item.name}</option>{/each}
+        </select>
+      </label>
+    </ChoiceSearch>
     {#if selected}
       <img src={selected.image} alt={selected.name} />
       <label><input type="checkbox" required checked={approved===selected.key}

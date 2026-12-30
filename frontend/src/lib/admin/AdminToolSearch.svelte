@@ -109,18 +109,21 @@
       </ContextHint>
       <button type="button" class="admin-tool-search-close" aria-label="Κλείσιμο αναζήτησης" onclick={()=>close()}><PublicIcon name="close" size={20}/></button>
     </header>
+    <label class="tool-prompt" for={id+'-query'}>Αναζήτηση εργαλείων</label>
     <div class="admin-tool-search-field">
       <PublicIcon name="search" size={22}/>
-      <input bind:this={input} bind:value={query} type="search" maxlength="100" autocomplete="off" spellcheck="false"
-        aria-label="Αναζήτηση εργαλείων" aria-describedby={`${id}-count`} placeholder="Αναζήτηση εργαλείου…" data-testid="admin-tool-search-input"/>
+      <input id={id+'-query'} bind:this={input} bind:value={query} type="search" maxlength="100" autocomplete="off" spellcheck="false"
+        aria-label="Αναζήτηση εργαλείων" aria-describedby={`${id}-count`} placeholder="π.χ. Ρόστερ" data-testid="admin-tool-search-input"/>
       {#if query}<button type="button" aria-label="Καθαρισμός αναζήτησης" onclick={clear}><PublicIcon name="close" size={17}/></button>{/if}
     </div>
     <div class="tool-filter">
       {#if areas.length>1}
+        <label>Ενότητα εργαλείων
         <select bind:value={areaId} aria-label="Ενότητα εργαλείων" data-testid="admin-search-area">
           <option value="">Όλες οι ενότητες</option>
           {#each areas as area (area.id)}<option value={area.id}>{area.name}</option>{/each}
         </select>
+        </label>
       {/if}
       <p id={`${id}-count`} class="admin-tool-search-count" role="status">{resultCount} {query.trim()?(resultCount===1?'αποτέλεσμα':'αποτελέσματα'):(resultCount===1?'εργαλείο':'εργαλεία')}</p>
     </div>
@@ -169,7 +172,9 @@
   .admin-tool-search-field input{min-width:0;width:100%;height:44px;padding:4px 0;border:0;outline:0;background:transparent;font:500 1rem/1.3 var(--admin-display)}
   .admin-tool-search-field input::-webkit-search-cancel-button{appearance:none}
   .admin-tool-search-field button{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;background:transparent;color:var(--admin-muted)}
-  .tool-filter{display:flex;align-items:center;gap:12px;padding:6px 16px 4px}
+  .tool-prompt{margin:0 16px}
+  .tool-filter label{display:grid;min-width:0;gap:4px;flex:auto}
+  .tool-filter{display:flex;align-items:end;gap:12px;padding:6px 16px 4px}
   .tool-filter select{flex:1;max-width:18rem;min-height:44px;font:550 .875rem/1.3 var(--admin-type);border-color:var(--admin-line)}
   .admin-tool-search-count{margin:0 0 0 auto;color:var(--admin-muted);font-size:.8125rem;white-space:nowrap}
   .admin-tool-search-results{min-height:0;max-height:26rem;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 10px 12px}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../../lib/ui/ChoiceSearch.svelte';
   import AdminListControls from '../../../lib/admin/AdminListControls.svelte';
   import {orderRecords,type ListOrder} from '../../../lib/admin/records-table.ts';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
@@ -148,14 +149,16 @@
         <p role="alert">Η προβολή επιτρέπεται μόνο στην εξουσιοδοτημένη διαχείριση της Ακαδημίας.</p>
       {:else}
         <div class="filters">
-          <label>Τμήμα
-            <select value={groupId} onchange={event=>selectGroup(event.currentTarget.value)} disabled={loadingGroups||loadingSessions||planBusy||!groups.length}>
-              {#if !groupId}<option value="" disabled>{loadingGroups?'Φόρτωση…':'Επιλέξτε τμήμα'}</option>{/if}
-              {#each groups as group (group.id)}
-                <option value={group.id}>{group.name}</option>
-              {/each}
-            </select>
-          </label>
+          <ChoiceSearch title="Τμήμα">
+            <label>Τμήμα
+              <select value={groupId} onchange={event=>selectGroup(event.currentTarget.value)} disabled={loadingGroups||loadingSessions||planBusy||!groups.length}>
+                {#if !groupId}<option value="" disabled>{loadingGroups?'Φόρτωση…':'Επιλέξτε τμήμα'}</option>{/if}
+                {#each groups as group (group.id)}
+                  <option value={group.id}>{group.name}</option>
+                {/each}
+              </select>
+            </label>
+          </ChoiceSearch>
           {#if coachMode}<div class="notice" data-testid="coach-week-window"><strong>Επόμενες 7 ημέρες</strong> · {window?.start} – {window?.end}</div>
           {:else}<label>Μήνας
             <input type="month" bind:value={month} min="2024-01" max="2032-12" disabled={planBusy}/>

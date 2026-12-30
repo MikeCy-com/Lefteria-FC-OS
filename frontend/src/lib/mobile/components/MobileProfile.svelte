@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../ui/ChoiceSearch.svelte';
   import { recommendationLabel } from '../../ui/image-recommendations.ts';
   import { getContext, onMount, tick, type Snippet } from 'svelte';
   import { FOOTVERS_CONTEXT, type FootVersClient } from '../footvers/client';
@@ -327,14 +328,16 @@
       {#if playerOptionsStatus === 'ready' && playerOptions.length === 0}<p role="status" data-testid="favorite-player-empty">Δεν υπάρχουν διαθέσιμοι παίκτες στην πρώτη ομάδα.</p>{/if}
       {#if storedPlayerUnlisted && playerOptionsStatus === 'ready'}<p class="hint" data-testid="favorite-player-unlisted">Η αποθηκευμένη επιλογή δεν υπάρχει στη διαθέσιμη λίστα. Διατηρείται μέχρι να επιλέξεις άλλον παίκτη ή «Κανένας».</p>{/if}
       <label for={`${id}-favorite-player`}>Προτίμηση παίκτη</label>
-      <select bind:this={playerSelect} id={`${id}-favorite-player`} bind:value={playerDraft} disabled={isBusy || playerOptionsStatus === 'loading'}
-        aria-describedby={`${id}-player-help`} data-testid="favorite-player-select">
-        <option value="">Κανένας</option>
-        {#if storedPlayerUnlisted}<option value={savedPlayerId}>{playerOptionsStatus === 'ready' ? 'Αποθηκευμένη επιλογή (εκτός λίστας)' : 'Αποθηκευμένη επιλογή'}</option>{/if}
-        {#if playerOptionsStatus === 'ready'}
-          {#each playerOptions as player (player.id)}<option value={player.id}>#{player.number} · {player.name}{player.position ? ` · ${player.position}` : ''}</option>{/each}
-        {/if}
-      </select>
+      <ChoiceSearch title="Αγαπημένος παίκτης">
+        <select bind:this={playerSelect} id={`${id}-favorite-player`} bind:value={playerDraft} disabled={isBusy || playerOptionsStatus === 'loading'}
+          aria-describedby={`${id}-player-help`} data-testid="favorite-player-select">
+          <option value="">Κανένας</option>
+          {#if storedPlayerUnlisted}<option value={savedPlayerId}>{playerOptionsStatus === 'ready' ? 'Αποθηκευμένη επιλογή (εκτός λίστας)' : 'Αποθηκευμένη επιλογή'}</option>{/if}
+          {#if playerOptionsStatus === 'ready'}
+            {#each playerOptions as player (player.id)}<option value={player.id}>#{player.number} · {player.name}{player.position ? ` · ${player.position}` : ''}</option>{/each}
+          {/if}
+        </select>
+      </ChoiceSearch>
       {#if selectedPlayer && playerOptionsStatus === 'ready'}
         <div class="player-preview" data-testid="favorite-player-preview">
           {#if selectedPlayer.image_url && !playerImageFailed}<img src={selectedPlayer.image_url} alt="" onerror={() => { playerImageFailed = true; }} />{/if}
@@ -432,13 +435,15 @@
     <p id={`${id}-preference-help`}>Διάλεξε την προτίμησή σου για την πρώτη ομάδα και την Ακαδημία.</p>
     {#if unknownPreference}<p class="hint">Η αποθηκευμένη επιλογή δεν είναι διαθέσιμη. Μπορείς να επιλέξεις νέα προτίμηση.</p>{/if}
     <label for={`${id}-favorite-team`}>Προτίμηση ομάδας</label>
-    <select id={`${id}-favorite-team`} bind:value={draft} disabled={isBusy || editor !== null}
-      onchange={() => { saved = false; }} aria-describedby={`${id}-preference-help`} data-testid="favorite-team-select">
-      <option value="">Χωρίς προτίμηση</option>
-      <option value="first_team">Πρώτη ομάδα</option>
-      <option value="academy">Ακαδημία</option>
-      <option value="both">Όλη η Λευτεριά</option>
-    </select>
+    <ChoiceSearch title="Αγαπημένη ομάδα">
+      <select id={`${id}-favorite-team`} bind:value={draft} disabled={isBusy || editor !== null}
+        onchange={() => { saved = false; }} aria-describedby={`${id}-preference-help`} data-testid="favorite-team-select">
+        <option value="">Χωρίς προτίμηση</option>
+        <option value="first_team">Πρώτη ομάδα</option>
+        <option value="academy">Ακαδημία</option>
+        <option value="both">Όλη η Λευτεριά</option>
+      </select>
+    </ChoiceSearch>
     {#if saved}<p class="success" role="status" data-testid="favorite-team-saved">Η προτίμησή σου αποθηκεύτηκε.</p>{/if}
     <button type="submit" class="primary" disabled={isBusy || !changed || editor !== null} data-testid="favorite-team-save">{isBusy ? 'Αποθήκευση…' : 'Αποθήκευση προτίμησης'}</button>
   </form>

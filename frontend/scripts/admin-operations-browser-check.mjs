@@ -55,7 +55,7 @@ export async function verifyOperations(browser,base,artifacts,{name,width,height
     if(key==='website/contact-inbox'&&user.role==='super_admin'){
       const offset=Number(url.searchParams.get('offset')),limit=Number(url.searchParams.get('limit'));
       const row={organization_id:owner,id:id(owner===academy?10:11),sender_name:owner===academy?'Δοκιμή':'Γραμματεία',
-        sender_email:'visitor@example.test',subject:'general',message:owner===academy?'Ερώτηση για προπονήσεις':'Συνεργασία',
+        sender_email:'visitor@example.test',subject:'general',message:owner===academy?'Ερώτηση για προπονήσεις. '+'Ποιες ώρες είναι διαθέσιμες για το τμήμα μας; '.repeat(24):'Συνεργασία',
         archived:owner===team,received_at:stamp};
       return send({organization_id:owner,offset,limit,total:1,items:[row]});
     }
@@ -92,6 +92,17 @@ export async function verifyOperations(browser,base,artifacts,{name,width,height
     await go('/admin/marketing/contact-inbox');
     const contacts=page.getByTestId('website-contact-inbox');
     await contacts.locator('article').nth(1).waitFor();
+    const readMore=contacts.getByRole('button',{name:/^Διάβασε περισσότερα/});
+    await readMore.waitFor();
+    assert.equal(await readMore.count(),1,'Only a clipped message should have a disclosure');
+    const copy=page.locator('[id="'+await readMore.getAttribute('aria-controls')+'"]');
+    const collapsed=await copy.evaluate(el=>el.clientHeight);
+    await readMore.click();
+    const collapse=contacts.getByRole('button',{name:/^Λιγότερα/});
+    assert.equal(await collapse.getAttribute('aria-expanded'),'true');
+    assert.ok(await copy.evaluate(el=>el.clientHeight)>collapsed);
+    await collapse.click();
+    assert.equal(await readMore.getAttribute('aria-expanded'),'false');
     const search=contacts.getByLabel('Αναζήτηση στη σελίδα');
     await search.fill('ΠΡΟΠΟΝΗΣΕΙΣ δοκιμη');await search.press('Enter');
     assert.equal(await contacts.locator('article').count(),1);
