@@ -120,7 +120,7 @@ function fitPanels(geometry:BufferGeometry,slots:Uint8Array,colours:Uint8Array){
 
 /** Tailor the two shared bind meshes before skeleton binding. Distances are
  * metres in the rest pose. Both detail levels use the same anatomical regions. */
-export function shapeFootballer(geometry:BufferGeometry){
+export function shapeFootballer(geometry:BufferGeometry,fittedFootwear=false){
   const position=geometry.getAttribute('position'),normal=geometry.getAttribute('normal');
   const uv=geometry.getAttribute('uv'),indices=geometry.getIndex()!;
   const slots=new Uint8Array(position.count),colours=new Uint8Array(position.count*3);
@@ -184,7 +184,7 @@ export function shapeFootballer(geometry:BufferGeometry){
       const cuff=bell(y-.421,.015);
       position.setXYZ(i,x+(x-side*.101)*(.098*calf+.022*cuff-.078*achilles),
         y,z*(1+.09*calf+.026*cuff-.062*achilles));
-    }else if(slot===7){
+    }else if(slot===7&&!fittedFootwear){
       // Narrow the toe box and tuck the heel into the ankle. Preserve the
       // strike point, stud height and toe clearance used by the ball solver.
       const taper=.105*ease(.036,.16,z)+.07*(1-ease(-.075,-.015,z));

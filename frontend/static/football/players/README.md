@@ -22,10 +22,35 @@ and is neither imported nor distributed by this implementation.
 - `manifest.json` pins every consumed graphical source by URL and SHA256 and
   records the generated files, sizes and hashes.
 
-The football shirt, shorts adaptation, socks, boots, studs, laces, kit atlas,
+The football shirt, shorts adaptation, socks, original coaching boots, studs, laces, kit atlas,
 numbering and small presentation skeleton were created for this project.
 The approved Lefteria crest is loaded from the existing `/mobile/club-logo.png`.
 No FIFA/EA model, animation, texture, trademark or other competitor asset is used.
+
+## PlayerX footwear
+
+The PlayerX simulator uses [Football 3 Colors by f3c](https://sketchfab.com/3d-models/football-3-colors-991c204df0734daf8da4f4f9ebf74825)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The supplied
+boot was scaled and aligned to the ankle. We mirrored the right boot for the
+left foot, simplified the surfaces at two distances, resized the texture and
+fitted the sock cuffs. The boot credit travels with the PlayerX mesh data and
+the self-contained match model. Preserve this attribution when redistributing.
+
+Both teams and keepers share one boot texture. The footwear replaces the old
+uppers, laces, soles and studs before morph targets are built. The PlayerX
+athlete has 10,476 vertices and 16,679 triangles up close, and 3,472 vertices
+and 4,475 triangles at distance. The drill editor retains its original model.
+
+The generated mesh and texture are committed. To rebuild both from the supplied
+pair, use Node 24, the locked frontend dependencies and ImageMagick from
+`frontend`. The first step checks the source digest and both feet. Only the
+second step is required to rebuild the match from the committed assets.
+
+```sh
+node scripts/build-playerx-boots.mjs /path/to/PlayerX-Boots.glb
+node scripts/build-playerx-glb.mjs
+node --test tests/playerx-boots.test.mjs tests/playerx-match-rig.test.mjs tests/football-practice-anatomy.test.mjs
+```
 
 ## Runtime shape
 

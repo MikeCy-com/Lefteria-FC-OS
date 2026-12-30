@@ -8,13 +8,13 @@ import {actions} from './PlayerAnimator.js';
  * @import {FootballPlayer} from '../../football/players.ts'
  * @import {FootballResources} from '../../football/resources.ts' */
 
-const slots=['skin','hands','jersey','sleeves','shorts','socks','hair','boots','trim','eyes','studs'];
+const slots=['skin','hands','jersey','sleeves','shorts','socks','hair','boots','trim','eyes'];
 const joints=['body','head','neck',...['left','right'].flatMap(side=>
   ['arm','elbow','hand','leg','knee','foot'].map(j=>side+'-'+j))];
 const invalid=()=>new Error('Incomplete PlayerX rig');
 export const teamColours={red:'#e32942',blue:'#1860e2'};
 
-/** The GLB has eleven material groups per LOD sharing a vertex buffer.
+/** The GLB has ten material groups per LOD sharing a vertex buffer.
  * Rejoin the index ranges once so cloned uniforms share a single bone palette.
  * @param {THREE.Group} group @param {FootballResources} resources */
 function level(group,resources,name='near'){
@@ -97,7 +97,7 @@ export async function parseHumanoid(bytes,resources,signal){
       ||!actions.every(name=>animations.some(clip=>clip.name===name&&clip.duration>0&&clip.tracks.length>=14
         &&clip.tracks.every(t=>t instanceof THREE.QuaternionKeyframeTrack&&joints.includes(t.name.split('.')[0])))))throw invalid();
     const near=level(scene,resources),far=level(scene,resources,'distant');
-    if(near.geometry.index.count!==17751*3||far.geometry.index.count!==5002*3)throw invalid();
+    if(near.geometry.index.count!==16679*3||far.geometry.index.count!==4475*3)throw invalid();
     far.visible=false;
     const slot=data.parser.json.materials.findIndex((/** @type {{name:string}} */ m)=>m.name==='second-skin');
     if(slot<0)throw invalid();

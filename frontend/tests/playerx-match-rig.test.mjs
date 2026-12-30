@@ -6,6 +6,8 @@ import {parseHumanoid,squadFactory,teamColours} from '../src/lib/playerx/match/H
 import {humanoidPlayer} from '../src/lib/playerx/match/HumanoidPlayer.js';
 import {motionMixer,locomotion,fadeSeconds} from '../src/lib/playerx/match/PlayerAnimator.js';
 import {createMatch} from '../src/lib/playerx/match/Match.js';
+import {createFootballPlayerGeometry} from '../src/lib/football/players.ts';
+import {playerXBoots} from '../src/lib/playerx/boots.ts';
 import {steer} from '../src/lib/playerx/match/TeamAI.js';
 
 // GLTFLoader decodes the real binary attributes, skin and clips. Only image
@@ -31,8 +33,8 @@ test('22 isolated skeletons retain both topologies, independent morphs and the s
   assert.equal(new Set(players.map(a=>a.mesh.geometry)).size,1);
   assert.equal(new Set(players.map(a=>a.mesh.material[2].map)).size,22);
   for(const a of players){
-    assert.equal(a.mesh.geometry.index.count,17751*3);
-    assert.equal(a.distantMesh.geometry.index.count,5002*3);
+    assert.equal(a.mesh.geometry.index.count,16679*3);
+    assert.equal(a.distantMesh.geometry.index.count,4475*3);
     assert.equal(a.mesh.skeleton,a.distantMesh.skeleton);
     assert.equal(a.mesh.skeleton.bones.length,16);
     assert.equal(a.head.parent.name,'neck');
@@ -40,7 +42,7 @@ test('22 isolated skeletons retain both topologies, independent morphs and the s
     a.group.traverse(n=>{
       if(!n.isMesh)return;
       count++;assert.ok(n.isSkinnedMesh&&n.castShadow&&n.receiveShadow);
-      assert.equal(n.geometry.groups.length,11);
+      assert.equal(n.geometry.groups.length,10);
       for(const name of ['skin','hands','boots','hair','eyes']){
         const m=n.material.find(m=>m.name===name);
         assert.ok(m.isMeshStandardMaterial&&m.map?.isTexture);
@@ -58,11 +60,46 @@ test('22 isolated skeletons retain both topologies, independent morphs and the s
     }
     assert.ok(red[3].color.r>red[3].color.b);
     assert.ok(blue[3].color.b>blue[3].color.r);
-    assert.equal(red[10].name,'studs');assert.equal(red[10],blue[10]);
+    assert.equal(red[7].name,'boots');assert.equal(red[7],blue[7]);
+    assert.equal(red.length,10,'Studs and uppers use one shared material');
   }
   assert.notEqual(teamColours.blue,teamColours.red);
   players[0].head.rotation.y=.5;
   assert.equal(players[1].head.rotation.y,0);
+});
+
+test('the shipped match uses the practice boots and sock weights for every format and keeper',()=>{
+  const map=asset.scene.getObjectByName('near').material[7].map;
+  const jpeg=readFileSync(new URL('../static/football/players/playerx-boots.jpg',import.meta.url));
+  assert.ok(bytes.includes(jpeg));assert.equal(bytes.indexOf(jpeg),bytes.lastIndexOf(jpeg));
+  assert.ok(bytes.includes('Football 3 Colors by f3c'));
+  assert.ok(bytes.length<=1927464);
+  for(const level of ['near','distant']){
+    const g=asset.scene.getObjectByName(level).geometry;
+    const source=createFootballPlayerGeometry(resources,level,playerXBoots);
+    assert.deepEqual(g.index.array,source.index.array);
+    for(const slot of [5,7]){
+      const {start,count}=g.groups[slot];
+      for(const i of new Set(g.index.array.subarray(start,start+count))){
+        for(const name of ['position','skinIndex','skinWeight']){
+          const a=g.attributes[name],b=source.attributes[name];
+          for(let k=0;k<a.itemSize;k++)assert.ok(Math.abs(a.getComponent(i,k)-b.getComponent(i,k))<1e-6);
+        }
+        const u=g.attributes.uv,v=source.attributes.uv;
+        assert.equal(u.getX(i),v.getX(i));assert.ok(Math.abs(u.getY(i)+v.getY(i)-1)<1e-6);
+      }
+    }
+  }
+  for(const size of [5,7,11]){
+    const squad=createMatch(size).players.map(squadFactory(asset,resources));
+    assert.equal(squad.length,2*size);
+    assert.equal(squad.filter(({model})=>model.identity.kit==='keeper').length,2);
+    for(const {model} of squad)for(const mesh of [model.mesh,model.distantMesh]){
+      assert.equal(mesh.material[7].map,map);
+      assert.equal(mesh.skeleton.bones[10],model.leftLeg.end);
+      assert.equal(mesh.skeleton.bones[13],model.rightLeg.end);
+    }
+  }
 });
 
 test('direction weights are continuous, normalized and responsive to lateral velocity',()=>{

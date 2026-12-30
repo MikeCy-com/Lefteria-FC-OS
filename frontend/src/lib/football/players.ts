@@ -12,6 +12,10 @@ export type {FootballFootwork} from './player-footwork.ts';
 import {footballKits} from './player-kit.ts';
 
 export type FootballPlayerIdentity={id:number;kit:'home'|'away'|'keeper'};
+export type FootballFootwear={
+  fit:(geometry:THREE.BufferGeometry,detail:'near'|'distant')=>void;
+  material:(r:FootballResources)=>THREE.MeshStandardMaterial;
+};
 type Limb={root:THREE.Bone;joint:THREE.Bone;end:THREE.Bone};
 export type FootballPlayer=FootballMotion&{
   identity:FootballPlayerIdentity;group:THREE.Group;body:THREE.Bone;head:THREE.Bone;face:THREE.Group;
@@ -32,7 +36,7 @@ function signedAttribute(value:string,scale:number){
 }
 
 /** Pinned, quantized CC0 topology is decoded once per disposable scene. */
-export function createFootballPlayerGeometry(r:FootballResources,detail:'near'|'distant'='near'){
+export function createFootballPlayerGeometry(r:FootballResources,detail:'near'|'distant'='near',footwear?:FootballFootwear){
   const data=detail==='distant'?distantData:nearData;
   const geometry=r.geometry(new THREE.BufferGeometry());
   geometry.setAttribute('position',new THREE.BufferAttribute(signedAttribute(data.position,data.positionScale),3));
@@ -44,16 +48,17 @@ export function createFootballPlayerGeometry(r:FootballResources,detail:'near'|'
   geometry.setAttribute('skinWeight',new THREE.BufferAttribute(normalised,4));
   geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(data.index).buffer),1));
   data.groups.forEach((group,index)=>geometry.addGroup(group.start,group.count,index));
-  shapeFootballer(geometry);
+  footwear?.fit(geometry,detail);
+  shapeFootballer(geometry,!!footwear);
   geometry.userData.footballDetail=detail;
   geometry.computeBoundingBox();geometry.computeBoundingSphere();
   return geometry;
 }
 
-export function createFootballPlayers(r:FootballResources){
+export function createFootballPlayers(r:FootballResources,footwear?:FootballFootwear){
   const {gold,white,ink}=FOOTBALL_COLOURS;
-  const geometry=createFootballPlayerGeometry(r);
-  const distantGeometry=createFootballPlayerGeometry(r,'distant');
+  const geometry=createFootballPlayerGeometry(r,'near',footwear);
+  const distantGeometry=createFootballPlayerGeometry(r,'distant',footwear);
   const hitShape=r.geometry(new THREE.CapsuleGeometry(.32,1.12,3,8));
   const hitSurface=r.material(new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
   const skinFallback=r.canvasMap(64,64,paint=>{
@@ -131,7 +136,7 @@ export function createFootballPlayers(r:FootballResources){
       clearcoat:.32,clearcoatRoughness:.29,bumpMap:clothWeave,bumpScale:.0005
     }));
   }
-  const bootMaterials=[
+  const bootMaterials=footwear?[footwear.material(r)]:[
     boots('#f6f7f1','#162331','#f65c27'),boots('#e95435','#161922','#ffd56b'),boots('#182537','#111920','#88e1ce')
   ];
 
@@ -147,7 +152,7 @@ export function createFootballPlayers(r:FootballResources){
     });
     skin.color.multiplyScalar(dark?1.24:1.14);
     const {sleeves,socks,jersey,shorts,trim}=kits(identity);
-    const materials=[skin,identity.kit==='keeper'?gloveMaterial:skin,jersey,sleeves,shorts,socks,hair[identity.id%hair.length],bootMaterials[identity.id%3],trim,eyeMaterial];
+    const materials=[skin,identity.kit==='keeper'?gloveMaterial:skin,jersey,sleeves,shorts,socks,hair[identity.id%hair.length],bootMaterials[identity.id%bootMaterials.length],trim,eyeMaterial];
     const mesh=new THREE.SkinnedMesh(geometry,materials),distantMesh=new THREE.SkinnedMesh(distantGeometry,materials);
     mesh.name='academy-athlete-skinned';distantMesh.name='academy-athlete-distant';
     // A conservative animation envelope avoids CPU rescanning every vertex and
