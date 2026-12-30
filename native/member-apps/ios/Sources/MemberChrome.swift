@@ -125,18 +125,19 @@ struct MemberDock: View {
 
     private var active: MemberNavigation.Route? { navigation.selectedTab(current) }
 
-    private func row(inline: Bool, tight: Bool = false) -> some View {
+    private func row(inline: Bool, tight: Bool = false, style: MemberNavigation.DockStyle = .full) -> some View {
         let layout = inline ? AnyLayout(HStackLayout(spacing:6)) : AnyLayout(VStackLayout(spacing:4))
         return MemberTabLayout(gap:tight ? 0 : 2) {
             ForEach(navigation.tabs,id:\.self) { route in
                 let selected = route == active
+                let caption = route.dockLabel(style)
                 Button { choose(route) } label: {
                     layout {
                         Image(systemName:route.symbol).font(.system(size:21,weight:.medium))
                             .frame(height:24).fixedSize()
-                        Text(route.label).font(.caption.bold()).lineLimit(1).fixedSize()
+                        Text(caption).font(.caption.bold()).lineLimit(1).fixedSize()
                     }
-                    .padding(.vertical,inline ? 4 : 7).padding(.horizontal,4)
+                    .padding(.vertical,inline ? 4 : 7).padding(.horizontal,tight ? 3 : 4)
                     .frame(minWidth:44,maxWidth:.infinity,minHeight:inline ? 48 : 58)
                     .foregroundStyle(selected ? tint : Color(white:0.76))
                     .background(selected ? tint.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:14))
@@ -148,6 +149,7 @@ struct MemberDock: View {
                 .buttonStyle(.plain).id(route)
                 .focused($focusedTab,equals:route)
                 .accessibilityLabel(route.title)
+                .accessibilityInputLabels(caption == route.title ? [Text(route.title)] : [Text(caption),Text(route.title)])
                 .accessibilityShowsLargeContentViewer { Label(route.title,systemImage:route.symbol) }
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
@@ -171,6 +173,9 @@ struct MemberDock: View {
                 }
             }
             .coordinateSpace(name:viewport)
+            .onChange(of:focusedTab) { _,tab in
+                if let tab, navigation.tabs.contains(tab) { reader.scrollTo(tab,anchor:.center) }
+            }
             .overlayPreferenceValue(MemberTabFrame.self) { frame in
                 GeometryReader { outer in
                     let width = outer.size.width
@@ -197,6 +202,11 @@ struct MemberDock: View {
             if vertical == .compact || horizontal == .regular { row(inline:true) }
             row(inline:false)
             row(inline:false,tight:true)
+            // Measure each real row with the user's font. Keep the original labels
+            // in the scrollable fallback when even the shortest row cannot fit.
+            row(inline:false,tight:true,style:.tasks)
+            row(inline:false,tight:true,style:.compact)
+            row(inline:false,tight:true,style:.shortest)
             overflow
         }
         .fixedSize(horizontal:false,vertical:true)

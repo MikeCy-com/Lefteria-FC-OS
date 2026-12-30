@@ -94,6 +94,17 @@ final class MemberNavigation {
         Route(String label) { this(label,label); }
         Route(String label,String title) { this.label=label; this.title=title; }
 
+        String compactLabel() {
+            return switch (this) {
+                case CALENDAR -> "Πλάνο";
+                case FINANCE -> "Ποσά";
+                case ACCOUNT -> "Εγώ";
+                case JOURNEY -> "Πορεία";
+                case PRACTICE -> "Φάσεις";
+                default -> label;
+            };
+        }
+
         boolean matches(String query) {
             String aliases=switch (this) {
                 case HOME -> "home";
@@ -112,7 +123,7 @@ final class MemberNavigation {
                 case UPDATES -> "subscription updates";
                 case ACCOUNT -> "profile account logout αποσύνδεση";
             };
-            return search(query,title+" "+label+" "+aliases);
+            return search(query,title+" "+label+" "+compactLabel()+" "+aliases);
         }
     }
 
@@ -171,6 +182,20 @@ final class MemberNavigation {
     static Identity identity(int available,int title,int caption,int longestWord) {
         if (Math.max(title,caption)<=available) return Identity.FULL;
         return longestWord<=available ? Identity.ROLE : Identity.BELOW;
+    }
+
+    enum TabLabels { FULL, TIGHT, SHORT }
+
+    // Only switch labels if the entire row will fit. Keep full names for scrollable rows.
+    static TabLabels tabLabels(int width,int minimum,int[] full,int[] tight,int[] shortened) {
+        if (fits(width,minimum,full)) return TabLabels.FULL;
+        if (fits(width,minimum,tight)) return TabLabels.TIGHT;
+        return fits(width,minimum,shortened) ? TabLabels.SHORT : TabLabels.FULL;
+    }
+
+    private static boolean fits(int width,int minimum,int[] cells) {
+        for (int w:cells) width-=Math.max(minimum,w);
+        return width>=0;
     }
 
     // Give up the outer margin first when it would be the only cause of overflow.

@@ -224,7 +224,8 @@ final class MemberChrome {
         private final Route selected;
         private final Button[] buttons;
         private final Drawable[] icons;
-        private final int[] stacked,sideBySide;
+        private final int[] stacked,sideBySide,tight,shortened;
+        private MemberNavigation.TabLabels labels;
         private MemberNavigation.Dock plan;
         private TabLayout placed;
         private int viewport;
@@ -236,6 +237,8 @@ final class MemberChrome {
             buttons=new Button[routes.size()];
             icons=new Drawable[routes.size()];
             stacked=new int[routes.size()];
+            tight=new int[routes.size()];
+            shortened=new int[routes.size()];
             sideBySide=new int[routes.size()];
             setHorizontalScrollBarEnabled(true);
             setScrollbarFadingEnabled(false);
@@ -282,19 +285,32 @@ final class MemberChrome {
                 int icon=icons[i].getIntrinsicWidth();
                 stacked[i]=Math.max(text,icon)+2*dp(5);
                 sideBySide[i]=text+icon+dp(6)+2*dp(5);
+                tight[i]=Math.max(text,icon)+2*dp(3);
+                int shorter=labelWidth(routes.get(i).compactLabel(),buttons[i]);
+                shortened[i]=Math.max(shorter,icon)+2*dp(3);
             }
-            int gutter=MemberNavigation.dockGutter(width,dp(48),dp(4),stacked);
+            var mode=MemberNavigation.tabLabels(width,dp(48),stacked,tight,shortened);
+            int[] cells=switch (mode) {
+                case FULL -> stacked;
+                case TIGHT -> tight;
+                case SHORT -> shortened;
+            };
+            int gutter=MemberNavigation.dockGutter(width,dp(48),dp(4),cells);
             if (row.getPaddingLeft()!=gutter) row.setPadding(gutter,dp(4),gutter,dp(5));
             viewport=Math.max(0,width-2*gutter);
             boolean compact=getResources().getConfiguration().screenHeightDp<480 || width>=dp(600);
-            MemberNavigation.Dock next=MemberNavigation.dock(viewport,dp(48),stacked,sideBySide,compact);
+            MemberNavigation.Dock next=MemberNavigation.dock(viewport,dp(48),cells,sideBySide,compact);
             boolean inline=next.inline();
             for (int i=0;i<buttons.length;i++) {
                 Button tab=buttons[i];
-                if (plan==null || plan.inline()!=inline) {
+                if (plan==null || plan.inline()!=inline || labels!=mode) {
+                    Route route=routes.get(i);
+                    String text=mode==MemberNavigation.TabLabels.SHORT ? route.compactLabel() : route.label;
+                    if (!text.contentEquals(tab.getText())) tab.setText(text);
+                    int inset=dp(mode==MemberNavigation.TabLabels.FULL ? 4 : 2);
                     tab.setCompoundDrawablesRelativeWithIntrinsicBounds(inline ? icons[i] : null,inline ? null : icons[i],null,null);
                     tab.setCompoundDrawablePadding(dp(inline ? 6 : 4));
-                    tab.setPadding(dp(4),dp(inline ? 4 : 7),dp(4),dp(inline ? 4 : 7));
+                    tab.setPadding(inset,dp(inline ? 4 : 7),inset,dp(inline ? 4 : 7));
                     tab.setMinHeight(dp(inline ? 48 : 58));
                 }
                 if (tab.getLayoutParams().width!=next.widths()[i]) {
@@ -305,6 +321,7 @@ final class MemberChrome {
             }
             boolean overflow=next.total()>viewport;
             if (isHorizontalScrollBarEnabled()!=overflow) setHorizontalScrollBarEnabled(overflow);
+            labels=mode;
             plan=next;
             super.onMeasure(widthSpec,heightSpec);
         }

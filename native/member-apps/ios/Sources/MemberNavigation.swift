@@ -67,6 +67,11 @@ struct MemberNavigation {
         }
     }
 
+    /// Each step keeps more familiar captions whenever the measured row still fits.
+    enum DockStyle: Int, CaseIterable {
+        case full, tasks, compact, shortest
+    }
+
     enum Route: CaseIterable, Hashable {
         case home, today, calendar, news, alerts, finance, report, parents, playerX
         case journey, practice, classes, lesson, updates, account
@@ -89,6 +94,19 @@ struct MemberNavigation {
             case .account: return "Προφίλ"
             }
         }
+        func dockLabel(_ style: DockStyle) -> String {
+            guard style != .full else { return label }
+            switch self {
+            case .calendar: return "Πλάνο"
+            case .finance: return "Ποσά"
+            case .journey: return "Πορεία"
+            case .practice: return "Φάσεις"
+            case .account where style == .compact || style == .shortest: return "Εγώ"
+            case .home where style == .shortest: return "Αρχή"
+            default: return label
+            }
+        }
+
         var title: String {
             switch self {
             case .news: return "Ανακοινώσεις"
@@ -142,7 +160,7 @@ struct MemberNavigation {
             }
         }
         func matches(_ text: String) -> Bool {
-            MemberNavigation.search(text,in:title+" "+label+" "+aliases)
+            MemberNavigation.search(text,in:[title,label,dockLabel(.shortest),aliases].joined(separator:" "))
         }
     }
 

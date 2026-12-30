@@ -22,6 +22,31 @@ struct NavigationChecks {
         precondition(MemberNavigation.scrollFraction(offset:-100,visible:320,total:500) == 0)
         precondition(MemberNavigation.scrollFraction(offset:800,visible:320,total:500) == 1)
     }
+    static func dockCaptions() {
+        typealias Route = MemberNavigation.Route
+        let compact: [Route:String] = [.calendar:"Πλάνο",.finance:"Ποσά",.journey:"Πορεία",
+                                      .practice:"Φάσεις",.account:"Εγώ"]
+        for route in Route.allCases {
+            precondition(route.dockLabel(.full) == route.label)
+            precondition(route.dockLabel(.compact) == (compact[route] ?? route.label))
+            precondition(route.dockLabel(.shortest) == (route == .home ? "Αρχή" : route.dockLabel(.compact)))
+            for style in MemberNavigation.DockStyle.allCases {
+                let caption = route.dockLabel(style)
+                precondition(!caption.isEmpty && !caption.contains("\n") && route.matches(caption))
+            }
+        }
+        precondition(Route.account.dockLabel(.tasks) == "Προφίλ" && Route.home.dockLabel(.compact) == "Αρχική")
+        precondition(Route.calendar.matches("πλανο") && Route.practice.matches("ΦΑΣΕΙΣ"))
+        precondition(Route.calendar.title == "Πρόγραμμα" && Route.finance.title == "Οικονομικά")
+        precondition(Route.account.title == "Ο λογαριασμός μου" && Route.account.matches("ΕΓΩ"))
+        // Synthetic measured widths include padding. Never squeeze a label to avoid overflow.
+        let full = MemberNavigation.dockWidths([54,99,81,39,62],available:310)
+        let short = MemberNavigation.dockWidths([54,62,54,39,38],available:310)
+        let large = MemberNavigation.dockWidths([83,101,93,66,74],available:310)
+        precondition(full.reduce(0,+) > 310 && large.reduce(0,+) > 310)
+        precondition(abs(short.reduce(0,+)-310) < 0.001 && short.allSatisfy { $0 >= 44 })
+    }
+
     static func inventory() {
         typealias Route = MemberNavigation.Route
         typealias Quick = MemberNavigation.Quick
@@ -42,6 +67,9 @@ struct NavigationChecks {
                             precondition(n.menu.allSatisfy { $0.matches($0.title) && $0.matches($0.label) })
                             precondition(n.shortcuts.allSatisfy { n.menu.contains($0.route) && $0.matches($0.title) })
                             precondition(n.tabs.allSatisfy { n.selectedTab($0) == $0 })
+                            for style in MemberNavigation.DockStyle.allCases {
+                                precondition(Set(n.tabs.map { $0.dockLabel(style) }).count == n.tabs.count)
+                            }
                             let today: Route? = n.tabs.contains(.today) ? .today : n.tabs.contains(.calendar) ? .calendar : nil
                             precondition(n.selectedTab(.today) == today)
                             precondition(n.selectedTab(.alerts) == nil && n.selectedTab(.parents) == nil)
@@ -87,6 +115,7 @@ struct NavigationChecks {
     static func main() {
         family()
         inventory()
+        dockCaptions()
         dock()
         typealias Child = MemberNavigation.Child
         typealias Position = MemberNavigation.Position

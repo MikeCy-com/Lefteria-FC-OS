@@ -46,6 +46,18 @@ public final class NavigationChecks {
         check(MemberNavigation.identity(92,75,127,92)==MemberNavigation.Identity.ROLE);
         check(MemberNavigation.identity(91,75,127,92)==MemberNavigation.Identity.BELOW);
         check(MemberNavigation.identity(0,75,127,92)==MemberNavigation.Identity.BELOW);
+        for (var route:MemberNavigation.Route.values()) {
+            check(!route.compactLabel().isBlank() && route.matches(route.compactLabel()));
+        }
+        check(!CALENDAR.compactLabel().equals(TODAY.compactLabel()));
+        check(REPORT.compactLabel().equals(REPORT.label));
+        check(ACCOUNT.compactLabel().equals("Εγώ") && ACCOUNT.title.equals("Ο λογαριασμός μου"));
+        int[] full={65,109,96,39,69}, tight={61,105,92,35,65}, shortText={61,56,92,35,36};
+        check(MemberNavigation.tabLabels(432,48,full,tight,shortText)==MemberNavigation.TabLabels.FULL);
+        check(MemberNavigation.tabLabels(374,48,full,tight,shortText)==MemberNavigation.TabLabels.TIGHT);
+        check(MemberNavigation.tabLabels(320,48,full,tight,shortText)==MemberNavigation.TabLabels.SHORT);
+        check(MemberNavigation.tabLabels(305,48,full,tight,shortText)==MemberNavigation.TabLabels.SHORT);
+        check(MemberNavigation.tabLabels(304,48,full,tight,shortText)==MemberNavigation.TabLabels.FULL);
         // The labels fit after reclaiming a single pixel from the outer margin.
         int[] coach={54,80,75,48,56};
         check(MemberNavigation.dockGutter(320,48,4,coach)==3);
