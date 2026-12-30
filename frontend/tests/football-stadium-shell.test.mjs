@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import * as THREE from 'three';
 import {createFootballResources} from '../src/lib/football/resources.ts';
 import {createFootballEnvironment} from '../src/lib/football/environment.ts';
+import {fieldFor} from '../src/lib/playerx/match/TeamAI.js';
 import {footballCameraPose} from '../src/lib/mobile/football-iq-input.ts';
 
 // Real Three objects and merged attributes are exercised here. Rasterization,
@@ -128,6 +129,34 @@ function nonDeckSnapshot(scene){
 }
 const bounds=group=>new THREE.Box3().setFromObject(group);
 const close=(actual,expected,message)=>assert.ok(Math.abs(actual-expected)<1e-5,`${message}: ${actual} vs ${expected}`);
+
+for(const [size,length,width,opening,clearance] of [
+  [11,105,68,7.32,2.44],[7,60,40,5,2.05],[5,40,24,3.2,2],
+  // The separate school practice renderer has always specified frame centres.
+  [null,32,21,5.11,2.005]
+])test(`${size??'practice'} pitch and clear goal openings at both ends`,()=>{
+  const f=size&&fieldFor(size);
+  const pitch=f?{width:f.x*200+54,height:f.z*200+56}:{width:3200,height:2100};
+  const {scene,cleanup}=environment(pitch,f?{matchGoal:{width:f.goal*2,height:f.bar}}:{});
+  try{
+    const goals=scene.children.filter(g=>g.name==='football-goal').sort((a,b)=>a.position.x-b.position.x);
+    assert.equal(goals.length,2);
+    if(f){
+      const paint=bounds(scene.getObjectByName('football-pitch-markings')).getSize(new THREE.Vector3());
+      close(paint.x-.089,length,'Goal line centres');
+      close(paint.z-.089,width,'Touchline centres');
+    }
+    for(const [i,goal] of goals.entries()){
+      close(goal.position.x,(i?1:-1)*(f?length/2:length/2-.27),'Frame on goal line');
+      const origin=new THREE.Vector3(goal.position.x,1,0);
+      const frame=goal.children.filter(n=>n.isMesh);
+      const distance=(dy,dz)=>new THREE.Raycaster(origin,new THREE.Vector3(0,dy,dz)).intersectObjects(frame)[0].distance;
+      close(distance(0,-1),opening/2,'Left inside edge');
+      close(distance(0,1),opening/2,'Right inside edge');
+      close(1+distance(1,0),clearance,'Underside of bar');
+    }
+  }finally{cleanup();}
+});
 const triangleCount=groups=>groups.flatMap(group=>group.children).reduce((total,mesh)=>
   total+(mesh.geometry.index?.count??mesh.geometry.getAttribute('position').count)/3,0);
 function worldVertices(mesh){

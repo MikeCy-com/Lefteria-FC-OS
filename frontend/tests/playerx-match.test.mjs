@@ -87,8 +87,8 @@ test('air drag, Magnus bend, damped bounce and finite rolling stop',()=>{
 });
 
 test('both posts and bar rebound, the whole ball must cross, a central shot is a goal',()=>{
-  const f=fieldFor(11);
-  for(const s of [-1,1]){
+  for(const size of [5,7,11])for(const s of [-1,1]){
+    const f=fieldFor(size);
     const b=new BallPhysics();
     b.reset(s*(f.x-.1),0);b.kick(s,0,18);
     assert.equal(b.step(f),null);
@@ -101,6 +101,20 @@ test('both posts and bar rebound, the whole ball must cross, a central shot is a
     }
     b.reset(s*(f.x-.03),0);b.pos.y=f.bar+.5;b.kick(s,0,20);
     assert.equal(b.step(f)?.kind,'end');
+  }
+});
+
+for(const size of [5,7,11])test(size+' per team, 2 cm of clearance avoids a phantom frame rebound',()=>{
+  const f=fieldFor(size),b=new BallPhysics();
+  for(const side of [-1,1])for(const edge of [-1,0,1]){
+    b.reset(side*(f.x-.2),edge*(f.goal-R-.02));
+    if(edge===0)b.pos.y=f.bar-R-.02;
+    b.kick(side,0,20);
+    assert.equal(b.step(f),null);
+    assert.equal(b.step(f)?.kind,'goal');
+    assert.ok(b.vel.x*side>19,'A clean shot keeps its forward speed');
+    assert.equal(b.vel.z,0,'No post deflection');
+    assert.ok(Math.abs(b.vel.y)<.25,'No crossbar deflection');
   }
 });
 

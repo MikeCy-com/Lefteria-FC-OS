@@ -1,6 +1,6 @@
 /** One academy ground for the school and coaching workspace. Dimensions are centimetres. */
 import * as THREE from 'three';
-import {footballGoal} from './pitch-goal.ts';
+import {footballGoal,GOAL_FRAME_RADIUS,matchFrameAxis} from './pitch-goal.ts';
 import {FOOTBALL_COLOURS,type FootballResources,type MeshPiece} from './resources.ts';
 export type FootballPitchDimensions={width:number;height:number};
 
@@ -237,16 +237,20 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
   }
 
   function goals(){
-    const {width:goalWidth,height}=mouth,netDepth=1.25;
+    // Keep the net and supports attached to the frame. Practice already
+    // supplies centre distances, while matchGoal specifies the clear opening.
+    const goalWidth=matchGoal?2*matchFrameAxis(mouth.width/2):mouth.width;
+    const height=matchGoal?matchFrameAxis(mouth.height):mouth.height;
+    const radius=GOAL_FRAME_RADIUS,netDepth=1.25;
     for(const side of [-1,1]){
       const goal=new THREE.Group();goal.name='football-goal';goal.position.x=side*mouth.line;scene.add(goal);
       const pieces:MeshPiece[]=[];
       for(const z of [-goalWidth/2,goalWidth/2]){
-        pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height/2,z],scale:[.045,height,.045]});
+        pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height/2,z],scale:[radius,height,radius]});
         pieces.push({shape:r.cylinder,surface:steel,position:[side*netDepth,height*.43,z],scale:[.027,height*.86,.027],rotation:[0,0,-side*.1]});
         pieces.push({shape:r.cylinder,surface:linePaint,position:[side*netDepth/2,.04,z],scale:[.027,netDepth,.027],rotation:[0,0,Math.PI/2]});
       }
-      pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height,0],scale:[.045,goalWidth,.045],rotation:[Math.PI/2,0,0]});
+      pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height,0],scale:[radius,goalWidth,radius],rotation:[Math.PI/2,0,0]});
       pieces.push({shape:r.cylinder,surface:steel,position:[side*netDepth,height*.86,0],scale:[.027,goalWidth,.027],rotation:[Math.PI/2,0,0]});
       r.batch(pieces,goal);
       const lines:number[]=[];const line=(a:number[],b:number[])=>lines.push(...a,...b);

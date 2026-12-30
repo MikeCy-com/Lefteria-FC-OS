@@ -1,10 +1,11 @@
 import {Vector3} from 'three';
 import {BALL_RADIUS as R} from '../../football/ball-size.ts';
+import {GOAL_FRAME_RADIUS,matchFrameAxis} from '../../football/pitch-goal.ts';
 
 /** @import {Field,Player} from './types.ts' */
 export const STEP=1/100;
 const GRAVITY=9.81, DRAG=.0105, MAGNUS=.005, ROLL=1.55, RESTITUTION=.56;
-const frameRadius=R+.045;
+const frameRadius=R+GOAL_FRAME_RADIUS;
 
 /** Metres, seconds and radians. Integrate independently of the display frame rate. */
 export class BallPhysics {
@@ -92,12 +93,13 @@ export class BallPhysics {
 
     // Closest point on either upright or the crossbar. Substeps keep travel
     // below a post diameter, including a hard shot at the edge of the frame.
-    if(Math.abs(Math.abs(p.x)-field.x)<frameRadius&&p.y<field.bar+frameRadius){
-      const line=Math.sign(p.x)*field.x,post=(p.z<0?-1:1)*field.goal;
+    const bar=matchFrameAxis(field.bar);
+    if(Math.abs(Math.abs(p.x)-field.x)<frameRadius&&p.y<bar+frameRadius){
+      const line=Math.sign(p.x)*field.x,post=(p.z<0?-1:1)*matchFrameAxis(field.goal);
       const n=this.normal;
-      if(Math.abs(p.z-post)<Math.abs(p.y-field.bar)||Math.abs(p.z)>field.goal)
-        n.set(p.x-line,Math.max(p.y-field.bar,0),p.z-post);
-      else n.set(p.x-line,p.y-field.bar,0);
+      if(Math.abs(p.z-post)<Math.abs(p.y-bar)||Math.abs(p.z)>Math.abs(post))
+        n.set(p.x-line,Math.max(p.y-bar,0),p.z-post);
+      else n.set(p.x-line,p.y-bar,0);
       const distance=n.length();
       if(distance<frameRadius&&distance>0){
         n.multiplyScalar(1/distance);
