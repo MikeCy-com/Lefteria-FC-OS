@@ -133,8 +133,10 @@ namespace PlayerX.Simulation
             {
                 current.FollowFacing[i] = default;
                 bool carrier = current.Controlled==i;
-                if (carrier && (!current.Flying || current.FirstTimeRelease || current.Event==Moment.Shot)) continue;
-                if (carrier && current.Tick==current.EventTick)
+                bool blocked = current.Event==Moment.Intercepted && previous.Controlled==i && previous.Flying;
+                if (carrier && ((!current.Flying && !blocked) || current.FirstTimeRelease || current.Event==Moment.Shot))
+                    continue;
+                if (carrier && current.Flying && current.Tick==current.EventTick)
                 {
                     Point touch = current.Ball-current.Position(i);
                     if (touch.Length>.12f) current.FollowFacing[i] = touch.Unit;
@@ -142,10 +144,15 @@ namespace PlayerX.Simulation
                 }
                 Point origin = previous.FollowFacing[i];
                 if (origin.Length<.5f) continue;
-                float limit = carrier && current.Tick==current.EventTick+1 ? .285f : .415f;
+                bool launch = previous.Controlled==i && previous.Flying && previous.Tick==previous.EventTick;
+                float limit = launch ? .285f : .415f;
                 Point target = current.Heading(i);
+                // Keep tracking during the six steering ticks, even when
+                // the visual direction momentarily catches the target.
                 if (Point.Dot(origin,target)<MathF.Cos(limit))
                     current.FollowFacing[i] = Duels.Turn(origin,target,limit);
+                else if (carrier && current.Flying && current.Tick-current.EventTick<6)
+                    current.FollowFacing[i] = target;
             }
             current.KeeperVelocity = (current.Keeper.Y - previous.Keeper.Y) / Pitch.Step;
             bool released = current.Tick == current.EventTick &&

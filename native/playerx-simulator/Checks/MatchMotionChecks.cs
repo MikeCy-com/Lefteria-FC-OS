@@ -237,6 +237,41 @@ internal static partial class Program
                 $"running {delivery} to #7, peak turn {peak:F2} degrees at 120 Hz, replay matches");
         }
 
+        // A block can end a pass in the first interval. Take the
+        // final subframe too, even when the kick is no longer flying.
+        int paths = 0, blocks = 0;
+        float maxTurn = 0;
+        foreach (var delivery in new[] { Kick.Pass, Kick.Cross })
+        foreach (int receiver in new[] {7,10,11})
+        for (int steps=0; steps<=20; steps++)
+        for (int lane=-1; lane<=1; lane++)
+        {
+            if (steps==0 && lane!=0) continue;
+            var play = new Session();
+            Run(play,steps,new Controls(new Point(1,lane),true));
+            Run(play,1,new Controls(default,action:delivery,receiver:receiver));
+            if (!play.Live.Flying) throw new Exception("Lost pass fixture");
+            paths++;
+            pose.Outfield(play.From,play.To,1,0);
+            float priorYaw = pose.Yaw;
+            for (int tick=0; tick<8 && play.Live.Flying; tick++)
+            {
+                Run(play,1);
+                if (play.Live.Event==Moment.Intercepted) blocks++;
+                for (int i=1; i<=6; i++)
+                {
+                    pose.Outfield(play.From,play.To,i/6f,0);
+                    float delta = MathF.Abs(MathF.IEEERemainder(pose.Yaw-priorYaw,360));
+                    if (delta>(tick==0 ? 2.8f : 4.1f))
+                        throw new Exception($"Turn jump {delivery} to {receiver}, run {steps}/{lane}, tick {tick}, {delta}");
+                    maxTurn = MathF.Max(maxTurn,delta);
+                    priorYaw = pose.Yaw;
+                }
+            }
+        }
+        Check(paths==366 && blocks>0,
+              $"{paths} passing paths with {blocks} blocks, peak post-contact yaw {maxTurn:F2} degrees at 120 Hz");
+
         void SampleLayers()
         {
             pose.Outfield(run,run,.5f,0);
