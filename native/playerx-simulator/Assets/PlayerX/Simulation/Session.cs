@@ -93,9 +93,7 @@ namespace PlayerX.Simulation
         {
             KitMotion.Record(previous,current);
             current.Pivot = BrakingTurn.Observe(previous,current,input);
-            current.ExitFacing = Reception.Exit(previous,current);
-            current.ExitSlot = current.ExitFacing.Length < .5f ? -1 :
-                               previous.Reception.Confirmed ? previous.Reception.Slot : previous.ExitSlot;
+            (current.ExitSlot,current.ExitFacing) = Reception.Exit(previous,current);
             current.KeeperVelocity = (current.Keeper.Y - previous.Keeper.Y) / Pitch.Step;
             bool released = current.Tick == current.EventTick &&
                             (current.Event == Moment.Parried || current.Event == Moment.Goal);

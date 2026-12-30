@@ -117,6 +117,7 @@ internal static partial class Program
                   $"reception turns at {hz} Hz, peak yaw {peak:F2} degrees, near-ground stud step {slide:F4} m");
         }
 
+        CheckTurnReleases(left,right);
         var feint = new Session();
         Run(feint,12,new Controls(new Point(1,0),true));
         Run(feint,1,new Controls(new Point(-1,.01f),true));
@@ -139,5 +140,74 @@ internal static partial class Program
             play.Reset();
             if (play.Live.ExitSlot != -1 || play.Live.Pivot.Side != 0) throw new Exception("Reset retained turn");
         }
+    }
+
+    // Kick after the quarter-second receive window, while the hips
+    // are still unwinding. Include an early stop during follow-through.
+    static void CheckTurnReleases(Vector3[] left, Vector3[] right)
+    {
+        var pose = new PlayerPose();
+        float peak = 0, nearest = 10, farthest = 0;
+        int releases = 0;
+        foreach (var (run, lane, incoming, number, delay, wait, direction, cut) in new[] {
+            (18,1,Kick.Pass,11,5,0,new Point(0,1),false),
+            (12,1,Kick.Pass,11,5,0,new Point(1,1),false),
+            (18,0,Kick.Pass,10,7,3,new Point(-1,-1),false),
+            (12,0,Kick.Cross,7,6,0,new Point(1,-1),false),
+            (20,1,Kick.Pass,7,5,0,new Point(0,-1),true),
+            (20,1,Kick.Pass,7,6,0,new Point(0,-1),true),
+            (20,1,Kick.Pass,11,7,0,new Point(1,1),false),
+            (16,1,Kick.Pass,10,6,0,new Point(1,1),false),
+            (12,1,Kick.Cross,11,9,0,new Point(0,1),true) })
+        foreach (Kick kick in new[] { Kick.Shot,Kick.Pass,Kick.Cross })
+        {
+            var game = new Session();
+            Run(game,run,new Controls(new Point(1,lane),true));
+            int slot = KickAndWait(game,incoming,number).Controlled;
+            for (int i=0; i<delay; ++i)
+                Run(game,1,new Controls(i<wait ? default : direction,true,cut:cut && i==wait));
+            if (game.Live.ExitSlot != slot || !game.Live.CanKick) throw new Exception("Missing delayed turn");
+            pose.Outfield(game.Live,game.Live,0,slot);
+            float previous = pose.Yaw, closest = 10, impact = 10;
+            for (int step=0; step<7 && !game.Live.Finished; ++step)
+            {
+                var a = game.Live;
+                Run(game,1,step==0 ? new Controls(default,action:kick,receiver:9) : default);
+                var b = game.Live;
+                if (step==0 && !b.TurningRelease) throw new Exception("Lost release on turn");
+                int parts = step<4 ? 60 : 6;
+                for (int sub=1; sub<=parts; ++sub)
+                {
+                    float t = sub/(float)parts;
+                    pose.Outfield(a,b,t,slot);
+                    if (sub%(parts/6)==0)
+                    {
+                        peak = Math.Max(peak,MathF.Abs((pose.Yaw-previous+540)%360-180));
+                        previous = pose.Yaw;
+                    }
+                    if (step>=4) continue;
+                    Point root = a.Position(slot)*(1-t) + b.Position(slot)*t;
+                    Point xy = a.Ball*(1-t) + b.Ball*t;
+                    var ball = new Vector3(xy.X,a.Height*(1-t)+b.Height*t,-xy.Y);
+                    for (int leg=0; leg<2; ++leg)
+                    {
+                        var matrix = BootMatrix(pose,slot,leg==0 ? 8 : 11,root);
+                        foreach (var vertex in leg==0 ? left : right)
+                        {
+                            float d = Vector3.Distance(Vector3.Transform(vertex,matrix),ball);
+                            closest = Math.Min(closest,d);
+                            if (step==0 && sub==parts) impact = Math.Min(impact,d);
+                        }
+                    }
+                }
+            }
+            if (closest < Pitch.Radius-.002f || impact > Pitch.Radius+.016f)
+                throw new Exception($"Turn {incoming} #{number} after {delay} into {kick}, closest {closest}, impact {impact}");
+            farthest = Math.Max(farthest,impact);
+            nearest = Math.Min(nearest,closest);
+            ++releases;
+        }
+        Check(releases==27 && peak<=6, $"27 delayed turn releases, peak yaw {peak:F2} degrees at 120 Hz, " +
+              $"1200 Hz nearest {nearest:F5} m, impact up to {farthest:F5} m");
     }
 }

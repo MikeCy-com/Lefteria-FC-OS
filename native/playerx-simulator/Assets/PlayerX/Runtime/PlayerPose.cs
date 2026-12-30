@@ -171,6 +171,7 @@ namespace PlayerX.Practice
             var redirect = transfer > 0 ? CapturedMotion.Sidestep(direction,takeTime) : default;
             bool passing = releasing && delivery.Event != Moment.Shot;
             bool immediate = releasing && delivery.FirstTimeRelease;
+            bool turnKick = releasing && delivery.TurningRelease;
             // A plain pass starts from the calibrated transition. Only an
             // actual cancelled wind-up carries an imported shot into a pass.
             var shot = CapturedMotion.Strike(time, Moment.Shot, passing && a.Backswing == 0 ? null : Takes);
@@ -202,6 +203,18 @@ namespace PlayerX.Practice
             stride *= 1-.52f*unwind;
             Point ball = (a.Ball - a.Position(slot)) * (1 - t) + (b.Ball - b.Position(slot)) * t;
             var contact = new BootContact(ball, facing.Unit, Mix(a.Height,b.Height,t), stature);
+            // On a delayed kick a running touch can still be well ahead.
+            // Sink into the plant and meet it closer to the front of the boot.
+            float turnHit = turnKick ? Ease(Sat(1-MathF.Abs(age))) : 0;
+            float stretch = turnHit*Ease(Sat((ball.Length/stature-.48f)/.11f));
+            Point launch = default;
+            if (turnHit > 0)
+            {
+                var frame = b.Tick == delivery.EventTick ? b : a;
+                Point touchAtLaunch = (frame.Ball-frame.Position(slot))*(1/stature);
+                Point aim = frame.ReleaseFacing;
+                launch = new Point(Point.Dot(touchAtLaunch,new Point(-aim.Y,aim.X)),Point.Dot(touchAtLaunch,aim));
+            }
             float carrying = Mix(a.Controlled == slot && a.CanKick ? 1 : 0,
                                  b.Controlled == slot && b.CanKick ? 1 : 0, t);
             float firstTurn = Mix(a.Controlled == slot && a.Event == Moment.Received ? 1 : 0,
@@ -265,6 +278,8 @@ namespace PlayerX.Practice
             Drop += .038f*brakeLoad + .024f*unwind;
             float holdBack = immediate && passing ? Ease(Sat(age+1))*(1-Ease(Sat((age-1.6f)/1.8f))) : 0;
             Drop = Mix(Drop,MathF.Max(.096f,Drop),holdBack);
+            float extend = MathF.Max(stretch,turnHit*Ease(Sat((MathF.Abs(launch.X)-.08f)/.1f)));
+            Drop += extend*MathF.Max(0,.154f-Drop);
 
             float lean = Mix(Mix(5, gait.Lean * Mix(1,.51f,run) + 3 * sprint, motion), shot.Lean + 4, strike);
             float turn = Mix(gait.Turn * motion, shot.Turn * .74f, strike);
@@ -308,7 +323,8 @@ namespace PlayerX.Practice
                     // Retarget only around the strike. After impact retain
                     // the measured low drive or raised crossing follow-through.
                     float hit = Ease(Sat(1-MathF.Abs(age))) * strike;
-                    z = Mix(z,contact.StrikeReach,hit);
+                    z = Mix(z,Mix(contact.StrikeReach,contact.ExtendedReach,stretch),hit);
+                    toe *= 1-stretch;
                     height = Mix(height,.035f,hit);
                     // The running root carries the swing forward too. Take
                     // that travel out of the ankle until the ball clears it.
@@ -437,7 +453,12 @@ namespace PlayerX.Practice
                     z = Mix(z,-.233f,holdBack);
                 }
                 if (immediate && age < 0)
+                {
+                    if (turnKick)
+                        contact.KeepOutside(side,ref offset,ref z,height,sin,cos,Drop,
+                                            firstTurn*MathF.Max(cutting,runningOut)*(1-Ease(t)),false);
                     contact.OpenForRelease(side,ref offset,ref z,height,sin,cos,t);
+                }
                 else if (clearance > 0)
                 {
                     if (immediate && passing && side > 0)
@@ -446,9 +467,22 @@ namespace PlayerX.Practice
                         float open = Ease(Sat(age/.62f))*(1-Ease(Sat((age-1)/1.4f)));
                         z = Mix(z,MathF.Max(z,.395f),open);
                     }
-                    contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clearance,immediate);
+                    float clear = turnKick && side > 0 ? clearance*Ease(Sat(age*12)) : clearance;
+                    contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clear,immediate);
                 }
+                if (turnKick && delivery.Event == Moment.Cross && age > 0)
+                {
+                    float under = contact.UnderCross(side);
+                    toe *= 1-under;
+                    z = Mix(z,contact.TrailCross(z),under);
+                    height = Mix(height,Math.Min(height,contact.UnderHeight),under);
+                    sin = MathF.Sin(toe*Rad);
+                    cos = MathF.Cos(toe*Rad);
+                }
+                else if (turnKick && age > 0) height = contact.HoldStep(height,sole);
                 if (protect > 0) contact.KeepOutside(side,ref offset,ref z,height,sin,cos,Drop,protect,immediate);
+                if (turnHit > 0)
+                    contact.TurnContact(side,age,launch,stretch,ref offset,ref z,ref height,ref toe);
                 float rollAngle = MathF.Atan2(offset, MathF.Max(.18f, .85f - Drop - height)) / Rad;
                 // Soften the airborne return from a fully extended pass.
                 // The standing leg and the actual impact keep their reach.

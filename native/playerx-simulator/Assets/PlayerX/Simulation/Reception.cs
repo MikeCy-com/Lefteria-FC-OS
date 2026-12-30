@@ -33,21 +33,20 @@ namespace PlayerX.Simulation
         // The receiving pose ends at 250 ms, but its bearing may still be
         // almost opposite to the running heading. Carry only the remaining
         // rotation across the handoff. Never steer the ball or extend contact.
-        internal static Point Exit(Frame previous, Frame current)
+        internal static (int Slot, Point Facing) Exit(Frame previous, Frame current)
         {
-            // A tackle cancels control immediately. Only the former
-            // carrier's body can still be unwinding through the follow-through.
-            bool tackled = current.Event == Moment.Intercepted && current.Tackler >= 0;
-            if (!tackled && (previous.Controlled != current.Controlled ||
-                (current.Event != Moment.Received && current.Event != Moment.Running) ||
-                current.Reception.Confirmed)) return default;
-            Point from = previous.Reception.Confirmed ? previous.Reception.Facing : previous.ExitFacing;
-            if (from.Length < .5f) return default;
-            int slot = previous.Reception.Confirmed ? previous.Reception.Slot : previous.ExitSlot;
+            // An early save or interception can end a flight while the
+            // kicker still has rotation left. Finish on the original slot.
+            int slot = previous.FirstTimeRelease ? previous.Controlled :
+                       previous.Reception.Confirmed ? previous.Reception.Slot : previous.ExitSlot;
+            if (slot < 0 || (current.FirstTimeRelease && current.Controlled == slot) ||
+                (current.Reception.Foot != 0 && current.Reception.Slot == slot)) return (-1,default);
+            Point from = previous.FirstTimeRelease ? previous.ReleaseFacing :
+                         previous.Reception.Confirmed ? previous.Reception.Facing : previous.ExitFacing;
             Point goal = current.Heading(slot);
             const float rate = .54f;
-            if (Point.Dot(from,goal) >= MathF.Cos(rate)) return default;
-            return Duels.Turn(from,goal,rate).Unit;
+            if (Point.Dot(from,goal) >= MathF.Cos(rate)) return (-1,default);
+            return (slot,Duels.Turn(from,goal,rate).Unit);
         }
 
         internal static Reception Observe(Frame last, Frame f, int receiver, int duration,

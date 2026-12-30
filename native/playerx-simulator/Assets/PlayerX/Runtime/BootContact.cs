@@ -20,6 +20,50 @@ namespace PlayerX.Practice
         // Anchor the wide part of the instep to the last touch. The plant
         // advances during the launch tick, particularly in a sprint.
         public float StrikeReach => Math.Clamp(z-.077f,.025f,.401f);
+        public float ExtendedReach => Math.Clamp(z-.19f,.025f,.54f);
+
+        // A cross back across the runner can pass over either foot.
+        // Keep the sole flat until the ball has cleared the ankle.
+        public float UnderCross(int side) =>
+            Smooth((side*x-.16f)/.12f)*(1-Smooth((side*x-.46f)/.19f))*
+            Smooth((z+.46f)/.18f)*(1-Smooth((z-.32f)/.23f))*
+            Smooth((y-radius-.015f)/.06f)*(1-Smooth((y-.51f)/.21f));
+        public float UnderHeight => MathF.Max(0,y-radius-.14f);
+        public float TrailCross(float forward) =>
+            forward + MathF.Min(0,z-.345f-forward)*(1-Smooth((y-radius-.12f)/.11f));
+
+        // When the leg has already lifted to step over a low return,
+        // keep the studs up until the ball has passed underneath.
+        public float HoldStep(float lift, float sole)
+        {
+            float lane = Smooth((MathF.Abs(x)-.19f)/.13f)*(1-Smooth((MathF.Abs(x)-.43f)/.2f))*
+                         (1-Smooth((MathF.Abs(z)-.17f)/.24f))*(1-Smooth((y-.34f)/.12f));
+            return lift + lane*Math.Clamp(y+radius+sole-.06f-lift,0,.57f*lift);
+        }
+
+        // Use the outside edge of the nearer foot if the cut left the
+        // ball well to the side. Otherwise close onto the narrower toe.
+        public void TurnContact(int side, float age, Point launch, float stretch, ref float offset, ref float reach,
+                                ref float lift, ref float toe)
+        {
+            if (MathF.Abs(launch.X) > .3f)
+            {
+                if (side*launch.X < 0) return;
+                float hit = Smooth((age+1)*1.5f)*(1-Smooth((age-.58f)/.42f));
+                float edge = Math.Clamp(side*x-radius-.163f,-.08f,.32f);
+                offset += hit*(side*edge-offset);
+                float exit = side > 0 ? .25f*Smooth(age*1.6f) : 0;
+                reach += hit*(launch.Y+exit-reach);
+                lift += hit*(.035f-lift);
+                toe *= 1-hit;
+            }
+            else if (side > 0)
+            {
+                float hit = Smooth(1-MathF.Abs(age)*6);
+                float target = x+radius-.045f-.018f*stretch+.014f*Smooth(age*16);
+                offset += hit*(target-offset);
+            }
+        }
 
         private static float Smooth(float value)
         {

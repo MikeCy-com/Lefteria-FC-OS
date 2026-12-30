@@ -91,6 +91,10 @@ In TV view, sprint straight for about 0.6 seconds and pull the stick back diagon
 
 Six reception exits check the largest change of heading and the displacement of a stud within 1 cm of the surface at 30, 60 and 120 Hz. These are sample intervals, independent of hardware performance. A stud can be near the turf during swing. Review the support foot for sliding in the Game view. Six additional running reversals sample both detailed boots at 240 Hz and compare the weight transfer pose with replay.
 
+A kick can interrupt the turn even after the first-touch pose has finished. The launch keeps the remaining rotation on the kicker through a quick interception or save. The contact depends on the distance to the ball and whether it has gone behind the hips. Inspect the nearest foot on a late cut and the studs on a rising return cross. The checks include 27 delayed kicks with yaw measured at 120 Hz and boot vertices at 1,200 Hz over the first 200 ms including the launch step. The distance check allows 2 mm inside the 110 mm radius. Passing it does not rule out fast ankle corrections, particularly when a return crosses both legs.
+
+To reproduce the delayed shot in TV view, sprint diagonally with both movement axes positive for 18 ticks, pass to 11, then move along the positive second axis for five ticks (250 ms) after receiving. Shoot or return to 9. Inspect the end of the turn at full speed and in replay.
+
 The player checks use forward kinematics to measure a point under each boot through walking, running, a cut and a standing finish. They repeat the cut from an earlier replay position and sample both sets of rigid boot vertices at 240 Hz on two recorded scenarios. These are geometric samples of specific poses. They do not measure display rate, guarantee continuous triangle contact or replace gameplay checks.
 
 For Unity checks, run the following from this directory. Set `UNITY` to the editor executable. Install the matching target module first. Use a licensed editor, an Android SDK, NDK and JDK from Unity Hub for Android, and a Mac with Xcode for the iOS export and device run. The build methods produce development artifacts in `Builds/` only.

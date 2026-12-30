@@ -21,6 +21,7 @@ namespace PlayerX.Simulation
             f.ExitSlot = -1;
             f.Pivot = default;
             f.ReleaseFacing = default;
+            f.TurningRelease = false;
             f.KeeperVelocity = 0;
             f.Tackler = -1;
             f.Net = default;
@@ -51,11 +52,15 @@ namespace PlayerX.Simulation
             f.Orientation = f.SpinFrom(last, 1);
             if (f.Flying && f.Tick - f.EventTick < 6)
                 f.Headings[f.Controlled] = Duels.Turn(last.Heading(f.Controlled), destination - launch, .56f);
-            // Preserve the launch bearing through a one-touch return.
-            // Turn from it toward the running heading over several ticks.
+            // A delayed kick may still be unwinding from the first touch.
+            // Use the nearby ball as a target without snapping the body
+            // around to it, then keep rotating through the follow-through.
             f.ReleaseFacing = default;
+            f.TurningRelease = f.Flying && (last.CanKick ? last.ExitSlot == f.Controlled : last.TurningRelease);
             if (f.Flying && last.Reception.Confirmed)
                 f.ReleaseFacing = (f.Ball-f.Position(f.Controlled)).Unit;
+            else if (f.Flying && last.CanKick && last.ExitSlot == f.Controlled)
+                f.ReleaseFacing = Duels.Turn(last.ExitFacing,f.Ball-f.Position(f.Controlled),.62f);
             else if (f.Flying && last.FirstTimeRelease)
                 f.ReleaseFacing = Duels.Turn(last.ReleaseFacing,f.Heading(f.Controlled),.54f);
         }
@@ -147,6 +152,7 @@ namespace PlayerX.Simulation
         {
             f.Reception = default;
             f.ReleaseFacing = default;
+            f.TurningRelease = false;
             f.Tick = last.Tick + 1;
             f.Event = last.Event;
             f.EventTick = last.EventTick;
