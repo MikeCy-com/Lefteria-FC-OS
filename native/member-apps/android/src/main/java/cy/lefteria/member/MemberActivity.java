@@ -1146,7 +1146,12 @@ public final class MemberActivity extends Activity {
                             glance(slot,fresh);
                         });
                     });
-                    familyChoice=player==null ? null : player.child();
+                    Child verified=player==null ? null : player.child();
+                    if (!Objects.equals(verified,familyChoice)) {
+                        // A menu opened while Home was loading belongs to the previous selection.
+                        dismissClubDialog();
+                        familyChoice=verified;
+                    }
                 }
                 boolean partial=!page.has("next_offset") || !page.isNull("next_offset");
                 JSONObject next=upcoming(visible,now);
@@ -1194,7 +1199,7 @@ public final class MemberActivity extends Activity {
                     action(slot,"Ανανέωση",this::home,true);
                 }
                 homeActions(slot,player);
-                // Replace only the expired card. Keep an open menu or foreground request intact.
+                // Refresh just this card. Retain the menu if its child context still matches.
                 expireAgenda=()->{
                     if (onHome && message==origin && !recheck && slot.getParent()==stack &&
                             viewer.equals(role) && actor.equals(identity) && Objects.equals(bearer,token) &&
@@ -1917,10 +1922,15 @@ public final class MemberActivity extends Activity {
         Child expected=pick!=null ? pick : familyChoice;
         clubRequest(calendarPath(month,child,offset),null,r -> {
             List<JSONObject> rows=calendarRows(r,month,child);
-            if (expected!=null && !expected.matches(nullableId(r,"selected_player_id"),nullableId(r,"organization_id")))
-                throw new SecurityException();
             if (role.equals("parent")) {
-                PlayerOption selected=roster(r,expected).selected();
+                // Home may have confirmed the first child while an unfiltered request was in flight.
+                if (expected==null && child==null && familyChoice!=null &&
+                        !familyChoice.matches(nullableId(r,"selected_player_id"),nullableId(r,"organization_id"))) {
+                    // Retry once scoped to the confirmed child, without carrying a sibling's offset.
+                    calendar(month,familyChoice.id(),0,filter,familyChoice);
+                    return;
+                }
+                PlayerOption selected=roster(r,expected!=null ? expected : familyChoice).selected();
                 familyChoice=selected==null ? null : selected.child();
             }
             showCalendar(r,month,offset,rows,filter,null);

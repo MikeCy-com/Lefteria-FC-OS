@@ -30,6 +30,7 @@ public final class NavigationChecks {
         check(MemberNavigation.Roster.read("parent",one,"a",ClubAgenda.ACADEMY,a).selected().child().academy());
         check(MemberNavigation.Roster.read("player",one,"a",ClubAgenda.ACADEMY,null).selected().equals(first));
         check(MemberNavigation.Roster.read("parent",java.util.Collections.emptyList(),null,null,null).selected()==null);
+        invalidFamily(()->MemberNavigation.Roster.read("parent",java.util.Collections.emptyList(),null,ClubAgenda.ACADEMY,null));
         invalidFamily(()->MemberNavigation.Roster.read("parent",both,"a",ClubAgenda.TEAM,null));
         invalidFamily(()->MemberNavigation.Roster.read("parent",both,"a",ClubAgenda.ACADEMY,b));
         invalidFamily(()->MemberNavigation.Roster.read("parent",one,"b",ClubAgenda.TEAM,b));

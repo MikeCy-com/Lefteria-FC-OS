@@ -9,7 +9,7 @@ import java.util.Locale;
 
 /** A projection of the current session, never a permission grant or stored preference. */
 final class MemberNavigation {
-    /** Only explicit choices survive tab changes. Neither record holds a server response. */
+    /** Keep only the confirmed selection across tabs, never the full server response. */
     record Child(String id,String organization) {
         Child {
             if (id==null || id.trim().isEmpty() || !Arrays.asList("lefteria_fc","lefteria_fc_academy").contains(organization))
@@ -45,7 +45,7 @@ final class MemberNavigation {
                 options.add(item);
                 if (item.child.matches(selected,organization)) active=item;
             }
-            if (active==null && (!players.isEmpty() || selected!=null || requested!=null) ||
+            if (active==null && (!players.isEmpty() || selected!=null || organization!=null || requested!=null) ||
                     active!=null && requested!=null && !requested.equals(active.child)) throw new SecurityException();
             return new Roster(Collections.unmodifiableList(options),active);
         }
