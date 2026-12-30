@@ -440,9 +440,25 @@ struct ClubHome: View {
                     model.openAgenda(.pending,sequence:card.sequence)
                 }
             }
-            if coach || player {
-                ClubRoster(model:model,card:card).id(card.sequence)
+            if coach {
+                row("Οι παίκτες μου","person.2",detail:"Στόχοι, καθοδήγηση και αναφορές") {
+                    model.openCoachRoster(sequence:card.sequence)
+                }
             }
+            if management {
+                row("Αναφορές αγώνων","chart.bar",detail:"Ατομικές αναφορές και επιβεβαιωμένα σκορ") {
+                    model.loadReports(ClubAgenda.current(),games:true)
+                }
+            }
+            if player || (parent && card.family?.current != nil) {
+                if !card.selected.isEmpty {
+                    row(parent ? "Αναφορές προπονητή" : "Καθοδήγηση προπονητή","text.bubble",
+                        detail:parent ? card.family?.current?.label : "Προσωπικά μηνύματα") {
+                        model.openCoachingNotes(sequence:card.sequence)
+                    }
+                }
+            }
+            if player { ClubRoster(model:model,card:card).id(card.sequence) }
             if coach || management {
                 if let next = card.next, model.responseTarget(next) != nil {
                     row("Δηλώσεις ανά παίκτη","person.2",detail:next["title"]) {
@@ -462,7 +478,7 @@ struct ClubHome: View {
         row("Πλήρης διαχείριση","square.grid.2x2",detail:"Όλες οι διαθέσιμες ενότητες") { admin = "" }
         row("Παίκτες και χρήστες","person.2") { admin = "users" }
         row("Παρουσίες","checklist") { admin = "attendance" }
-        row("Αναφορές και εγκρίσεις αγώνων","sportscourt") { admin = "matches" }
+        row("Διαχείριση αγώνων","sportscourt",detail:"Εγκρίσεις στο γραφείο συλλόγου") { admin = "matches" }
         row("Προσωπικό","person.3") { admin = "staff" }
         row("Έγγραφα","doc") { admin = "documents" }
         row("Αξιολογήσεις","chart.bar") { admin = "evaluations" }
@@ -483,12 +499,11 @@ private struct ClubRoster: View {
     @State private var team: Record?
     @State private var query = ""
 
-    private var coach: Bool { model.role == "coach" }
 
     private func reload() {
         members = nil
         model.roster(sequence:card.sequence,team:team) { result in
-            if coach || team != nil { members = result }
+            if team != nil { members = result }
             else { teams = result }
         }
     }
@@ -514,7 +529,7 @@ private struct ClubRoster: View {
                 if teams.isEmpty { Text("Δεν έχει συνδεθεί ομάδα.").foregroundStyle(muted) }
             }
             if let members {
-                Text(coach ? "Οι παίκτες μου" : team?["name"] ?? "Παίκτες").font(display(24))
+                Text(team?["name"] ?? "Παίκτες").font(display(24))
                 TextField("Αναζήτηση παίκτη",text:$query).autocorrectionDisabled()
                     .padding(12).background(surface,in:RoundedRectangle(cornerRadius:14))
                 let matches = members.filter { MemberNavigationSearch.contains($0["name"],query) }
@@ -526,13 +541,13 @@ private struct ClubRoster: View {
                             Image(systemName:"person.crop.circle").foregroundStyle(gold)
                             Text(person["name"]).font(labelFont())
                             Spacer()
-                            Text(coach ? (ClubAgenda.owners[person["organization_id"]] ?? "") : person["number"])
+                            Text(person["number"])
                                 .font(.footnote).foregroundStyle(muted)
                         }.frame(minHeight:44)
                         Divider()
                     }
                 }
-            } else if (coach || teams == nil || team != nil) && !model.busy {
+            } else if (teams == nil || team != nil) && !model.busy {
                 Button("Ανανέωση λίστας") { reload() }.buttonStyle(MemberButton(primary:false))
             }
         }.onAppear { if teams == nil && members == nil { reload() } }

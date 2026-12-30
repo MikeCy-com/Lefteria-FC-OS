@@ -122,6 +122,8 @@ private struct MemberView: View {
                      .onChange(of:model.homePanel) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.quiz?.position) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.matchReview?.id) { _,_ in reader.scrollTo("header",anchor:.top) }
+                     .onChange(of:model.reportGame?.id) { _,_ in reader.scrollTo("header",anchor:.top) }
+                     .onChange(of:model.reportMonth) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.agendaRevision) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.warning) { _,message in
                          if !message.isEmpty { reader.scrollTo("header",anchor:.top) }
@@ -238,6 +240,8 @@ private struct MemberView: View {
         case .directory: ClubDirectory(model:model)
         case .polls: ClubPollScreen(model:model)
         case .clubGroups: ClubTeams(model:model)
+        case .coachRoster: ClubCoachFeedbackUI(model:model)
+        case .coachNotes: ClubNotesScreen(model:model)
         case .kit: ClubKit()
         #endif
         case .account: account
@@ -253,7 +257,12 @@ private struct MemberView: View {
             else if let focus = model.calendarFocus { activity(focus.item) }
             else { calendar }
         case .alerts: alerts
-        case .report: coachReport
+        case .report:
+            #if PLAYER_X
+            EmptyView()
+            #else
+            ClubReportScreen(model:model)
+            #endif
         case .goals: athleticGoals
         case .finance: finance
         case .announcements: announcements
@@ -546,28 +555,6 @@ private struct MemberView: View {
                 action("Όλες οι ανακοινώσεις") { model.announcements() }
             }
         } else if !model.busy { action("Νέα προσπάθεια") { model.alerts(model.inboxOffset) } }
-    }
-
-    @ViewBuilder private var coachReport: some View {
-        heading("Παρουσίες προπόνησης")
-        if model.fromCalendar { action("Πίσω στην επιλογή μου") { model.back() } }
-        if let report = model.report {
-            Text("Ακαδημία · "+ClubAgenda.label(report.month)).font(.headline)
-            Text(report.rate).font(.title2.bold()).foregroundStyle(accent)
-            if report.sessions > 0 {
-                note("Προπονήσεις με καταχωρίσεις · \(report.sessions)")
-                Text("Παρουσίες · \(report.present)     Απουσίες · \(report.absent)")
-            }
-            note("Μετρούν μόνο οι καταχωρίσεις στο παρουσιολόγιο των ομάδων σου.")
-            action("Ανανέωση") { model.attendanceReport(report.month) }
-            if let prev = ClubAgenda.month(report.month,shift:-1) {
-                action("Προηγούμενος μήνας") { model.attendanceReport(prev) }
-            }
-            if let next = ClubAgenda.month(report.month,shift:1), next <= ClubAgenda.current() {
-                action("Επόμενος μήνας") { model.attendanceReport(next) }
-            }
-            action("Πρόγραμμα μήνα") { model.calendar(report.month) }
-        } else if !model.busy { action("Νέα προσπάθεια") { model.attendanceReport(model.reportMonth) } }
     }
 
     @ViewBuilder private func squad(_ target: ClubAgenda.ResponseTarget) -> some View {

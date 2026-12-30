@@ -120,7 +120,7 @@ final class MemberChrome {
         button.setContentDescription(label);
         button.setTooltipText(label);
         button.setBackground(background(INK,22));
-        button.setOnClickListener(v -> { if (v.isAttachedToWindow() && v.isShown()) action.run(); });
+        if (action!=null) button.setOnClickListener(v -> { if (v.isAttachedToWindow() && v.isShown()) action.run(); });
         return button;
     }
     private void line(LinearLayout parent) {
@@ -738,12 +738,15 @@ final class MemberChrome {
 
     void month(LinearLayout parent,String label,Runnable previous,Runnable next) {
         LinearLayout bar=row();
-        bar.addView(tool(R.drawable.member_back,"Προηγούμενος μήνας",previous),dp(48),dp(48));
+        ImageButton back=tool(R.drawable.member_back,"Προηγούμενος μήνας",previous);
+        if (previous==null) back.setVisibility(View.INVISIBLE);
+        bar.addView(back,dp(48),dp(48));
         TextView heading=text(label,18,ACCENT,true);
         heading.setGravity(Gravity.CENTER);
         heading.setAccessibilityHeading(true);
         bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         ImageButton forward=tool(R.drawable.member_back,"Επόμενος μήνας",next);
+        if (next==null) forward.setVisibility(View.INVISIBLE);
         forward.setRotation(180);
         bar.addView(forward,dp(48),dp(48));
         parent.addView(bar,-1,-2);

@@ -392,7 +392,7 @@ public final class MemberActivity extends Activity {
     void progress(int tried,int total,String description) {
         progress(stack,tried,total,description);
     }
-    private void progress(LinearLayout parent,int tried,int total,String description) {
+    void progress(LinearLayout parent,int tried,int total,String description) {
         ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(false);
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
@@ -490,6 +490,10 @@ public final class MemberActivity extends Activity {
                 if (channelLogin) {
                     if (section==Route.MESSAGES && !recheck && Objects.equals(token,bearer))
                         hint("Συνδέσου ξανά για αυτή τη συνομιλία. Μπορείς να επιστρέψεις στις ομάδες σου.");
+                } else if (error==403 && "GET".equals(method) && path.startsWith("/api/mobile/calendar/match/")
+                        && path.endsWith("/matchday/staff") && !recheck && Objects.equals(token,bearer)) {
+                    // A completed match can lack final attendance. Do not retry or fall back to another role.
+                    hint("Η αναφορά δεν είναι διαθέσιμη για αυτόν τον αγώνα ή τον ρόλο σου.");
                 } else if (result != null) safe(() -> show.accept(result));
                 else {
                     if (token != null && (error == 403 || error == 409)) {
@@ -1562,28 +1566,92 @@ public final class MemberActivity extends Activity {
     private void report(YearMonth month) { report(month,null); }
     private void report(YearMonth month,Runnable back) {
         if (!"coach".equals(role) || !agendaReady()) return;
-        section("Παρουσίες προπόνησης",Route.REPORT);
-        if (back!=null) {
-            returnToParent=back;
-            button("Πίσω στην επιλογή μου",back);
+        YearMonth current=ClubAgenda.current(Clock.systemUTC());
+        ClubReportUI.open(this,month.isAfter(current)?current:month,false,0,back);
+    }
+
+    void reportMonth(YearMonth month,Runnable changeBack,Runnable changeNext) {
+        if (section!=Route.REPORT && section!=Route.OVERSIGHT) return;
+        chrome.month(stack,ClubAgenda.monthLabel(month),
+                month.getYear()==1 && month.getMonthValue()==1 ? null : ()->{ if (canNavigate()) safe(changeBack); },
+                month.isBefore(ClubAgenda.current(Clock.systemUTC())) ? ()->{ if (canNavigate()) safe(changeNext); } : null);
+        if ("management".equals(role)) {
+            String scope=organizationFilter==null ? management.owner : organizationFilter;
+            accent(scope==null ? "Όλος ο σύλλογος" : ClubAgenda.label(scope));
         }
-        accent("Ακαδημία · "+ClubAgenda.monthLabel(month));
-        button("Ανανέωση",() -> report(month,back));
-        clubRequest("/api/mobile/coach/attendance/stats?month="+month,null,r -> {
-            ClubDay.Report data=new ClubDay.Report(role,month,fields(r));
-            if (data.sessions>0) {
-                LinearLayout summary=feature("Προπονήσεις με καταχωρίσεις · "+data.sessions,data.rate());
-                int percent=(int)Math.round(100.0*data.present/((long)data.present+data.absent));
-                progress(summary,percent,100,data.rate());
-                label(summary,"Παρουσίες · "+data.present,17,PAPER,true);
-                label(summary,"Απουσίες · "+data.absent,17,PAPER,true);
-            } else title(data.rate());
-            primary("Πρόγραμμα μήνα",() -> calendar(month,null,0));
-            Button prior=button("Προηγούμενος μήνας",() -> report(month.minusMonths(1),back));
-            if (month.isBefore(ClubAgenda.current(Clock.systemUTC())))
-                group(prior,button("Επόμενος μήνας",() -> report(month.plusMonths(1),back)));
+    }
+
+    void reportCalendar(YearMonth month) {
+        if (canNavigate() && (section==Route.REPORT || section==Route.OVERSIGHT)) calendar(month,null,0);
+    }
+
+    void reportTraining(YearMonth month,Consumer<ClubDay.Report> then) {
+        if (section!=Route.REPORT || !"coach".equals(role) || !canNavigate()) return;
+        clubRequest("/api/mobile/coach/attendance/stats?month="+month,null,r->
+                then.accept(new ClubDay.Report(role,month,fields(r))));
+    }
+
+    void reportGames(YearMonth month,int offset,java.util.function.BiConsumer<List<ClubReports.Game>,Integer> then) {
+        if (!canNavigate() || !(section==Route.REPORT && "coach".equals(role) ||
+                section==Route.OVERSIGHT && "management".equals(role))) return;
+        clubRequest(ClubAgenda.path(month,offset),null,page->{
+            List<Map<String,Object>> rows=new ArrayList<>();
+            for (var item:calendarRows(page,month,null)) rows.add(fields(item));
+            var games=ClubReports.games(role,management,organizationFilter,month,rows);
+            then.accept(games,ClubReports.next(fields(page),offset));
         });
     }
+
+    void readMatchReport(YearMonth month,int offset,ClubReports.Game shown,Consumer<ClubReports.Review> then) {
+        reportGames(month,offset,(games,next)->{
+            if (!games.contains(shown)) {
+                hint("Ο αγώνας άλλαξε. Επίστρεψε στη λίστα για ανανέωση.");
+                return;
+            }
+            clubRequest(shown.path(),null,reply->then.accept(ClubReports.read(shown,fields(reply))));
+        });
+    }
+
+    String coachActor() {
+        return section==Route.PLAYERS && "coach".equals(role) && agendaReady() &&
+                bearer!=null && !identity.isEmpty() && !recheck ? identity : null;
+    }
+    void coachRequest(String path,JSONObject command,Consumer<JSONObject> consume) {
+        if (coachActor()==null || !canNavigate() || !ClubCoachFeedback.allowed(path,command!=null)) return;
+        clubRequest(path,command,consume);
+    }
+
+    private void coachingNotes(PlayerOption profile,int offset) {
+        boolean parent="parent".equals(role);
+        Route route=parent ? Route.CHILDREN : Route.TEAM;
+        Child player=profile.child();
+        if (section!=route || !canNavigate() || !agendaReady() || !ClubAgenda.member(role)
+                || parent && !player.equals(familyChoice)) return;
+        String path=ClubReports.notesPath(role,player.id(),player.organization(),offset);
+        section("",route);
+        returnTo(()->roleHub(route));
+        ClubDirectory.heading(this,parent ? "Αναφορές προπονητή" : "Μηνύματα προπονητή");
+        accent(profile.label()+" · "+ClubAgenda.label(player.organization()));
+        Button retry=button("Ανανέωση",()->coachingNotes(profile,offset));
+        YearMonth month=ClubAgenda.current(Clock.systemUTC());
+        String selected=parent?player.id():null;
+        // A sibling selection or changed link invalidates the note request, even on refresh.
+        clubRequest(calendarPath(month,selected,0),null,page->{
+            calendarRows(page,month,selected);
+            var active=roster(page,parent?player:null).selected();
+            if (!profile.equals(active) || parent && !player.equals(familyChoice)) {
+                hint("Η επιλογή παίκτη άλλαξε. Επίστρεψε στο προφίλ.");
+                return;
+            }
+            clubRequest(path,null,reply->{
+                if (parent && !player.equals(familyChoice)) return;
+                var notes=ClubReports.notes(role,player.id(),player.organization(),offset,fields(reply));
+                retry.setVisibility(View.GONE);
+                ClubReportUI.notes(this,notes,parent,offset,next->coachingNotes(profile,next));
+            });
+        });
+    }
+
 
     private static String attendanceCount(Set<String> selected, int squadSize) {
         return String.format(Locale.ROOT,"Παρόντες · %d / %d",selected.size(),squadSize);
@@ -2583,7 +2651,7 @@ public final class MemberActivity extends Activity {
     private enum Office {
         DASHBOARD("Πλήρης διαχείριση",""), PEOPLE("Παίκτες και χρήστες","users"),
         FINANCE("Χρεώσεις","finance"), GROUPS("Τμήματα","groups"), ATTENDANCE("Παρουσίες","attendance"),
-        MATCHES("Αγώνες","matches"), STAFF("Προσωπικό","staff"), DOCUMENTS("Έγγραφα","documents"),
+        MATCHES("Διαχείριση αγώνων · Εγκρίσεις","matches"), STAFF("Προσωπικό","staff"), DOCUMENTS("Έγγραφα","documents"),
         EVALUATIONS("Αξιολογήσεις","evaluations"), ACADEMY("Γραφείο Ακαδημίας","academy-office"),
         REPORTS("Αναφορές οικογενειών","family-reports");
         final String label,path;
@@ -2617,6 +2685,7 @@ public final class MemberActivity extends Activity {
         if (route==Route.OVERSIGHT) {
             String scope=organizationFilter==null ? management.owner : organizationFilter;
             accent(scope==null ? "Όλος ο σύλλογος" : ClubAgenda.label(scope));
+            button("Αναφορές αγώνων",()->ClubReportUI.open(this,month,true,0,()->roleHub(Route.OVERSIGHT)));
             LinearLayout links=disclosure("Γραφείο συλλόγου");
             label(links,"Ξεχωριστή σύνδεση διαχειριστή στον ιστό",15,MUTED,false);
             for (Office item:Office.values()) {
@@ -2646,6 +2715,8 @@ public final class MemberActivity extends Activity {
                     button("Οι ομάδες μου",()->teams(player.child()));
                 }
                 if (player.child().academy()) button("Αθλητικοί στόχοι · "+player.label(),()->goals(player));
+                button(route==Route.TEAM ? "Καθοδήγηση προπονητή" : "Αναφορές προπονητή · "+player.label(),
+                        ()->coachingNotes(player,0));
             }
             if (route==Route.PLAYERS) button("Οι παίκτες μου",this::assignedPlayers);
             showMonthSummary(visible,month,partial);
@@ -2688,9 +2759,7 @@ public final class MemberActivity extends Activity {
 
     private void assignedPlayers() {
         if (section!=Route.PLAYERS || !"coach".equals(role) || !canNavigate()) return;
-        section("Οι παίκτες μου",Route.PLAYERS);
-        returnTo(()->roleHub(Route.PLAYERS));
-        clubRequest(ClubRoster.ASSIGNED,null,page->playerList(ClubRoster.assigned(fields(page))));
+        ClubCoachFeedbackUI.open(this,()->roleHub(Route.PLAYERS));
     }
 
     /** Keep large directories searchable without inflating thousands of views. */

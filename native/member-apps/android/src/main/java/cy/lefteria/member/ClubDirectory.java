@@ -181,7 +181,7 @@ final class ClubDirectory {
         return background;
     }
 
-    private static void tabs(MemberActivity ui,String a,String b,boolean second,Runnable first,Runnable next) {
+    static void tabs(MemberActivity ui,String a,String b,boolean second,Runnable first,Runnable next) {
         LinearLayout shell=column(ui);
         shell.setBackground(surface(ui,PANEL,16));
         int gap=ui.dp(4);

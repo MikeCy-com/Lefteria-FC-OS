@@ -12,7 +12,7 @@ final class MemberSession: ObservableObject {
         case reading(ReadingPage)
         case progress, awards, learned, checkingUnit, checkingLesson
         #else
-        case directory, kit, polls, clubGroups
+        case directory, kit, polls, clubGroups, coachRoster, coachNotes
         #endif
     }
     static let clubRoles = ["player":"Παίκτης", "parent":"Γονέας", "coach":"Προπονητής", "management":"Διοίκηση"]
@@ -353,6 +353,9 @@ final class MemberSession: ObservableObject {
         menuPage += 1
         #if !PLAYER_X
         directoryLanding = nil
+        notesTarget = nil
+        coachNotes = nil
+        notesOffset = 0
         if screen == .polls || view == .polls { clearBallots() }
         #endif
         inboxOffset = 0
@@ -383,6 +386,12 @@ final class MemberSession: ObservableObject {
         calendarFocus = nil
         verifyingReply = nil
         report = nil
+        reportGame = nil
+        reportGames = nil
+        staffReview = nil
+        gamesOffset = 0
+        gamesNext = nil
+        gamesMode = false
         reportMonth = ""
         reportOrigin = nil
         calendarQuery = ""
@@ -470,6 +479,12 @@ final class MemberSession: ObservableObject {
                 guard sent == revision else { return }
                 busy = false
                 let reason = error as? ApiError ?? .transport
+                if reason == .denied, signedIn, method == "GET", screen == .report, path == reportGame?.path {
+                    // A completed match may still lack final attendance. Do not retry under another role.
+                    staffReview = nil
+                    warning = "Η αναφορά δεν είναι διαθέσιμη για αυτόν τον αγώνα ή τον ρόλο σου."
+                    return
+                }
                 if reason == .expired { clear() }
                 else if signedIn && path == "/api/mobile/management/workspace" {
                     organization = nil
@@ -673,12 +688,14 @@ final class MemberSession: ObservableObject {
         case .directory: return .messages
         case .polls: return .polls
         case .clubGroups: return .oversight
+        case .coachRoster: return .players
+        case .coachNotes: return role == "parent" ? .children : .team
         #endif
         case .account: return .account
         case .calendar: return dayOnly ? .today : .calendar
         case .alerts: return .alerts
         case .finance: return .finance
-        case .report: return .report
+        case .report: return role == "management" ? .oversight : .report
         case .announcements: return .news
         case .schoolNotices: return .updates
         case .enrollment,.unit: return .journey
@@ -810,6 +827,15 @@ final class MemberSession: ObservableObject {
     func back(discard: Bool = false) {
         guard hasHeader, !busy, queued == nil, receiptData == nil, answers.isEmpty || discard else { return }
         #if !PLAYER_X
+        if screen == .report, reportGame != nil {
+            loadReports(reportMonth,games:true,offset:gamesOffset)
+            return
+        }
+        if screen == .coachRoster || screen == .coachNotes || (screen == .report && role == "management") {
+            home()
+            homePanel = true
+            return
+        }
         if screen == .directory, directoryLanding != nil, role == "management" {
             show(.clubGroups)
             return
@@ -971,34 +997,30 @@ final class MemberSession: ObservableObject {
 
     func roster(sequence: Int,team: Record? = nil,then: @escaping ([Record]) -> Void) {
         guard screen == .home, homePanel, let card = homeAgenda, card.sequence == sequence,
-              role == "coach" || role == "player", canNavigate else { return }
-        let coach = role == "coach"
-        var path = coach ? "/api/mobile/coach/feedback/targets" : "/api/mobile/player/teams"
+              role == "player", canNavigate else { return }
+        var path = "/api/mobile/player/teams"
         if let team {
             let id = team["id"], kind = team["kind"]
-            guard !coach, ["team","academy_group"].contains(kind), !id.isEmpty, id.utf16.count <= 128,
+            guard ["team","academy_group"].contains(kind), !id.isEmpty, id.utf16.count <= 128,
                   id != ".", !id.contains(".."), !id.contains("/"), !id.contains("\\"),
                   let segment = id.addingPercentEncoding(withAllowedCharacters:.alphanumerics) else { return }
             path += "/"+kind+"/"+segment
         }
         clubRequest(path) { [self] data in
             guard screen == .home, homePanel, homeAgenda?.sequence == sequence else { return }
-            if !coach {
-                guard !card.selected.isEmpty, data["identity_id"] == identity,
-                      data["player_id"] == card.selected, data["organization_id"] == card.owner,
-                      ClubAgenda.owners[card.owner] != nil else { throw ApiError.changed }
-                if let team {
-                    guard let returned = data.nested("team"), returned["kind"] == team["kind"],
-                          returned["id"] == team["id"] else { throw ApiError.changed }
-                }
+            guard !card.selected.isEmpty, data["identity_id"] == identity,
+                  data["player_id"] == card.selected, data["organization_id"] == card.owner,
+                  ClubAgenda.owners[card.owner] != nil else { throw ApiError.changed }
+            if let team {
+                guard let returned = data.nested("team"), returned["kind"] == team["kind"],
+                      returned["id"] == team["id"] else { throw ApiError.changed }
             }
-            let key = coach ? "items" : team == nil ? "teams" : "roster"
+            let key = team == nil ? "teams" : "roster"
             guard let records = data.values[key] as? [Payload], records.count <= 5000 else { throw ApiError.invalid }
             let rows = records.map(Record.init)
             guard rows.allSatisfy({ row in
                 !row["id"].isEmpty && !row["name"].isEmpty &&
-                (coach ? ClubAgenda.owners[row["organization_id"]] != nil :
-                    team != nil || ["team","academy_group"].contains(row["kind"]))
+                (team != nil || ["team","academy_group"].contains(row["kind"]))
             }) else { throw ApiError.invalid }
             then(rows)
         }
@@ -1232,21 +1254,145 @@ final class MemberSession: ObservableObject {
         alertDetail = nil
         agendaRevision += 1
     }
+    #if !PLAYER_X
+    var coachActor: String? {
+        guard screen == .coachRoster, role == "coach", signedIn, !revisit,
+              agendaReady, !identity.isEmpty else { return nil }
+        return identity
+    }
+    func openCoachRoster(sequence: Int) {
+        guard role == "coach", screen == .home, homePanel, homeAgenda?.sequence == sequence,
+              canNavigate, agendaReady else { return }
+        show(.coachRoster)
+    }
+    func coachRequest(_ path: String,body: Payload? = nil,then: @escaping (Record) throws -> Void) {
+        guard let actor = coachActor, canNavigate, ClubCoachFeedback.allowed(path,write:body != nil) else { return }
+        clubRequest(path,body == nil ? "GET" : "POST",body) { [self] data in
+            guard actor == coachActor else { return }
+            try then(data)
+        }
+    }
+
+    struct NoteTarget {
+        let actor,role,player,owner,name: String
+    }
+    @Published private(set) var notesTarget: NoteTarget?
+    @Published private(set) var coachNotes: [ClubReports.Note]?
+    private(set) var notesOffset = 0
+
+    func openCoachingNotes(sequence: Int) {
+        guard screen == .home, homePanel, !revisit, canNavigate, agendaReady,
+              role == "parent" || role == "player", let card = homeAgenda, card.sequence == sequence,
+              !card.selected.isEmpty, ClubAgenda.owners[card.owner] != nil else { return }
+        let profile = card.family?.current
+        if role == "parent" {
+            guard let profile, profile.id == card.selected, profile.child == familyChoice,
+                  profile.child.organization == card.owner else { return }
+        }
+        let target = NoteTarget(actor:identity,role:role,player:card.selected,owner:card.owner,
+                                name:profile?.label ?? name)
+        show(.coachNotes)
+        notesTarget = target
+        loadCoachingNotes(0)
+    }
+
+    func loadCoachingNotes(_ offset: Int) {
+        guard screen == .coachNotes, canNavigate, !revisit, let target = notesTarget,
+              identity == target.actor, role == target.role,
+              let path = ClubReports.notesPath(role,player:target.player,owner:target.owner,offset:offset)
+        else { return }
+        let month = ClubAgenda.current(), child = role == "parent" ? target.player : ""
+        guard let calendar = ClubAgenda.path(role,month:month,child:child,offset:0) else { return }
+        coachNotes = nil
+        notesOffset = offset
+        clubRequest(calendar) { [self] page in
+            guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,month:month,child:child),
+                  target.player == page["selected_player_id"], target.owner == page["organization_id"]
+            else { throw ApiError.changed }
+            if role == "parent" {
+                guard let choice = familyChoice, choice.id == target.player, choice.organization == target.owner,
+                      let active = MemberNavigation.Family(page.values,expected:choice)?.current,
+                      active.label == target.name else { throw ApiError.changed }
+            }
+            clubRequest(path) { [self] data in
+                guard role != "parent" || familyChoice == MemberNavigation.Child(target.player,target.owner)
+                else { throw ApiError.changed }
+                coachNotes = try ClubReports.notes(data,role:role,player:target.player,owner:target.owner,offset:offset)
+            }
+        }
+    }
+    #endif
+
+    @Published private(set) var reportGames: [ClubReports.Game]?
+    @Published private(set) var reportGame: ClubReports.Game?
+    @Published private(set) var staffReview: ClubReports.Review?
+    private(set) var gamesOffset = 0
+    private(set) var gamesNext: Int?
+    private(set) var gamesMode = false
+
     func attendanceReport(_ month: String = ClubAgenda.current()) {
-        guard role == "coach", agendaReady, !busy, ClubAgenda.month(month) == month,
-              [.home,.calendar,.report].contains(screen) else { return }
-        // Preserve only coordinates. Back always reloads authorized activities.
+        loadReports(month,games:false)
+    }
+
+    func loadReports(_ month: String,games: Bool,offset: Int = 0) {
+        guard agendaReady, canNavigate, !revisit, ClubAgenda.month(month) == month, month <= ClubAgenda.current(),
+              [.home,.calendar,.report].contains(screen), role == "coach" || (games && role == "management"),
+              (0...100000).contains(offset), offset % 200 == 0, games || offset == 0 else { return }
         let origin = screen == .calendar ?
             ReportOrigin(actor:identity,month:result["month"],query:calendarQuery,offset:pageOffset,
                          pin:pinnedDay,today:dayOnly,kind:calendarKind) : reportOrigin
         show(.report)
         reportMonth = month
         reportOrigin = origin
-        clubRequest("/api/mobile/coach/attendance/stats?month="+month) { [self] data in
-            guard let summary = ClubDay.Report(data,role:role,month:month) else { throw ApiError.denied }
-            report = summary
+        gamesMode = games
+        gamesOffset = offset
+        if games {
+            readGames { [self] list,next in
+                gamesNext = next
+                reportGames = list
+            }
+        } else {
+            clubRequest("/api/mobile/coach/attendance/stats?month="+month) { [self] data in
+                guard let summary = ClubDay.Report(data,role:role,month:month) else { throw ApiError.denied }
+                report = summary
+            }
         }
     }
+
+    private func readGames(_ then: @escaping ([ClubReports.Game],Int?) -> Void) {
+        let month = reportMonth, offset = gamesOffset
+        guard screen == .report, gamesMode, role == "coach" || role == "management",
+              let path = ClubAgenda.path(role,month:month,child:"",offset:offset) else { return }
+        clubRequest(path) { [self] page in
+            guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,month:month,child:"")
+            else { throw ApiError.denied }
+            let games = try ClubReports.games(page.rows("items"),month:month,role:role,scope:organization,
+                                              filter:organizationFilter)
+            try then(games,ClubReports.next(page,offset:offset))
+        }
+    }
+
+    func inspectGame(_ selected: ClubReports.Game) {
+        guard screen == .report, gamesMode, canNavigate, !revisit,
+              reportGames?.contains(selected) == true else { return }
+        staffReview = nil
+        reportGame = selected
+        readGames { [self] fresh,next in
+            gamesNext = next
+            reportGames = fresh
+            guard fresh.contains(selected) else {
+                reportGame = nil
+                warning = "Ο αγώνας άλλαξε. Έλεγξε ξανά τη λίστα."
+                return
+            }
+            clubRequest(selected.path) { [self] data in
+                guard reportGame == selected else { return }
+                staffReview = try ClubReports.read(data,game:selected)
+            }
+        }
+    }
+
+
     private func ownsGoals(_ target: ClubDay.GoalTarget) -> Bool {
         guard !Client.school, agendaReady, signedIn, !revisit, queued == nil,
               identity == target.actor, role == target.role else { return false }
