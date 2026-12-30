@@ -5,10 +5,10 @@ import {readFootballGraphicsQuality} from '../../football/graphics-quality.ts';
 import {createFootballResources} from '../../football/resources.ts';
 import {createFootballEnvironment} from '../../football/environment.ts';
 import {addFootballConcourse} from '../../mobile/football-iq-concourse.ts';
-import {createFootballPlayers} from '../../football/players.ts';
+import {loadHumanoid,squadFactory} from './HumanoidLoader.js';
 import {createFootballBall} from '../../football/equipment.ts';
 import {createGroundContact} from '../../football/ground-contact.ts';
-import {humanoidPlayer,loadRig} from './HumanoidPlayer.js';
+import {humanoidPlayer} from './HumanoidPlayer.js';
 import {clamp} from './TeamAI.js';
 
 /** @import {CameraMode,Match} from './types.ts' */
@@ -55,29 +55,11 @@ export async function pitch3D(canvas,m,invalidate,signal){
         if(quality==='economy')node.shadow.mapSize.set(1024,1024);
       }
     });
-    const make=createFootballPlayers(r),ball=createFootballBall(r,scene);
+    const asset=await loadHumanoid(signal,r);
+    const make=squadFactory(asset,r),ball=createFootballBall(r,scene);
     const contact=createGroundContact(scene,r,m.players.length);
-    // Only reviewed local, self-contained packs are eligible. No fetch when
-    // absent. A full set is required so both sides remain distinguishable.
-    const files=import.meta.glob('./models/*.glb',{query:'?url',import:'default',eager:true});
-    const kits=['home','away','keeper'];
-    /** @type {Map<string,Awaited<ReturnType<typeof loadRig>>>} */
-    const rigs=new Map();
-    if(kits.every(k=>files['./models/'+k+'.glb'])){
-      try{
-        for(const kit of kits){
-          const res=await fetch(String(files['./models/'+kit+'.glb']),{signal,credentials:'omit'});
-          if(!res.ok)throw Error();
-          const bytes=await res.arrayBuffer();
-          signal.throwIfAborted();
-          rigs.set(kit,await loadRig(bytes,r));
-        }
-      }catch{rigs.clear();}
-      signal.throwIfAborted();
-    }
     for(const p of m.players){
-      const kit=p.role==='keeper'?'keeper':p.side===1?'home':'away';
-      const actor=humanoidPlayer(p,make({id:p.number,kit}),rigs.get(kit));
+      const actor=humanoidPlayer(p,make(p));
       actors.push(actor);scene.add(actor.model.group);
     }
     const bodies=actors.map(a=>a.model);

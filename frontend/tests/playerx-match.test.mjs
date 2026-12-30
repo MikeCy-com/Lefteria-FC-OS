@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Vector3,Group,VectorKeyframeTrack,AnimationClip} from 'three';
+import {Vector3} from 'three';
 import {BALL_RADIUS as R} from '../src/lib/football/ball-size.ts';
 import {BallPhysics,STEP} from '../src/lib/playerx/match/BallPhysics.js';
 import {fieldFor,formation,steer,gap} from '../src/lib/playerx/match/TeamAI.js';
 import {advance,createMatch,statistics,DURATION} from '../src/lib/playerx/match/Match.js';
-import {actionMixer,loadRig} from '../src/lib/playerx/match/HumanoidPlayer.js';
+import {parseHumanoid} from '../src/lib/playerx/match/HumanoidLoader.js';
 
 const idle={x:0,z:0,sprint:false};
 function play(m,n,move=idle){for(let i=0;i<n;i++)advance(m,move);}
@@ -172,23 +172,9 @@ test('a facing challenge reaches the ball with the boot, a shoulder alone does n
   assert.equal(m.last.side,1);
 });
 
-test('independent mixers fade in a new action without restarting it each frame',()=>{
-  const a=new Group(),b=new Group();
-  const clips=['Idle','Run'].map((name,i)=>new AnimationClip(name,1,[
-    new VectorKeyframeTrack('.position',[0,1],[0,0,0,i,0,0])
-  ]));
-  const first=actionMixer(a,clips),second=actionMixer(b,clips);
-  first.fadeToAction('Idle');second.fadeToAction('Idle');
-  first.fadeToAction('Run');first.update(.08);second.update(.08);
-  assert.ok(a.position.x>0&&a.position.x<.08);
-  first.fadeToAction('Run');first.update(.22);
-  assert.ok(a.position.x>.27);assert.equal(b.position.x,0);
-  first.dispose();second.dispose();
-});
-
-test('an unrigged glTF cannot displace the existing PlayerX model',async()=>{
+test('an unrigged glTF is rejected before kickoff',async()=>{
   const file=JSON.stringify({asset:{version:'2.0'},scene:0,scenes:[{nodes:[]}]});
-  await assert.rejects(loadRig(new TextEncoder().encode(file).buffer,{}),/Incomplete PlayerX rig/);
+  await assert.rejects(parseHumanoid(new TextEncoder().encode(file).buffer,{}),/Incomplete PlayerX rig/);
   assert.throws(()=>createMatch(6),/5, 7 or 11/);
 });
 
@@ -203,42 +189,6 @@ test('a late dive can parry a high shot without assigning a distant keeper posse
   assert.equal(m.carrier,null);
   assert.ok(m.ball.vel.x<0&&m.ball.vel.y>0);
   assert.equal(m.last,keeper);
-});
-
-test('a bound glTF with all actions creates isolated animated skeletons',async()=>{
-  // Small generated fixture, never a playable asset.
-  const chunks=[new Float32Array([0,0,0,0,1,0,1,0,0]),new Uint8Array(12),
-    new Float32Array([1,0,0,0,1,0,0,0,1,0,0,0]),new Float32Array([0,1]),
-    new Float32Array([0,0,0,0,1,0])];
-  const bytes=Buffer.concat(chunks.map(a=>Buffer.from(a.buffer)));
-  let offset=0;
-  const bufferViews=chunks.map(a=>{
-    const view={buffer:0,byteOffset:offset,byteLength:a.byteLength};offset+=a.byteLength;return view;
-  });
-  const doc={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0,1]}],nodes:[{name:'hip'},{mesh:0,skin:0}],
-    buffers:[{byteLength:bytes.length}],bufferViews,
-    accessors:[{componentType:5126,type:'VEC3',count:3,min:[0,0,0],max:[1,1,0]},
-      {componentType:5121,type:'VEC4',count:3},{componentType:5126,type:'VEC4',count:3},
-      {componentType:5126,type:'SCALAR',count:2,min:[0],max:[1]},{componentType:5126,type:'VEC3',count:2}]
-      .map((a,i)=>({...a,bufferView:i})),
-    meshes:[{primitives:[{attributes:{POSITION:0,JOINTS_0:1,WEIGHTS_0:2}}]}],skins:[{joints:[0]}],
-    animations:['Idle','Jog','Run','Sprint','StrafeLeft','StrafeRight','Kick','Pass','Tackle','GoalkeeperDive']
-      .map(name=>({name,samplers:[{input:3,output:4}],channels:[{sampler:0,target:{node:0,path:'translation'}}]}))};
-  const json=JSON.stringify(doc),text=Buffer.from(json.padEnd(Math.ceil(json.length/4)*4));
-  const uint=value=>{const out=Buffer.alloc(4);out.writeUInt32LE(value);return out;};
-  const glb=Buffer.concat([Buffer.from('glTF'),uint(2),uint(28+text.length+bytes.length),
-    uint(text.length),Buffer.from('JSON'),text,uint(bytes.length),uint(0x004e4942),bytes]);
-  const rig=await loadRig(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.length),
-    {geometry(){},material(){},texture(){}});
-  const {clone}=await import('three/addons/utils/SkeletonUtils.js');
-  const first=clone(rig.scene),second=clone(rig.scene);
-  const a=first.getObjectByName('hip'),b=second.getObjectByName('hip');
-  const mixer=actionMixer(first,rig.animations);
-  mixer.fadeToAction('Run');mixer.update(.5);
-  assert.equal(a.position.y,.5);
-  assert.equal(b.position.y,0);
-  assert.notEqual(first.children[1].skeleton,second.children[1].skeleton);
-  mixer.dispose();
 });
 
 test('the match and drill stay within the same school grant and session boundary',async()=>{

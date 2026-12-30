@@ -21,7 +21,7 @@ function drawRadar(radar,m){
     ctx.strokeStyle=active?'#6aff36':'#091508';ctx.lineWidth=active?5:1.75;
     ctx.fillStyle=colour;ctx.fill();ctx.stroke();
   }
-  for(const p of m.players)dot(p.pos.x,p.pos.z,p===m.control?7:5.7,p.side===1?'#ffd337':'#ff5164',p===m.control);
+  for(const p of m.players)dot(p.pos.x,p.pos.z,p===m.control?7:5.7,p.side===1?'#ff475c':'#559aff',p===m.control);
   dot(m.ball.pos.x,m.ball.pos.z,4.7,'#fff');
 }
 

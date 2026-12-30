@@ -133,7 +133,7 @@
   </div>
 
   <div class="px-event" role="status">{live?stats?.event??'':''}</div>
-  <canvas class="px-radar" width="380" height="232" hidden={!live} bind:this={radar} aria-label="Χάρτης γηπέδου. Πάτησε κίτρινο παίκτη για πάσα."></canvas>
+  <canvas class="px-radar" width="380" height="232" hidden={!live} bind:this={radar} aria-label="Χάρτης γηπέδου. Πάτησε κόκκινο παίκτη για πάσα."></canvas>
   {#if live}
     <div class="px-hints">
       <strong>#{stats?.shirt}</strong>
@@ -161,12 +161,12 @@
       {#if phase==='loading'}
         <p role="status">Ετοιμάζεται το γήπεδο…</p>
       {:else if phase==='error'}
-        <p role="alert">Δεν φορτώθηκε το γήπεδο 3D. Έλεγξε αν η συσκευή σου υποστηρίζει WebGL 2 ή επίλεξε «Ελεύθερο παιχνίδι» στη σχολή.</p>
+        <p role="alert">Δεν φορτώθηκε ο αγώνας 3D. Έλεγξε τη σύνδεσή σου και την υποστήριξη WebGL 2 ή επίλεξε «Ελεύθερο παιχνίδι» στη σχολή.</p>
         <button class="px-green" bind:this={primary} onclick={()=>setup(size)}>Δοκιμή ξανά</button>
         <button onclick={onExit}>Επιστροφή στη σχολή</button>
       {:else if help}
         <h2>Χειρισμός</h2>
-        <p>Παίζεις με τα κίτρινα προς τα δεξιά στον χάρτη. Σύρε τον μοχλό μέχρι το άκρο για σπριντ. Με πληκτρολόγιο χρησιμοποίησε WASD ή βέλη και Shift.</p>
+        <p>Παίζεις με τα κόκκινα προς τα δεξιά στον χάρτη. Σύρε τον μοχλό μέχρι το άκρο για σπριντ. Με πληκτρολόγιο χρησιμοποίησε WASD ή βέλη και Shift.</p>
         <p>Πάτησε συμπαίκτη στον χάρτη ή στο γήπεδο για πάσα. Space για πάσα προς την κατεύθυνσή σου, E για σέντρα και F για σουτ. Στόχευσε πάνω ή κάτω για τη γωνία.</p>
         <p>Στην άμυνα πάτησε Q για αλλαγή και X για τάκλιν. Με C αλλάζεις κάμερα. Σύρε στην ελεύθερη κάμερα για περιστροφή και κάνε ζουμ με δύο δάχτυλα. P για παύση.</p>
         <button class="px-green" onclick={()=>{help=false;focusPrimary();}}>Πίσω</button>

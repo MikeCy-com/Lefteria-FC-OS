@@ -21,14 +21,14 @@
 .px-match .px-teams,.px-match .px-tools,.px-match .px-camera,.px-match .px-tools button,.px-match .px-row,.px-match .px-formats,.px-match .px-title {display:flex;align-items:center;gap:8px}
 .px-match .px-teams {font-size:clamp(16px,1.52vw,22px);letter-spacing:.03em;gap:0;line-height:1;font-weight:800}
 .px-match .px-teams>span {padding:.6em .67em}
-.px-match .px-home {box-shadow:inset 5px 0 #ffcc26}
-.px-match .px-away {box-shadow:inset -5px 0 #f43a55}
+.px-match .px-home {box-shadow:inset 5px 0 #ff475c}
+.px-match .px-away {box-shadow:inset -5px 0 #559aff}
 .px-match .px-teams strong {background:#fff;color:#0c1416;padding:.6em .65em;letter-spacing:0}
 .px-match .px-teams strong span {padding:0 .32em}
 .px-match time {padding:0 .8em;color:var(--accent);font-size:.9em}
 .px-match .px-share {display:flex;justify-content:space-between;align-items:center;font-size:.81rem;padding:5px 12px;color:#e4e9e6;border-top:1px solid #ffffff1f}
-.px-match .px-bar {height:3px;background:#ff425e}
-.px-match .px-bar i {display:block;height:100%;background:#ffcc26}
+.px-match .px-bar {height:3px;background:#559aff}
+.px-match .px-bar i {display:block;height:100%;background:#ff475c}
 .px-match .px-tools {pointer-events:auto}
 .px-match svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .px-match .px-tools button {justify-content:center;padding:8px 11px}
