@@ -21,6 +21,7 @@
     <Compile Include="../Assets/PlayerX/Editor/CaptureScan.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/ShirtPrint.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/FootballerData.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/BootLaces.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/PlayerPose.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/FootballTakes.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/PlaySequence.cs" />

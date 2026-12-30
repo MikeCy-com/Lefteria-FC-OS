@@ -55,7 +55,9 @@ The public YouTube player exposed stills in its timeline and precise seeking str
 
 A supplementary [BR Futsal slow-motion demonstration](https://www.youtube.com/watch?v=sj8uzGCAJU4&t=358s) shows the forward heel, the flat support and the raised trailing heel around 5:58–6:03 and 6:34 in the preview strip. Use this only to check separation of the upper and outsole through changing pitch. Indoor shoes do not establish outdoor stud dimensions.
 
-For the compiled samples, take the median of the absolute sum of left and right signed arm spreads in each window. The left and right braking windows give 8° and 6°, the low pass 8.5° and the lofted pass 35.5°. These describe individual sequences. PlayerX uses the signed difference in outward reach per sample and the recorded braking phase to vary shoulder rotation, elbow flexion and wrist angle. Finger opening follows the same phase. These responses are authored, with no measured wrist or finger tracks.
+In the [Manchester City resistance drill](https://www.youtube.com/watch?v=7GB63G_PDVM&t=105s), timeline previews around 1:45 and 1:47 show a forward lean, lifted rear heel and a bent lead arm with the opposite arm back. Use the paired arm positions to check silhouette and counterbalance. The resistance belt changes the posture. Playback stayed at the opening frame, so these stills supply no contact times, angles or sprint speeds.
+
+For the compiled samples, take the median of the absolute sum of left and right signed arm spreads in each window. The left and right braking windows give 8° and 6°, the low pass 8.5° and the lofted pass 35.5°. These describe individual sequences. PlayerX uses the signed difference in outward reach per sample and the recorded braking phase to vary shoulder rotation, elbow flexion and wrist angle. Finger opening follows the same phase. The broadcast-based responses are authored. The [CMU arm channels](CMU-Motion.md#arm-and-hand-channels) supply separate forearm and wrist motion. Individual fingers are procedural.
 
 ## Reduction and playback
 

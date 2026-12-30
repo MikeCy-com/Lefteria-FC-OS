@@ -192,7 +192,7 @@ float3 handDetail(float3 colour, float height, float2 panel)
 
 // The mesh reuses shorts for the plate and studs, trim for the lace bars.
 // Rest height separates those islands at both LODs, even when inverted.
-float3 footballBoot(float slot, float2 panel, float height, float3 boot, float3 n, float3 viewDir)
+float3 footballBoot(float slot, float2 marker, float2 panel, float height, float3 boot, float3 n, float3 viewDir)
 {
     float3 eye = normalize(viewDir);
     float3 key = _MatchKey.xyz;
@@ -220,9 +220,20 @@ float3 footballBoot(float slot, float2 panel, float height, float3 boot, float3 
     }
     else if (slot > 7.5)
     {
-        pigment = cord*(.73+.27*smoothstep(.078,.106,height));
-        shine = .058;
-        power = 18.0;
+        // Dark, bound edges and eyelets surround the woven flat laces.
+        float rim = marker.x < 0.0 ? 1.0 : 0.0;
+        float braid = sin(1550.0*z)*sin(1580.0*x);
+        pigment = lerp(cord*(.93+.065*fine*braid),lerp(graphite,accent,.37),rim);
+        shine = .054+.23*rim;
+        power = 18.0+25.0*rim;
+        if (marker.y < 0.0)
+        {
+            float binding = smoothstep(.117,.127,height);
+            float stitch = sin(1430.0*height+39.0*z)*fine;
+            pigment = lerp(graphite,accent,.085+.25*binding)*(.95+.092*stitch);
+            shine = .064;
+            power = 21.0;
+        }
     }
     else
     {
@@ -243,26 +254,37 @@ float3 footballBoot(float slot, float2 panel, float height, float3 boot, float3 
         float insert = quarter*(1.0-smoothstep(.006,.010,abs(sweep)));
         float seam = min(abs(heelEdge),min(abs(toeEdge),abs(sweep+.015)+.01*(1.0-quarter)));
         float welt = (1.0-smoothstep(.00045,.00155+px,seam))*fine;
-        // Project the diagonal runs above the five modelled eyelet bars.
+        // Only the distance mesh needs projected runs.
         // Fade ribbing, narrow seams and laces before the pixel footprint
         // covers them. The slope perturbs the moving specular highlight.
         float2 paths = (z+.006 + float2(x,-x)*.37)/.017;
         float2 rows = abs(frac(paths)-.5);
         float threadDist = min(rows.x,rows.y);
-        float lace = (1.0-smoothstep(.056,.118+px*21.0,threadDist))*tongue*fine;
+        float projected = marker.x < 0.0 ? 0.0 : 1.0;
+        float lace = projected*(1.0-smoothstep(.056,.118+px*21.0,threadDist))*tongue*fine;
         float rib = sin(1220.0*(z+.39*wide+.21*height));
+        float reinforcement = smoothstep(.092,.132,z)*(1.0-smoothstep(.172,.204,z));
+        float flex = sin(330.0*(z+.33*wide-.048*sin(14.0*x*x)));
+        float flexZone = reinforcement*top*(1.0-tongue);
         float grip = rib*top*(1.0-tongue)*smoothstep(.059,.133,z);
         // Differentiate the unfiltered heights only. The coverage masks
         // above use fwidth, which cannot be differentiated a second time.
-        float cordHeight = (1.0-smoothstep(.056,.118,threadDist))*tongue;
+        float cordHeight = projected*(1.0-smoothstep(.056,.118,threadDist))*tongue;
         float seamDepth = 1.0-smoothstep(.00045,.00155,seam);
-        float3 ridge = surfaceGradient(n,viewDir,.00012*grip+.00074*cordHeight-.00039*seamDepth);
+        float3 ridge = surfaceGradient(n,viewDir,.00008*grip+.00074*cordHeight-.00039*seamDepth+.00029*flex*flexZone);
         ridge *= rsqrt(max(1.0,dot(ridge,ridge)*12.25));
         n = normalize(n-fine*ridge);
-        pigment = boot*(1.0-.12*toe-.12*quarter+.045*fine*grip);
+        pigment = boot*(1.0-.12*toe-.12*quarter+.023*fine*grip+.036*fine*flex*flexZone);
         pigment = lerp(pigment,accent,.87*insert+.62*heel);
         pigment = lerp(pigment,graphite,max(plate,max(collar,.79*tongue)));
-        pigment = lerp(pigment,cord,lace)*(1.0-.37*welt);
+        // Raised straps cast a short soft shade into the tongue. The
+        // actual straps and rims have their own normals and silhouettes.
+        float instep = (1.0-projected)*tongue*smoothstep(.021,.043,z);
+        pigment = lerp(pigment,cord,lace)*(1.0-.37*welt)*(1.0-.21*instep);
+        float stitch = abs(sweep+.015);
+        float dash = smoothstep(-.4,.4,sin(780.0*z));
+        pigment = lerp(pigment,accent,.48*dash*fine*quarter*
+                       (1.0-smoothstep(.00037,.00094+px,stitch)));
         shine = .155+.104*heel-.086*max(collar,tongue);
         power = 34.0+25.0*heel-12.0*tongue;
     }
@@ -289,7 +311,7 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
     float ao = 1.0;
     if ((slot > 6.5 && slot < 7.5) ||
         (height < .14 && ((slot > 3.5 && slot < 4.5) || (slot > 7.5 && slot < 8.5))))
-        return footballBoot(slot,panel,height,boot,n,viewDir);
+        return footballBoot(slot,uv,panel,height,boot,n,viewDir);
     if (slot < 1.5)
     {
         base = skin.rgb * float3(1.0,.962,.918);
@@ -331,16 +353,22 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
         // The same fold that darkens the knit also bends the highlight.
         // Fade before the ripple becomes finer than the projected pixel.
         float phase = height * 94.0 + 1.87 * sin(panel.x * 24.0 + height * 8.0) + panel.y * 13.0 + sway;
+        // Narrow diagonal tension lines between the side seam and the
+        // lower ribs interrupt the broad horizontal waves of loose cloth.
+        float tension = 1.0-smoothstep(.018,.146,abs(height-1.159));
+        tension *= smoothstep(.04,.137,abs(panel.x));
+        float pull = sin(height*186.0 - abs(panel.x)*127.0 + sway + 2.7*sin(phase*.32));
+        float fineFold = pull*tension*(1.0-smoothstep(.54,1.97,fwidth(phase)));
         float resolved = 1.0 - smoothstep(.72,2.7,fwidth(phase));
         float wave = sin(phase);
-        float3 ridge = surfaceGradient(n,viewDir,wave) * (.00047 + .00092*freedom);
+        float3 ridge = surfaceGradient(n,viewDir,wave+.84*pull*tension) * (.00034 + .00073*freedom);
         ridge *= rsqrt(max(1.0,dot(ridge,ridge)*25.0));
         n = normalize(n - resolved*ridge);
         float ripple = wave*resolved;
         float weave = sin(uv.x * 864.0) * sin(uv.y * 1054.0);
         float filterWidth = length(fwidth(uv) * float2(864.0,1054.0)) * .37;
         float fibre = .032 * weave * saturate(1.0 - filterWidth);
-        float fold = ripple * (.029 + freedom*(.036+.069*abs(drape.z))) -
+        float fold = .061*fineFold + ripple * (.021 + freedom*(.032+.053*abs(drape.z))) -
                      .076*freedom*drape.y*resolved*pow(.5+.5*ripple,5.0);
         if (slot < 3.5)
         {

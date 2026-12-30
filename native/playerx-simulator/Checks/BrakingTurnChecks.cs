@@ -5,7 +5,7 @@ using PlayerX.Simulation;
 
 internal static partial class Program
 {
-    static void CheckBrakingTurns(Vector3[] left, Vector3[] right)
+    static void CheckBrakingTurns(BootSamples left, BootSamples right)
     {
         var pose = new PlayerPose();
         var replay = new PlayerPose();
@@ -49,12 +49,7 @@ internal static partial class Program
                     for (int leg=0; leg<2; ++leg)
                     {
                         var matrix = BootMatrix(pose,0,leg==0 ? 8 : 11,root);
-                        foreach (var vertex in leg==0 ? left : right)
-                        {
-                            var v = Vector3.Transform(vertex,matrix);
-                            floor = Math.Min(floor,v.Y);
-                            nearest = Math.Min(nearest,Vector3.Distance(v,ball));
-                        }
+                        nearest = Math.Min(nearest,(leg==0 ? left : right).Nearest(matrix,ball,ref floor));
                     }
                 }
             }
@@ -78,7 +73,7 @@ internal static partial class Program
                 if (!pose.Local[joint].Equals(replay.Local[joint])) throw new Exception("Turn pose diverged");
             ++pivots;
         }
-        Check(pivots == 6 && nearest >= Pitch.Radius-.002f && floor >= -.001f,
+        Check(pivots == 6 && nearest >= TrimClearance && floor >= -.001f,
               $"six measured braking turns replay both ways, 240 Hz nearest {nearest:F5} m, floor {floor:F5} m");
 
         Check(drift < .002f && gap < .001f,
@@ -160,7 +155,7 @@ internal static partial class Program
 
     // Kick after the quarter-second receive window, while the hips
     // are still unwinding. Include an early stop during follow-through.
-    static void CheckTurnReleases(Vector3[] left, Vector3[] right)
+    static void CheckTurnReleases(BootSamples left, BootSamples right)
     {
         var pose = new PlayerPose();
         float peak = 0, nearest = 10, farthest = 0;
@@ -235,18 +230,13 @@ internal static partial class Program
                         for (int h=0; h<spans.Length; ++h)
                             if (index >= parts+spans[h])
                                 peaks[h] = Math.Max(peaks[h],Vector3.Distance(path[leg,index-spans[h]],matrix.Translation));
-                        foreach (var vertex in leg==0 ? left : right)
-                        {
-                            Vector3 world = Vector3.Transform(vertex,matrix);
-                            floor = Math.Min(floor,world.Y);
-                            float d = Vector3.Distance(world,ball);
-                            closest = Math.Min(closest,d);
-                            if (step==0 && sub==parts) impact = Math.Min(impact,d);
-                        }
+                        float d = (leg==0 ? left : right).Nearest(matrix,ball,ref floor);
+                        closest = Math.Min(closest,d);
+                        if (step==0 && sub==parts) impact = Math.Min(impact,d);
                     }
                 }
             }
-            if (!(closest >= Pitch.Radius-.002f && impact <= Pitch.Radius+.016f))
+            if (!(closest >= TrimClearance && impact <= Pitch.Radius+.016f))
                 throw new Exception($"Run {run},{lane}, {incoming} #{number}, wait {wait}/{delay}, " +
                     $"move {direction.X},{direction.Y}, cut {cut}, {kick} to #{target}, closest {closest}, impact {impact}");
 

@@ -15,7 +15,7 @@ The motion data comes from the [Carnegie Mellon University Graphics Lab Motion C
 
 ## Retargeting
 
-Frame indices start at zero and include the reference pose at index zero. The project embeds only reduced joint targets in `CapturedMotion.Samples.cs` and `CapturedMotion.Runs.cs`. No source files, images, player identities or root trajectories are required at runtime.
+Frame indices start at zero and include the reference pose at index zero. The project embeds only reduced joint targets in `CapturedMotion.Samples.cs`, `CapturedMotion.Runs.cs` and `CapturedMotion.Hands.cs`. No source files, images, player identities or root trajectories are required at runtime.
 
 - Apply the hierarchy offsets and intrinsic Z, Y, X rotations, project into the horizontal direction of travel and scale the leg length to 0.85 m.
 - Obtain torso pitch and roll from the hips-to-neck vector and yaw from the shoulder line. For each side, measure the ankle relative to the hips, floor clearance, toe direction, upper arm orientation relative to the chest and elbow flexion.
@@ -24,8 +24,14 @@ Frame indices start at zero and include the reference pose at index zero. The pr
 - Use the signed cut direction to select an independent lateral recording. The right recording loads the lead foot later, so its sampling clock advances faster at the start. Map the transfers to the first ten 50 ms ticks, blending over the entry and exit. Only the free foot takes the additional lateral displacement. The arms and chest follow the weight transfer.
 - All three football recordings are soccer kicks. The lower follow-through of 10_05 and higher follow-through of 11_01 informed the PlayerX pass and cross assignments. These labels and impact frames are retargeting decisions. Anchor the striking foot to the last touch, subtract part of the running travel from its forward reach and allow the recorded swing to resume after impact. A pass or cross can replace a held shot from the existing pose. The outgoing player fades out of the action on an early reception. The keeper uses a separate procedural reach solver.
 
-## Reproducing the five added takes
+## Arm and hand channels
 
-Keep the original bytes of the three linked subject 127 BVH files plus `10_05.bvh` and `11_01.bvh` in a local directory. From the project root run `python3 Tools/bake_runs.py /path/to/recordings --check` with Python 3.9 or newer, NumPy and SciPy installed. The tool verifies each Git blob ID and sample rate, evaluates the joint hierarchy and compares the rebuilt C# file byte for byte. Omit `--check` to regenerate the file. The two sidesteps include the transverse ankle channels in millimetres. Neither Unity nor the player builds require Python or the BVH files.
+The eight [lab recordings](https://mocap.cs.cmu.edu/faqs.php) use the existing action windows. For both sides, transform the elbow-to-wrist vector into the chest frame and undo the upper arm pitch and spread. Measure the lateral component as an angle without dividing by the bend of a nearly straight elbow. Keep the local X rotation from the BVH Hand joint. Transform the ray from Hand to HandIndex1 into the ForeArm frame and measure its elevation. The latter is a palm direction cue from the converted skeleton. It does not resolve separate finger joints.
 
-The recordings cover locomotion, lateral transfers and football kicks. Timing, lean and stride are adapted for the exercise. The hands, face, keeper and ball interactions use procedural animation. No dedicated football performance or finger capture was recorded for this change.
+Use the same smoothing, sample count, phase and contact clocks as the body. Map local twist from the source arm axis to the signed Y axis of the hanging bind arm. Limit inward movement near the hip and soften large combined turns of the wrist. The lab data is distinct from the broadcast pose estimates and the authored finger controls. Custom Editor takes remain separate and do not inherit the built-in delivery's hand channels.
+
+## Reproducing the arm channels and five body tracks
+
+Keep the original bytes of all eight linked BVH files in one local directory. From the project root run `python3 Tools/bake_runs.py /path/to/recordings --check` with Python 3.9 or newer, NumPy and SciPy installed. The tool verifies each Git blob ID and sample rate, evaluates the joint hierarchy and compares both generated C# files byte for byte. Omit `--check` to regenerate the run, two cuts, pass and cross body samples plus all 189 paired arm targets. The original walk, jog and shot body tables stay in `CapturedMotion.Samples.cs`. Neither Unity nor the player builds require Python or the BVH files.
+
+Timing, lean and stride are adapted for the exercise. Finger articulation, face, keeper and ball interactions use procedural animation. There was no new capture session. The performers’ professional status is unverified.

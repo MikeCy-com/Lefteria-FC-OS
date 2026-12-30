@@ -107,13 +107,25 @@ internal static partial class Program
     {
         var mesh = ReadMesh("player-mesh");
         var data = new FootballerData.Decoded(mesh);
-        // Inspect the real rigid boot vertices, including laces and studs.
-        Vector3[] Points(int ankle, float axis) => Enumerable.Range(0,mesh.vertexCount)
+        Anatomy.SplitSpine(data,mesh.positionScale);
+        var face = data.DetailedFace(mesh.positionScale);
+        data = face.DetailedBody(mesh.positionScale);
+        CheckCloseGeometry(mesh,face,data);
+        // Include the complete lacing geometry in every sweep. Retain the
+        // buried legacy vertices as a conservative extra clearance check.
+        Vector3[] Points(int ankle, float axis) => Enumerable.Range(0,data.Surface.Length)
             .Where(i => data.Bones[i*4] == ankle && data.Weights[i*4] == 255)
             .Select(i => new Vector3(data.Positions[i*3], data.Positions[i*3+1], data.Positions[i*3+2])
                          / mesh.positionScale - new Vector3(axis,.08f,0)).ToArray();
-        var left = Points(10,-.101f);
-        var right = Points(13,.101f);
+        BootSamples Boot(int joint,float axis)
+        {
+            var vertices = Points(joint,axis);
+            var samples = new BootSamples(vertices);
+            samples.Compare(vertices);
+            return samples;
+        }
+        var left = Boot(10,-.101f);
+        var right = Boot(13,.101f);
         CheckReceptions(left,right);
         CheckBrakingTurns(left,right);
         var pose = new PlayerPose();
@@ -124,17 +136,12 @@ internal static partial class Program
             Point pos = a.Position(0) * (1-t) + b.Position(0) * t;
             Point xy = a.Ball * (1-t) + b.Ball * t;
             Vector3 ball = new Vector3(xy.X,a.Height * (1-t) + b.Height * t,-xy.Y);
-            void Inspect(int hip, Vector3[] points)
+            void Inspect(int hip, BootSamples points)
             {
                 Matrix4x4 transform = BootMatrix(pose,0,hip,pos);
-                foreach (var vertex in points)
-                {
-                    Vector3 p = Vector3.Transform(vertex,transform);
-                    float distance = Vector3.Distance(ball,p);
-                    nearest = Math.Min(nearest,distance);
-                    if (launch && hip == 11) contact = Math.Min(contact,distance);
-                    floor = Math.Min(floor,p.Y);
-                }
+                float distance = points.Nearest(transform,ball,ref floor);
+                nearest = Math.Min(nearest,distance);
+                if (launch && hip == 11) contact = Math.Min(contact,distance);
             }
             Inspect(8,left);
             Inspect(11,right);
@@ -151,7 +158,7 @@ internal static partial class Program
                 play.Advance(Pitch.Step/12, input);
                 Sample(play.From,play.To,play.Blend);
             }
-            Check(floor >= -.001f && nearest >= Pitch.Radius - .002f && nearest <= Pitch.Radius + .016f,
+            Check(floor >= -.001f && nearest >= TrimClearance && nearest <= Pitch.Radius + .016f,
                   $"240 Hz {(shot ? "finish" : "cut")}, boot vertex closest to ball centre {nearest:F5} m, floor {floor:F5} m");
         }
 
@@ -177,13 +184,13 @@ internal static partial class Program
                     for (int sub=1; sub<=12; sub++)
                         Sample(play.From,play.To,sub/12f,tick==0 && sub==12);
                 }
-                if (!(floor >= -.001f && nearest >= Pitch.Radius-.002f && contact <= Pitch.Radius+.016f))
+                if (!(floor >= -.001f && nearest >= TrimClearance && contact <= Pitch.Radius+.016f))
                     throw new Exception($"{kick} #{receiver} at {steps},{dy}, nearest {nearest}, launch {contact}, floor {floor}");
                 worst = Math.Min(worst,nearest);
                 widest = Math.Max(widest,contact);
                 worstFloor = Math.Min(worstFloor,floor);
             }
-            Check(worst>=Pitch.Radius-.002f && widest<=Pitch.Radius+.016f && worstFloor>=-.001f,
+            Check(worst>=TrimClearance && widest<=Pitch.Radius+.016f && worstFloor>=-.001f,
                   $"240 Hz {kick} #{receiver}, 61 paths, nearest {worst:F5} m, launch up to {widest:F5} m, floor {worstFloor:F5} m");
         }
     }

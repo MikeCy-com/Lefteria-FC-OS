@@ -557,9 +557,8 @@ namespace PlayerX.Practice
                 spread = Adapt(spread,strikingArm.Spread,.70f*release.Weight,48) + side*24*shield;
                 elbow -= 12*shield;
                 // Let the braking arm open, then tuck the recovering arm.
-                // Elbow and wrist responses are procedural. The broadcast
-                // samples resolve the upper arm only. Zero weight preserves
-                // the base swing including independent imported deliveries.
+                // Broadcast samples resolve the upper arm. Layer the lab
+                // tracks below using the same clock as the elbow and foot.
                 float armReach = Sat(side*(.72f*reachBias-leadTurn));
                 float tuck = Sat(-side*(.64f*reachBias-.8f*leadTurn));
                 float sweep = Math.Clamp(-forward/42f,-1,1)*active;
@@ -574,15 +573,28 @@ namespace PlayerX.Practice
                 // the shorts as the upper arm passes the hip. Leave room
                 // only on that part of the arc, with a soft shoulder limit.
                 float acrossHip = Ease(Sat((-flex-23)/55))*Ease(Sat((forward+6)/28));
-                float margin = 13 + 13*acrossHip - abduction;
+                float margin = 14 + 15*acrossHip - abduction;
                 float blend = Sat(.5f+margin/8);
                 float space = margin > 4 ? margin : 4*blend*blend;
                 float returning = (1-jog)*(1-strike)*Ease(Sat((9-forward)/11));
                 abduction += space*MathF.Max(active,returning);
-                Local[arm] = new Rotation(forward, side*(swivel-8), side*abduction);
-                Local[arm + 1] = new Rotation(flex,side*(7*armReach - 6*tuck),side*3*armReach);
-                Local[arm + 2] = new Rotation(7 - 12 * jog + .10f * forward + 6*tuck - 5*armReach,
-                    side * (9 + 12 * jog + 9*armReach - 4*sweep),
+                // The BVH forearm points along +/- X. Our bind arms point
+                // down, so axial hand rotation maps to opposite local Y signs.
+                // Distribute the measured deflection over the shoulder and
+                // elbow, reducing inward motion while the palm passes the hip.
+                float Channel(float strideValue, float kickValue, float cutValue) =>
+                    Mix(Mix(strideValue*motion,kickValue,strike),cutValue,transfer) * (1-stepOut);
+                float forearm = Channel(step.Forearm,kick.Forearm,weightShift.Forearm);
+                float twist = Channel(step.Twist,kick.Twist,weightShift.Twist);
+                float palm = Channel(step.Palm,kick.Palm,weightShift.Palm);
+                float guide = 24*MathF.Tanh(forearm/30);
+                guide *= 1 - acrossHip*Sat(-side*guide/5);
+                Local[arm] = new Rotation(forward, side*(swivel-8) + .27f*guide, side*abduction);
+                Local[arm + 1] = new Rotation(flex,side*(7*armReach - 6*tuck),side*3*armReach + .24f*guide);
+                float wrist = 9 + 12*jog + 9*armReach - 4*sweep - .66f*twist;
+                if (wrist > 28) wrist = 28 + 9*MathF.Tanh((wrist-28)/9);
+                Local[arm + 2] = new Rotation(7 - 12 * jog + .10f * forward + 6*tuck - 5*armReach - .38f*palm,
+                    side*wrist,
                     side * (4 * stepOut - 7 * strike + 8*armReach - 5*tuck));
             }
         }

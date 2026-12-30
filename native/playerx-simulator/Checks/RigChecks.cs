@@ -78,6 +78,7 @@ internal static partial class Program
         var model = ReadMesh("player-mesh");
         var mesh = new FootballerData.Decoded(model);
         Anatomy.SplitSpine(mesh,model.positionScale);
+        mesh = mesh.DetailedFace(model.positionScale).DetailedBody(model.positionScale);
         var pose = new PlayerPose();
         var game = new Session();
         float Gap(int slot, float t)

@@ -35,8 +35,38 @@ internal static partial class Program
         return skin;
     }
 
+    static void CheckArmChannels()
+    {
+        const float turn = 2*MathF.PI;
+        void Verify(string name,Func<float,CapturedMotion.Pose> pose)
+        {
+            var samples = Enumerable.Range(0,81).Select(i => pose(i/80f)).ToArray();
+            foreach (bool right in new[] { false,true })
+            {
+                var arm = samples.Select(p => right ? p.Right : p.Left).ToArray();
+                bool Moves(Func<CapturedMotion.Side,float> value) =>
+                    arm.Max(value)-arm.Min(value)>1 && arm.All(a => Math.Abs(value(a))<65);
+                if (!Moves(a=>a.Forearm) || !Moves(a=>a.Twist) || !Moves(a=>a.Palm))
+                    throw new Exception($"Missing or invalid arm channel on {name}, right={right}");
+            }
+            Check(true,$"{name} has independent forearm, axial hand and palm motion on both sides");
+        }
+        foreach (var (name,jog,run) in new[] {("walk",0,0),("jog",1,0),("sprint",1,1)})
+        {
+            Verify(name,t=>CapturedMotion.Stride(t*turn,jog,run));
+            var a = CapturedMotion.Stride(-.0001f,jog,run);
+            var b = CapturedMotion.Stride(.0001f,jog,run);
+            if (Math.Abs(a.Left.Twist-b.Left.Twist)>.02f || Math.Abs(a.Right.Palm-b.Right.Palm)>.02f ||
+                Math.Abs(a.Left.Forearm-b.Left.Forearm)>.02f) throw new Exception($"Wrist seam on {name}");
+        }
+        foreach (int side in new[] {-1,1}) Verify($"cut {side}",t=>CapturedMotion.Sidestep(side,t));
+        foreach (var action in new[] {Moment.Pass,Moment.Cross,Moment.Shot})
+            Verify(action.ToString(),t=>CapturedMotion.Strike(.5f*t-.2f,action));
+    }
+
     static void VerifyRunAndHands()
     {
+        CheckArmChannels();
         const float turn = 2 * MathF.PI;
         var run = CapturedMotion.Stride(0,1,1);
         var jog = CapturedMotion.Stride(0,1);

@@ -185,7 +185,7 @@ namespace PlayerX.Practice
         {
             var data = new FootballerData.Decoded(model);
             Anatomy.SplitSpine(data, model.positionScale);
-            var geometry = close ? data.DetailedFace(model.positionScale) : data;
+            var geometry = close ? data.DetailedFace(model.positionScale).DetailedBody(model.positionScale) : data;
             for (int i = 0; i < meshes.Length; i++)
                 meshes[i] = MakeMesh(model, geometry, Build.At(i), assets, close, close && i != Build.Profile(Pitch.Count));
             return data;

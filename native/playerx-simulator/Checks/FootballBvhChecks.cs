@@ -46,6 +46,12 @@ internal static partial class Program
             Math.Abs(pass.Samples[i].Right.Forward - mirror.Samples[i].Right.Forward) < .1f &&
             Math.Abs(pass.Samples[i].Right.Spread - mirror.Samples[i].Right.Spread) < .1f),
             "60 and 240 Hz opposite-foot recordings resample and mirror on the same timeline");
+        var imported = CapturedMotion.Strike(0,Moment.Pass,takes);
+        var original = CapturedMotion.Strike(0,Moment.Pass);
+        Check(imported.Left.Twist==0 && imported.Right.Palm==0 && imported.Left.Forearm==0 &&
+            original.Right.Palm!=0 && original.Left.Forearm!=0 &&
+            CapturedMotion.Strike(0,Moment.Cross,takes).Equals(CapturedMotion.Strike(0,Moment.Cross)),
+            "private pass owns both arms and leaves the captured cross intact");
         var game = new Session();
         game.Advance(Pitch.Step, new Controls(default, action: Kick.Pass, receiver: 11));
         var stock = new PlayerPose();

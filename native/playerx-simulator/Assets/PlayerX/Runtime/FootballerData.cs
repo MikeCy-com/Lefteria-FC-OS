@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Numerics;
 
 namespace PlayerX.Practice
 {
@@ -52,10 +53,10 @@ namespace PlayerX.Practice
                 return items;
             }
 
-            private Decoded(Decoded src, List<(int a,int b)> extra, int[] triangles)
+            private Decoded(Decoded src, List<(int a,int b)> extra, int[] triangles, int scale, BootLaces laces)
             {
-                int n = src.Surface.Length+extra.Count;
-                if (n>65535) throw new InvalidDataException("Detailed face exceeds mesh index budget");
+                int n = src.Surface.Length+extra.Count+(laces?.Vertices.Count ?? 0);
+                if (n>65535) throw new InvalidDataException("Detailed player exceeds mesh index budget");
                 T[] Extend<T>(T[] data,int stride)
                 {
                     var copy = new T[n*stride];
@@ -70,6 +71,7 @@ namespace PlayerX.Practice
                 Weights = Extend(src.Weights,4);
                 Triangles = triangles;
                 int vertex = src.Surface.Length;
+                var totals = new int[Anatomy.Spine+1];
                 foreach (var (a,b) in extra)
                 {
                     void Mid(short[] values,int stride)
@@ -80,11 +82,93 @@ namespace PlayerX.Practice
                     Mid(Positions,3);
                     Mid(Normals,3);
                     Mid(UV,2);
-                    Surface[vertex] = 0;
-                    Bones[vertex*4] = 1;
+                    Surface[vertex] = Surface[a];
+                    if (laces == null) // Rigid face.
+                    {
+                        Bones[vertex*4] = 1;
+                        Weights[vertex*4] = 255;
+                    }
+                    else
+                    {
+                        BlendSkin(a,b,vertex,totals);
+                        Curve(a,b,vertex,scale);
+                    }
+                    vertex++;
+                }
+                if (laces == null) return;
+                // Boots never sample a texture. Negative U distinguishes
+                // the near upper from projected lacing on the distant mesh.
+                for (int i=0; i<vertex; i++)
+                    if (Surface[i] == 7) UV[i*2] = short.MinValue;
+                foreach (var v in laces.Vertices)
+                {
+                    Write(Positions,vertex,v.Point,scale);
+                    Write(Normals,vertex,v.Normal,32767);
+                    Surface[vertex] = 8;
+                    UV[vertex*2] = v.Trim ? short.MinValue : (short)0;
+                    UV[vertex*2+1] = v.Cuff ? short.MinValue : (short)0;
+                    Bones[vertex*4] = v.Point.X < 0 ? (byte)10 : (byte)13;
                     Weights[vertex*4] = 255;
                     vertex++;
                 }
+            }
+
+            internal Vector3 Point(int i) => new Vector3(Positions[i*3],Positions[i*3+1],Positions[i*3+2]);
+
+            private static void Write(short[] dest,int i,Vector3 v,int scale)
+            {
+                dest[3*i] = checked((short)MathF.Round(v.X*scale));
+                dest[3*i+1] = checked((short)MathF.Round(v.Y*scale));
+                dest[3*i+2] = checked((short)MathF.Round(v.Z*scale));
+            }
+
+            private void BlendSkin(int a,int b,int vertex,int[] totals)
+            {
+                Array.Clear(totals,0,totals.Length);
+                for (int j=0; j<4; j++)
+                {
+                    totals[Bones[4*a+j]] += Weights[4*a+j];
+                    totals[Bones[4*b+j]] += Weights[4*b+j];
+                }
+                // Deterministic ties on shared edges. Quantise the four
+                // strongest weights with the remainder on the first joint.
+                int w = vertex*4, sum = 0, count = 0;
+                for (int j=0; j<4; j++)
+                {
+                    int best = 0;
+                    for (int i=1; i<totals.Length; i++)
+                        if (totals[i]>totals[best]) best = i;
+                    if (totals[best] == 0) break;
+                    Bones[w+j] = (byte)best;
+                    count++;
+                    sum += totals[best];
+                    totals[best] = -totals[best];
+                }
+                int remaining = 255;
+                for (int j=1; j<count; j++)
+                {
+                    int joint = Bones[w+j];
+                    int weight = -totals[joint]*255/sum;
+                    Weights[w+j] = (byte)weight;
+                    remaining -= weight;
+                }
+                Weights[w] = (byte)remaining;
+            }
+
+            // Average the projections onto both endpoint tangent planes.
+            // Limit the lift on long edges and leave hard boundaries alone.
+            private void Curve(int a,int b,int index,int scale)
+            {
+                Vector3 Unit(int i) => Vector3.Normalize(new Vector3(Normals[3*i],Normals[3*i+1],Normals[3*i+2]));
+                var na = Unit(a);
+                var nb = Unit(b);
+                if (!(Vector3.Dot(na,nb) > .42f)) return;
+                var edge = Point(b)-Point(a);
+                var lift = (Vector3.Dot(edge,nb)*nb - Vector3.Dot(edge,na)*na)*.125f;
+                float limit = (Surface[index]==7 ? .0015f : .0022f)*scale;
+                if (lift.LengthSquared() > limit*limit) lift = Vector3.Normalize(lift)*limit;
+                Write(Positions,index,.5f*(Point(a)+Point(b))+lift,1);
+                Write(Normals,index,Vector3.Normalize(na+nb),32767);
             }
 
             // Refine long edges in the rigid facial skin once per team.
@@ -92,17 +176,38 @@ namespace PlayerX.Practice
             // The original indices and material ranges still drive hair roots.
             internal Decoded DetailedFace(int scale)
             {
+                bool Eligible(int i) => Surface[i] == 0 && Bones[i*4] == 1 && Weights[i*4] == 255 &&
+                    Positions[i*3+1] > 1.525f*scale && Positions[i*3+1] < 1.70f*scale && Positions[i*3+2] > .072f*scale;
+                return Subdivide(scale,.007f,Eligible,null);
+            }
+
+            internal Decoded DetailedBody(int scale)
+            {
+                bool Eligible(int i)
+                {
+                    int surface = Surface[i];
+                    int y = Positions[3*i+1];
+                    // Round only the forefoot and heel above the plate.
+                    // Leave the instep on the measured lacing surface.
+                    int z = Positions[3*i+2];
+                    if (surface == 7) return y>.024f*scale && (z>=.124f*scale || z<=-.054f*scale);
+                    return y > .15f*scale && y < 1.458f*scale &&
+                        (surface == 0 || surface >= 2 && surface <= 5);
+                }
+                return Subdivide(scale,.017f,Eligible,new BootLaces(this,scale));
+            }
+
+            private Decoded Subdivide(int scale,float threshold,Func<int,bool> eligible,BootLaces laces)
+            {
                 var ids = new Dictionary<(int,int),int>();
                 var extra = new List<(int,int)>();
                 var output = new List<int>(Triangles.Length+8400);
-                bool Eligible(int i) => Surface[i] == 0 && Bones[i*4] == 1 && Weights[i*4] == 255 &&
-                    Positions[i*3+1] > 1.525f*scale && Positions[i*3+1] < 1.70f*scale && Positions[i*3+2] > .072f*scale;
                 int Split(int a,int b)
                 {
-                    if (!Eligible(a) || !Eligible(b)) return -1;
+                    if (!eligible(a) || !eligible(b)) return -1;
                     float x=Positions[a*3]-Positions[b*3], y=Positions[a*3+1]-Positions[b*3+1],
                           z=Positions[a*3+2]-Positions[b*3+2];
-                    if (x*x+y*y+z*z <= .007f*scale*(.007f*scale)) return -1;
+                    if (x*x+y*y+z*z <= threshold*scale*(threshold*scale)) return -1;
                     var key = (Math.Min(a,b),Math.Max(a,b));
                     if (ids.TryGetValue(key,out int index)) return index;
                     index = Surface.Length + extra.Count;
@@ -114,6 +219,9 @@ namespace PlayerX.Practice
                 for (int i=0;i<Triangles.Length;i+=3)
                 {
                     int a=Triangles[i], b=Triangles[i+1], c=Triangles[i+2];
+                    // Replace the five buried bars, retaining the original
+                    // vertex indices for the hair roots and bind rig.
+                    if (laces != null && Surface[a] == 8 && Positions[3*a+1] < .14f*scale) continue;
                     int ab=Split(a,b), bc=Split(b,c), ca=Split(c,a);
                     if (ab<0 && bc<0 && ca<0) { Add(a,b,c); continue; }
                     if (ab>=0 && bc>=0 && ca>=0)
@@ -131,7 +239,9 @@ namespace PlayerX.Practice
                     if (bc<0) Add(ab,b,c);
                     else { Add(ab,b,bc); Add(ab,bc,c); }
                 }
-                return new Decoded(this,extra,output.ToArray());
+                if (laces != null)
+                    foreach (int i in laces.Triangles) output.Add(Surface.Length+extra.Count+i);
+                return new Decoded(this,extra,output.ToArray(),scale,laces);
             }
 
             public Decoded(FootballerData data)

@@ -70,7 +70,7 @@ namespace PlayerX.Practice
             int turn = MatchMotion.BrakingWindow(a,b,slot,t,out _,out _,out float load);
             float openLeft = turn > 0 ? load : 0;
             float openRight = turn < 0 ? load : 0;
-            Splay = keeper ? 0 : Sat(.23f + .65f*feint + .57f*tackle + .38f*hit - .19f*effort + .41f*load);
+            Splay = keeper ? 0 : Sat(.15f + .54f*feint + .50f*tackle + .28f*hit - .12f*effort + .30f*load);
             left = keeper ? 0 : Sat(grip + swing - .29f*openLeft + .12f*openRight);
             right = keeper ? 0 : Sat(grip - swing - .29f*openRight + .12f*openLeft);
             leftThumb = keeper ? 0 : Sat(.88f*grip + delayed - .19f*openLeft);

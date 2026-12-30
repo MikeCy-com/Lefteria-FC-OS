@@ -55,6 +55,38 @@ namespace PlayerX.Practice
                  + (.003f + .0015f*shape)*chin;
         }
 
+        // Continuous relief across the two sides of the jersey. Broad
+        // folds gather at the waistband. Tension runs diagonally from the
+        // armpit and along the arm, tapering to zero at garment boundaries.
+        private static float Drape(float x,float y,float z)
+        {
+            float side = MathF.Abs(x);
+            float flank = Band(side,.132f,.096f);
+            float slack = Band(y,1.055f,.138f);
+            float hem = 1.032f + .024f*MathF.Sin(19*x+9*z) + .11f*x;
+            float underarm = 1.202f + .64f*side - .15f*z;
+            float pleat = .082f + .37f*(y-1.11f) + .09f*z;
+            float fold = Band(y,hem,.032f)-.74f*Band(y,hem+.033f,.027f);
+            float pull = Band(y,underarm,.039f)-.76f*Band(y,underarm-.04f,.034f);
+            float tuck = Band(side,pleat,.021f)-.63f*Band(side,pleat+.024f,.02f);
+            float sleeve = Band(side,.231f,.068f)*Band(y,1.313f,.084f);
+            return .0065f*fold*slack + .0053f*pull*flank + .0047f*tuck*Band(y,1.13f,.181f)
+                + .0038f*sleeve*MathF.Sin(101*y + 38*z - side*43);
+        }
+
+        private static void Gather(ref Vector3 p,ref Vector3 n)
+        {
+            if (p.Y <= .915f || p.Y >= 1.44f) return;
+            float x=p.X, y=p.Y, z=p.Z;
+            const float h=.001f;
+            float height = Drape(x,y,z);
+            var slope = new Vector3(Drape(x+h,y,z)-Drape(x-h,y,z),
+                Drape(x,y+h,z)-Drape(x,y-h,z),Drape(x,y,z+h)-Drape(x,y,z-h))/(2*h);
+            n = Vector3.Normalize(n);
+            p += height*n;
+            n -= slope-Vector3.Dot(slope,n)*n;
+        }
+
         // Close mesh only. The profile deforms the entire head, including
         // eye surfaces, along a shared curve so lids stay over the eyeballs.
         public static void Refine(int surface, Build build, ref Vector3 p, ref Vector3 n)
@@ -145,6 +177,14 @@ namespace PlayerX.Practice
                 p.Z += .009f*inside + .007f*knee + .004f*shin - .006f*(1-front)*calf;
                 n.X += .11f*side*(sweep-inside);
                 n.Y += .16f*knee*(y-.493f)/.037f + .12f*inside*(y-.559f)/.067f;
+                // Keep the tibial ridge narrow. A crease behind the knee
+                // breaks the straight outline between tendon and calf.
+                float hollow = Band(y,.495f,.032f)*(1-front);
+                float bevel = Band(y,.537f,.045f)*outer*front;
+                float tendon = Band(y,.249f,.084f)*Band(x,.1f,.024f)*(1-front);
+                p.Z += .006f*hollow-.004f*bevel-.0038f*tendon;
+                p.X -= side*(x-.101f)*(.084f*hollow+.056f*bevel);
+                n.Y += .18f*hollow*(y-.495f)/.032f - .13f*bevel*(y-.537f)/.045f;
                 n.Y *= 1 + muscle;
             }
             else if (surface == 0 && y > .83f && y < 1.25f)
@@ -159,6 +199,16 @@ namespace PlayerX.Practice
                 p.X += side * (.005f*radius*outside - .003f*Band(y,.91f,.08f)*(1-outside));
                 p.Z += (p.Z - .014f)*volume + .006f*flexor - .005f*triceps + .004f*radius*outside;
                 n.Y += .20f*radius*(y-1.027f)/.134f + .16f*flexor*(y-1.176f)/.073f;
+                // Offset the elbow point from the flexor hollow. Let the
+                // radial ridge spiral towards the wrist instead of bulking
+                // the entire forearm equally.
+                float crook = Band(y,1.088f,.037f);
+                float ridge = Band(y,.986f,.102f)*Band(p.Z,.012f+.29f*(y-.99f),.034f);
+                float wrist = Band(y,.889f,.064f);
+                p.Z -= crook*(.0045f+.002f*front);
+                p.X += side*(.004f*ridge*outside-.0024f*wrist*outside);
+                n.Y -= .18f*crook*(y-1.088f)/.037f*(2*front-1);
+                n.Z += .14f*ridge*outside;
                 n.Y *= 1 + volume;
             }
             else if (surface == 2 || surface == 3)
@@ -177,6 +227,12 @@ namespace PlayerX.Practice
                 p.Z += .008f*deltoid*(2*front-1) - .011f*blade + .006f*collar;
                 n.Y += .14f*deltoid*(y-1.353f)/.108f + .12f*collar;
                 n.X += .12f*side*blade;
+                float slope = Band(x,.161f,.100f)*Band(y,1.442f,.097f);
+                float taper = Band(y,1.153f,.16f)*Smooth((x-.075f)/.074f);
+                p.Y -= .009f*slope;
+                p.X -= side*(.008f*taper+.004f*deltoid);
+                n.Y -= .11f*taper*(y-1.153f)/.16f;
+                Gather(ref p,ref n);
             }
             n = Vector3.Normalize(n);
         }

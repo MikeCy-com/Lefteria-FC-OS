@@ -5,7 +5,7 @@ using PlayerX.Simulation;
 
 internal static partial class Program
 {
-    static void CheckReceptions(Vector3[] left, Vector3[] right)
+    static void CheckReceptions(BootSamples left, BootSamples right)
     {
         var pose = new PlayerPose();
         var other = new PlayerPose();
@@ -26,14 +26,9 @@ internal static partial class Program
                 Vector3 ankle = matrix.Translation;
                 if (measureTravel) peakTravel = Math.Max(peakTravel,Vector3.Distance(ankles[index],ankle));
                 ankles[index] = ankle;
-                foreach (Vector3 vertex in side < 0 ? left : right)
-                {
-                    var p = Vector3.Transform(vertex,matrix);
-                    float distance = Vector3.Distance(p,ball);
-                    nearest = Math.Min(nearest,distance);
-                    floor = Math.Min(floor,p.Y);
-                    if (foot == side) contact = Math.Min(contact,distance);
-                }
+                float distance = (side < 0 ? left : right).Nearest(matrix,ball,ref floor);
+                nearest = Math.Min(nearest,distance);
+                if (foot == side) contact = Math.Min(contact,distance);
             }
         }
 
@@ -91,7 +86,7 @@ internal static partial class Program
                 Inspect(a,b,t,slot,sub == 0 ? take.Foot : 0,sub > -60);
                 game.Advance(Pitch.Step/6,default);
             }
-            if (!(nearest >= Pitch.Radius-.002f && contact <= Pitch.Radius+.016f && floor >= -.001f))
+            if (!(nearest >= TrimClearance && contact <= Pitch.Radius+.016f && floor >= -.001f))
                 throw new Exception($"{kick} #{number} at {steps},{dy}, nearest {nearest}, control {contact}, floor {floor}");
             closest = Math.Min(closest,nearest);
             furthest = Math.Max(furthest,contact);
@@ -127,7 +122,7 @@ internal static partial class Program
                     Inspect(game.From,game.To,t,slot,tick == 0 && sub == parts ? 1 : 0,false);
                 }
             }
-            if (!(nearest >= Pitch.Radius-.002f && floor >= -.001f &&
+            if (!(nearest >= TrimClearance && floor >= -.001f &&
                   (next == Kick.None || contact <= Pitch.Radius+.016f)))
                 throw new Exception($"run {steps},{lane} {incoming} #{number} into {next} #{to} cut {cut} at {direction.X},{direction.Y}, nearest {nearest}, strike {contact}");
             closest = Math.Min(closest,nearest);

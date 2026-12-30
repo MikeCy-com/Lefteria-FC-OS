@@ -11,9 +11,10 @@ namespace PlayerX.Practice
 
         internal readonly struct Side
         {
-            public readonly float Forward, Lift, Toe, Arm, Spread, Elbow, Across;
+            public readonly float Forward, Lift, Toe, Arm, Spread, Elbow, Across, Forearm, Twist, Palm;
 
-            public Side(float forward, float lift, float toe, float arm, float spread, float elbow, float across = 0)
+            public Side(float forward, float lift, float toe, float arm, float spread, float elbow, float across = 0,
+                        float forearm = 0, float twist = 0, float palm = 0)
             {
                 Forward = forward;
                 Lift = lift;
@@ -22,12 +23,16 @@ namespace PlayerX.Practice
                 Spread = spread;
                 Elbow = elbow;
                 Across = across;
+                Forearm = forearm;
+                Twist = twist;
+                Palm = palm;
             }
 
             internal static Side Between(Side a, Side b, float t) => new Side(
                 Lerp(a.Forward, b.Forward, t), Lerp(a.Lift, b.Lift, t), Lerp(a.Toe, b.Toe, t),
                 Lerp(a.Arm, b.Arm, t), Lerp(a.Spread, b.Spread, t), Lerp(a.Elbow, b.Elbow, t),
-                Lerp(a.Across, b.Across, t));
+                Lerp(a.Across, b.Across, t), Lerp(a.Forearm, b.Forearm, t),
+                Lerp(a.Twist, b.Twist, t), Lerp(a.Palm, b.Palm, t));
         }
 
         internal readonly struct Pose
@@ -48,6 +53,20 @@ namespace PlayerX.Practice
             internal static Pose Between(Pose a, Pose b, float t) => new Pose(
                 Lerp(a.Drop, b.Drop, t), Lerp(a.Lean, b.Lean, t), Lerp(a.Turn, b.Turn, t),
                 Lerp(a.Roll, b.Roll, t), Side.Between(a.Left, b.Left, t), Side.Between(a.Right, b.Right, t));
+        }
+
+        // Run once, after all body arrays have initialized. Imported takes
+        // never enter this path. Their absent wrist channels stay neutral.
+        private static void ApplyHands(Pose[] poses, sbyte[] targets)
+        {
+            if (targets.Length != poses.Length * 6) throw new InvalidOperationException("CMU hand track length");
+            Side With(Side s, int k) => new Side(s.Forward, s.Lift, s.Toe, s.Arm, s.Spread, s.Elbow,
+                s.Across, targets[k], targets[k+1], targets[k+2]);
+            for (int i = 0; i < poses.Length; i++)
+            {
+                Pose p = poses[i];
+                poses[i] = new Pose(p.Drop, p.Lean, p.Turn, p.Roll, With(p.Left, 6*i), With(p.Right, 6*i+3));
+            }
         }
 
         // Uniform Catmull-Rom. The incoming and outgoing velocities agree
