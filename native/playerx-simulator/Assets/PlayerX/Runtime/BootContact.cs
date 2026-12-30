@@ -35,7 +35,7 @@ namespace PlayerX.Practice
                 float exitTime = side < 0 ? 1.8f : launch.Y < 0 ? 1.55f : 1f;
                 if (age >= exitTime) return;
                 float hit = Smooth((age+1)*1.36f)*(1-Smooth((age/exitTime-.44f)/.56f));
-                float edge = Math.Clamp(MathF.Min(side*x,side*launch.X+.06f)-radius-.163f,-.08f,.32f);
+                float edge = Math.Clamp(MathF.Min(side*x,side*launch.X+.06f)-radius-.154f,-.08f,.32f);
                 offset += hit*(side*edge-offset);
                 float exit = side > 0 ? .25f*Smooth(age*1.6f) : 0;
                 reach += hit*(launch.Y+exit-reach);
@@ -97,7 +97,7 @@ namespace PlayerX.Practice
             }
             float arc = Smooth((across+.13f)/.41f)*(1-Smooth((across-.46f)/.67f));
             float above = MathF.Min(.46f,y+radius+sole-.026f);
-            float liftRate = 2.25f+.98f*Smooth((z-.065f)/.11f);
+            float liftRate = 2.25f+.94f*Smooth((z-.065f)/.11f);
             lift += arc*action*Smooth(age*liftRate)*MathF.Max(0,above-lift);
             if (cross && launch.X <= .3f)
             {
@@ -138,7 +138,7 @@ namespace PlayerX.Practice
             if (action==0 || across<-.125f || across>(returning ? .88f : .58f)) return;
 
             // Open the instep first, keeping the ankle within lateral reach.
-            float target = MathF.Min(returning ? .432f : .362f,across + radius+.056f+.011f*Smooth(MathF.Abs(x)/.048f));
+            float target = MathF.Min(returning ? .432f : .362f,across + radius+.053f+.011f*Smooth(MathF.Abs(x)/.048f));
             float taper = returning ? Smooth((across-.28f)/.25f) : Smooth((across-.18f)/.32f);
             float spread = MathF.Max(0,target-lateral)*action*Smooth((across+.12f)/.10f)*(1-taper);
             offset += side*spread;
@@ -228,7 +228,7 @@ namespace PlayerX.Practice
             offset += side*push*near*(1-Smooth((across-.28f)/.22f));
         }
 
-        public float InsideEdge => Math.Clamp(x + radius + .056f - .101f, -.10f, .156f);
+        public float InsideEdge => Math.Clamp(x + radius + .053f - .101f, -.10f, .156f);
 
         // A one-touch release starts on a planted reception. Open the
         // instep as the pelvis turns, without lifting the plant over the ball.
@@ -238,7 +238,7 @@ namespace PlayerX.Practice
             // Open a little wider than the toe while rotating through
             // the tangent, then close back onto the contact point.
             float margin = .014f*(1-Smooth((t-.72f)/.28f));
-            float aim = MathF.Min(.375f,side*x+radius+.056f+margin);
+            float aim = MathF.Min(.375f,side*x+radius+.053f+margin);
             float space = aim - (.101f+side*offset);
             offset += side*MathF.Max(0,space)*Smooth(t*2.35f);
             float limit = Cushion(.101f*side+offset,forward,lift,sin,cos);

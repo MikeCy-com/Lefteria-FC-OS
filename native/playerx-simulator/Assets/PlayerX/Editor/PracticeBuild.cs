@@ -38,6 +38,15 @@ namespace PlayerX.Editor
             if (!scan || !scan.text.Contains("Lee Perry-Smith") ||
                 !scan.text.Contains("The Database Center for Life Science") || !scan.text.Contains("NSF EIA-0196217"))
                 throw new BuildFailedException("Missing scan or optical motion credits.");
+            var notice = Resources.Load<TextAsset>("Boot-LICENSE");
+            if (!notice || !notice.text.Contains("Football 3 Colors by f3c") ||
+                !notice.text.Contains("991c204df0734daf8da4f4f9ebf74825") ||
+                !notice.text.Contains("creativecommons.org/licenses/by/4.0/"))
+                throw new BuildFailedException("Missing PlayerX boot attribution.");
+            var boots = Resources.Load<Texture2D>(FootballerData.Decoded.BootMap);
+            var pair = Resources.Load<TextAsset>(FootballerData.Decoded.BootPath);
+            if (!boots || !pair || boots.mipmapCount < 2 || boots.isReadable || boots.width > 1024 || boots.height > 1024)
+                throw new BuildFailedException("Check the PlayerX mesh packet and shared mipmapped boot texture.");
             foreach (var name in new[] { "PlayerXMatch", "PlayerXAthlete", "PlayerXSingle", "PlayerXContact" })
             {
                 var shader = Resources.Load<Shader>(name);
@@ -49,7 +58,10 @@ namespace PlayerX.Editor
                     throw new BuildFailedException("Missing player map " + map);
             var source = Resources.Load<TextAsset>("Footballer/player-mesh");
             if (!source) throw new BuildFailedException("Missing full player mesh");
-            _ = new FootballerData.Decoded(JsonUtility.FromJson<FootballerData>(source.text));
+            var model = JsonUtility.FromJson<FootballerData>(source.text);
+            var athlete = new FootballerData.Decoded(model);
+            Anatomy.SplitSpine(athlete, model.positionScale);
+            _ = athlete.DetailedFace(model.positionScale).DetailedBody(model.positionScale,pair.bytes);
             var s = new Session();
             s.Advance(Pitch.Step, new Controls(default, action: Kick.Pass, receiver: 11));
             for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);

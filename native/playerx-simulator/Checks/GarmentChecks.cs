@@ -25,7 +25,7 @@ internal static partial class Program
         var source = ReadMesh("player-mesh");
         var raw = new FootballerData.Decoded(source);
         Anatomy.SplitSpine(raw,source.positionScale);
-        var mesh = raw.DetailedFace(source.positionScale).DetailedBody(source.positionScale);
+        var mesh = raw.DetailedFace(source.positionScale).DetailedBody(source.positionScale,ReadBoots());
         int[] fabric = Enumerable.Range(0,mesh.Surface.Length).Where(i=>mesh.Surface[i]>=2 && mesh.Surface[i]<=4).ToArray();
         for (int k=0;k<Build.Count;k++)
         {

@@ -104,7 +104,7 @@ internal static partial class Program
         Check(pinned && moved.All(n => n > 0), "sixteen active shapes preserve eyes, wrists, collar, waistband and studs");
         // Test the actual subdivided mesh. Accumulate even opposing channels
         // together to exercise a stricter case than the runtime weight limits.
-        var refined = data.DetailedFace(model.positionScale).DetailedBody(model.positionScale);
+        var refined = data.DetailedFace(model.positionScale).DetailedBody(model.positionScale,ReadBoots());
         for (int profile = 0; profile < Build.Count; profile++)
         {
             var build = Build.At(profile);

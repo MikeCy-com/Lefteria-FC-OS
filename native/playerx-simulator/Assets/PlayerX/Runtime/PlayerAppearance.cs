@@ -10,6 +10,8 @@ namespace PlayerX.Practice
     public sealed class PlayerAppearance : MonoBehaviour
     {
         [SerializeField] internal Material shirt, shorts, socks;
+        [SerializeField, HideInInspector] internal SkinnedMeshRenderer footwear;
+        [SerializeField, HideInInspector] internal Mesh fittedBoots;
         [SerializeField] private Color home = new Color32(209, 27, 54, 255);
         [SerializeField] private Color homeShorts = new Color32(124, 17, 40, 255);
         [SerializeField] private Color away = new Color32(24, 93, 226, 255);
@@ -47,6 +49,13 @@ namespace PlayerX.Practice
                 throw new InvalidOperationException("Use one active, unit-scale Humanoid root with an Avatar and controller.");
             if (!shirt || !shorts || !socks || shirt == shorts || shirt == socks || shorts == socks)
                 throw new InvalidOperationException("Assign separate materials for the shirt, shorts and socks.");
+            var map = Resources.Load<Texture2D>(FootballerData.Decoded.BootMap);
+            var pair = footwear ? footwear.sharedMaterial : null;
+            if (!map || !footwear || !footwear.transform.IsChildOf(transform) || !pair || pair.mainTexture != map ||
+                pair == shirt || pair == shorts || pair == socks || !fittedBoots || footwear.sharedMesh != fittedBoots ||
+                fittedBoots.vertexCount != 2*FootballerData.Decoded.BootVertices || fittedBoots.subMeshCount != 1 ||
+                fittedBoots.GetIndexCount(0) != 6*FootballerData.Decoded.BootFaces || fittedBoots.bindposeCount != 2)
+                throw new InvalidOperationException("Rebuild the reviewed prefab with its dedicated PlayerX boot renderer.");
             // A player clone must never add physics, scripts, cameras or event handlers to the drill.
             foreach (var component in GetComponentsInChildren<Component>(true))
                 if (!(component is Transform || component is MeshFilter || component is MeshRenderer ||
@@ -65,6 +74,9 @@ namespace PlayerX.Practice
             Dress(isAway);
             Motion = GetComponent<PlayerAnimationController>();
             Motion.Bind();
+            var feet = footwear.bones;
+            if (feet.Length!=2 || feet[0]!=Motion.Bones[10] || feet[1]!=Motion.Bones[13])
+                throw new InvalidOperationException("PlayerX boots must follow the mapped left and right feet.");
         }
 
         internal void Dress(bool isAway)
@@ -104,6 +116,7 @@ namespace PlayerX.Practice
                     int faces = checked((int)(mesh.GetIndexCount(i) / 3));
                     TriangleCount = checked(TriangleCount + faces);
                     if (body) triangles += faces;
+                    if (body==footwear) continue;
                     int piece = mat == shirt ? 1 : mat == shorts ? 2 : mat == socks ? 4 : 0;
                     if (piece == 0) { hasOtherSurfaces = true; continue; }
                     int id = mat.HasColor(BaseColour) ? BaseColour : Colour;

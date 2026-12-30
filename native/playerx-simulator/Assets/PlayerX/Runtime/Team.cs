@@ -40,7 +40,7 @@ namespace PlayerX.Practice
             private readonly MeshRenderer hair;
 
             public Athlete(Transform parent, FootballerData model, Shader shader, Mesh body, int slot, ViewAssets assets,
-                           Texture grass, HairMesh.Scalp scalp)
+                           Texture grass, Texture boots, HairMesh.Scalp scalp)
             {
                 bool keeper = slot == Pitch.Count;
                 bool attack = slot < Pitch.Attackers;
@@ -92,7 +92,7 @@ namespace PlayerX.Practice
                 Portrait face = Portrait.At(slot);
                 Kit.SetVector("_Features", new Vector4(face.Centre, face.Eyes, face.HalfSpan, face.LipDistance));
                 Kit.SetVector("_Finish", new Vector4(face.Tint, face.Hair, 0, 0));
-                Kit.SetColor("_Boot", slot % 2 == 0 ? Tint(0x6ee5fa) : Tint(0x273881));
+                Kit.SetTexture("_BootMap",boots);
                 Kit.SetFloat("_Keeper", keeper ? 1 : 0);
                 Skin.sharedMaterial = Kit;
                 jersey = keeper ? Tint(0x55d6fc) : attack ? Tint(0xffda28) : Tint(0xf64a65);
@@ -167,6 +167,7 @@ namespace PlayerX.Practice
                     !locks || locks.subMeshCount != 1 || locks.GetTopology(0) != MeshTopology.Triangles ||
                     locks.GetIndexCount(0) != 3*VisualBudget.HairTriangles ||
                     Skin.sharedMaterial != Kit || hair.sharedMaterial != Kit || Kit.shader != shader ||
+                    Kit.GetTexture("_BootMap") != Resources.Load<Texture2D>(FootballerData.Decoded.BootMap) ||
                     Kit.GetFloat(MaterialLevel) != (float)budget.Mode ||
                     Kit.passCount != (budget.Silhouette ? 2 : 1))
                     throw new System.InvalidOperationException("Unexpected detail or visibility on " + Root.name);
@@ -231,6 +232,8 @@ namespace PlayerX.Practice
         public Team(Transform parent, ViewAssets assets, Texture grass, FootballTakes takes, PlayerAppearance reviewedOutfield)
         {
             var model = Read("player-mesh");
+            var boots = Resources.Load<Texture2D>(FootballerData.Decoded.BootMap);
+            if (!boots) throw new System.InvalidOperationException("Missing PlayerX boot texture");
             var body = Prepare(model, detail, assets);
             var scalp = new HairMesh.Scalp(model,body);
             full = Resources.Load<Shader>("PlayerXAthlete");
@@ -238,7 +241,7 @@ namespace PlayerX.Practice
             if (!full || !single) throw new System.InvalidOperationException("Missing athlete shader");
             for (int i = 0; i < athletes.Length; i++)
             {
-                athletes[i] = new Athlete(parent,model,full,detail[Build.Profile(i)],i,assets,grass,scalp);
+                athletes[i] = new Athlete(parent,model,full,detail[Build.Profile(i)],i,assets,grass,boots,scalp);
                 athletes[i].Pose.Takes = takes;
             }
             if (!reviewedOutfield || !Application.isPlaying) return;
@@ -280,7 +283,9 @@ namespace PlayerX.Practice
         {
             var data = new FootballerData.Decoded(model);
             Anatomy.SplitSpine(data, model.positionScale);
-            var geometry = data.DetailedFace(model.positionScale).DetailedBody(model.positionScale);
+            var packet = Resources.Load<TextAsset>(FootballerData.Decoded.BootPath);
+            if (!packet) throw new System.InvalidOperationException("Missing PlayerX boot mesh");
+            var geometry = data.DetailedFace(model.positionScale).DetailedBody(model.positionScale, packet.bytes);
             for (int i = 0; i < meshes.Length; i++)
                 meshes[i] = MakeMesh(model, geometry, Build.At(i), assets, i != Build.Profile(Pitch.Count));
             return data;

@@ -16,7 +16,7 @@ Shader "PlayerX/Single"
         _Drape ("Cross, drag, ripple", Vector) = (0,0,0,0)
         _Jersey ("Jersey", Color) = (1,0.855,0.157,1)
         _Trim ("Trim", Color) = (0.078,0.098,0.137,1)
-        _Boot ("Boots", Color) = (0.431,0.898,0.98,1)
+        _BootMap ("PlayerX boots", 2D) = "white" {}
         _Keeper ("Goalkeeper", Float) = 0
         _MaterialLevel ("Material budget", Float) = 3
         _LeftArmShade ("Left elbow and radius", Vector) = (0,0,0,0)

@@ -518,9 +518,11 @@ namespace PlayerX.Practice
                 // Raise the ankle as the heel comes up so the toe stays on
                 // the surface even on a shorter leg than the recorded actor's.
                 float sin = MathF.Sin(toe * Rad), cos = MathF.Cos(toe * Rad);
-                float sole = MathF.Max(.08f * cos + (toe > 0 ? .148f : -.034f) * sin,
-                             MathF.Max(.063f * cos - .082f * sin, MathF.Max(.069f * cos + .185f * sin,
-                                                                            .059f * cos + .207f * sin)));
+                // Support the rear studs, forefoot studs and curved toe of
+                // the PlayerX pair in ankle space as the foot rolls forward.
+                float sole = MathF.Max(.08f * cos + (toe > 0 ? .142f : -.058f) * sin,
+                             MathF.Max(.063f * cos - .082f * sin, MathF.Max(.0735f * cos + .1762f * sin,
+                             MathF.Max(.063f * cos + .198f * sin, .0555f * cos + .207f * sin))));
                 height = MathF.Max(height, MathF.Max(0,sole - .08f));
                 if (side > 0 && !had && !has) z += .13f * receive;
                 float width = side * (.031f + .054f * strike + .097f * touch + .054f * load * (1 - support));

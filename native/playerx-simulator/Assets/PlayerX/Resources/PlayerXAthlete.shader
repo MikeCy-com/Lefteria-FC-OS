@@ -16,7 +16,7 @@ Shader "PlayerX/Athlete"
         _Drape ("Cross, drag, ripple", Vector) = (0,0,0,0)
         _Jersey ("Jersey", Color) = (1,0.855,0.157,1)
         _Trim ("Trim", Color) = (0.078,0.098,0.137,1)
-        _Boot ("Boots", Color) = (0.431,0.898,0.98,1)
+        _BootMap ("PlayerX boots", 2D) = "white" {}
         _Keeper ("Goalkeeper", Float) = 0
         _MaterialLevel ("Material budget", Float) = 3
         _LeftArmShade ("Left elbow and radius", Vector) = (0,0,0,0)
@@ -75,11 +75,11 @@ Shader "PlayerX/Athlete"
             #include "../Runtime/Garment.cginc"
             #include "../Runtime/StadiumLight.cginc"
             #include "../Runtime/KitLight.cginc"
-            sampler2D _Skin, _Hair, _Print, _Faces;
+            sampler2D _Skin, _Hair, _Print, _Faces, _BootMap;
             float4 _Features, _Finish, _HeadShade;
             half _Blink;
             half4 _HairColour, _Expression, _Drape;
-            fixed4 _Jersey, _Trim, _Boot;
+            fixed4 _Jersey, _Trim;
             half _Keeper;
             struct Varyings
             {
@@ -123,6 +123,19 @@ Shader "PlayerX/Athlete"
                     #endif
                     return fixed4(strand,1);
                 }
+                if (slot > 6.5 && slot < 7.5)
+                {
+                    float3 leather = tex2D(_BootMap,i.uv).rgb;
+                    #ifndef UNITY_COLORSPACE_GAMMA
+                    leather = LinearToGammaSpace(leather);
+                    #endif
+                    float3 boot = footballBoot(leather,i.surface.y,normalize(i.normal),i.view);
+                    boot = athleteLight(boot,i.field,i.normal,i.view);
+                    #ifndef UNITY_COLORSPACE_GAMMA
+                    boot = GammaToLinearSpace(boot);
+                    #endif
+                    return fixed4(boot,1);
+                }
                 float4 skin = tex2D(_Skin, i.uv);
                 if (slot > 9.5)
                 {
@@ -144,18 +157,17 @@ Shader "PlayerX/Athlete"
                 if (slot > 5.5 && slot < 6.5) clip(hair.a - .32);
                 float2 printUV = float2(i.panel.x,i.surface.y - 1.245) / .31 + .5;
                 float2 ink = tex2D(_Print,printUV).rg;
-                float3 shirt = _Jersey.rgb, trim = _Trim.rgb, boot = _Boot.rgb;
+                float3 shirt = _Jersey.rgb, trim = _Trim.rgb;
                 #ifndef UNITY_COLORSPACE_GAMMA
                 skin.rgb = LinearToGammaSpace(skin.rgb);
                 hair.rgb = LinearToGammaSpace(hair.rgb);
                 shirt = LinearToGammaSpace(shirt);
                 trim = LinearToGammaSpace(trim);
-                boot = LinearToGammaSpace(boot);
                 #endif
                 skin.rgb *= _Finish.x;
                 hair.rgb *= _Finish.y;
                 float3 rgb = kitColour(slot, i.uv, i.surface.y, i.panel, i.normal, i.view,
-                                       skin, hair, ink, shirt, trim, boot, _Keeper, _Drape.xyz, dye);
+                                       skin, hair, ink, shirt, trim, _Keeper, _Drape.xyz, dye);
                 float3 world = _WorldSpaceCameraPos.xyz-i.view;
                 rgb *= selfShade(world,i.surface.y,slot,_HeadShade);
                 if (slot > 1.5 && slot < 2.5 && _MaterialLevel > 1.5)

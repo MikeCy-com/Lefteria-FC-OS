@@ -15,7 +15,7 @@ namespace PlayerX.Editor
     internal sealed class HumanoidBuilder : EditorWindow
     {
         private GameObject model;
-        private Material shirt, shorts, socks;
+        private Material shirt, shorts, socks, boots;
         private readonly AnimationClip[] clips = new AnimationClip[PlayerAnimationController.Names.Length];
 
         [MenuItem("PlayerX/Humanoid/Create outfield prefab")]
@@ -32,6 +32,7 @@ namespace PlayerX.Editor
             shirt = Field("Shirt",shirt);
             shorts = Field("Shorts",shorts);
             socks = Field("Socks",socks);
+            boots = Field("Dedicated boot material",boots);
             for (int i = 0; i < clips.Length; ++i)
                 clips[i] = Field(PlayerAnimationController.Names[i],clips[i]);
             if (GUILayout.Button("Create controller and prefab"))
@@ -67,6 +68,7 @@ namespace PlayerX.Editor
                 player.shirt = shirt;
                 player.shorts = shorts;
                 player.socks = socks;
+                FitBoots(player,animator);
                 Validate(player);
                 player.Dress(false); // Validate the actual skinned meshes and material slots on this disposable copy.
                 if (!PrefabUtility.SaveAsPrefabAsset(root,path)) throw new InvalidOperationException("Could not save player.");
@@ -79,6 +81,111 @@ namespace PlayerX.Editor
                 throw;
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
+        // A third-party mesh can have bare ankles or a second set of feet
+        // inside the socks. Check both cuffs in the standing bind pose.
+        private void CheckCuffs(Transform root, Transform[] feet)
+        {
+            var points = new int[2];
+            var snapshot = new Mesh();
+            try
+            {
+                foreach (var body in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    var materials = body.sharedMaterials;
+                    for (int slot=0; slot<materials.Length; ++slot)
+                    {
+                        if (materials[slot]!=socks) continue;
+                        body.BakeMesh(snapshot);
+                        var vertices = snapshot.vertices;
+                        var weights = body.sharedMesh.boneWeights;
+                        var bones = body.bones;
+                        if (weights.Length!=vertices.Length)
+                            throw new InvalidOperationException("Expose the original sock skin weights for review.");
+                        foreach (int i in snapshot.GetIndices(slot))
+                        {
+                            var p = body.transform.TransformPoint(vertices[i]);
+                            int side = root.InverseTransformPoint(p).x<0 ? 0 : 1;
+                            var delta = root.InverseTransformVector(p-feet[side].position);
+                            if (delta.y>0) continue;
+                            if (delta.y<-.03f || Mathf.Abs(delta.x)>.021f || delta.z<-.061f || delta.z>.015f ||
+                                weights[i].weight0<.999f || bones[weights[i].boneIndex0]!=feet[side])
+                                throw new InvalidOperationException("Tuck each sock into the PlayerX cuff and bind it to its foot.");
+                            ++points[side];
+                        }
+                    }
+                }
+                if (points[0]==0 || points[1]==0)
+                    throw new InvalidOperationException("Both socks must reach into the PlayerX boots.");
+            }
+            finally { DestroyImmediate(snapshot); }
+        }
+
+        // Replace a standalone shoe renderer on the preview copy. Store
+        // the mesh and material with the controller, shared by every clone.
+        private void FitBoots(PlayerAppearance player, Animator animator)
+        {
+            if (!boots || boots==shirt || boots==shorts || boots==socks)
+                throw new InvalidOperationException("Select the source model's dedicated pair of boots.");
+            SkinnedMeshRenderer shoes = null;
+            foreach (var renderer in player.GetComponentsInChildren<Renderer>(true))
+            {
+                var slots = renderer.sharedMaterials;
+                if (Array.IndexOf(slots,boots)<0) continue;
+                if (shoes || slots.Length!=1 || !(renderer is SkinnedMeshRenderer skin))
+                    throw new InvalidOperationException("The shoe material must identify one separate skinned renderer.");
+                shoes = skin;
+            }
+            if (!shoes || !shoes.sharedMesh || shoes.sharedMesh.subMeshCount!=1 ||
+                shoes.sharedMesh.GetIndexCount(0)<6*FootballerData.Decoded.BootFaces)
+                throw new InvalidOperationException("Use one shoe-only renderer with at least 3,268 triangles.");
+            var feet = new[] {animator.GetBoneTransform(HumanBodyBones.LeftFoot),
+                              animator.GetBoneTransform(HumanBodyBones.RightFoot)};
+            var bind = new Matrix4x4[2];
+            var root = player.transform;
+            for (int i=0; i<2; ++i)
+            {
+                if (!feet[i] || Mathf.Abs(root.InverseTransformPoint(feet[i].position).y-.08f)>.003f)
+                    throw new InvalidOperationException("Check the standing bind pose and 80 mm ankle height.");
+                bind[i] = feet[i].worldToLocalMatrix * shoes.transform.localToWorldMatrix;
+            }
+            CheckCuffs(root,feet);
+            var packet = Resources.Load<TextAsset>(FootballerData.Decoded.BootPath);
+            var map = Resources.Load<Texture2D>(FootballerData.Decoded.BootMap);
+            if (!packet || !map) throw new InvalidOperationException("Missing the PlayerX boot resources.");
+            var pair = FootballerData.Decoded.BootPair(packet.bytes);
+            int count = pair.Surface.Length;
+            var points = new Vector3[count];
+            var normals = new Vector3[count];
+            var uv = new Vector2[count];
+            var weights = new BoneWeight[count];
+            var toLocal = shoes.transform.worldToLocalMatrix;
+            var toNormal = shoes.transform.localToWorldMatrix.transpose;
+            for (int i=0; i<count; ++i)
+            {
+                int foot = pair.Bones[4*i]==10 ? 0 : 1;
+                var offset = new Vector3(pair.Positions[3*i]-(foot==0 ? -1010 : 1010),
+                                         pair.Positions[3*i+1]-800,pair.Positions[3*i+2])/10000;
+                points[i] = toLocal.MultiplyPoint3x4(feet[foot].position + root.TransformVector(offset));
+                var n = new Vector3(pair.Normals[3*i],pair.Normals[3*i+1],pair.Normals[3*i+2]);
+                normals[i] = toNormal.MultiplyVector(root.TransformDirection(n)).normalized;
+                uv[i] = new Vector2(pair.UV[2*i],pair.UV[2*i+1])/16384;
+                weights[i] = new BoneWeight { boneIndex0=foot, weight0=1 };
+            }
+            var asset = animator.runtimeAnimatorController;
+            var mesh = new Mesh { name="PlayerX boots", vertices=points, normals=normals, uv=uv,
+                                  bindposes=bind, boneWeights=weights, triangles=pair.Triangles };
+            AssetDatabase.AddObjectToAsset(mesh,asset);
+            var leather = new Material(boots.shader) { name="PlayerX boots", mainTexture=map };
+            AssetDatabase.AddObjectToAsset(leather,asset);
+            shoes.sharedMesh = mesh;
+            shoes.bones = feet;
+            shoes.sharedMaterial = leather;
+            player.footwear = shoes;
+            player.fittedBoots = mesh;
+            EditorUtility.SetDirty(asset);
+            AssetDatabase.SaveAssetIfDirty(asset);
         }
 
         private AnimatorController Controller(string path)

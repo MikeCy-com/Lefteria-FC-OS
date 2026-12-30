@@ -8,6 +8,8 @@ using PlayerX.Simulation;
 
 internal static partial class Program
 {
+    static byte[] ReadBoots() => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Footballer", "playerx-boot-mesh.bytes"));
+
     static FootballerData ReadMesh(string id)
     {
         string json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Footballer", id + ".json"));
@@ -78,7 +80,7 @@ internal static partial class Program
         var model = ReadMesh("player-mesh");
         var mesh = new FootballerData.Decoded(model);
         Anatomy.SplitSpine(mesh,model.positionScale);
-        mesh = mesh.DetailedFace(model.positionScale).DetailedBody(model.positionScale);
+        mesh = mesh.DetailedFace(model.positionScale).DetailedBody(model.positionScale,ReadBoots());
         var pose = new PlayerPose();
         var game = new Session();
         float Gap(int slot, float t)

@@ -17,9 +17,13 @@ internal static partial class Program
             return Matrix4x4.CreateRotationX(a.X * rad) * Matrix4x4.CreateRotationY(a.Y * rad) *
                    Matrix4x4.CreateRotationZ(a.Z * rad);
         }
+        var socket = Matrix4x4.CreateTranslation(hip == 8 ? -.101f : .101f, .93f - pose.Drop, 0);
+        if (pose.Bank!=0)
+            socket = Matrix4x4.CreateTranslation(hip == 8 ? -.101f : .101f, .005f, 0) *
+                     Matrix4x4.CreateRotationZ(pose.Bank * rad) * Matrix4x4.CreateTranslation(0,.925f-pose.Drop,0);
         return Joint(hip + 2) * Matrix4x4.CreateTranslation(0,-.42f,0) *
                Joint(hip + 1) * Matrix4x4.CreateTranslation(0,-.43f,0) *
-               Joint(hip) * Matrix4x4.CreateTranslation(hip == 8 ? -.101f : .101f, .93f - pose.Drop, 0) *
+               Joint(hip) * socket *
                Matrix4x4.CreateScale(Build.For(slot).Scale) * Matrix4x4.CreateRotationY(pose.Yaw * rad) *
                Matrix4x4.CreateTranslation(root.X, 0, -root.Y);
     }
@@ -109,14 +113,41 @@ internal static partial class Program
         var data = new FootballerData.Decoded(mesh);
         Anatomy.SplitSpine(data,mesh.positionScale);
         var face = data.DetailedFace(mesh.positionScale);
-        data = face.DetailedBody(mesh.positionScale);
+        data = face.DetailedBody(mesh.positionScale,ReadBoots());
         CheckCloseGeometry(mesh,face,data);
-        // Include the complete lacing geometry in every sweep. Retain the
-        // buried legacy vertices as a conservative extra clearance check.
-        Vector3[] Points(int ankle, float axis) => Enumerable.Range(0,data.Surface.Length)
-            .Where(i => data.Bones[i*4] == ankle && data.Weights[i*4] == 255)
-            .Select(i => new Vector3(data.Positions[i*3], data.Positions[i*3+1], data.Positions[i*3+2])
-                         / mesh.positionScale - new Vector3(axis,.08f,0)).ToArray();
+        // Subdivide long edges for the clearance proof in the tests only.
+        Vector3[] Points(int ankle, float axis)
+        {
+            var samples = new System.Collections.Generic.HashSet<Vector3>();
+            var origin = new Vector3(axis,.08f,0);
+            float limit = MaxTrimEdge/Enumerable.Range(0,Build.Count).Max(i => Build.At(i).Scale);
+            void Cover(Vector3 a,Vector3 b,Vector3 c)
+            {
+                float ab = Vector3.DistanceSquared(a,b), bc = Vector3.DistanceSquared(b,c);
+                float ca = Vector3.DistanceSquared(c,a);
+                float longest = Math.Max(ab,Math.Max(bc,ca));
+                if (longest <= limit*limit)
+                {
+                    samples.Add(a);
+                    samples.Add(b);
+                    samples.Add(c);
+                    return;
+                }
+                if (longest==bc) (a,b,c) = (b,c,a);
+                else if (longest==ca) (a,b,c) = (c,a,b);
+                var m = (a+b)/2;
+                Cover(a,m,c);
+                Cover(m,b,c);
+            }
+            Vector3 Vertex(int t) => data.Point(data.Triangles[t])/mesh.positionScale-origin;
+            for (int t = 0; t < data.Triangles.Length; t+=3)
+            {
+                int i = data.Triangles[t];
+                if (data.Surface[i]==7 && data.Bones[i*4]==ankle)
+                    Cover(Vertex(t),Vertex(t+1),Vertex(t+2));
+            }
+            return samples.ToArray();
+        }
         BootSamples Boot(int joint,float axis)
         {
             var vertices = Points(joint,axis);
@@ -126,6 +157,7 @@ internal static partial class Program
         }
         var left = Boot(10,-.101f);
         var right = Boot(13,.101f);
+        CheckKeeperBoots(left,right);
         CheckReceptions(left,right);
         CheckBrakingTurns(left,right);
         var pose = new PlayerPose();
@@ -192,6 +224,28 @@ internal static partial class Program
             }
             Check(worst>=TrimClearance && widest<=Pitch.Radius+.016f && worstFloor>=-.001f,
                   $"240 Hz {kick} #{receiver}, 61 paths, nearest {worst:F5} m, launch up to {widest:F5} m, floor {worstFloor:F5} m");
+        }
+    }
+
+    static void CheckKeeperBoots(BootSamples left, BootSamples right)
+    {
+        foreach (float aim in new[] {-1.75f,0f,1.75f})
+        {
+            var play = new Session();
+            var pose = new PlayerPose();
+            float floor = 10;
+            for (int tick=0; tick<55; ++tick)
+            {
+                Run(play,1,new Controls(default,action:tick==0 ? Kick.Shot : Kick.None,aim:aim));
+                for (int sub=1; sub<=12; ++sub)
+                {
+                    pose.InGoal(KeeperPose.Sample(play.From,play.To,sub/12f));
+                    left.Nearest(BootMatrix(pose,Pitch.Count,8,default),default,ref floor);
+                    right.Nearest(BootMatrix(pose,Pitch.Count,11,default),default,ref floor);
+                }
+            }
+            Check(play.Live.Event==Moment.Saved && floor>=-.001f,
+                  $"240 Hz keeper catch and recovery at {aim} m, boot floor {floor:F5} m");
         }
     }
 

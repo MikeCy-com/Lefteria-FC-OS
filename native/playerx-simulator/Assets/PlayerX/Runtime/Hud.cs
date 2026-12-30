@@ -98,15 +98,18 @@ namespace PlayerX.Practice
             void Line(float top, string value, int size = 15, int tint = White) =>
                 Text(new Rect(x+8,y+top,800,26), value, size, tint);
 
-            Line(19, "PLAYERX    /    Πηγές και άδειες", 21, Accent);
-            Line(60, "Infinite, 3D Head Scan by Lee Perry-Smith  ·  CC BY 3.0", 17);
-            Line(84, "Morgan McGuire, Guedis Cardenas, Keijiro Takahashi  ·  github.com/keijiro/InfiniteScan", 14);
-            Line(107, "Προσαρμογή ανάγλυφου προσώπου και θώρακα  ·  creativecommons.org/licenses/by/3.0/", 14);
-            Line(147, "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International", 14);
-            Line(169, "dbarchive.biosciencedbc.jp  ·  Διατομές άκρων  ·  creativecommons.org/licenses/by/4.0/", 14);
-            Line(216, "Κίνηση    /    Carnegie Mellon University Graphics Lab", 17);
-            Line(240, "mocap.cs.cmu.edu  ·  NSF EIA-0196217  ·  BVH by Bruce Hahne", 14);
-            Line(271, "Εκτιμήσεις στάσης από αγώνες    /    © 2020 SkillCorner  ·  MIT  ·  skillcorner.com", 15);
+            Line(10, "PLAYERX    /    Πηγές και άδειες", 21, Accent);
+            Line(42, "Infinite, 3D Head Scan by Lee Perry-Smith  ·  CC BY 3.0", 17);
+            Line(62, "Morgan McGuire, Guedis Cardenas, Keijiro Takahashi  ·  github.com/keijiro/InfiniteScan", 14);
+            Line(82, "Προσαρμογή ανάγλυφου προσώπου και θώρακα  ·  creativecommons.org/licenses/by/3.0/", 14);
+            Line(110, "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International", 14);
+            Line(130, "dbarchive.biosciencedbc.jp  ·  Διατομές άκρων  ·  creativecommons.org/licenses/by/4.0/", 14);
+            Line(158, "Κίνηση    /    Carnegie Mellon University Graphics Lab", 17);
+            Line(178, "mocap.cs.cmu.edu  ·  NSF EIA-0196217  ·  BVH by Bruce Hahne", 14);
+            Line(204, "Εκτιμήσεις στάσης από αγώνες    /    © 2020 SkillCorner  ·  MIT  ·  skillcorner.com", 15);
+            Line(232, "Football 3 Colors by f3c  ·  CC BY 4.0  ·  creativecommons.org/licenses/by/4.0/", 15);
+            Line(252, "sketchfab.com/3d-models/football-3-colors-991c204df0734daf8da4f4f9ebf74825", 14);
+            Line(272, "Προσαρμογή πλέγματος και υφής, απλοποίηση, ευθυγράμμιση και κατοπτρισμός", 14);
             Button(new Rect(x+250,y+316,316,48), "Άγγιξε για επιστροφή    /    F1", true);
         }
 

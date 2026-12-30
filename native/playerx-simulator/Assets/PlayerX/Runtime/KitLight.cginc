@@ -296,166 +296,13 @@ float3 handDetail(float3 colour, float height, float2 panel)
     return colour * (1.0 - crease*(.11-.064*back) + .048*tendons*ridge*resolved);
 }
 
-// The mesh reuses shorts for the plate and studs, trim for the lace bars.
-// Rest height separates those islands at both LODs, even when inverted.
-float3 footballBoot(float slot, float2 marker, float2 panel, float height, float3 boot, float3 n, float3 viewDir)
+// The pair carries its own panel, stitching and sole colour in a single map.
+float3 footballBoot(float3 pigment, float height, float3 n, float3 viewDir)
 {
     float3 eye = normalize(viewDir);
     float3 key = _MatchKey.xyz;
-    float x = abs(panel.x)-.101;
-    float z = panel.y;
-    float wide = abs(x);
-    float px = max(.00015,max(fwidth(height),max(fwidth(z),fwidth(x))));
-    float fine = 1.0-smoothstep(.0012,.0048,px);
-    float3 graphite = float3(.047,.063,.092);
-    float3 brass = float3(1.0,.746,.164);
-    float3 frost = float3(.84,.885,.905);
-    float dark = 1.0-smoothstep(.25,.68,boot.g);
-    float3 accent = lerp(float3(.034,.143,.415),float3(.067,.81,.96),dark);
-    float3 cord = lerp(float3(.985,.989,.998),float3(.83,.96,.994),dark);
-    float3 pigment;
-    float shine, power;
-    if (slot < 4.5)
-    {
-        float stud = 1.0-smoothstep(.009,.014,height);
-        float tip = 1.0-smoothstep(.002,.006,height);
-        float rim = smoothstep(.016,.022,height);
-        pigment = lerp(lerp(graphite,accent,.61*rim),float3(.32,.365,.394),stud);
-        pigment = lerp(pigment,frost,.65*tip);
-        shine = .29-.16*tip;
-        power = 51.0;
-    }
-    else if (slot > 7.5)
-    {
-        // Dark, bound edges and eyelets surround the woven flat laces.
-        float rim = marker.x < 0.0 ? 1.0 : 0.0;
-        float braid = sin(1550.0*z)*sin(1580.0*x);
-        pigment = lerp(cord*(.93+.065*fine*braid),lerp(graphite,accent,.37),rim);
-        shine = .054+.23*rim;
-        power = 18.0+25.0*rim;
-        // The raised tongue, recessed grommets and collar use the
-        // existing trim slot. Keep negative V exclusive to the cuff.
-        if (marker.x > 1.5)
-        {
-            float knit = sin(1800.0*z)*sin(1430.0*x);
-            pigment = lerp(graphite,accent,.19+.035*fine*knit);
-            shine = .044;
-            power = 12.0;
-        }
-        else if (marker.y > 0.0 && marker.x < 0.0)
-        {
-            float bevel = smoothstep(.1,1.9,marker.y);
-            pigment = lerp(graphite,brass,.09+.91*bevel);
-            shine = .15+.23*bevel;
-            power = 47.0;
-        }
-        else if (marker.y < 0.0)
-        {
-            float binding = smoothstep(.117,.127,height);
-            float tab = 1.0-smoothstep(.007,.010,wide);
-            float rear = 1.0-smoothstep(-.059,-.042,z);
-            float seam = abs(abs(height-.112-.007*rear)-.0021);
-            float thread = (1.0-smoothstep(.00035,.00091+px,seam))*fine;
-            float stitch = smoothstep(-.33,.33,sin(1360.0*(wide+z)));
-            pigment = lerp(graphite,accent,.085+.25*binding+.19*tab*rear+.31*thread*stitch);
-            shine = .064;
-            power = 21.0;
-        }
-    }
-    else
-    {
-        // Heel counter wraps farther forward below the ankle. A padded
-        // collar and instep meet the sock above the rigid plate.
-        float heelEdge = z + .009 + .48*(height-.063);
-        float heel = 1.0-smoothstep(-.003,.003,heelEdge);
-        float collar = smoothstep(.089,.108,height+.28*z)*(1.0-smoothstep(.003,.035,z));
-        float plate = 1.0-smoothstep(.021,.026,height+.012*z);
-        float top = smoothstep(.081,.095,height + .35*z);
-        float tongueEnd = marker.x < 0.0 ? smoothstep(.121,.129,z) : smoothstep(.096,.117,z);
-        float tongue = (1.0-smoothstep(.021,.029,wide+.047*z))*top*
-                       smoothstep(-.012,.011,z)*(1.0-tongueEnd);
-        float toeEdge = z-.157 + .49*wide;
-        float toe = smoothstep(-.003,.003,toeEdge);
-        float side = smoothstep(.024,.043,wide);
-        float sweep = height - .036 - .22*(.118-z);
-        float quarter = side*smoothstep(-.019,.008,z)*(1.0-smoothstep(.107,.143,z));
-        float insert = quarter*(1.0-smoothstep(.006,.010,abs(sweep)));
-        float seam = min(abs(heelEdge),min(abs(toeEdge),abs(sweep+.015)+.01*(1.0-quarter)));
-        float welt = (1.0-smoothstep(.00045,.00155+px,seam))*fine;
-        // Only the distance mesh needs projected runs.
-        // Fade ribbing, narrow seams and laces before the pixel footprint
-        // covers them. The slope perturbs the moving specular highlight.
-        float2 paths = (z+.006 + float2(x,-x)*.37)/.017;
-        float2 rows = abs(frac(paths)-.5);
-        float threadDist = min(rows.x,rows.y);
-        float projected = marker.x < 0.0 ? 0.0 : 1.0;
-        float lace = projected*(1.0-smoothstep(.056,.118+px*21.0,threadDist))*tongue*fine;
-        float rib = sin(1220.0*(z+.39*wide+.21*height));
-        float reinforcement = smoothstep(.092,.132,z)*(1.0-smoothstep(.172,.204,z));
-        float flex = sin(330.0*(z+.33*wide-.048*sin(14.0*x*x)));
-        float flexZone = reinforcement*top*(1.0-tongue);
-        float grip = rib*top*(1.0-tongue)*smoothstep(.059,.133,z);
-        // Differentiate the unfiltered heights only. The coverage masks
-        // above use fwidth, which cannot be differentiated a second time.
-        float cordHeight = projected*(1.0-smoothstep(.056,.118,threadDist))*tongue;
-        float seamDepth = 1.0-smoothstep(.00045,.00155,seam);
-        // Offset rubber strike pads across the instep. Shade the recesses
-        // and perturb the clear coat from the same unfiltered relief.
-        float2 tread = float2(710.0*(z+.28*wide),911.0*(x+.48*height));
-        float pod = smoothstep(.34,.81,sin(tread.x)*cos(tread.y));
-        float padArea = smoothstep(.097,.14,z)*(1.0-tongue)*top;
-        float3 ridge = surfaceGradient(n,viewDir,.00012*grip+.00074*cordHeight-.00039*seamDepth+
-                                      .00044*flex*flexZone+.00036*pod*padArea);
-        ridge *= rsqrt(max(1.0,dot(ridge,ridge)*12.25));
-        n = normalize(n-fine*ridge);
-        pigment = boot*(1.0-.12*toe-.12*quarter+.023*fine*grip+.036*fine*flex*flexZone);
-        // Curved speed lines wrap around the outer and inner quarters.
-        // Keep the forefoot light and reveal the carbon through the heel.
-        float blade = height - .046 - .25*(z-.083) - 1.86*(z-.112)*(z-.112);
-        float taper = 1.0-smoothstep(.04,.163,z);
-        float stripe = 1.0-smoothstep(.004*taper,.004*taper+.001+px,abs(blade+.006));
-        float wing = smoothstep(.016,.039,wide)*(1.0-smoothstep(.146,.164,z));
-        float flare = smoothstep(.007,.112,z);
-        float grooves = sin(702.0*(z-.42*height+.35*wide));
-        pigment = lerp(pigment,accent,.78*insert+.22*heel);
-        pigment = lerp(pigment,accent,.89*heel);
-        pigment = lerp(pigment,frost,.56*flare*(1.0-dark));
-        pigment = lerp(pigment,accent,wing*(1.0-smoothstep(.003,.005+px,abs(blade-.008*taper)-.012*taper)));
-        pigment = lerp(pigment,frost,wing*stripe);
-        float rail = abs(height-.028-.011*abs(z-.11));
-        // Pearl forefoot, wrapped carbon heel and twin gold rails. The
-        // short diagonal ribs belong to the quarter, away from the laces.
-        float flash = smoothstep(.039,.099,z+.43*height-.31*wide);
-        float3 pearl = lerp(float3(.957,.978,.982),boot,.095+.13*dark);
-        float carbon = sin(893.0*(z+height))*sin(893.0*(z-height));
-        float3 shell = lerp(graphite*(1.1+.19*carbon*fine),accent,smoothstep(-.06,.062,z));
-        pigment = lerp(pigment,lerp(shell,pearl,flash),.94);
-        float slash = height-.035-.35*(z-.042);
-        float fin = wing*(1.0-smoothstep(.006,.007+px,abs(slash)));
-        float finEdge = wing*(1.0-smoothstep(.0011,.0017+px,abs(slash-.010)));
-        pigment = lerp(pigment,accent,fin);
-        pigment = lerp(pigment,brass,max(finEdge,1.0-smoothstep(.0014,.0028+px,rail)));
-        pigment *= 1.0+fine*(.08*grooves*quarter-.23*pod*padArea-.08*flex*flexZone);
-        pigment = lerp(pigment,graphite,max(plate,max(collar,.79*tongue)));
-        // Raised straps cast a short soft shade into the tongue. The
-        // actual straps and rims have their own normals and silhouettes.
-        float instep = (1.0-projected)*tongue*smoothstep(.021,.043,z);
-        pigment = lerp(pigment,cord,lace)*(1.0-.37*welt)*(1.0-.35*instep);
-        // Paired lines and offset toe seams appear on the close upper.
-        float stitch = abs(sweep+.015);
-        float dash = smoothstep(-.4,.4,sin(780.0*z));
-        if (projected < .5)
-        {
-            stitch = min(stitch,abs(sweep+.0108));
-            float capStitch = abs(abs(toeEdge+.006)-.002);
-            float thread = (1.0-smoothstep(.00029,.00081+px,capStitch))*fine;
-            pigment = lerp(pigment,graphite,.35*thread*top*smoothstep(-.33,.33,sin(1420.0*wide)));
-        }
-        pigment = lerp(pigment,accent,.48*dash*fine*quarter*
-                       (1.0-smoothstep(.00037,.00094+px,stitch)));
-        shine = .21+.157*heel-.086*max(collar,tongue);
-        power = 34.0+25.0*heel-12.0*tongue;
-    }
+    float shine = .24-.11*smoothstep(.058,.112,height);
+    float power = 38.0;
     float light = saturate(dot(n,key));
     float spec = pow(saturate(dot(n,normalize(key+eye))),power)*shine*saturate(light*5.0);
     float edge = pow(1.0-saturate(dot(n,eye)),4.0);
@@ -468,7 +315,7 @@ float3 footballBoot(float slot, float2 marker, float2 panel, float height, float
 // The normal and view vectors arrive in world space. Work in the same
 // display-referred palette for linear and gamma colour-space projects.
 float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 normalDir, float3 viewDir,
-                 float4 skin, float4 hair, float2 ink, float3 shirt, float3 trim, float3 boot, float keeper, float3 drape, float3 dye)
+                 float4 skin, float4 hair, float2 ink, float3 shirt, float3 trim, float keeper, float3 drape, float3 dye)
 {
     float3 n = normalize(normalDir);
     float3 eye = normalize(viewDir);
@@ -477,9 +324,6 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
     float shine = .042;
     float exponent = 21.0;
     float ao = 1.0;
-    if ((slot > 6.5 && slot < 7.5) ||
-        (height < .14 && ((slot > 3.5 && slot < 4.5) || (slot > 7.5 && slot < 8.5))))
-        return footballBoot(slot,uv,panel,height,boot,n,viewDir);
     if (slot < 1.5)
     {
         base = skin.rgb * float3(1.0,.962,.918);

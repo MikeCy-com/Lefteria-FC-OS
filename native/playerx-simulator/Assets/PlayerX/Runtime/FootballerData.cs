@@ -7,7 +7,7 @@ namespace PlayerX.Practice
 {
     // JsonUtility reads these field names directly from the school's CC0 export.
     [Serializable]
-    public sealed class FootballerData
+    public sealed partial class FootballerData
     {
         [Serializable] public sealed class Bone
         {
@@ -37,7 +37,7 @@ namespace PlayerX.Practice
 
         // Decode once per level of detail. A vertex belongs to just one surface,
         // so the shader can render the whole athlete in one draw.
-        public sealed class Decoded
+        public sealed partial class Decoded
         {
             public readonly short[] Positions, Normals, UV;
             public readonly byte[] Bones, Weights, Surface;
@@ -54,9 +54,9 @@ namespace PlayerX.Practice
             }
 
             private Decoded(Decoded src, List<(int a,int b)> extra, int[] triangles, int scale,
-                            bool rigidFace, BootLaces laces)
+                            bool rigidFace)
             {
-                int n = src.Surface.Length+extra.Count+(laces?.Vertices.Count ?? 0);
+                int n = src.Surface.Length+extra.Count;
                 if (n>65535) throw new InvalidDataException("Detailed player exceeds mesh index budget");
                 T[] Extend<T>(T[] data,int stride)
                 {
@@ -94,30 +94,6 @@ namespace PlayerX.Practice
                         BlendSkin(a,b,vertex,totals);
                         Curve(a,b,vertex,scale);
                     }
-                    vertex++;
-                }
-                if (laces == null) return;
-                // Boots never sample a texture. Negative U distinguishes
-                // the near upper from projected lacing on the distant mesh.
-                for (int i=0; i<vertex; i++)
-                    if (Surface[i] == 7) UV[i*2] = short.MinValue;
-                foreach (var v in laces.Vertices)
-                {
-                    Write(Positions,vertex,v.Point,scale);
-                    Write(Normals,vertex,v.Normal,32767);
-                    Surface[vertex] = 8;
-                    UV[vertex*2] = v.Finish switch {
-                        BootLaces.Part.Cord => (short)0,
-                        BootLaces.Part.Tongue => short.MaxValue,
-                        _ => short.MinValue
-                    };
-                    UV[vertex*2+1] = v.Finish switch {
-                        BootLaces.Part.Collar => short.MinValue,
-                        BootLaces.Part.Eyelet => short.MaxValue,
-                        _ => (short)0
-                    };
-                    Bones[vertex*4] = v.Point.X < 0 ? (byte)10 : (byte)13;
-                    Weights[vertex*4] = 255;
                     vertex++;
                 }
             }
@@ -174,7 +150,7 @@ namespace PlayerX.Practice
                 if (!(Vector3.Dot(na,nb) > .42f)) return;
                 var edge = Point(b)-Point(a);
                 var lift = (Vector3.Dot(edge,nb)*nb - Vector3.Dot(edge,na)*na)*.125f;
-                float limit = (Surface[index]==7 ? .0015f : .0022f)*scale;
+                float limit = .0022f*scale;
                 if (lift.LengthSquared() > limit*limit) lift = Vector3.Normalize(lift)*limit;
                 Write(Positions,index,.5f*(Point(a)+Point(b))+lift,1);
                 Write(Normals,index,Vector3.Normalize(na+nb),32767);
@@ -190,23 +166,19 @@ namespace PlayerX.Practice
                 return Subdivide(scale,(a,b) => Eligible(a) && Eligible(b) && LongEdge(a,b,.007f*scale),rigidFace:true);
             }
 
-            internal Decoded DetailedBody(int scale)
+            internal Decoded DetailedBody(int scale, byte[] boots)
             {
+                var fitted = new Decoded(this,boots,scale);
                 bool Eligible(int i)
                 {
-                    int surface = Surface[i];
-                    int y = Positions[3*i+1];
-                    // Round only the forefoot and heel above the plate.
-                    // Leave the instep on the measured lacing surface.
-                    int z = Positions[3*i+2];
-                    if (surface == 7) return y>.024f*scale && (z>=.124f*scale || z<=-.054f*scale);
+                    int surface = fitted.Surface[i];
+                    int y = fitted.Positions[3*i+1];
                     return y > .15f*scale && y < 1.458f*scale &&
                         (surface == 0 || surface >= 2 && surface <= 5);
                 }
-                // Keep the first pass stable, especially at the heel and toe.
-                var body = Subdivide(scale,(a,b) => Eligible(a) && Eligible(b) && LongEdge(a,b,.017f*scale),
-                                     prepareBody:true);
-                return body.CloseSurface(scale,new BootLaces(this,scale));
+                var body = fitted.Subdivide(scale,(a,b) => Eligible(a) && Eligible(b) &&
+                    fitted.LongEdge(a,b,.017f*scale),prepareBody:true);
+                return body.CloseSurface(scale);
             }
 
             private bool LongEdge(int a,int b,float threshold) =>
@@ -215,10 +187,10 @@ namespace PlayerX.Practice
             private const int CloseTriangles = 80800;
 
             // An interior edge adds one midpoint and exactly two triangles.
-            // Keep open boundaries, UV islands, the sole and the lace bed intact.
-            private Decoded CloseSurface(int scale,BootLaces laces)
+            // Keep open boundaries, UV islands, both supplied boots and their UVs intact.
+            private Decoded CloseSurface(int scale)
             {
-                int remaining = CloseTriangles-(Triangles.Length+laces.Triangles.Count)/3;
+                int remaining = CloseTriangles-Triangles.Length/3;
                 var uses = new Dictionary<(int,int),int>(Triangles.Length/2);
                 for (int i=0; i<Triangles.Length; i+=3)
                 {
@@ -248,8 +220,7 @@ namespace PlayerX.Practice
 
                 bool Eligible(int i)
                 {
-                    int s=Surface[i], y=Positions[3*i+1], z=Positions[3*i+2];
-                    if (s==7) return y>.024f*scale && (z>=.124f*scale || z<=-.054f*scale);
+                    int s=Surface[i], y=Positions[3*i+1];
                     if ((s==2 || s==4) && Math.Abs((int)Positions[3*i])<.018f*scale && y<.975f*scale)
                         return false;
                     return s<=5 && y>.16f*scale;
@@ -266,31 +237,44 @@ namespace PlayerX.Practice
                     int weight = surface switch {
                         1 => 10, // fingers
                         0 when Positions[3*a+1]>1.46f*scale => 7, // face
-                        7 => 3, // boot shell
                         0 => 2, // exposed limbs
                         _ => 1
                     };
                     long x=Positions[3*a]-Positions[3*b], y=Positions[3*a+1]-Positions[3*b+1],
                          z=Positions[3*a+2]-Positions[3*b+2];
                     long length=x*x+y*y+z*z;
+                    // Quantization can fold narrow finger edges back on
+                    // themselves below 4.5 mm on the 0.1 mm bind grid.
+                    if (surface==1 && length<45*45) continue;
                     if (length>16) priority.Add((-weight*length,a,b));
                 }
                 if (remaining<0 || remaining%2!=0 || remaining/2>priority.Count)
-                    throw new InvalidDataException("Player close detail budget");
+                    throw new InvalidDataException($"Player close detail budget {remaining} triangles, {priority.Count} eligible edges");
                 priority.Sort();
                 // Reuse the edge table at load time across all four builds.
                 uses.Clear();
-                for (int i=0; i<remaining/2; i++) uses.Add((priority[i].a,priority[i].b),0);
-                return Subdivide(scale,(a,b) => uses.ContainsKey((a,b)),laces:laces);
+                // Keep the existing jersey, sleeves and shorts tessellation.
+                // These vertices run the cloth solver in both passes. Spend
+                // the released boot budget on exposed skin, hands and socks.
+                const int garmentBudget = 2105 + 864 + 1546;
+                int cloth = 0;
+                foreach (var edge in priority)
+                {
+                    if (uses.Count==remaining/2) break;
+                    int slot = Surface[edge.a];
+                    if (slot>=2 && slot<=4 && ++cloth>garmentBudget) continue;
+                    uses.Add((edge.a,edge.b),0);
+                }
+                if (uses.Count!=remaining/2) throw new InvalidDataException("Player detail or cloth budget");
+                return Subdivide(scale,(a,b) => uses.ContainsKey((a,b)),capacity:remaining/2);
             }
 
             private Decoded Subdivide(int scale,Func<int,int,bool> split,bool rigidFace=false,
-                                      bool prepareBody=false,BootLaces laces=null)
+                                      bool prepareBody=false,int capacity=0)
             {
-                int capacity = laces!=null ? (CloseTriangles-(Triangles.Length+laces.Triangles.Count)/3)/2 : 0;
                 var ids = new Dictionary<(int,int),int>(capacity);
                 var extra = new List<(int,int)>(capacity);
-                var output = new List<int>(laces!=null ? CloseTriangles*3 : Triangles.Length+8400);
+                var output = new List<int>(capacity>0 ? CloseTriangles*3 : Triangles.Length+8400);
                 int Split(int a,int b)
                 {
                     if (a>b) (a,b)=(b,a);
@@ -306,15 +290,8 @@ namespace PlayerX.Practice
                 for (int i=0;i<Triangles.Length;i+=3)
                 {
                     int a=Triangles[i], b=Triangles[i+1], c=Triangles[i+2];
-                    // Replace the five buried bars, retaining the original
-                    // vertex indices for the hair roots and bind rig.
-                    if (prepareBody)
-                    {
-                        if (Surface[a]==8 && Positions[3*a+1]<.14f*scale) continue;
-                        // The eyes and studs have duplicate pole positions.
-                        // Spend their zero-area faces on visible curvature.
-                        if (Point(a)==Point(b) || Point(b)==Point(c) || Point(c)==Point(a)) continue;
-                    }
+                    // Spend duplicate eye pole triangles on visible curvature.
+                    if (prepareBody && (Point(a)==Point(b) || Point(b)==Point(c) || Point(c)==Point(a))) continue;
                     int ab=Split(a,b), bc=Split(b,c), ca=Split(c,a);
                     if (ab<0 && bc<0 && ca<0) { Add(a,b,c); continue; }
                     if (ab>=0 && bc>=0 && ca>=0)
@@ -332,9 +309,7 @@ namespace PlayerX.Practice
                     if (bc<0) Add(ab,b,c);
                     else { Add(ab,b,bc); Add(ab,bc,c); }
                 }
-                if (laces != null)
-                    foreach (int i in laces.Triangles) output.Add(Surface.Length+extra.Count+i);
-                return new Decoded(this,extra,output.ToArray(),scale,rigidFace,laces);
+                return new Decoded(this,extra,output.ToArray(),scale,rigidFace);
             }
 
             public Decoded(FootballerData data)
