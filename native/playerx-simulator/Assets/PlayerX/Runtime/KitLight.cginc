@@ -248,10 +248,15 @@ float3 footballBoot(float slot, float2 panel, float height, float3 boot, float3 
         // covers them. The slope perturbs the moving specular highlight.
         float2 paths = (z+.006 + float2(x,-x)*.37)/.017;
         float2 rows = abs(frac(paths)-.5);
-        float lace = (1.0-smoothstep(.056,.118+px*21.0,min(rows.x,rows.y)))*tongue*fine;
+        float threadDist = min(rows.x,rows.y);
+        float lace = (1.0-smoothstep(.056,.118+px*21.0,threadDist))*tongue*fine;
         float rib = sin(1220.0*(z+.39*wide+.21*height));
         float grip = rib*top*(1.0-tongue)*smoothstep(.059,.133,z);
-        float3 ridge = surfaceGradient(n,viewDir,.00012*grip+.00074*lace-.00039*welt);
+        // Differentiate the unfiltered heights only. The coverage masks
+        // above use fwidth, which cannot be differentiated a second time.
+        float cordHeight = (1.0-smoothstep(.056,.118,threadDist))*tongue;
+        float seamDepth = 1.0-smoothstep(.00045,.00155,seam);
+        float3 ridge = surfaceGradient(n,viewDir,.00012*grip+.00074*cordHeight-.00039*seamDepth);
         ridge *= rsqrt(max(1.0,dot(ridge,ridge)*12.25));
         n = normalize(n-fine*ridge);
         pigment = boot*(1.0-.12*toe-.12*quarter+.045*fine*grip);

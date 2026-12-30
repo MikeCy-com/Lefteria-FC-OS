@@ -330,8 +330,11 @@ namespace PlayerX.Practice
             position = new Vector3(x + dx, y, z + dz);
             normal = new Vector3(data.Normals[v] / (1 + width + arms + legs), data.Normals[v + 1],
                                  data.Normals[v + 2] / (1 + depth));
-            Contour(data.Surface[i],build,ref position,ref normal);
+            // Signed 16-bit directions need unit length before adding the
+            // contour slopes. Otherwise the source scale suppresses them.
             normal = normal.LengthSquared() > 0 ? Vector3.Normalize(normal) : Vector3.UnitY;
+            Contour(data.Surface[i],build,ref position,ref normal);
+            normal = Vector3.Normalize(normal);
         }
     }
 }

@@ -23,6 +23,7 @@ internal static partial class Program
         int[] pieces = new int[10];
         int hem = 0, maxLeg = 0;
         bool rigid = true, fit = true;
+        float kneeSlope = 0, backSlope = 0;
         for (int i=0; i<mesh.Surface.Length; i++)
         {
             int w = 4*i, v = 3*i, surface = mesh.Surface[i];
@@ -35,6 +36,16 @@ internal static partial class Program
                 maxLeg = Math.Max(maxLeg,leg);
                 fit &= mesh.Bones[w] == 0;
                 hem++;
+            }
+            // Verify that the decoded normals pick up the slopes on the
+            // front of the knee and back of the shirt at both resolutions.
+            if ((surface == 0 && Math.Abs(y-.497f)<.035f && mesh.Positions[v+2]>0) ||
+                (surface == 2 && y<.975f && mesh.Positions[v+2]<0))
+            {
+                var before = Vector3.Normalize(new Vector3(mesh.Normals[v],mesh.Normals[v+1],mesh.Normals[v+2]));
+                Anatomy.Shape(mesh,model.positionScale,i,Build.At(1),out _,out var after);
+                if (surface == 0) kneeSlope = Math.Max(kneeSlope,Math.Abs(before.Y-after.Y));
+                else backSlope = Math.Max(backSlope,Math.Abs(before.Z-after.Z));
             }
             bool ankle = (mesh.Bones[w] == 10 || mesh.Bones[w] == 13) && mesh.Weights[w] == 255;
             bool shoe = surface == 7 || ((surface == 4 || surface == 8) && y < .14f);
@@ -51,6 +62,8 @@ internal static partial class Program
                 rigid &= p == original;
             }
         }
+        Check(kneeSlope>.01f && backSlope>.05f,
+              $"contour normal changes, knee {kneeSlope:F4}, rear waist {backSlope:F4}");
         Check(hem>0 && fit && maxLeg<64,
               $"{model.triangleCount} triangles, {hem} waist points share pelvis support, max thigh weight {maxLeg}/255");
         Check(rigid && pieces[4]>0 && pieces[7]>0 && pieces[8]>0,
@@ -87,12 +100,12 @@ internal static partial class Program
                     tracked = true;
                 }
                 if (game.To.Pivot.Tick != game.To.Pivot.PlantTick) continue;
-                int outer = side>0 ? 2 : 5, inner = 7-outer;
+                int outer = side>0 ? 2 : 5, inner = side>0 ? 5 : 2;
                 var hands = new AthleteDetail(game.From,game.To,1,0);
-                int open = side>0 ? 8 : 9;
+                int open = side>0 ? 8 : 9, tucked = side>0 ? 9 : 8;
                 balanced = Math.Abs(pose.Local[outer].Z) > Math.Abs(pose.Local[inner].Z)+8 &&
                            pose.Local[outer+1].X > pose.Local[inner+1].X &&
-                           hands.Weight(open)+.12f < hands.Weight(17-open);
+                           hands.Weight(open)+.12f < hands.Weight(tucked);
             }
             Check(stable && balanced && peak<8,
                   $"braking {side}, outside arm and hand open, continuous at ticks, largest 240 Hz arm step {peak:F3} degrees");
