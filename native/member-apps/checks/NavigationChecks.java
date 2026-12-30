@@ -97,23 +97,23 @@ public final class NavigationChecks {
             var n=MemberNavigation.forMember(school,role,ready,active,code);
             boolean valid=(school ? Arrays.asList("player","fan")
                     : Arrays.asList("parent","player","coach","management")).contains(role);
-            check(n.menu.isEmpty()==!valid && n.tabs.isEmpty()==!valid);
-            check(n.tabs.size()<=5 && n.menu.containsAll(n.tabs));
-            check(new HashSet<>(n.tabs).size()==n.tabs.size() && new HashSet<>(n.menu).size()==n.menu.size());
+            check(n.allowed.isEmpty()==!valid && n.tabs.isEmpty()==!valid);
+            check(n.tabs.size()<=5 && n.allowed.containsAll(n.tabs));
+            check(new HashSet<>(n.tabs).size()==n.tabs.size() && new HashSet<>(n.allowed).size()==n.allowed.size());
             check(new HashSet<>(n.shortcuts).size()==n.shortcuts.size());
-            if (valid && !school && !ready) check(n.menu.equals(Arrays.asList(HOME,ACCOUNT)));
+            if (valid && !school && !ready) check(n.allowed.equals(Arrays.asList(HOME,ACCOUNT)));
             boolean studies=school && ("player".equals(role) || "fan".equals(role) && active);
-            check(n.menu.contains(AWARDS)==studies && n.menu.contains(PROGRESS)==studies);
+            check(n.allowed.contains(AWARDS)==studies && n.allowed.contains(PROGRESS)==studies);
             if (studies) {
                 check(n.tabs.equals(Arrays.asList(HOME,JOURNEY,PRACTICE,PROGRESS,AWARDS)));
                 check(n.selectedTab("player".equals(role) ? CLASSES : LESSON)==JOURNEY);
             }
-            for (var route:n.menu) check(route.matches(route.title) && route.matches(route.label));
-            for (var task:n.shortcuts) check(n.menu.contains(task.route) && task.matches(task.title));
+            for (var route:n.allowed) check(route.matches(route.title) && route.matches(route.label));
+            for (var task:n.shortcuts) check(n.allowed.contains(task.route) && task.matches(task.title));
             for (var tab:n.tabs) check(n.selectedTab(tab)==tab);
             check(n.selectedTab(TODAY)==(n.tabs.contains(TODAY) ? TODAY : n.tabs.contains(CALENDAR) ? CALENDAR : null));
             check(n.selectedTab(ALERTS)==null && n.selectedTab(PARENTS)==null);
-            routes.addAll(n.menu);
+            routes.addAll(n.allowed);
             tasks.addAll(n.shortcuts);
         }
         check(routes.equals(java.util.EnumSet.allOf(MemberNavigation.Route.class)));
@@ -139,17 +139,26 @@ public final class NavigationChecks {
         reject(()->new MemberNavigation.Practice("midfielder","unknown"));
         for (String role:Arrays.asList("parent","player","coach","management")) {
             MemberNavigation n=MemberNavigation.forMember(false,role,true,true,true);
-            check(n.tabs.size()==5 && n.tabs.get(0)==HOME && n.tabs.get(4)==ACCOUNT);
-            check(n.menu.containsAll(n.tabs) && n.menu.containsAll(Arrays.asList(NEWS,CALENDAR,TODAY,ALERTS)));
-            check(new HashSet<>(n.menu).size()==n.menu.size());
-            check(n.menu.contains(FINANCE)==role.equals("parent") && n.menu.contains(PARENTS)==role.equals("parent"));
-            check(n.menu.contains(REPORT)==role.equals("coach") && n.menu.contains(PLAYER_X)==role.equals("player"));
-            check(!n.menu.contains(JOURNEY) && !n.menu.contains(UPDATES));
+            var middle=switch(role) {
+                case "parent" -> CHILDREN;
+                case "coach" -> PLAYERS;
+                case "player" -> TEAM;
+                default -> OVERSIGHT;
+            };
+            check(n.tabs.equals(Arrays.asList(HOME,CALENDAR,middle,MESSAGES,MENU)));
+            check(n.menu.equals(Arrays.asList(TODAY,KIT)) && java.util.Collections.disjoint(n.tabs,n.menu));
+            check(n.allowed.contains(ACCOUNT) && n.allowed.containsAll(n.menu));
+            for (var option:Arrays.asList(CHILDREN,PLAYERS,TEAM,OVERSIGHT)) check(n.allowed.contains(option)==(option==middle));
+            check(n.allowed.containsAll(n.tabs) && n.allowed.containsAll(Arrays.asList(NEWS,CALENDAR,TODAY,ALERTS)));
+            check(new HashSet<>(n.allowed).size()==n.allowed.size());
+            check(n.allowed.contains(FINANCE)==role.equals("parent") && n.allowed.contains(PARENTS)==role.equals("parent"));
+            check(n.allowed.contains(REPORT)==role.equals("coach") && n.allowed.contains(PLAYER_X)==role.equals("player"));
+            check(!n.allowed.contains(JOURNEY) && !n.allowed.contains(UPDATES));
             check(n.shortcuts.contains(Quick.UNREAD));
             check(n.shortcuts.contains(Quick.PENDING)==(role.equals("parent") || role.equals("player")));
             check(n.shortcuts.contains(Quick.DUE)==role.equals("parent"));
             check(n.shortcuts.contains(Quick.RECEIPTS)==role.equals("parent"));
-            check(n.shortcuts.stream().allMatch(task->n.menu.contains(task.route) && task.target==null));
+            check(n.shortcuts.stream().allMatch(task->n.allowed.contains(task.route) && task.target==null));
         }
         check(MemberNavigation.forMember(false,"management",false,false,false).menu.equals(Arrays.asList(HOME,ACCOUNT)));
         check(MemberNavigation.forMember(false,"fan",true,true,true).menu.isEmpty());
@@ -175,9 +184,9 @@ public final class NavigationChecks {
         for (boolean active:new boolean[]{false,true}) for (boolean code:new boolean[]{false,true}) {
             MemberNavigation n=MemberNavigation.forMember(true,"fan",false,active,code);
             check(active ? n.shortcuts.equals(school.shortcuts) : n.shortcuts.isEmpty());
-            check(!n.menu.contains(CLASSES) && !n.menu.contains(ALERTS));
-            check(n.menu.contains(JOURNEY)==active && n.menu.contains(LESSON)==active && n.menu.contains(PRACTICE)==active);
-            check(n.menu.contains(UPDATES)==code && n.tabs.size()<=5);
+            check(!n.allowed.contains(CLASSES) && !n.allowed.contains(ALERTS));
+            check(n.allowed.contains(JOURNEY)==active && n.allowed.contains(LESSON)==active && n.allowed.contains(PRACTICE)==active);
+            check(n.allowed.contains(UPDATES)==code && n.tabs.size()<=5);
         }
         check(NEWS.matches("  ΑΝΑΚΟΙΝΩΣΕΙΣ ") && !NEWS.matches("Συνδρομή"));
         check(REPORT.matches("παρουσιες") && PRACTICE.matches("παιχνιδι") && HOME.matches(""));

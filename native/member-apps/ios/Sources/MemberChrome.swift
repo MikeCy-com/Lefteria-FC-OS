@@ -26,8 +26,8 @@ struct MemberHeader: View {
         let name = Client.school ? "PlayerX" : "ΛΕΥΤΕΡΙΑ FC OS"
         let bell: MemberNavigation.Route = Client.school ? .updates : .alerts
         return HStack(spacing:4) {
-            if model.section == .home { tool("Μενού εφαρμογής","line.3.horizontal",menu) }
-            else { tool("Πίσω","chevron.backward",back) }
+            if model.section != .home { tool("Πίσω","chevron.backward",back) }
+            else if Client.school { tool("Μενού εφαρμογής","line.3.horizontal",menu) }
             HStack(spacing:8) {
                 #if PLAYER_X
                 Image("PlayerXWordmark").resizable().scaledToFit().frame(width:78,height:52)
@@ -36,9 +36,13 @@ struct MemberHeader: View {
                 #endif
                 if identity != .below {
                     VStack(alignment:.leading,spacing:2) {
-                        if !Client.school && identity == .full { Text(name).font(.headline) }
+                        if !Client.school && identity == .full {
+                            (Text("ΛΕΥΤΕΡΙΑ FC ") + Text("OS").foregroundColor(tint))
+                                .font(.custom("FiraSansExtraCondensed-Bold",size:21,relativeTo:.headline))
+                        }
                         Text(identity == .full ? caption : caption.replacingOccurrences(of:" ",with:"\n"))
-                            .font(.footnote.weight(.semibold)).foregroundStyle(tint)
+                            .font(Client.school ? .footnote.weight(.semibold) : .custom("FiraSans-Regular",size:14,relativeTo:.footnote))
+                            .foregroundStyle(Client.school ? tint : Color.white.opacity(0.82))
                     }.fixedSize()
                 }
             }.accessibilityElement(children:.ignore).accessibilityLabel(name+" · "+caption)
@@ -49,7 +53,10 @@ struct MemberHeader: View {
                     tool(unread > 0 ? bell.title+" · "+String(unread)+" αδιάβαστες" : bell.title,bell.symbol) {
                         choose(bell)
                     }.overlay(alignment:.topTrailing) {
-                        if unread > 0 {
+                        if !Client.school && unread > 0 {
+                            Circle().fill(tint).frame(width:8,height:8).padding(8)
+                                .accessibilityHidden(true).allowsHitTesting(false)
+                        } else if unread > 0 {
                             Text(unread > 99 ? "99+" : String(unread)).font(.caption2.bold())
                                 .padding(.horizontal,4).frame(minWidth:18,minHeight:18)
                                 .foregroundStyle(.black).background(tint,in:Capsule())
@@ -60,7 +67,17 @@ struct MemberHeader: View {
                 if current == .home && model.navigation.tabs.contains(.awards) {
                     tool(MemberNavigation.Route.account.title,"person.crop.circle") { choose(.account) }
                 }
-                if current != .home { tool("Μενού εφαρμογής","line.3.horizontal",menu) }
+                if !Client.school && current != .account && !model.navigation.tabs.contains(.account) {
+                    let initials = model.name.split(whereSeparator:{ $0.isWhitespace }).prefix(2).compactMap { $0.first }
+                    Button { choose(.account) } label: {
+                        ZStack {
+                            Circle().fill(Color(white:0.065)).overlay(Circle().stroke(.white.opacity(0.32)))
+                            if initials.isEmpty { Image(systemName:"person") }
+                            else { Text(String(initials).uppercased()).font(.custom("FiraSans-SemiBold",size:14)).minimumScaleFactor(0.6).lineLimit(1) }
+                        }.frame(width:44,height:44)
+                    }.buttonStyle(.plain).accessibilityLabel(MemberNavigation.Route.account.title)
+                }
+                if Client.school && current != .home { tool("Μενού εφαρμογής","line.3.horizontal",menu) }
             }
         }
     }
@@ -75,9 +92,13 @@ struct MemberHeader: View {
                     .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
                     .accessibilityHidden(true)
             }
-        }.frame(maxWidth:680).padding(.horizontal,6).padding(.vertical,6)
-            .frame(maxWidth:.infinity).background(.ultraThinMaterial)
-            .overlay(alignment:.bottom) { Divider() }
+        }.frame(maxWidth:680).padding(.horizontal,Client.school ? 6 : 20).padding(.vertical,6)
+            .frame(maxWidth:.infinity)
+            .background {
+                if Client.school { Rectangle().fill(.ultraThinMaterial) }
+                else { Color(white:8/255).ignoresSafeArea(edges:.top) }
+            }
+            .overlay(alignment:.bottom) { if Client.school { Divider() } }
             .disabled(model.busy || model.receiptData != nil)
     }
 }
@@ -138,14 +159,16 @@ struct MemberDock: View {
                     layout {
                         Image(systemName:route.symbol).font(.system(size:21,weight:.medium))
                             .frame(height:24).fixedSize()
-                        Text(caption).font(.caption.bold()).lineLimit(1).fixedSize()
+                        Text(caption)
+                            .font(Client.school ? .caption.bold() : .custom(selected ? "FiraSans-SemiBold" : "FiraSans-Regular",size:12,relativeTo:.caption))
+                            .lineLimit(1).fixedSize()
                     }
                     .padding(.vertical,inline ? 4 : 7).padding(.horizontal,tight ? 3 : 4)
                     .frame(minWidth:44,maxWidth:.infinity,minHeight:inline ? 48 : 58)
                     .foregroundStyle(selected ? tint : Color(white:0.76))
-                    .background(selected ? tint.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:14))
+                    .background(Client.school && selected ? tint.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:14))
                     .overlay {
-                        if selected { RoundedRectangle(cornerRadius:14).strokeBorder(tint,lineWidth:2) }
+                        if selected && Client.school { RoundedRectangle(cornerRadius:14).strokeBorder(tint,lineWidth:2) }
                     }
                     .contentShape(Rectangle())
                 }
@@ -213,8 +236,20 @@ struct MemberDock: View {
             overflow
         }
         .fixedSize(horizontal:false,vertical:true)
-        .frame(maxWidth:680).padding(5).frame(maxWidth:.infinity)
-        .background(.ultraThinMaterial).overlay(alignment:.top) { Divider() }
+        .frame(maxWidth:680).padding(5)
+        .background {
+            if !Client.school {
+                RoundedRectangle(cornerRadius:28).fill(Color(white:0.095))
+                    .overlay(RoundedRectangle(cornerRadius:28).stroke(Color.white.opacity(0.14)))
+            }
+        }
+        .padding(.horizontal,Client.school ? 0 : 12).padding(.vertical,Client.school ? 0 : 5)
+        .frame(maxWidth:.infinity)
+        .background {
+            if Client.school { Rectangle().fill(.ultraThinMaterial) }
+            else { Color(white:8/255).ignoresSafeArea(edges:.bottom) }
+        }
+        .overlay(alignment:.top) { if Client.school { Divider() } }
     }
 }
 
@@ -269,7 +304,7 @@ struct MemberDirectory: View {
 
     var body: some View {
         let tasks = navigation.shortcuts.filter { $0.matches(query) }
-        let matches = navigation.menu.filter { $0.matches(query) }
+        let matches = navigation.visibleMenu.filter { $0.matches(query) }
         let count = tasks.count + matches.count
         NavigationStack {
             List {

@@ -52,6 +52,9 @@ struct ClubDayChecks {
         precondition(ClubDay.ownReply(focus.item,selected:"b") == nil)
         precondition(ClubDay.ownReply(home,selected:"a") == nil)
         precondition(ClubDay.ownReply(changed(["responses":[Payload]()]),selected:"a") == .pending)
+        let legacy = changed(["responses":[["status":"maybe","player_id":"a"]]])
+        precondition(ClubDay.ownReply(legacy,selected:"a") == .pending)
+        precondition(ClubDay.ownReply(legacy,selected:"b") == nil)
         let reply: Payload = ["player_id":"a","status":"unknown"]
         precondition(ClubDay.ownReply(changed(["responses":[reply]]),selected:"a") == nil)
         precondition(ClubDay.ownReply(changed(["responses":[reply,reply]]),selected:"a") == nil)

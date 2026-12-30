@@ -108,11 +108,25 @@ final class ClubDay {
 
     /** Only the already eligible next row can be focused. Reschedules go back to the full calendar. */
     static boolean sameActivity(Map<String,Object> shown,Map<String,Object> fresh) {
+        return sameEvent(shown,fresh) && shown.get("start_time") instanceof String time && !time.trim().isEmpty();
+    }
+
+    private static boolean sameEvent(Map<String,Object> shown,Map<String,Object> fresh) {
         if (!Boolean.FALSE.equals(shown.get("is_cancelled")) || !Boolean.FALSE.equals(fresh.get("is_cancelled"))) return false;
-        for (String key : Arrays.asList("id","organization_id","kind","date","end_date","start_time")) {
+        for (String key : Arrays.asList("id","organization_id","kind","date","end_date")) {
             if (!(shown.get(key) instanceof String value) || value.trim().isEmpty() || !value.equals(fresh.get(key))) return false;
         }
-        return true;
+        // An all-day event can have no start time. It can still receive a calendar reply.
+        Object start=shown.get("start_time");
+        return (start==null || start instanceof String) && Objects.equals(start,fresh.get("start_time"));
+    }
+
+    static boolean sameReplyTarget(Map<String,Object> shown,Map<String,Object> fresh,String selected,
+                                   String actual,String previous,String current) {
+        String status=Objects.toString(fresh.get("status"),"");
+        return selected!=null && selected.equals(actual) && Objects.equals(previous,current)
+                && sameEvent(shown,fresh) && !finished((String)fresh.get("kind"),status)
+                && !"cancelled".equalsIgnoreCase(status) && !"canceled".equalsIgnoreCase(status);
     }
 
     /** Compare confirmed starts within the visible page, never the order of the response. */

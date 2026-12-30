@@ -42,6 +42,22 @@ assert "sourceSets.clubOS.res.srcDir('../club-assets')" in gradle
 assert all('sourceSets.clubOS.' in line for line in gradle.splitlines() if 'club-assets' in line)
 club_info = plistlib.loads((ios / 'Info.plist').read_bytes())
 school_info = plistlib.loads((ios / 'PlayerX-Info.plist').read_bytes())
+# The common source folders build into two apps. The V4 art and fonts belong only to ClubOS.
+fonts = ['club_body.ttf', 'club_bold.ttf', 'club_display.ttf']
+assert club_info.pop('UIAppFonts') == fonts and 'UIAppFonts' not in school_info
+resources = [Path('club-assets/font') / name for name in fonts]
+resources += [Path('club-assets/drawable-nodpi/club_' + name + '.jpg')
+              for name in ('home_coach','home_family','home_management','home_player','kit')]
+resources.append(Path('club-assets/raw/club_font_license.txt'))
+for asset in resources:
+    assert '../' + str(asset) in club_target and str(asset) not in school_target
+    data = asset.read_bytes()
+    if asset.suffix == '.jpg':
+        assert data[:2] == bytes((255,216)) and data[-2:] == bytes((255,217)) and len(data) < 225_000
+    elif asset.suffix == '.ttf':
+        assert data[:4] == bytes((0,1,0,0))
+    else:
+        assert b'SIL OPEN FONT LICENSE' in data
 launch = school_info.pop('UILaunchScreen')
 # Only the club application has a FootVers button or an OS update target.
 for key, setting in [('FootVersHost', 'OS_COMPANION_HOST'), ('FootVersAppStoreID', 'OS_COMPANION_STORE'),

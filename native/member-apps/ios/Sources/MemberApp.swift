@@ -119,6 +119,7 @@ private struct MemberView: View {
                      .onChange(of:model.screen) { _,screen in
                          if screen != .calendar { reader.scrollTo("header",anchor:.top) }
                      }
+                     .onChange(of:model.homePanel) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.quiz?.position) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.matchReview?.id) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.agendaRevision) { _,_ in reader.scrollTo("header",anchor:.top) }
@@ -179,6 +180,7 @@ private struct MemberView: View {
         directory = nil
         typing = false
         guard lifecycle == .active, model.canNavigate else { return }
+        if route == .more { directory = model.openMenu(); return }
         if route == .calendar, model.calendarFocus != nil { model.fullCalendar(revision:model.agendaRevision) }
         else if route == model.section { reader?.scrollTo("header",anchor:.top) }
         else { model.navigate(route) }
@@ -232,6 +234,10 @@ private struct MemberView: View {
         switch model.screen {
         case .signIn,.register,.sms,.identities,.consent: signIn
         case .home: home
+        #if !PLAYER_X
+        case .directory: ClubDirectory(model:model)
+        case .kit: ClubKit()
+        #endif
         case .account: account
         case .classes: classes
         case .checking: EmptyView()
@@ -394,114 +400,15 @@ private struct MemberView: View {
         }
     }
 
-    @ViewBuilder private func homeTile(_ route: MemberNavigation.Route, title: String? = nil, detail: String? = nil) -> some View {
-        if model.navigation.menu.contains(route) {
-            tile(title ?? route.title,route.symbol,detail:detail) { choose(route) }
-        }
-    }
-
-    private var clubActions: some View {
-        let child = model.homeAgenda?.family?.current
-        return LazyVGrid(columns:homeColumns,spacing:10) {
-            if let card = model.homeAgenda, let target = card.goalTarget {
-                tile("Αθλητικοί στόχοι","target",detail:child?.label ?? target.name) {
-                    guard lifecycle == .active else { return }
-                    model.openGoals(sequence:card.sequence)
-                }
-            }
-            if model.role == "parent" {
-                homeTile(.calendar,detail:child?.label)
-                if let child, child.child.academy {
-                    homeTile(.finance,title:"Χρεώσεις",detail:child.label)
-                } else {
-                    tile("Χρεώσεις","wallet.pass",detail:"Όλα τα παιδιά") { model.finances(nil) }
-                }
-                homeTile(.parents)
-            } else {
-                if model.role == "player" { homeTile(.playerX) }
-                if model.role == "coach" { homeTile(.report) }
-                homeTile(.calendar,title:model.scheduleTitle)
-                homeTile(.alerts,detail:model.homeUnread > 0 ? "\(model.homeUnread) αδιάβαστες" : nil)
-                if model.role == "management" { homeTile(.account) }
-            }
-            homeTile(.news)
-        }
-    }
-
-    @ViewBuilder private func upcoming(_ card: MemberSession.HomeAgenda, _ next: Record) -> some View {
-        let when = next["date"] == card.day ? "Σήμερα" : ClubAgenda.label(next["date"],day:true)
-        let mayReply = ClubAgenda.canReply(next,role:model.role,selected:card.selected)
-        let reply = card.replyLabel.map { $0+" · Αλλαγή" } ?? "Δήλωση συμμετοχής"
-        MemberFeature(overline:when+" · "+String(next["start_time"].prefix(5)),
-                      title:next["title"],tint:accent) {
-            if let profile = card.family?.current {
-                Label(profile.label,systemImage:"person.crop.circle").font(.headline)
-            } else if card.selected.isEmpty, let owner = ClubAgenda.owners[next["organization_id"]] {
-                Label(owner,systemImage:"person.3").font(.headline)
-            }
-            eventPlace(next)
-            action(mayReply ? reply : "Άνοιγμα δραστηριότητας",true) {
-                model.openAgenda(.next,sequence:card.sequence)
-            }.accessibilityHint("Άνοιγμα δραστηριότητας στο πρόγραμμα")
-            dayActions(card)
-        }
-    }
-
-    @ViewBuilder private func dayActions(_ card: MemberSession.HomeAgenda) -> some View {
-        if card.pending > 0 {
-            action("Χωρίς απάντηση · \(card.pending)") { model.openAgenda(.pending,sequence:card.sequence) }
-        }
-        action("Πρόγραμμα ημέρας",card.next == nil) { model.openAgenda(.today,sequence:card.sequence) }
-        if !model.dailySummary.isEmpty {
-            Text(model.dailySummary).font(.subheadline).foregroundStyle(muted)
-        }
-    }
-
-    private var dayCard: some View {
-        Group {
-            if let card = model.homeAgenda, let next = card.next {
-                upcoming(card,next)
-            } else if let card = model.homeAgenda {
-                MemberFeature(overline:card.family?.current?.label ?? "Σήμερα",
-                              title:ClubAgenda.label(card.day,day:true),tint:accent) {
-                    dayActions(card)
-                }
-            } else if model.homeReadFailed {
-                note(model.dailySummary)
-                action("Ανανέωση προγράμματος",true) { model.retryHomeAgenda() }
-                if model.homeSelectionFailed {
-                    action("Επιλογή από την αρχή") { model.resetHomeChild() }
-                } else { action("Πρόγραμμα ημέρας") { choose(.today) } }
-            } else {
-                ProgressView("Έλεγχος προγράμματος…").tint(accent)
-                action("Πρόγραμμα ημέρας",true) { choose(.today) }
-            }
-        }.task(id:model.homeAgenda?.expires) {
-            if let expires = model.homeAgenda?.expires { await model.expireAgenda(expires) }
-        }
-    }
-
     @ViewBuilder private var home: some View {
-        if Client.school {
-            schoolHome
-        } else {
-            if !model.name.isEmpty { heading(model.name) }
-            if model.role == "management" { workspace }
-            if model.agendaReady {
-                if model.role == "parent" {
-                    Text("Τα παιδιά μου").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                    if let card = model.homeAgenda, let family = card.family {
-                        childCards(family,home:true) { model.chooseHomeChild($0,sequence:card.sequence) }
-                    }
-                }
-                dayCard
-                clubActions
-                if let family = model.homeAgenda?.family, family.current?.child.academy == true, family.profiles.count > 1 {
-                    action("Χρεώσεις για όλα τα παιδιά") { model.finances(nil) }
-                }
-            }
-            #if !PLAYER_X
-            if model.clubAppActions {
+        #if PLAYER_X
+        schoolHome
+        #else
+        ClubHome(model:model,choose:{ choose($0) })
+            .padding(.top,model.agendaReady && !model.homePanel && !model.busy &&
+                     model.warning.isEmpty && !updates.hasNotice ? -36 : 0)
+        if model.clubAppActions {
+            DisclosureGroup("Εφαρμογές και ενημερώσεις") {
                 FootVersLauncher(model:model,visit:$visit)
                 Menu {
                     AppStoreUpdateAction(updates:updates,name:"ΛΕΥΤΕΡΙΑ FC OS")
@@ -509,9 +416,9 @@ private struct MemberView: View {
                         Text("Έκδοση "+version)
                     }
                 } label: { Label("Ενημερώσεις εφαρμογής",systemImage:"arrow.triangle.2.circlepath").frame(minHeight:44) }
-            }
-            #endif
+            }.font(.subheadline).foregroundStyle(muted).padding(.top,8)
         }
+        #endif
     }
     @ViewBuilder private var account: some View {
         heading("Ο λογαριασμός μου")
@@ -532,32 +439,6 @@ private struct MemberView: View {
             }
         }
         action("Αποσύνδεση") { model.logout() }
-    }
-    @ViewBuilder private var workspace: some View {
-        if let scope = model.organization {
-            if scope.combined {
-                Text("Οργανισμός").font(.headline).accessibilityAddTraits(.isHeader)
-                let choices: [String?] = [nil] + scope.options.map { Optional($0) }
-                LazyVGrid(columns:[GridItem(.adaptive(minimum:textSize > .large ? 158 : 110),spacing:8)],spacing:8) {
-                    ForEach(choices,id:\.self) { owner in
-                        let selected = model.organizationFilter == owner
-                        let title = ClubAgenda.owners[owner ?? ""] ?? "Όλα"
-                        action(title,selected) {
-                            if !selected { model.filterOrganization(owner) }
-                        }.accessibilityAddTraits(selected ? .isSelected : [])
-                    }
-                }
-            } else {
-                Text(ClubAgenda.owners[scope.owner ?? ""] ?? "Επίλεξε οργανισμό").font(.headline)
-                ForEach(scope.options,id:\.self) { id in
-                    if id != scope.owner, let name = ClubAgenda.owners[id] {
-                        action(name) { model.selectOrganization(id) }
-                    }
-                }
-            }
-        } else {
-            action("Έλεγχος οργανισμού") { model.refresh() }
-        }
     }
     @ViewBuilder private var filterLabel: some View {
         if let id = model.organizationFilter, let label = ClubAgenda.owners[id] {
@@ -1123,8 +1004,9 @@ private struct MemberView: View {
     private func replyOptions(_ item: Record) -> some View {
         let revision = model.agendaRevision
         let reply = item.rows("responses").first { $0["player_id"] == page["selected_player_id"] }
-        return ForEach(["going","not_going","maybe"],id:\.self) { status in
-            let label = status == "going" ? "Πάω" : status == "maybe" ? "Ίσως" : "Δεν πάω"
+        return ForEach(["going","not_going"],id:\.self) { status in
+            let label = model.role == "parent" ? (status == "going" ? "Θα έρθει" : "Δεν θα έρθει") :
+                (status == "going" ? "Πάω" : "Δεν πάω")
             let chosen = reply?["status"] == status
             action(chosen ? "✓ "+label : label,chosen) { model.reply(item,status,revision:revision) }
                 .disabled(chosen)

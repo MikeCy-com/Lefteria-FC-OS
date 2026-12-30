@@ -66,6 +66,11 @@ final class MemberChrome {
             case PRACTICE -> R.drawable.member_practice;
             case CLASSES -> R.drawable.member_classes;
             case ACCOUNT -> R.drawable.member_account;
+            case CHILDREN, PLAYERS -> R.drawable.member_players;
+            case TEAM, KIT -> R.drawable.member_shirt;
+            case MESSAGES -> R.drawable.member_messages;
+            case OVERSIGHT -> R.drawable.member_overview;
+            case MENU -> R.drawable.member_grid;
         };
     }
     private GradientDrawable shape(int fill,int radius) {
@@ -80,14 +85,14 @@ final class MemberChrome {
     private Drawable background(int color,int radius) { return pressed(shape(color,radius)); }
     void style(Button button,boolean primary) {
         button.setBackground(background(primary ? ACCENT : PANEL,14));
-        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setTypeface(host.clubFont("club_bold"));
     }
     void dayStyle(Button button,boolean selected,boolean today) {
         if (selected || !today) { style(button,selected); return; }
         GradientDrawable surface=shape(PANEL,14);
         surface.setStroke(dp(1),ACCENT);
         button.setBackground(pressed(surface));
-        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setTypeface(host.clubFont("club_bold"));
     }
     void style(EditText field) {
         GradientDrawable box=shape(PANEL,12);
@@ -103,7 +108,7 @@ final class MemberChrome {
         label.setText(value);
         label.setTextSize(size);
         label.setTextColor(tint);
-        if (bold) label.setTypeface(Typeface.DEFAULT_BOLD);
+        if (bold || !SCHOOL) label.setTypeface(host.clubFont(bold ? "club_bold" : "club_body"));
         return label;
     }
     private static int labelWidth(String label,TextView view) {
@@ -159,11 +164,12 @@ final class MemberChrome {
     void show(String caption,MemberNavigation nav,Route current,Runnable menu,Runnable back,Consumer<Route> go) {
         clear();
         boolean home=current==Route.HOME;
+        boolean club=current!=null && nav.tabs.contains(Route.MENU);
         LinearLayout bar=row();
-        bar.setPadding(dp(6),dp(6),dp(6),dp(6));
+        bar.setPadding(dp(club && home ? 20 : 6),dp(6),dp(club ? 14 : 6),dp(6));
         bar.setBaselineAligned(false);
         bar.setMinimumHeight(dp(64));
-        bar.addView(home ? tool(R.drawable.member_menu,"Μενού εφαρμογής",menu) :
+        if (!club || !home) bar.addView(home ? tool(R.drawable.member_menu,"Μενού εφαρμογής",menu) :
                 tool(R.drawable.member_back,"Πίσω",back),dp(48),dp(48));
         ImageView mark=new ImageView(host);
         mark.setImageResource(SCHOOL ? R.drawable.member_header : R.drawable.crest);
@@ -172,9 +178,15 @@ final class MemberChrome {
         bar.addView(mark,dp(SCHOOL ? 82 : 38),dp(48));
         String name=SCHOOL ? "PlayerX" : "ΛΕΥΤΕΡΙΑ FC OS";
         mark.setContentDescription(name+" · "+caption);
-        TextView title=text(name,16,PAPER,true);
+        TextView title=text(name,club ? 20 : 16,PAPER,true);
+        if (club) {
+            title.setTypeface(host.clubFont("club_display"));
+            android.text.SpannableString logo=new android.text.SpannableString(name);
+            logo.setSpan(new android.text.style.ForegroundColorSpan(ACCENT),name.length()-2,name.length(),0);
+            title.setText(logo);
+        }
         title.setSingleLine();
-        TextView detail=text(caption,13,ACCENT,true);
+        TextView detail=text(caption,13,club ? MUTED : ACCENT,!club);
         detail.setMaxLines(2);
         detail.setEllipsize(TextUtils.TruncateAt.END);
         TextView below=text(caption,13,ACCENT,true);
@@ -203,20 +215,42 @@ final class MemberChrome {
         brand.addView(detail);
         bar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         Route bell=SCHOOL ? Route.UPDATES : Route.ALERTS;
-        if (current!=null && nav.menu.contains(bell) && current!=bell) {
+        if (current!=null && nav.allowed.contains(bell) && current!=bell) {
             bar.addView(bell(bell,go),dp(48),dp(48));
         }
         if (SCHOOL && home && nav.tabs.contains(Route.AWARDS))
             bar.addView(tool(R.drawable.member_account,Route.ACCOUNT.title,()->go.accept(Route.ACCOUNT)),dp(48),dp(48));
-        if (current!=null && !home)
+        if (club && current!=Route.ACCOUNT) {
+            Button profile=new Button(host);
+            profile.setText(host.accountInitials());
+            profile.setTextColor(PAPER);
+            profile.setTextSize(13);
+            profile.setTypeface(host.clubFont("club_bold"));
+            profile.setPadding(0,0,0,0);
+            profile.setContentDescription(Route.ACCOUNT.title);
+            GradientDrawable ring=shape(0xff111111,24);
+            ring.setStroke(dp(1),0xff626262);
+            profile.setBackground(new InsetDrawable(pressed(ring),dp(3)));
+            profile.setOnClickListener(v -> { if (v.isAttachedToWindow() && v.isShown()) go.accept(Route.ACCOUNT); });
+            bar.addView(profile,dp(48),dp(48));
+        }
+        if (!club && current!=null && !home)
             bar.addView(tool(R.drawable.member_menu,"Μενού εφαρμογής",menu),dp(48),dp(48));
         header.addView(bar,-1,-2);
         header.addView(below,-1,-2);
-        line(header);
+        if (!club) line(header);
         if (current==null) return;
-        line(dock);
+        if (!club) line(dock);
         tabBar=new TabBar(nav,current,go);
-        dock.addView(tabBar,-1,-2);
+        LinearLayout.LayoutParams placement=new LinearLayout.LayoutParams(-1,-2);
+        if (club) {
+            GradientDrawable surface=shape(PANEL,28);
+            surface.setStroke(dp(1),0xff343434);
+            tabBar.setBackground(surface);
+            tabBar.setClipToOutline(true);
+            placement.setMargins(dp(10),dp(5),dp(10),dp(8));
+        }
+        dock.addView(tabBar,placement);
     }
 
     private record TabLayout(java.util.List<Route> routes,Route selected,int viewport,int total,boolean inline) {}
@@ -261,8 +295,8 @@ final class MemberChrome {
                 tab.setAllCaps(false);
                 tab.setText(route.label);
                 tab.setTextColor(color);
-                tab.setTextSize(12);
-                tab.setTypeface(Typeface.DEFAULT_BOLD);
+                tab.setTextSize(routes.contains(Route.MENU) ? 11 : 12);
+                tab.setTypeface(host.clubFont(!active && routes.contains(Route.MENU) ? "club_body" : "club_bold"));
                 tab.setGravity(Gravity.CENTER);
                 tab.setSingleLine(true);
                 tab.setHorizontallyScrolling(false);
@@ -272,7 +306,8 @@ final class MemberChrome {
                 tab.setSelected(active);
                 tab.setContentDescription(route.title);
                 GradientDrawable surface=shape(active ? (SCHOOL ? 0xff10270e : 0xff2b2110) : INK,14);
-                if (active) surface.setStroke(dp(2),ACCENT);
+                if (routes.contains(Route.MENU)) surface=shape(Color.TRANSPARENT,20);
+                else if (active) surface.setStroke(dp(2),ACCENT);
                 tab.setBackground(pressed(surface));
                 tab.setOnClickListener(v -> {
                     if (v.isAttachedToWindow() && v.isShown() && tabBar==this) go.accept(route);
@@ -443,7 +478,7 @@ final class MemberChrome {
         b.setPadding(dp(13),dp(10),dp(11),dp(10));
         b.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,null,null,null);
         b.setCompoundDrawablePadding(dp(10));
-        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTypeface(host.clubFont("club_bold"));
         GradientDrawable surface=shape(PANEL,16);
         surface.setStroke(dp(1),LINE);
         b.setBackground(pressed(surface));
@@ -588,7 +623,7 @@ final class MemberChrome {
         b.setText(task.title);
         b.setTextSize(16);
         b.setTextColor(PAPER);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTypeface(host.clubFont("club_bold"));
         b.setMinHeight(dp(task.target==null ? 68 : 84));
         b.setGravity(Gravity.CENTER);
         GradientDrawable tile=shape(SCHOOL ? 0xff10270e : 0xff2b2110,14);
@@ -797,5 +832,188 @@ final class MemberChrome {
         panel.addView(heading);
         parent.addView(panel,-1,-2);
         return panel;
+    }
+
+    // Photos are decoration. Only scoped page fields label a player or activity.
+    void clubHero(LinearLayout parent,String role,String profile,Runnable change,
+                  String date,String title,Runnable detail) {
+        FrameLayout hero=new FrameLayout(host);
+        ImageView photograph=new ImageView(host);
+        photograph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        photograph.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        photograph.setImageResource(host.clubImage("club_home_"+("parent".equals(role) ? "family" : role)));
+        hero.addView(photograph,-1,-1);
+        for (GradientDrawable fade:new GradientDrawable[]{
+            new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xdb080808,0x77080808,0x08080808}),
+            new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,new int[]{INK,0x36080808,0x00080808})}) {
+            View shade=new View(host);
+            shade.setBackground(fade);
+            hero.addView(shade,-1,-1);
+        }
+        LinearLayout body=column();
+        body.setPadding(dp(20),dp(10),dp(20),dp(8));
+        body.setMinimumHeight(dp("management".equals(role) ? 198 : 224));
+        if (change!=null) {
+            Button pick=new Button(host);
+            pick.setAllCaps(false);
+            pick.setText(profile+"   ⌄");
+            pick.setTextSize(14);
+            pick.setTypeface(host.clubFont("club_bold"));
+            pick.setTextColor(PAPER);
+            pick.setPadding(dp(14),0,dp(14),0);
+            pick.setContentDescription("Επιλογή παιδιού · "+profile);
+            pick.setCompoundDrawablesRelativeWithIntrinsicBounds(glyph(R.drawable.member_account,PAPER),null,null,null);
+            pick.setCompoundDrawablePadding(dp(6));
+            GradientDrawable border=shape(0xc0111111,24);
+            border.setStroke(dp(1),0xff606060);
+            pick.setBackground(pressed(border));
+            pick.setMinHeight(dp(48));
+            pick.setOnClickListener(v->{ if (v.isAttachedToWindow() && v.isShown()) change.run(); });
+            body.addView(pick,-2,-2);
+        }
+        body.addView(new Space(host),new LinearLayout.LayoutParams(-1,dp(26),1));
+        LinearLayout destination=column();
+        destination.setGravity(Gravity.BOTTOM);
+        TextView kicker=text(date.toUpperCase(java.util.Locale.forLanguageTag("el-GR")),13,ACCENT,true);
+        kicker.setLetterSpacing(0.06f);
+        destination.addView(kicker);
+        TextView heading=text(title,"coach".equals(role) ? 35 : 40,PAPER,true);
+        heading.setTypeface(host.clubFont("club_display"));
+        heading.setIncludeFontPadding(false);
+        heading.setPadding(0,dp(6),0,dp(2));
+        heading.setShadowLayer(dp(4),0,dp(1),INK);
+        heading.setAccessibilityHeading(true);
+        destination.addView(heading);
+        if (detail!=null) {
+            destination.setMinimumHeight(dp(48));
+            destination.setContentDescription(date+" · "+title+" · Άνοιγμα δραστηριότητας");
+            destination.setFocusable(true);
+            destination.setOnClickListener(v->{ if (v.isAttachedToWindow() && v.isShown()) detail.run(); });
+            destination.setForeground(pressed(shape(Color.TRANSPARENT,12)));
+        }
+        body.addView(destination,-1,-2);
+        hero.addView(body,-1,-2);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.setMargins(-dp(20),-dp(18),-dp(20),0);
+        parent.addView(hero,p);
+    }
+
+    void timeline(LinearLayout parent,String time,String title,String place,boolean first,Runnable open) {
+        LinearLayout row=row();
+        row.setMinimumHeight(dp(64));
+        row.setPadding(0,dp(9),0,dp(9));
+        TextView clock=text(time.isEmpty() ? "—" : time,23,first ? ACCENT : PAPER,true);
+        clock.setTypeface(host.clubFont("club_display"));
+        clock.setPadding(0,0,dp(12),0);
+        row.addView(clock);
+        LinearLayout body=column();
+        body.addView(text(title,16,PAPER,true));
+        body.addView(text(place,14,MUTED,false));
+        row.addView(body,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView arrow=new ImageView(host);
+        arrow.setImageDrawable(glyph(R.drawable.member_arrow,MUTED));
+        row.addView(arrow,dp(18),dp(18));
+        row.setBackground(background(INK,10));
+        row.setContentDescription(time+" · "+title+" · "+place+" · Δηλώσεις συμμετοχής");
+        row.setFocusable(true);
+        row.setOnClickListener(v->{ if (v.isAttachedToWindow() && v.isShown()) open.run(); });
+        parent.addView(row,-1,-2);
+        line(parent);
+    }
+
+    void replyCounts(LinearLayout parent,int yes,int no,int pending) {
+        LinearLayout bar=row();
+        bar.setPadding(0,dp(8),0,dp(5));
+        String[] names={"Πάω","Δεν πάω","Εκκρεμούν"};
+        int[] counts={yes,no,pending};
+        for (int i=0;i<names.length;i++) {
+            if (i>0) {
+                View divider=new View(host);
+                divider.setBackgroundColor(LINE);
+                bar.addView(divider,dp(1),dp(40));
+            }
+            LinearLayout cell=column();
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            cell.setScreenReaderFocusable(true);
+            TextView value=text(String.valueOf(counts[i]),27,i==0 ? ACCENT : PAPER,true);
+            value.setTypeface(host.clubFont("club_display"));
+            cell.addView(value);
+            cell.addView(text(names[i],13,MUTED,false));
+            bar.addView(cell,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        parent.addView(bar,-1,-2);
+    }
+
+    private TextView clockValue(String raw,int tint) {
+        String value=raw.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?") ? raw.substring(0,5) : raw;
+        TextView clock=text(value,36,tint,true);
+        clock.setTypeface(host.clubFont("club_display"));
+        clock.setIncludeFontPadding(false);
+        return clock;
+    }
+
+    void clubTimes(LinearLayout parent,String arrival,String start) {
+        LinearLayout times=row();
+        if (!arrival.isEmpty()) {
+            LinearLayout early=column();
+            early.setScreenReaderFocusable(true);
+            early.addView(text("Άφιξη",14,MUTED,false));
+            early.addView(clockValue(arrival,PAPER));
+            times.addView(early,new LinearLayout.LayoutParams(0,-2,1));
+            View path=new View(host) {
+                final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    int y=getHeight()/2,x=getWidth()-dp(5);
+                    pen.setStrokeWidth(dp(2));
+                    pen.setColor(0xff888888);
+                    for (int i=dp(3);i<x-dp(6);i+=dp(8)) canvas.drawLine(i,y,i+dp(4),y,pen);
+                    pen.setColor(ACCENT);
+                    canvas.drawLine(x-dp(5),y-dp(5),x,y,pen);
+                    canvas.drawLine(x-dp(5),y+dp(5),x,y,pen);
+                }
+            };
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(16),1);
+            p.topMargin=dp(18);
+            times.addView(path,p);
+        }
+        LinearLayout kickOff=column();
+        kickOff.setScreenReaderFocusable(true);
+        kickOff.setGravity(arrival.isEmpty() ? Gravity.START : Gravity.END);
+        kickOff.addView(text("Έναρξη",14,MUTED,false));
+        kickOff.addView(clockValue(start,ACCENT));
+        times.addView(kickOff,new LinearLayout.LayoutParams(0,-2,1));
+        times.setPadding(0,dp(4),0,dp(10));
+        parent.addView(times,-1,-2);
+        line(parent);
+    }
+
+    void fact(LinearLayout parent,boolean kit,String label,Runnable open) {
+        Button item=shortcut(kit ? Route.KIT : Route.TODAY,label,open);
+        item.setBackground(background(INK,8));
+        item.setTextSize(15);
+        item.setPadding(0,dp(8),0,dp(8));
+        item.setMinHeight(dp(48));
+        item.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                glyph(kit ? R.drawable.member_shirt : R.drawable.member_place,ACCENT),null,
+                glyph(R.drawable.member_arrow,MUTED),null);
+        parent.addView(item,-1,-2);
+        line(parent);
+    }
+
+    Button quick(Route icon,String name,boolean primary,Runnable action) {
+        Button tile=new Button(host);
+        tile.setAllCaps(false);
+        tile.setText(name);
+        tile.setTextSize(13);
+        tile.setTextColor(primary ? INK : PAPER);
+        tile.setGravity(Gravity.CENTER);
+        tile.setMinWidth(0);
+        tile.setMinimumWidth(0);
+        tile.setMinHeight(dp(66));
+        tile.setCompoundDrawablesRelativeWithIntrinsicBounds(null,glyph(icon(icon),primary ? INK : ACCENT),null,null);
+        tile.setCompoundDrawablePadding(dp(5));
+        tile.setOnClickListener(v -> { if (v.isAttachedToWindow() && v.isShown()) action.run(); });
+        style(tile,primary);
+        return tile;
     }
 }

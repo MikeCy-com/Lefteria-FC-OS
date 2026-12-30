@@ -58,12 +58,24 @@ final class ClubDayChecks {
         var fresh=new LinkedHashMap<>(before);
         fresh.put("responses",List.of(row("status","going")));
         expect(ClubDay.sameActivity(before,fresh));
+        expect(ClubDay.sameReplyTarget(before,fresh,"p","p","maybe","maybe"));
+        expect(!ClubDay.sameReplyTarget(before,fresh,"p","sibling",null,null));
+        expect(!ClubDay.sameReplyTarget(before,fresh,"p","p","maybe","going"));
+        var untimed=new LinkedHashMap<>(before);
+        untimed.put("start_time",null);
+        expect(!ClubDay.sameActivity(untimed,untimed));
+        expect(ClubDay.sameReplyTarget(untimed,untimed,"p","p",null,null));
+        var cancelled=new LinkedHashMap<>(before);
+        cancelled.put("status","cancelled");
+        expect(!ClubDay.sameReplyTarget(before,cancelled,"p","p",null,null));
         for (String key:before.keySet()) {
             var changed=new LinkedHashMap<>(fresh);
             changed.put(key,key.equals("is_cancelled") ? true : "different");
             expect(!ClubDay.sameActivity(before,changed));
+            expect(!ClubDay.sameReplyTarget(before,changed,"p","p",null,null));
             changed.remove(key);
             expect(!ClubDay.sameActivity(before,changed));
+            expect(!ClubDay.sameReplyTarget(before,changed,"p","p",null,null));
         }
     }
 

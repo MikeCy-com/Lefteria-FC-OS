@@ -54,6 +54,24 @@ targets:
         buildPhase: resources
       - path: ../club-assets/drawable-nodpi/footvers.png
         buildPhase: resources
+      - path: ../club-assets/drawable-nodpi/club_home_coach.jpg
+        buildPhase: resources
+      - path: ../club-assets/drawable-nodpi/club_home_family.jpg
+        buildPhase: resources
+      - path: ../club-assets/drawable-nodpi/club_home_management.jpg
+        buildPhase: resources
+      - path: ../club-assets/drawable-nodpi/club_home_player.jpg
+        buildPhase: resources
+      - path: ../club-assets/drawable-nodpi/club_kit.jpg
+        buildPhase: resources
+      - path: ../club-assets/font/club_body.ttf
+        buildPhase: resources
+      - path: ../club-assets/font/club_bold.ttf
+        buildPhase: resources
+      - path: ../club-assets/font/club_display.ttf
+        buildPhase: resources
+      - path: ../club-assets/raw/club_font_license.txt
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cy.lefteria.os

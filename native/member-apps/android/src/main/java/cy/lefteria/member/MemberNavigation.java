@@ -89,6 +89,8 @@ final class MemberNavigation {
         PROGRESS("Πρόοδος","Η πρόοδός μου"), AWARDS("Βραβεία","Τα βραβεία μου"),
         PRACTICE("Γήπεδο","Διάβασε το παιχνίδι"), CLASSES("Τάξεις","Οι τάξεις μου"),
         LESSON("Μάθημα","Επόμενο μάθημα"), UPDATES("Νέα","Ενημερώσεις συνδρομής"),
+        CHILDREN("Παιδιά"), TEAM("Ομάδα"), PLAYERS("Παίκτες"), OVERSIGHT("Εποπτεία"),
+        MESSAGES("Μηνύματα"), MENU("Μενού"), KIT("Στολή","Επίσημη εμφάνιση"),
         ACCOUNT("Προφίλ","Ο λογαριασμός μου");
 
         final String label, title;
@@ -109,6 +111,13 @@ final class MemberNavigation {
         boolean matches(String query) {
             String aliases=switch (this) {
                 case HOME -> "home";
+                case CHILDREN -> "children family";
+                case TEAM -> "team";
+                case PLAYERS -> "players";
+                case OVERSIGHT -> "oversight management διοίκηση";
+                case MESSAGES -> "chat messages";
+                case MENU -> "menu";
+                case KIT -> "kit shirt";
                 case TODAY -> "today ημερήσιο";
                 case CALENDAR -> "calendar schedule αγώνες αγώνας προπόνηση προπονήσεις ημερολόγιο";
                 case NEWS -> "news announcements";
@@ -229,7 +238,7 @@ final class MemberNavigation {
         return new Dock(inline,widths,total);
     }
 
-    final List<Route> tabs, menu;
+    final List<Route> tabs, menu, allowed;
     final List<Quick> shortcuts;
     private MemberNavigation(List<Route> tabs, List<Route> menu,String role) {
         List<Quick> actions=new ArrayList<>();
@@ -240,7 +249,10 @@ final class MemberNavigation {
         }
         shortcuts=Collections.unmodifiableList(actions);
         this.tabs=Collections.unmodifiableList(tabs);
-        this.menu=Collections.unmodifiableList(menu);
+        allowed=Collections.unmodifiableList(menu);
+        // Keep Home and header actions addressable without listing them twice in the drawer.
+        this.menu=tabs.contains(Route.MENU)
+                ? Collections.unmodifiableList(Arrays.asList(Route.TODAY,Route.KIT)) : allowed;
     }
     static MemberNavigation forMember(boolean school, String role, boolean agendaReady,
                                        boolean active, boolean hasCode) {
@@ -256,22 +268,25 @@ final class MemberNavigation {
         } else if (agendaReady) {
             tabs.add(Route.CALENDAR);
             tabs.add(switch (role) {
-                case "parent" -> Route.FINANCE;
-                case "coach" -> Route.REPORT;
-                case "player" -> Route.PLAYER_X;
-                default -> Route.TODAY;
+                case "parent" -> Route.CHILDREN;
+                case "coach" -> Route.PLAYERS;
+                case "player" -> Route.TEAM;
+                default -> Route.OVERSIGHT;
             });
-            tabs.add(Route.NEWS);
+            Collections.addAll(tabs,Route.MESSAGES,Route.MENU);
         }
         menu.addAll(tabs);
         if (!school && agendaReady) {
-            if (!menu.contains(Route.TODAY)) menu.add(1,Route.TODAY);
-            menu.add(Route.ALERTS);
-            if ("parent".equals(role)) menu.add(Route.PARENTS);
+            Collections.addAll(menu,Route.TODAY,Route.ALERTS,Route.NEWS,Route.KIT);
+            switch (role) {
+                case "parent" -> Collections.addAll(menu,Route.FINANCE,Route.PARENTS);
+                case "coach" -> menu.add(Route.REPORT);
+                case "player" -> menu.add(Route.PLAYER_X);
+            }
         }
         if (school && "fan".equals(role) && hasCode && !menu.contains(Route.UPDATES)) menu.add(Route.UPDATES);
         if (tabs.contains(Route.JOURNEY)) menu.add("player".equals(role) ? Route.CLASSES : Route.LESSON);
-        else tabs.add(Route.ACCOUNT);
+        else if (!tabs.contains(Route.MENU)) tabs.add(Route.ACCOUNT);
         menu.add(Route.ACCOUNT);
         return new MemberNavigation(tabs,menu,role);
     }

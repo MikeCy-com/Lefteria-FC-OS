@@ -140,7 +140,7 @@ enum ClubDay {
         if replies.isEmpty { return .pending }
         guard replies.count == 1, let row = replies.first, row["player_id"] as? String == selected else { return nil }
         if row["status"] is NSNull { return .pending }
-        return (row["status"] as? String).flatMap(ClubAgenda.Answer.init(rawValue:))
+        return (row["status"] as? String).flatMap(ClubAgenda.Answer.read)
     }
 
     /// Rebuild the detail from a fresh, authorized month. Never act on the Home snapshot

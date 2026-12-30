@@ -34,15 +34,15 @@ The signed-in apps keep the header and bottom tabs in reach while the content sc
 The menu places frequently used tasks above the sections. Search locally with terms such as **αποδειξεις**, **unread**, **χαφ** or **striker**. The result list includes only available tasks. Clear the query to restore the full menu. Closing the menu leaves the current screen in place. Pressing the keyboard action never opens a result.
 
 - **Χωρίς απάντηση** opens the current month's calendar for a parent or player with the reply filter on. **Αδιάβαστες** opens the first page of the authorized inbox. Both filters apply to the visible page and stay on when loading more. Replies and read acknowledgements still require a separate explicit tap.
-- **Οφειλές έως σήμερα** and **Αποδείξεις** load the selected child's verified Academy records. Changing filters within the charges tab, retrying or reloading does not start a PDF export or a payment.
+- **Οφειλές έως σήμερα** and **Αποδείξεις** load the selected child's verified Academy records. Changing filters within charges, retrying or reloading does not start a PDF export or a payment.
 - In PlayerX, **Εξάσκηση ανά θέση** opens a position's current list after verifying the latest guide. External learners get a new subscription check. Back returns to the position list. No answer is submitted.
 
 | App and role | Main action | Additional routes |
 | --- | --- | --- |
-| Club OS, parent | Πρόγραμμα ημέρας | Πρόγραμμα, Χρεώσεις, Νέα and Μαθήματα για γονείς |
-| Club OS, coach | Πρόγραμμα ημέρας | Team calendar, match attendance and Παρουσίες |
-| Club OS, player | Πρόγραμμα ημέρας | Personal calendar, PlayerX handoff and Νέα |
-| Club OS, management | Choose or filter organization when available | Calendar, Σήμερα, Νέα and notifications after scope resolution |
+| Club OS, parent | Παιδιά, child selector and two attendance choices | Χρεώσεις, Ανακοινώσεις, Μαθήματα |
+| Club OS, coach | Παίκτες, participation and match or training details | Αποστολή when available or Σήμερα, Ανακοινώσεις, Παρουσίες |
+| Club OS, player | Ομάδα, personal schedule counts and two attendance choices | PlayerX, Ανακοινώσεις, Στόχοι or Στολή |
+| Club OS, management | Εποπτεία and the combined or selected organization | Χρεώσεις, Ανακοινώσεις, Τμήματα |
 | PlayerX, club player | Next personal task and award | Four positions, progress, collection, and separate Ακαδημία and Πρώτη ομάδα classes |
 | PlayerX, external learner | Current subscription | Practice, journey and the next lesson for active subscriptions. Account notices require a valid school code. |
 
@@ -78,13 +78,19 @@ This inventory follows the dispatchers in Android's `MemberActivity` and `Learni
 
 Home shows the earliest confirmed future start in the first visible page of the current Cyprus month. It skips cancelled or finished activities, missing times and ambiguous local times. On a partial page, the first-page label applies to both the activity preview and reply count. Use **Πρόγραμμα** and **Συνέχεια** to check additional pages even if the current filter has no matches.
 
-**Επόμενη** reads the calendar again and jumps to the same activity if it is still next. **Χωρίς απάντηση** opens the current month's unanswered activities. Both shortcuts check the selected player before displaying any result. Only a parent sends a child selector. **Αλλαγή** switches to another listed child on page one and keeps **Σήμερα** or the reply filter. A date picked from the strip resets when the child changes. Opening any of these views is read-only. Choose **Πάω**, **Δεν πάω** or **Ίσως** on the activity to submit a response.
+For a parent or player, the next eligible activity offers two responses above the three compact Home shortcuts. The app checks the same child, activity and current answer again before posting **going** or **not_going**. If the event changed or another person changed the answer, check the fresh calendar before replying. A legacy **maybe** is treated as awaiting a definite reply and is never resubmitted. Opening the detail or changing the child sends no reply.
+
+The dock holds **Αρχική**, **Πρόγραμμα**, the role tab, **Μηνύματα** and **Μενού** once a workspace is available. Charges and announcements are Home actions, outside the dock and task list. **Χωρίς απάντηση** opens the current month's unanswered activities. Only a parent sends a child selector. **Αλλαγή** switches to another listed child on page one and keeps **Σήμερα** or the reply filter. A date picked from the strip resets when the child changes.
+
+**Μηνύματα** uses the signed-in member's group directory, shared conversations and eligible player channels. Checks cover organization filters, parent limits, channel and room mismatches, deleted content and page boundaries. Messages and drafts stay in the current screen. On staging, test switching the management filter and leaving the app during a read or a send.
+
+**Εποπτεία** uses the current management scope. The office links, including **Πλήρης διαχείριση**, open the configured club admin site after confirmation. The browser uses its own sign-in and administrator permissions. No native credentials, member identifiers or organization selectors are appended. Verify full club access with a management account assigned to both organizations and repeat with a single-organization account.
 
 Swipe the date strip and tap a day to see the activities on that Cyprus date. Counts include activities spanning the date and apply to the visible page only. An asterisk marks dates with cancellations. **Όλος ο μήνας** clears the date. **Σήμερα** follows the current Cyprus date on refresh. A date picked from the strip stays fixed when paging, refreshing, replying or returning from a staff detail. Switching to another month, changing the child or leaving the calendar clears it.
 
 Use **Είδος δραστηριότητας** to narrow the page to training, matches or events. Search the visible card text by activity, venue, time or cancellation without matching Greek accents. Search only reads the authorized page. Paging retains the filter. Changing month or child clears the query and type. For coaches opening **Παρουσίες** from the calendar button, tab or menu, **Πίσω στην επιλογή μου** reloads the original page, date and filters even after changing the report month or retrying. **Πρόγραμμα μήνα** opens the report month instead. When a coach opens attendance from a future calendar month via the tab or menu, the report starts at the current month and Back still restores the future selection.
 
-Parents can select a child from **Αρχική**, **Πρόγραμμα** or **Χρεώσεις**. Only a confirmed choice follows them across these tabs and **Σήμερα**. Each calendar read checks the player and organization. The charges tab checks Academy membership again. If the selected child is absent or belongs to the first team, no family totals are shown. Pick another child from Home or explicitly choose **Όλα τα παιδιά της Ακαδημίας**. On a failed Home read, **Ανανέωση προγράμματος** retries with the same child. Only **Επιλογή από την αρχή** clears that choice. A role change, sign-out or session refresh clears the choice.
+Parents can select a child from **Αρχική**, **Πρόγραμμα** or **Χρεώσεις**. Only a confirmed choice follows them across these views and **Σήμερα**. Each calendar read checks the player and organization. The charges screen checks Academy membership again. If the selected child is absent or belongs to the first team, no family totals are shown. Pick another child from Home or explicitly choose **Όλα τα παιδιά της Ακαδημίας**. On a failed Home read, **Ανανέωση προγράμματος** retries with the same child. Only **Επιλογή από την αρχή** clears that choice. A role change, sign-out or session refresh clears the choice.
 
 On both devices, check a changed activity during a read, a parent with multiple children, switching role with the picker open, a narrowed management view, the Cyprus midnight boundary and a partially filled final page. Check scrolling to the matching card, returning to the top, changing month and large text wrapping for each response.
 

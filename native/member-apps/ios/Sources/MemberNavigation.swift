@@ -73,12 +73,19 @@ struct MemberNavigation {
     }
 
     enum Route: CaseIterable, Hashable {
+        case children, team, players, oversight, messages, more
         case home, today, calendar, news, alerts, finance, report, parents, playerX
         case journey, practice, classes, lesson, updates, account, progress, awards
 
         var label: String {
             switch self {
             case .home: return "Αρχική"
+            case .children: return "Παιδιά"
+            case .team: return "Ομάδα"
+            case .players: return "Παίκτες"
+            case .oversight: return "Εποπτεία"
+            case .messages: return "Μηνύματα"
+            case .more: return "Μενού"
             case .today: return "Σήμερα"
             case .calendar: return "Πρόγραμμα"
             case .news, .updates: return "Νέα"
@@ -130,6 +137,12 @@ struct MemberNavigation {
         var symbol: String {
             switch self {
             case .home: return "house"
+            case .children: return "person.2"
+            case .team: return "tshirt"
+            case .players: return "person.2"
+            case .oversight: return "chart.bar"
+            case .messages: return "bubble.left.and.bubble.right"
+            case .more: return "square.grid.2x2"
             case .today: return "calendar.badge.clock"
             case .calendar: return "calendar"
             case .news: return "newspaper"
@@ -149,6 +162,12 @@ struct MemberNavigation {
         private var aliases: String {
             switch self {
             case .home: return "home"
+            case .children: return "family children παιδιά"
+            case .team: return "team ομάδα"
+            case .players: return "players roster παίκτες"
+            case .oversight: return "oversight διοίκηση εποπτεία"
+            case .messages: return "messages chat συνομιλίες"
+            case .more: return "menu μενού"
             case .today: return "today ημερήσιο"
             case .calendar: return "calendar schedule αγώνες αγώνας προπόνηση προπονήσεις ημερολόγιο"
             case .news: return "news announcements"
@@ -249,6 +268,12 @@ struct MemberNavigation {
     private(set) var shortcuts = [Quick]()
     private(set) var tabs = [Route]()
     private(set) var menu = [Route]()
+    var roleTab: Route? { tabs.contains(.more) ? tabs[2] : nil }
+    // A home shortcut may open a route without also listing it in the bottom sheet.
+    var visibleMenu: [Route] {
+        guard roleTab != nil else { return menu }
+        return menu.filter { !tabs.contains($0) && ![.news,.finance,.parents,.report,.playerX,.alerts].contains($0) }
+    }
     init(school: Bool, role: String, agendaReady: Bool, active: Bool, hasCode: Bool) {
         let roles = school ? ["player","fan"] : ["parent","player","coach","management"]
         guard roles.contains(role) else { return }
@@ -260,22 +285,23 @@ struct MemberNavigation {
         } else if agendaReady {
             let task: Route
             switch role {
-            case "parent": task = .finance
-            case "coach": task = .report
-            case "player": task = .playerX
-            default: task = .today
+            case "parent": task = .children
+            case "coach": task = .players
+            case "player": task = .team
+            default: task = .oversight
             }
-            tabs += [.calendar,task,.news]
+            tabs += [.calendar,task,.messages,.more]
         }
         menu = tabs
         if !school && agendaReady {
-            if !menu.contains(.today) { menu.insert(.today,at:1) }
-            menu.append(.alerts)
-            if role == "parent" { menu.append(.parents) }
+            menu += [.today,.news,.alerts]
+            if role == "parent" { menu += [.finance,.parents] }
+            if role == "coach" { menu.append(.report) }
+            if role == "player" { menu.append(.playerX) }
         }
         if school && role == "fan" && hasCode && !menu.contains(.updates) { menu.append(.updates) }
         if tabs.contains(.journey) { menu.append(role == "player" ? .classes : .lesson) }
-        else { tabs.append(.account) }
+        else if school || !agendaReady { tabs.append(.account) }
         menu.append(.account)
         if menu.contains(.calendar) && ["parent","player"].contains(role) { shortcuts.append(.pending) }
         if menu.contains(.alerts) { shortcuts.append(.unread) }

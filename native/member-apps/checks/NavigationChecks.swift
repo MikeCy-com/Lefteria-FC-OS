@@ -135,7 +135,11 @@ struct NavigationChecks {
         precondition(Position(rawValue:"unknown") == nil && Position(rawValue:"forward") == .forward)
         for role in ["parent","player","coach","management"] {
             let n = MemberNavigation(school:false,role:role,agendaReady:true,active:true,hasCode:true)
-            precondition(n.tabs.count == 5 && n.tabs.first == .home && n.tabs.last == .account)
+            let sections: [String:MemberNavigation.Route] = ["parent":.children,"player":.team,"coach":.players,"management":.oversight]
+            precondition(n.tabs == [.home,.calendar,sections[role]!, .messages,.more])
+            precondition(n.roleTab == sections[role] && n.visibleMenu == [.today,.account])
+            precondition(Set(n.visibleMenu).isDisjoint(with:n.tabs))
+            precondition(!n.visibleMenu.contains(.news) && !n.visibleMenu.contains(.finance))
             precondition(Set(n.tabs + [.news,.calendar,.today,.alerts]).isSubset(of:n.menu))
             precondition(Set(n.menu).count == n.menu.count)
             precondition(n.menu.contains(.finance) == (role == "parent") && n.menu.contains(.parents) == (role == "parent"))

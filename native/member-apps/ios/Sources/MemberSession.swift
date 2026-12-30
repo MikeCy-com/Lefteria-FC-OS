@@ -11,6 +11,8 @@ final class MemberSession: ObservableObject {
         #if PLAYER_X
         case reading(ReadingPage)
         case progress, awards, learned, checkingUnit, checkingLesson
+        #else
+        case directory, kit
         #endif
     }
     static let clubRoles = ["player":"Παίκτης", "parent":"Γονέας", "coach":"Προπονητής", "management":"Διοίκηση"]
@@ -102,17 +104,12 @@ final class MemberSession: ObservableObject {
         let pending: Int
         let next: Record?
         let expires: Date
-        var replyLabel: String? {
-            guard let next, !selected.isEmpty, let replies = next.values["responses"] as? [Payload],
-                  replies.count == 1, replies[0]["player_id"] as? String == selected else { return nil }
-            switch replies[0]["status"] as? String {
-            case "going": return "Πάω"
-            case "not_going": return "Δεν πάω"
-            case "maybe": return "Ίσως"
-            default: return nil
-            }
-        }
+        let items: [Record]
+        let partial: Bool
+        let owner: String
     }
+    @Published private(set) var homePanel = false
+    @Published private(set) var homeCounts: [ClubAgenda.Answer:Int]?
     enum AgendaLink { case today, pending, next }
     @Published private(set) var homeAgenda: HomeAgenda?
     @Published private(set) var homeReadFailed = false
@@ -328,6 +325,7 @@ final class MemberSession: ObservableObject {
         homeUnread = 0
         dailySummary = ""
         homeAgenda = nil
+        homeCounts = nil
         homeReadFailed = false
         calendarFocus = nil
         verifyingReply = nil
@@ -369,6 +367,7 @@ final class MemberSession: ObservableObject {
         result = page
         calendarDays = view == .calendar ? ClubDay.days(page["month"],items:visibleRows("items")) : []
         warning = ""
+        homePanel = false
         screen = view
         quiz = nil
         quizSource = nil
@@ -610,7 +609,11 @@ final class MemberSession: ObservableObject {
         guard hasHeader, receiptData == nil, schoolReview == nil, matchTarget == nil,
               activeReplies == nil, alertDetail == nil, answers.isEmpty else { return nil }
         switch screen {
-        case .home,.subscription: return .home
+        case .home: return homePanel ? navigation.roleTab : .home
+        case .subscription: return .home
+        #if !PLAYER_X
+        case .directory: return .messages
+        #endif
         case .account: return .account
         case .calendar: return dayOnly ? .today : .calendar
         case .alerts: return .alerts
@@ -686,6 +689,18 @@ final class MemberSession: ObservableObject {
         }
         switch destination {
         case .home: home()
+        case .children,.team,.players,.oversight:
+            guard destination == navigation.roleTab else { return }
+            if screen != .home { home() }
+            homePanel = true
+            menuPage += 1
+        case .messages:
+            #if !PLAYER_X
+            show(.directory)
+            #else
+            return
+            #endif
+        case .more: return  // Presentation belongs to the dock.
         case .account: show(.account)
         case .calendar,.today:
             calendar(ClubAgenda.current(),role == "parent" ? familyChoice?.id ?? "" : "",today:destination == .today)
@@ -780,6 +795,7 @@ final class MemberSession: ObservableObject {
         badgeTask?.cancel()
         homeUnread = 0
         homeAgenda = nil
+        homeCounts = nil
         homeReadFailed = false
         dailySummary = "Έλεγχος προγράμματος…"
         let preference = role == "parent" ? familyChoice : nil
@@ -841,8 +857,16 @@ final class MemberSession: ObservableObject {
                 let goalTarget = ClubDay.GoalTarget(page,role:viewer,actor:actor)
                 homeAgenda = HomeAgenda(day:day,selected:page["selected_player_id"],family:family,
                                         goalTarget:goalTarget,sequence:sequence,pending:pending.count,
-                                        next:upcoming?.item,expires:min(midnight,upcoming?.start ?? midnight))
+                                        next:upcoming?.item,expires:min(midnight,upcoming?.start ?? midnight),
+                                        items:visible,partial:partial,owner:page["organization_id"])
                 dailySummary = lines.joined(separator:"\n")
+                // Only publish complete counts, from the exact event in this workspace.
+                if viewer == "coach", let item = upcoming?.item, let target = responseTarget(item),
+                   let data = try? await transport.send(target.path,"GET",nil,token),
+                   current(), !Task.isCancelled, homeAgenda?.sequence == sequence,
+                   let replies = ClubAgenda.Replies(data,target:target), replies.next == nil {
+                    homeCounts = replies.names.mapValues { $0.count }
+                }
             } catch {
                 if current() && !Task.isCancelled {
                     homeReadFailed = true
@@ -863,6 +887,71 @@ final class MemberSession: ObservableObject {
             try then(data)
         }
     }
+
+    #if !PLAYER_X
+    func openKit() {
+        guard screen == .home, canNavigate, agendaReady, ["player","parent"].contains(role) else { return }
+        show(.kit)
+    }
+
+    func roster(sequence: Int,team: Record? = nil,then: @escaping ([Record]) -> Void) {
+        guard screen == .home, homePanel, let card = homeAgenda, card.sequence == sequence,
+              role == "coach" || role == "player", canNavigate else { return }
+        let coach = role == "coach"
+        var path = coach ? "/api/mobile/coach/feedback/targets" : "/api/mobile/player/teams"
+        if let team {
+            let id = team["id"], kind = team["kind"]
+            guard !coach, ["team","academy_group"].contains(kind), !id.isEmpty, id.utf16.count <= 128,
+                  id != ".", !id.contains(".."), !id.contains("/"), !id.contains("\\"),
+                  let segment = id.addingPercentEncoding(withAllowedCharacters:.alphanumerics) else { return }
+            path += "/"+kind+"/"+segment
+        }
+        clubRequest(path) { [self] data in
+            guard screen == .home, homePanel, homeAgenda?.sequence == sequence else { return }
+            if !coach {
+                guard !card.selected.isEmpty, data["identity_id"] == identity,
+                      data["player_id"] == card.selected, data["organization_id"] == card.owner,
+                      ClubAgenda.owners[card.owner] != nil else { throw ApiError.changed }
+                if let team {
+                    guard let returned = data.nested("team"), returned["kind"] == team["kind"],
+                          returned["id"] == team["id"] else { throw ApiError.changed }
+                }
+            }
+            let key = coach ? "items" : team == nil ? "teams" : "roster"
+            guard let records = data.values[key] as? [Payload], records.count <= 5000 else { throw ApiError.invalid }
+            let rows = records.map(Record.init)
+            guard rows.allSatisfy({ row in
+                !row["id"].isEmpty && !row["name"].isEmpty &&
+                (coach ? ClubAgenda.owners[row["organization_id"]] != nil :
+                    team != nil || ["team","academy_group"].contains(row["kind"]))
+            }) else { throw ApiError.invalid }
+            then(rows)
+        }
+    }
+
+    var directoryIdentity: String? {
+        guard screen == .directory, agendaReady, signedIn, !identity.isEmpty, !revisit else { return nil }
+        let scopes = organization?.options.sorted().joined(separator:",") ?? ""
+        let parts: [String] = [identity,role,organization?.owner ?? "",scopes,organizationFilter ?? "",String(menuPage)]
+        return parts.joined(separator:"|")
+    }
+
+    func directoryOwner(_ owner: String) -> Bool {
+        guard directoryIdentity != nil, ClubAgenda.owners[owner] != nil else { return false }
+        return role != "management" || (organization?.allows(owner) == true &&
+            (organizationFilter == nil || organizationFilter == owner))
+    }
+
+    func directoryRequest(_ path: String, body: Payload? = nil, then: @escaping (Record) throws -> Void) {
+        let root = "/api/mobile/chat/groups"
+        guard let actor = directoryIdentity, path == root || path.hasPrefix(root+"/"),
+              !path.contains(".."), !path.contains("#") else { return }
+        clubRequest(path,body == nil ? "GET" : "POST",body) { [self] data in
+            guard directoryIdentity == actor else { return }
+            try then(data)
+        }
+    }
+    #endif
 
     func reviewSchoolUpdates() {
         guard screen == .schoolNotices, external, signedIn, !busy, !revisit,
@@ -1212,7 +1301,8 @@ final class MemberSession: ObservableObject {
     }
 
     /// Re-read the current page. Never open the row or send a reply from a Home snapshot.
-    func openAgenda(_ link: AgendaLink,sequence: Int) {
+    enum NextAction { case details, reply(String), squad, players }
+    func openAgenda(_ link: AgendaLink,sequence: Int,action: NextAction = .details) {
         guard screen == .home, canNavigate, agendaReady, let card = homeAgenda, card.sequence == sequence,
               navigation.menu.contains(link == .today ? .today : .calendar) else { return }
         guard card.day == ClubDay.today() else { glance(); return }
@@ -1233,6 +1323,22 @@ final class MemberSession: ObservableObject {
             pendingOnly = link == .pending
             if link == .next, let wanted = card.next {
                 focusActivity(wanted)
+                guard let focus = calendarFocus else { return }
+                switch action {
+                case .details: break
+                case .reply(let status):
+                    // A concurrent edit must be shown before it can be overwritten.
+                    guard ClubAgenda.Answer.writable(status),
+                          let prior = ClubDay.ownReply(wanted,selected:card.selected),
+                          prior.rawValue != status, prior == ClubDay.ownReply(focus.item,selected:card.selected),
+                          ClubAgenda.canReply(focus.item,role:role,selected:card.selected)
+                    else { warning = "Η συμμετοχή άλλαξε. Έλεγξε τη νέα απάντηση."; return }
+                    reply(focus.item,status,revision:agendaRevision)
+                case .squad:
+                    if let target = responseTarget(focus.item), ClubMatch.path(target) != nil { openMatch(target) }
+                case .players:
+                    if let target = responseTarget(focus.item) { responses(target) }
+                }
             }
         }
     }
@@ -1411,7 +1517,7 @@ final class MemberSession: ObservableObject {
     func reply(_ item: Record, _ status: String, revision: Int? = nil) {
         let selected = result["selected_player_id"]
         guard screen == .calendar, canNavigate, agendaReady, revision == nil || revision == agendaRevision,
-              verifyingReply == nil, ["going","not_going","maybe"].contains(status),
+              verifyingReply == nil, ClubAgenda.Answer.writable(status),
               let existing = ClubDay.ownReply(item,selected:selected), existing.rawValue != status,
               ClubAgenda.canReply(item,role: role,selected: selected),
               calendarItems.contains(where: {

@@ -70,7 +70,15 @@ final class ClubAgendaChecks {
             expect(outstanding(role,"p",false,"match","2027-01-01",null,midnight)==member(role));
             expect(!outstanding(role,"p",true,"match","2027-01-02",null,midnight));
             expect(!outstanding(role,"p",false,"training","2026-12-31",null,midnight));
-            expect(!outstanding(role,"p",false,"training","2027-01-01","maybe",midnight));
+            expect(outstanding(role,"p",false,"training","2027-01-01","maybe",midnight)==member(role));
+            expect(CHOICES.equals(List.of("going","not_going")));
+            for (String value:CHOICES) {
+                expect(maySubmit(role,"p",false,"training","maybe",value)==member(role));
+                expect(!maySubmit(role,"p",false,"training",value,value));
+                expect(!maySubmit(role,"p",false,"training","invalid",value));
+                expect(!maySubmit(role,"p",false,"training",value,"maybe"));
+                expect(!maySubmit(role,"p",true,"training",null,value));
+            }
             expect((responsePath(role,both,null,TEAM,"match","x",false,0)!=null)==!member(role));
         }
         expect(outstanding("parent","p",false,"event","2027-01-02","no_response",midnight));
@@ -90,7 +98,7 @@ final class ClubAgendaChecks {
         page.add("c","C",6,"","maybe");
         page.add("d","D",7,"","not_going");
         page.add("e","E",8,"","no_response");
-        expect(page.next==-1 && page.names.get(Answer.PENDING).equals(List.of("A","E")));
+        expect(page.next==-1 && page.names.get(Answer.PENDING).equals(List.of("A","C","E")));
         expect(page.names.get(Answer.GOING).equals(List.of("B")));
         reject(()->page.add("a","Duplicate",2,"",null));
         reject(()->page.add("f","F",1,"","present"));
