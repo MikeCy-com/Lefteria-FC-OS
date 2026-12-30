@@ -29,6 +29,17 @@ final class DiscoveryPolicy {
         return Normalizer.normalize(input, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace('ς', 'σ');
     }
 
+    // Local matching only. Always open the original, fully validated hashtag.
+    static boolean matchesTopic(String topic, String query) {
+        if (query == null || query.trim().isEmpty() || query.trim().equals("#")) return true;
+        String key = tag(query);
+        return key != null && displayKey(topic).contains(displayKey(key));
+    }
+
+    private static String displayKey(String value) {
+        return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+    }
+
     static List<String> tags(Object[] values, int limit) throws IOException {
         if (values.length > limit) throw new IOException();
         List<String> result = new ArrayList<>();

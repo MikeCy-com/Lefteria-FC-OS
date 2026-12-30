@@ -22,10 +22,13 @@ struct ReadingView: View {
         case .scan(let item,let index): observe(item,index)
         case .decide(let item):
             let lesson = item.lesson
-            heading(lesson.title)
+            stage(lesson,"Απόφαση",index:lesson.scan.count + 1)
             Text(lesson.scene)
             PitchExplorer(lesson:lesson,guide:nil).id("\(lesson.topic)-\(lesson.revision)-decision")
             ReadingChoices(lesson:lesson) { model.submitReading($0) }
+            if let previous = step.previousObservation {
+                action("Τελευταίο σημείο") { model.readingStep(previous) }
+            }
             action("Παρατήρηση από την αρχή") { model.readingStep(.scan(item,0)) }
             descriptions(lesson)
             action("Ο οδηγός μου") { model.readingStep(.tutor(item)) }
@@ -137,20 +140,28 @@ struct ReadingView: View {
     }
 
     @ViewBuilder private func tutor(_ item: ReadingGuide.Step) -> some View {
-        heading(item.lesson.title)
-        Text("Ο οδηγός μου").font(.headline).foregroundStyle(green)
+        stage(item.lesson,"Ο οδηγός μου",index:0)
         if let correct = item.lesson.lastCorrect, let reminder = item.lesson.reminder {
             Text((correct ? "Στην τελευταία φάση επέλεξες σωστά. " :
                     "Στην τελευταία προσπάθεια δυσκολεύτηκες. ") + reminder)
         } else { Text(item.lesson.objective) }
-        Text("Γιατί αυτή η φάση;").font(.headline)
-        Text(item.tip.reason)
         action("Παρατήρηση στο γήπεδο",true) { model.readingStep(.scan(item,0)) }
         action("Ανάλυση δικού μου βίντεο") { model.readingStep(.video(item)) }
+        conversation("Γιατί αυτή η φάση;",item.tip.reason)
         conversation("Τι να προσέξω;",item.tip.observe)
         conversation("Τι να σκεφτώ πριν αποφασίσω;",item.tip.question)
         conversation("Τι δοκιμάζω στον αγώνα;",item.tip.challenge)
         action("Επιστροφή στη διαδρομή") { model.readingList(item.position) }
+    }
+
+    private func stage(_ lesson: ReadingLesson,_ title: String,index: Int) -> some View {
+        let total = lesson.scan.count + 3
+        return VStack(alignment:.leading,spacing:8) {
+            Text(lesson.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Text(title+" · "+lesson.position).font(.headline).foregroundStyle(green)
+            ProgressView(value:Double(index+1),total:Double(total)).tint(green)
+                .accessibilityLabel("Πορεία εξάσκησης").accessibilityValue("Βήμα \(index+1) από \(total)")
+        }
     }
 
     private func conversation(_ prompt: String,_ guidance: String) -> some View {
@@ -167,39 +178,45 @@ struct ReadingView: View {
         Button(action:perform) { Text(label) }.buttonStyle(MemberButton(primary:main))
     }
 
-    @ViewBuilder private func descriptions(_ lesson: ReadingLesson) -> some View {
-        Text("Η φάση σε κείμενο").font(.headline).accessibilityAddTraits(.isHeader)
-        ForEach(lesson.markers,id:\.number) { point in
-            Text(point.description(ball:lesson.ball) + " · " + point.cue).foregroundStyle(.secondary)
+    private func descriptions(_ lesson: ReadingLesson) -> some View {
+        DisclosureGroup {
+            VStack(alignment:.leading,spacing:12) {
+                ForEach(lesson.markers,id:\.number) { point in
+                    Text(point.description(ball:lesson.ball) + " · " + point.cue).foregroundStyle(.secondary)
+                }
+            }.frame(maxWidth:.infinity,alignment:.leading)
+        } label: { Label("Η φάση σε κείμενο",systemImage:"text.alignleft").font(.headline).frame(minHeight:48) }
+    }
+
+    @ViewBuilder private func fieldActions(_ index: Int, _ count: Int) -> some View {
+        if let previous = step.previousObservation, let next = step.nextObservation {
+            action(index == 0 ? "Ο οδηγός μου" : "Πίσω") { model.readingStep(previous) }
+                .accessibilityLabel(index == 0 ? "Ο οδηγός μου" : "Προηγούμενο σημείο")
+            action(index+1 == count ? "Πάρε απόφαση" : "Επόμενο σημείο",true) { model.readingStep(next) }
         }
     }
 
     @ViewBuilder private func observe(_ item: ReadingGuide.Step, _ index: Int) -> some View {
         let lesson = item.lesson
-        let marker = lesson.scan[index]
-        heading(lesson.title)
-        Text("Παρατήρηση \(index+1) από 3 · \(lesson.position)").foregroundStyle(green)
+        let route = lesson.scan
+        stage(lesson,"Παρατήρηση \(index+1) από \(route.count)",index:index+1)
         Text(lesson.scene)
-        PitchExplorer(lesson:lesson,guide:marker.number).id("\(lesson.topic)-\(lesson.revision)-\(index)")
-        if index < 2 {
-            action("Επόμενο σημείο",true) { model.readingStep(.scan(item,index+1)) }
-        } else {
-            action("Πάρε απόφαση",true) { model.readingStep(.decide(item)) }
+        PitchExplorer(lesson:lesson,guide:route[index].number).id("\(lesson.topic)-\(lesson.revision)-\(index)")
+        ViewThatFits(in:.horizontal) {
+            HStack(spacing:8) { fieldActions(index,route.count).fixedSize(horizontal:true,vertical:false) }
+                .frame(maxWidth:.infinity)
+            VStack(spacing:8) { fieldActions(index,route.count) }
         }
-        if index > 0 {
-            action("Προηγούμενο σημείο") { model.readingStep(.scan(item,index-1)) }
-        }
-        Text(lesson.term).foregroundStyle(green).font(.headline)
-        Text(lesson.definition)
+        conversation(lesson.term,lesson.definition)
         descriptions(lesson)
-        action("Ο οδηγός μου") { model.readingStep(.tutor(item)) }
+        if index > 0 { action("Ο οδηγός μου") { model.readingStep(.tutor(item)) } }
         action(model.practiceListTitle(item.position)) { model.readingList(item.position) }
     }
 
     @ViewBuilder private func feedback(_ item: ReadingGuide.Step, _ choice: ReadingLesson.Choice,
                                        _ result: ReadingLesson.Feedback) -> some View {
         let lesson = item.lesson
-        heading(result.correct ? "Σωστή επιλογή" : "Δες ξανά τη φάση")
+        stage(lesson,result.correct ? "Σωστή επιλογή" : "Δες ξανά τη φάση",index:lesson.scan.count+2)
         Text("Επέλεξες · " + choice.label)
         Text(result.explanation).font(.headline)
         ReadingPitch(lesson:lesson,focus:result.target)

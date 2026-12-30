@@ -29,6 +29,11 @@ public final class DiscoveryPolicyChecks {
 
     private static void topics() throws IOException {
         expect("ματσ".equals(tag(" #ΜΑΤΣ ")));
+        expect(matchesTopic("ποδόσφαιρο", "#ΠΟΔΟΣ"));
+        expect(matchesTopic("λίγκα_1", "ιγκα_1"));
+        expect(matchesTopic("club", "#"));
+        expect(!matchesTopic("ποδόσφαιρο", "γήπεδο"));
+        expect(!matchesTopic("goal", "a/b"));
         expect("φίλαθλοσ".equals(tag("φι\u0301λαθλος")));
         expect("goal_42".equals(tag("GOAL_42")));
         expect("a".repeat(64).equals(tag("a".repeat(64))));

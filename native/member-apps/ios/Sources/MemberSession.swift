@@ -116,7 +116,8 @@ final class MemberSession: ObservableObject {
     @Published private(set) var homeAgenda: HomeAgenda?
     @Published private(set) var homeReadFailed = false
     var homeSelectionFailed: Bool { homeReadFailed && familyChoice != nil }
-    private(set) var eventAnchor: Int?
+    private(set) var calendarFocus: ClubDay.Focus?
+    @Published private(set) var verifyingReply: String?
     @Published private(set) var dailySummary = ""
     @Published private(set) var homeUnread = 0
     private var badgeTask: Task<Void,Never>?
@@ -194,7 +195,8 @@ final class MemberSession: ObservableObject {
         dailySummary = ""
         homeAgenda = nil
         homeReadFailed = false
-        eventAnchor = nil
+        calendarFocus = nil
+        verifyingReply = nil
         report = nil
         reportMonth = ""
         reportOrigin = nil
@@ -594,8 +596,8 @@ final class MemberSession: ObservableObject {
             switch page {
             case .track: readingList()
             case .tutor(let step),.feedback(let step,_,_),.video(let step): readingList(step.position)
-            case .scan(let step,_): readingStep(.tutor(step))
-            case .decide(let step): readingStep(.scan(step,0))
+            case .scan,.decide:
+                if let previous = page.previousObservation { readingStep(previous) }
             default: home()
             }
             return
@@ -907,7 +909,7 @@ final class MemberSession: ObservableObject {
         guard screen == .calendar, !busy, activeReplies == nil,
               result["role"] == role, result["identity_id"] == identity,
               calendarItems.contains(where:{ responseTarget($0) == target }),
-              let path = ClubMatch.path(target) else { return }
+              let path = ClubMatch.path(target), matchTarget != nil || currentActivity() else { return }
         matchReview = nil
         squadQuery = ""
         matchTarget = target
@@ -1080,16 +1082,38 @@ final class MemberSession: ObservableObject {
             dayOnly = link == .today
             pendingOnly = link == .pending
             if link == .next, let wanted = card.next {
-                let rows = visibleRows("items")
-                func sameEvent(_ item: Record) -> Bool {
-                    ["id","kind","organization_id"].allSatisfy { !wanted[$0].isEmpty && wanted[$0] == item[$0] }
-                }
-                if let next = ClubDay.upcoming(rows), sameEvent(next.item),
-                   rows.filter(sameEvent).count == 1 {
-                    eventAnchor = rows.firstIndex(where:sameEvent)
-                } else { warning = "Το πρόγραμμα άλλαξε. Δες τις ενημερωμένες δραστηριότητες." }
+                focusActivity(wanted)
             }
         }
+    }
+
+    private func focusActivity(_ wanted: Record) {
+        calendarFocus = ClubDay.Focus(wanted,rows:visibleRows("items"))
+        if calendarFocus == nil {
+            warning = "Το πρόγραμμα άλλαξε. Δες τις ενημερωμένες δραστηριότητες."
+        }
+    }
+
+    func fullCalendar(revision: Int) {
+        guard screen == .calendar, canNavigate, revision == agendaRevision, calendarFocus != nil else { return }
+        if verifyingReply != nil { refreshActivity(); return }
+        calendarFocus = nil
+        agendaRevision += 1
+        menuPage += 1
+    }
+
+    func refreshActivity() {
+        guard screen == .calendar, canNavigate, calendarFocus != nil else { return }
+        calendar(result["month"],result["selected_player_id"],pageOffset,keepFilter:true)
+    }
+
+    /// The start time can pass while the screen is open. Refresh instead of sending
+    /// a stale action. The regular calendar has its own reply and staff policies.
+    private func currentActivity() -> Bool {
+        guard let focus = calendarFocus, focus.start <= Date() else { return true }
+        fullCalendar(revision:agendaRevision)
+        calendar(result["month"],result["selected_player_id"],pageOffset,keepFilter:true)
+        return false
     }
 
     func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0,
@@ -1111,6 +1135,8 @@ final class MemberSession: ObservableObject {
         let query = origin?.query ?? (preserve ? calendarQuery : "")
         let kind = origin?.kind ?? (preserve ? calendarKind : .all)
         let previousPlayer = result["selected_player_id"], previousOwner = result["organization_id"]
+        let checkingReply = verifyingReply
+        let previousFocus = preserve && pageOffset == offset && !pending && !day ? calendarFocus?.item : nil
         clubRequest(path) { [self] r in
             guard !revisit else { return }
             guard ClubAgenda.accepts(r,role: role,identity: identity,workspace: organization,
@@ -1131,6 +1157,13 @@ final class MemberSession: ObservableObject {
                 pinnedDay = pin
                 calendarQuery = query
                 calendarKind = kind
+                if let previousFocus {
+                    focusActivity(previousFocus)
+                    if let checkingReply, let focus = calendarFocus {
+                        let same = ClubDay.ownReply(focus.item,selected:previousPlayer)?.rawValue == checkingReply
+                        warning = same ? "Η απάντηση καταχωρίστηκε." : "Η απάντηση άλλαξε. Έλεγξε τη συμμετοχή σου."
+                    }
+                }
             }
         }
     }
@@ -1146,7 +1179,7 @@ final class MemberSession: ObservableObject {
     }
     func filterCalendar(_ query: String,kind: ClubDay.Kind,revision: Int) {
         guard screen == .calendar, canNavigate, agendaReady, revision == agendaRevision else { return }
-        eventAnchor = nil
+        calendarFocus = nil
         postgame = nil
         calendarQuery = String(query.prefix(120))
         calendarKind = kind
@@ -1158,13 +1191,14 @@ final class MemberSession: ObservableObject {
         return rows.filter { ClubDay.onDay($0,day) }
     }
     var calendarItems: [Record] {
-        calendarRange.filter { ClubDay.matches($0,kind:calendarKind,query:calendarQuery) }
+        if let focus = calendarFocus { return [focus.item] }
+        return calendarRange.filter { ClubDay.matches($0,kind:calendarKind,query:calendarQuery) }
     }
     func pickDay(_ date: String?,revision: Int) {
         guard screen == .calendar, canNavigate, agendaReady, revision == agendaRevision else { return }
         if let date, !calendarDays.contains(where:{ $0.date == date }) { return }
         postgame = nil
-        eventAnchor = nil
+        calendarFocus = nil
         pinnedDay = date
         dayOnly = false
         pendingOnly = false
@@ -1173,7 +1207,7 @@ final class MemberSession: ObservableObject {
     func toggleDay() {
         guard screen == .calendar, canNavigate, result["month"] == ClubAgenda.current() else { return }
         postgame = nil
-        eventAnchor = nil
+        calendarFocus = nil
         pinnedDay = nil
         dayOnly.toggle()
         pendingOnly = false
@@ -1182,7 +1216,7 @@ final class MemberSession: ObservableObject {
     func togglePending() {
         guard screen == .calendar, canNavigate, ["player","parent"].contains(role) else { return }
         postgame = nil
-        eventAnchor = nil
+        calendarFocus = nil
         pinnedDay = nil
         pendingOnly.toggle()
         dayOnly = false
@@ -1194,7 +1228,8 @@ final class MemberSession: ObservableObject {
     func responses(_ target: ClubAgenda.ResponseTarget) {
         guard screen == .calendar, !busy, !revisit, signedIn, agendaReady,
               result["role"] == role, result["identity_id"] == identity,
-              (activeReplies == nil ? calendarItems : visibleRows("items")).contains(where: { responseTarget($0,target.offset) == target })
+              (activeReplies == nil ? calendarItems : visibleRows("items")).contains(where: { responseTarget($0,target.offset) == target }),
+              activeReplies != nil || currentActivity()
         else { return }
         let actor = identity, currentRole = role, scope = organization, filter = organizationFilter
         let month = result["month"], offset = pageOffset
@@ -1226,13 +1261,19 @@ final class MemberSession: ObservableObject {
     func reply(_ item: Record, _ status: String, revision: Int? = nil) {
         let selected = result["selected_player_id"]
         guard screen == .calendar, canNavigate, agendaReady, revision == nil || revision == agendaRevision,
-              ["going","not_going","maybe"].contains(status),
+              verifyingReply == nil, ["going","not_going","maybe"].contains(status),
+              let existing = ClubDay.ownReply(item,selected:selected), existing.rawValue != status,
               ClubAgenda.canReply(item,role: role,selected: selected),
               calendarItems.contains(where: {
                   $0["id"] == item["id"] && $0["kind"] == item["kind"] &&
                   $0["organization_id"] == item["organization_id"] && ClubAgenda.canReply($0,role: role,selected: selected)
-              }) else { return }
+              }), currentActivity() else { return }
         let data = ["player_id":selected,"event_id":item["id"],"event_type":item["kind"],"status":status]
+        // An interrupted write leaves only a read action until a new reply is verified.
+        if calendarFocus != nil {
+            verifyingReply = status
+            agendaRevision += 1
+        }
         clubRequest("/api/mobile/availability","POST",data) { [self] r in
             guard data.allSatisfy({ r[$0.key] == $0.value }) else { throw ApiError.changed }
             calendar(result["month"],selected,pageOffset,keepFilter:true)
@@ -1332,11 +1373,9 @@ final class MemberSession: ObservableObject {
         case let (.track(track),.tutor(item)) where track.steps.contains(item): break
         case let (.tutor(item),.video(source)) where item == source: break
         case let (.tutor(item),.scan(source,0)) where item == source: break
+        case _ where current.previousObservation == next || current.nextObservation == next: break
         case let (.scan(item,_),.tutor(source)) where item == source: break
         case let (.decide(item),.tutor(source)) where item == source: break
-        case let (.scan(item,step),.scan(lesson,index))
-            where item == lesson && abs(step-index) == 1 && item.lesson.scan.indices.contains(index): break
-        case let (.scan(item,2),.decide(lesson)) where item == lesson: break
         case let (.decide(item),.scan(lesson,0)) where item == lesson: break
         default: return
         }

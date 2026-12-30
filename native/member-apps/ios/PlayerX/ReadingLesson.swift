@@ -10,6 +10,23 @@ enum ReadingPage: Equatable {
     case scan(ReadingGuide.Step, Int)
     case decide(ReadingGuide.Step)
     case feedback(ReadingGuide.Step, ReadingLesson.Choice, ReadingLesson.Feedback)
+
+    /// Back retraces the current phase. A restart is a separate, explicit action.
+    var previousObservation: ReadingPage? {
+        switch self {
+        case .scan(let step,let index) where step.lesson.scan.indices.contains(index):
+            return index == 0 ? .tutor(step) : .scan(step,index-1)
+        case .decide(let step):
+            guard let last = step.lesson.scan.indices.last else { return nil }
+            return .scan(step,last)
+        default: return nil
+        }
+    }
+
+    var nextObservation: ReadingPage? {
+        guard case .scan(let step,let index) = self, step.lesson.scan.indices.contains(index) else { return nil }
+        return index+1 == step.lesson.scan.count ? .decide(step) : .scan(step,index+1)
+    }
 }
 
 struct ReadingLesson: Decodable, Equatable {

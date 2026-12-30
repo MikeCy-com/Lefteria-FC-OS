@@ -106,6 +106,15 @@ final class ClubDay {
                 .contains(status.toLowerCase(Locale.ROOT));
     }
 
+    /** Only the already eligible next row can be focused. Reschedules go back to the full calendar. */
+    static boolean sameActivity(Map<String,Object> shown,Map<String,Object> fresh) {
+        if (!Boolean.FALSE.equals(shown.get("is_cancelled")) || !Boolean.FALSE.equals(fresh.get("is_cancelled"))) return false;
+        for (String key : Arrays.asList("id","organization_id","kind","date","end_date","start_time")) {
+            if (!(shown.get(key) instanceof String value) || value.trim().isEmpty() || !value.equals(fresh.get(key))) return false;
+        }
+        return true;
+    }
+
     /** Compare confirmed starts within the visible page, never the order of the response. */
     static LocalDateTime upcoming(String date,String end,String time,String kind,String status,
                                   Object cancelled,Clock clock) {

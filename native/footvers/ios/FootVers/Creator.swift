@@ -132,6 +132,12 @@ struct PostMedia: View {
 
 struct Creator: View {
     let token: String
+    var closeEditor: (() -> Void)? = nil
+    @Environment(\.dismiss) private var back
+    @Environment(\.scenePhase) private var phase
+    @EnvironmentObject private var account: StreamModel
+    @State private var previewing = false
+    @State private var discarding = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @StateObject private var job = RequestState()
     @State private var settings: FeatureSettings?
@@ -152,6 +158,11 @@ struct Creator: View {
     private var editing: Bool { post == nil || post?.state == "draft" }
     private var content: Bool {
         !caption.trimmed.isEmpty || upload != nil || post?.video != nil || post?.images.isEmpty == false
+    }
+    private var changed: Bool { caption.trimmed != (post?.body ?? "") || upload != nil }
+    private var canSave: Bool { allowed && editing && changed && content && caption.utf16.count <= 2000 }
+    private var audienceLabel: String {
+        ["followers":"Ακόλουθοι", "friends":"Φίλοι", "public":"Κοινότητα"][audience] ?? "Μόνο εγώ"
     }
     private var canPublish: Bool {
         guard let post else { return false }
@@ -248,7 +259,54 @@ struct Creator: View {
                 "pending":"Σε αναμονή έγκρισης", "rejected":"Χρειάζονται αλλαγές"][item.state] ?? "Άγνωστη κατάσταση"
     }
 
-    var body: some View {
+    private func leave() {
+        guard account.token == token, phase == .active, !job.working else { return }
+        if let closeEditor { closeEditor() } else { back() }
+    }
+
+    private var saveButton: some View {
+        Button {
+            Task {
+                await save()
+                if !changed { previewing = false }
+            }
+        } label: {
+            Label("Ιδιωτική αποθήκευση", systemImage: "lock")
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.borderedProminent).tint(feedAccent).foregroundStyle(.black)
+        .disabled(!canSave)
+    }
+
+    private var preview: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Status(job: job)
+                VStack(alignment: .leading, spacing: 12) {
+                    Label(story ? "Ιστορία · 24 ώρες από την έγκριση" : "Ανάρτηση",
+                          systemImage: story ? "clock" : "rectangle.stack")
+                        .foregroundStyle(feedAccent).font(.headline)
+                    if !caption.trimmed.isEmpty { Text(caption.trimmed).foregroundStyle(.white) }
+                    if let upload {
+                        if upload.isMovie { Label("Επιλεγμένο βίντεο", systemImage: "video") }
+                        else if let image = UIImage(data: upload.bytes) {
+                            Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 320)
+                        }
+                    } else if let post { PostMedia(post: post, token: token) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding()
+                .background(Color(white: 18 / 255), in: RoundedRectangle(cornerRadius: 16))
+                Button { previewing = false } label: {
+                    Label("Επεξεργασία", systemImage: "pencil")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.bordered).tint(feedAccent)
+                if changed { saveButton }
+                else { Label("Ιδιωτικό πρόχειρο", systemImage: "lock") }
+            }.padding()
+        }
+    }
+
+    private var editor: some View {
         Form {
             Status(job: job)
             if let settings, allowed {
@@ -278,7 +336,7 @@ struct Creator: View {
                                     try receive(current)
                                 }
                             }
-                        }.disabled(caption.trimmed != post.body)
+                        }.disabled(changed)
                     }
                     if editing && canImage && post?.video == nil && post?.images.isEmpty != false {
                         if let upload {
@@ -297,12 +355,11 @@ struct Creator: View {
                         }
                     }
                     if editing {
-                        Button { Task { await save() } } label: {
-                            Label("Ιδιωτική αποθήκευση", systemImage: "lock")
+                        Button { previewing = true } label: {
+                            Label("Προεπισκόπηση", systemImage: "eye")
                                 .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.borderedProminent).tint(feedAccent).foregroundStyle(.black)
-                        .disabled(!content || caption.utf16.count > 2000)
+                        }.buttonStyle(.bordered).tint(feedAccent).disabled(!content)
+                        saveButton
                     }
                 }
                 if editing && post != nil {
@@ -318,9 +375,9 @@ struct Creator: View {
                     }
                 }
                 if let post {
-                    Button("Νέα δημιουργία") { select(nil) }.disabled(post.body != caption.trimmed || upload != nil)
+                    Button("Νέα δημιουργία") { select(nil) }.disabled(changed)
                     Button("Διαγραφή", role: .destructive) { deletePost = true }
-                        .disabled(post.body != caption.trimmed || upload != nil)
+                        .disabled(changed)
                         .confirmationDialog("Να διαγραφεί οριστικά η δημιουργία σου;", isPresented: $deletePost) {
                             Button("Διαγραφή", role: .destructive) { Task { await remove(post) } }
                             Button("Ακύρωση", role: .cancel) {}
@@ -335,13 +392,37 @@ struct Creator: View {
                             Text(item.body.isEmpty ? (item.is_story == true ? "Ιστορία" : "Ανάρτηση") : item.body).lineLimit(1)
                             Text(state(item)).font(.caption)
                         }
-                    }.disabled(caption.trimmed != (post?.body ?? "") || upload != nil)
+                    }.disabled(changed)
                 }
                 Button("Ανανέωση") { Task { await load() } }
             }
         }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if previewing { preview } else { editor }
+        }
+        .navigationTitle(previewing ? "Προεπισκόπηση" : "Δημιουργία")
         .disabled(job.working)
-        .interactiveDismissDisabled(job.working)
+        .preference(key: HoldMessageSheet.self, value: job.working || changed || previewing)
+        .interactiveDismissDisabled(job.working || changed || previewing)
+        .navigationBarBackButtonHidden(previewing || changed || job.working)
+        .toolbar {
+            if closeEditor != nil || changed || previewing {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(previewing || closeEditor == nil ? "Πίσω" : "Κλείσιμο") {
+                        if previewing { previewing = false }
+                        else if changed { discarding = true }
+                        else { leave() }
+                    }.disabled(job.working)
+                }
+            }
+        }
+        .alert("Απόρριψη αλλαγών;", isPresented: $discarding) {
+            Button("Συνέχεια επεξεργασίας", role: .cancel) {}
+            Button("Απόρριψη", role: .destructive) { leave() }
+        } message: { Text("Οι αλλαγές που δεν αποθήκευσες θα χαθούν.") }
         .task { await load() }
         .onChange(of: selected) { _, item in
             guard let item else { return }
@@ -354,7 +435,7 @@ struct Creator: View {
                 if upload == nil { selected = nil }
             }
         }
-        .confirmationDialog("Να υποβληθεί για το επιλεγμένο κοινό;", isPresented: $submit) {
+        .confirmationDialog("Υποβολή για έλεγχο · \(audienceLabel);", isPresented: $submit) {
             Button("Υποβολή") { Task { await publish() } }
         }
     }

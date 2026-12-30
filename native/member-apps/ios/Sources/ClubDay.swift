@@ -134,6 +134,34 @@ enum ClubDay {
         return first
     }
 
+    /// Distinguish no reply from an invalid or cross-player response list.
+    static func ownReply(_ item: Record, selected: String) -> ClubAgenda.Answer? {
+        guard !selected.isEmpty, let replies = item.values["responses"] as? [Payload] else { return nil }
+        if replies.isEmpty { return .pending }
+        guard replies.count == 1, let row = replies.first, row["player_id"] as? String == selected else { return nil }
+        if row["status"] is NSNull { return .pending }
+        return (row["status"] as? String).flatMap(ClubAgenda.Answer.init(rawValue:))
+    }
+
+    /// Rebuild the detail from a fresh, authorized month. Never act on the Home snapshot
+    /// or silently replace it with a different or rescheduled event.
+    struct Focus {
+        let item: Record
+        let start: Date
+
+        init?(_ requested: Record, rows: [Record], now: Date = Date()) {
+            let id = requested["id"], kind = requested["kind"]
+            guard !id.isEmpty, let next = ClubDay.upcoming(rows,now:now),
+                  rows.filter({ $0["id"] == id && $0["kind"] == kind }).count == 1,
+                  ClubAgenda.owners[next.item["organization_id"]] != nil,
+                  ["id","kind","organization_id","date","end_date","start_time"].allSatisfy({
+                      !requested[$0].isEmpty && requested[$0] == next.item[$0]
+                  }) else { return nil }
+            item = next.item
+            start = next.start
+        }
+    }
+
     static func recapPath(_ item: Record,role: String,player: String) -> String? {
         let id = item["id"]
         guard ["parent","player"].contains(role), !player.isEmpty, finished(item),

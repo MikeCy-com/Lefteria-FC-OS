@@ -693,6 +693,52 @@ final class MemberChrome {
         parent.addView(bar,-1,-2);
     }
 
+    /** Group local time and its label so switching children never leaves a detached time. */
+    void times(LinearLayout panel,String arrival,String start) {
+        LinearLayout times=row();
+        times.setPadding(dp(6),dp(10),dp(6),dp(10));
+        times.setBackground(shape(INK,14));
+        if (!arrival.isEmpty()) time(times,"Άφιξη",arrival);
+        time(times,"Έναρξη",start);
+        LinearLayout.LayoutParams placement=new LinearLayout.LayoutParams(-1,-2);
+        placement.topMargin=dp(10);
+        panel.addView(times,placement);
+    }
+
+    private void time(LinearLayout times,String name,String value) {
+        if (value.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?")) value=value.substring(0,5);
+        LinearLayout group=column();
+        group.setGravity(Gravity.CENTER_HORIZONTAL);
+        group.setScreenReaderFocusable(true);
+        group.addView(text(name,14,MUTED,false));
+        group.addView(text(value,21,ACCENT,true));
+        times.addView(group,new LinearLayout.LayoutParams(0,-2,1));
+    }
+
+    void answerStyle(CompoundButton answer,boolean selected) {
+        GradientDrawable surface=shape(selected ? 0xff10270e : PANEL,14);
+        surface.setStroke(dp(1),selected ? ACCENT : LINE);
+        answer.setButtonTintList(ColorStateList.valueOf(selected ? ACCENT : MUTED));
+        answer.setBackground(pressed(surface));
+    }
+
+    void phase(LinearLayout parent,int position,int total,String description) {
+        LinearLayout bar=row();
+        bar.setPadding(0,dp(8),0,dp(6));
+        for (int i=0;i<total;i++) {
+            View mark=new View(host);
+            mark.setBackground(shape(i<position ? ACCENT : LINE,3));
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,dp(5),1);
+            if (i>0) size.setMarginStart(dp(5));
+            bar.addView(mark,size);
+        }
+        parent.addView(bar,-1,-2);
+        TextView heading=text(description,15,ACCENT,true);
+        heading.setContentDescription(description+" · Βήμα "+position+" από "+total);
+        heading.setAccessibilityHeading(true);
+        parent.addView(heading,-1,-2);
+    }
+
     /** The pitch lines are decorative. The summary and its action remain native controls. */
     LinearLayout feature(LinearLayout parent,String overline,String title) {
         LinearLayout panel=new LinearLayout(host) {

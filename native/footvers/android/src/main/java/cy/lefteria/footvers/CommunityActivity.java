@@ -199,7 +199,7 @@ public final class CommunityActivity extends Activity {
         text.setPadding(0, dp(8), 0, dp(8));
         return text;
     }
-    private GradientDrawable surface(int fill, int edge) {
+    GradientDrawable surface(int fill, int edge) {
         GradientDrawable shape = new GradientDrawable();
         shape.setCornerRadius(dp(14));
         shape.setColor(fill);
@@ -371,7 +371,11 @@ public final class CommunityActivity extends Activity {
     private void navigateBack(int origin) {
         // Dialogs, pickers and the keyboard handle Back in their own windows first.
         if (prompt != null || !hasWindowFocus() || !mayNavigate(origin)) return;
-        if (back == null) finish(); else back.run();
+        Runnable leave = back == null ? this::finish : back;
+        if (editor != null && editor.hasOpenChanges()) {
+            confirm("Απόρριψη αλλαγών;", "Οι αλλαγές που δεν αποθήκευσες θα χαθούν.",
+                    "Απόρριψη", "Συνέχεια επεξεργασίας", leave);
+        } else leave.run();
     }
 
     @SuppressWarnings("deprecation")

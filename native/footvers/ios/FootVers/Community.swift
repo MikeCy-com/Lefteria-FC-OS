@@ -68,7 +68,7 @@ struct MemberScreen: View {
                 case .author(let member): AuthorProfile(token: token, member: member).id(member)
                 case .pages: CommunityPages(token: token)
                 case .business(let id): BusinessPosts(token: token, business: id).id(id)
-                case .compose: Creator(token: token)
+                case .compose: Creator(token: token, closeEditor: { close() })
                 case .stories: Stories(token: token)
                 case .inbox: Friends(token: token, sharing: nil)
                 case .activity: FanActivity(account: model, token: token)
@@ -81,7 +81,7 @@ struct MemberScreen: View {
             .navigationTitle(destination.id)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if destination.id != MemberPanel.world.id {
+                if destination.id != MemberPanel.world.id && destination.id != MemberPanel.compose.id {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Κλείσιμο") { if !holdingMessage { close() } }.disabled(holdingMessage)
                     }

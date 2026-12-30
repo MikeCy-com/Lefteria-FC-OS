@@ -94,7 +94,7 @@ final class Reading {
         Track track=guide.track(selected.position());
         if (track!=selected || track.recommendation()==null) return;
         ui.rememberPractice(new Practice(track.position(),filterFor(track).name()));
-        tutor(track.recommendation(),0);
+        tutor(track.recommendation());
     }
 
     private Filter filterFor(Track path) {
@@ -154,7 +154,7 @@ final class Reading {
                 if (!lesson.due) ui.label(panel,"Επανάληψη · "+lesson.review,16,MUTED,false);
             }
             if (first) ui.label(panel,step.reason(),16,PAPER,false);
-            ui.action(panel,first ? "Ξεκίνα" : "Άνοιγμα",() -> tutor(step,0),first)
+            ui.action(panel,first ? "Ξεκίνα" : "Άνοιγμα",() -> tutor(step),first)
                     .setContentDescription("Άνοιγμα · "+lesson.title);
         }
         if (visible==0) ui.text(filter==Filter.REVIEW ? "Δεν έχεις φάσεις για επανάληψη τώρα." :
@@ -162,33 +162,29 @@ final class Reading {
         ui.button("Άλλη θέση",this::load);
     }
 
-    private void tutor(Step step, int prompt) {
+    private void phase(ReadingLesson lesson,String label,int index) {
+        ui.page(lesson.title);
+        ui.practicePhase(index+1,lesson.pitch.scan.size()+3,label+" · "+lesson.position);
+    }
+
+    private void tip(String prompt,String guidance) {
+        ui.label(ui.disclosure(prompt),guidance,16,PAPER,false);
+    }
+
+    private void tutor(Step step) {
         verify();
         ReadingLesson lesson=step.lesson();
-        ui.page(lesson.title);
+        phase(lesson,"Ο οδηγός μου",0);
         ui.returnTo(() -> load(step.position()));
-        ui.accent("Ο οδηγός μου");
         ui.text(lesson.attempts==0 ? lesson.objective :
                 (lesson.lastCorrect ? "Στην τελευταία φάση επέλεξες σωστά. " :
                         "Στην τελευταία προσπάθεια δυσκολεύτηκες. ") + lesson.reminder);
-        ui.title(switch (prompt) {
-            case 1 -> "Τι να προσέξω;";
-            case 2 -> "Τι να σκεφτώ πριν αποφασίσω;";
-            case 3 -> "Τι δοκιμάζω στον αγώνα;";
-            default -> "Γιατί αυτή η φάση;";
-        });
-        ui.text(switch (prompt) {
-            case 1 -> step.observe();
-            case 2 -> step.question();
-            case 3 -> step.challenge();
-            default -> step.reason();
-        });
         ui.primary("Παρατήρηση στο γήπεδο",() -> scan(step,0));
         ui.button("Ανάλυση δικού μου βίντεο",() -> ReadingVideo.open(ui,step));
-        if (prompt!=0) ui.button("Γιατί αυτή η φάση;",() -> tutor(step,0));
-        if (prompt!=1) ui.button("Τι να προσέξω;",() -> tutor(step,1));
-        if (prompt!=2) ui.button("Τι να σκεφτώ πριν αποφασίσω;",() -> tutor(step,2));
-        if (prompt!=3) ui.button("Τι δοκιμάζω στον αγώνα;",() -> tutor(step,3));
+        tip("Γιατί αυτή η φάση;",step.reason());
+        tip("Τι να προσέξω;",step.observe());
+        tip("Τι να σκεφτώ πριν αποφασίσω;",step.question());
+        tip("Τι δοκιμάζω στον αγώνα;",step.challenge());
         ui.button("Επιστροφή στη διαδρομή",() -> load(step.position()));
     }
 
@@ -213,6 +209,7 @@ final class Reading {
         float density=ui.getResources().getDisplayMetrics().density;
         int unit=Math.round(6*density), minimum=Math.round(48*density);
         Consumer<PitchPlan.Mark> inspect=marker -> {
+            card.setVisibility(View.VISIBLE);
             board.select(marker.number());
             name.setText(marker.description(pitch.ball));
             cue.setText(marker.cue());
@@ -234,54 +231,68 @@ final class Reading {
             params.setMarginEnd(unit);
             b.setLayoutParams(params);
         }
-        inspect.accept(pitch.marker(guide==0 ? pitch.ball : guide));
+        // During a decision keep answers visible. An explicit tap reveals the selected cue.
+        if (guide==0) card.setVisibility(View.GONE);
+        else inspect.accept(pitch.marker(guide));
     }
 
     private void descriptions(ReadingLesson lesson) {
-        ui.title("Η φάση σε κείμενο");
-        for (PitchPlan.Mark marker:lesson.pitch.markers) {
-            ui.text(marker.description(lesson.pitch.ball) + " · " + marker.cue());
-        }
+        LinearLayout body=ui.disclosure("Η φάση σε κείμενο");
+        ui.label(body,lesson.scene,16,PAPER,true);
+        for (PitchPlan.Mark marker:lesson.pitch.markers)
+            ui.label(body,marker.description(lesson.pitch.ball)+" · "+marker.cue(),16,PAPER,false);
     }
 
     private void scan(Step step, int index) {
-        ReadingLesson lesson=step.lesson();
         verify();
-        PitchPlan.Mark point = lesson.pitch.scan.get(index);
-        ui.page(lesson.title);
-        ui.returnTo(() -> tutor(step,0));
-        ui.accent("Παρατήρηση " + (index+1) + " από 3 · " + lesson.position);
+        ReadingLesson lesson=step.lesson();
+        int count=lesson.pitch.scan.size();
+        PitchPlan.Mark point=lesson.pitch.scan.get(index);
+        phase(lesson,"Παρατήρηση "+(index+1)+" από "+count,index+1);
+        Runnable back=index==0 ? ()->tutor(step) : ()->scan(step,index-1);
+        ui.returnTo(back);
         ui.text(lesson.scene);
         explore(lesson.pitch,point.number());
-        if (index < 2) ui.primary("Επόμενο σημείο",() -> scan(step,index+1));
-        else ui.primary("Πάρε απόφαση",() -> decide(step));
-        if (index > 0) ui.button("Προηγούμενο σημείο",() -> scan(step,index-1));
-        ui.accent(lesson.term);
-        ui.text(lesson.definition);
+        Button previous=ui.button(index==0 ? "Ο οδηγός μου" : "Πίσω",back);
+        if (index>0) previous.setContentDescription("Προηγούμενο σημείο");
+        Button next=index+1<count ? ui.primary("Επόμενο σημείο",()->scan(step,index+1))
+                : ui.primary("Πάρε απόφαση",()->decide(step));
+        ui.group(previous,next);
+        tip(lesson.term,lesson.definition);
         descriptions(lesson);
-        ui.button("Ο οδηγός μου",() -> tutor(step,0));
+        if (index>0) ui.button("Ο οδηγός μου",() -> tutor(step));
         ui.button(listTitle(step.position()),() -> load(step.position()));
     }
 
     private void decide(Step step) {
-        ReadingLesson lesson=step.lesson();
         verify();
-        ui.page(lesson.title);
-        ui.returnTo(() -> scan(step,0));
-        ui.text(lesson.scene);
+        ReadingLesson lesson=step.lesson();
+        int count=lesson.pitch.scan.size();
+        phase(lesson,"Απόφαση",count+1);
+        ui.returnTo(() -> scan(step,count-1));
         explore(lesson.pitch,0);
-        ui.title(lesson.question);
-        JSONArray options = new JSONArray();
-        for (ReadingLesson.Choice choice : lesson.choices) options.put(choice.label());
-        int[] selected = {-1};
-        ui.choices(options,index -> selected[0] = index);
-        ui.primary("Έλεγχος επιλογής",() -> {
-            if (selected[0] < 0) { ui.hint("Επίλεξε μία από τις τρεις απαντήσεις."); return; }
-            submit(step,selected[0]);
-        });
+        ui.title(lesson.question).setAccessibilityHeading(true);
+        JSONArray options=new JSONArray();
+        for (ReadingLesson.Choice choice:lesson.choices) options.put(choice.label());
+        class Decision {
+            Button submitButton;
+            int selected=-1;
+            void choose(int index) {
+                selected=index;
+                submitButton.setEnabled(true);
+                submitButton.setAlpha(1f);
+            }
+            void check() { if (selected>=0) submit(step,selected); }
+        }
+        Decision decision=new Decision();
+        ui.choices(options,decision::choose);
+        decision.submitButton=ui.primary("Έλεγχος επιλογής",decision::check);
+        decision.submitButton.setEnabled(false);
+        decision.submitButton.setAlpha(.55f);
+        ui.button("Τελευταίο σημείο",() -> scan(step,count-1));
         ui.button("Παρατήρηση από την αρχή",() -> scan(step,0));
         descriptions(lesson);
-        ui.button("Ο οδηγός μου",() -> tutor(step,0));
+        ui.button("Ο οδηγός μου",() -> tutor(step));
         ui.button(listTitle(step.position()),() -> load(step.position()));
     }
 
@@ -294,7 +305,7 @@ final class Reading {
         ui.post(PATH+"/answer",lesson.submission(selected),data -> {
             verify();
             ReadingLesson.Feedback answer = lesson.feedback(data);
-            ui.page(answer.correct() ? "Σωστή επιλογή" : "Δες ξανά τη φάση");
+            phase(lesson,answer.correct() ? "Σωστή επιλογή" : "Δες ξανά τη φάση",lesson.pitch.scan.size()+2);
             ui.returnTo(() -> load(step.position()));
             ui.text("Επέλεξες · " + lesson.choices.get(selected).label());
             ui.title(answer.explanation());

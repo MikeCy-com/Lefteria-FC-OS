@@ -18,6 +18,14 @@ struct TopicPreferences: Decodable, Equatable {
             (followed + muted).allSatisfy { Channel.topic($0) == $0 }
     }
 
+    // Search aliases never replace the validated tag sent to the server.
+    static func matches(_ topic: String, query: String) -> Bool {
+        let input = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if input.isEmpty || input == "#" { return true }
+        guard let key = Channel.topic(input) else { return false }
+        return topic.range(of: key, options: .diacriticInsensitive) != nil
+    }
+
     func applying(_ choice: TopicChoice, to tag: String) -> Self? {
         guard valid, revision < Int32.max, Channel.topic(tag) == tag else { return nil }
         let follow = (choice == .follow ? [tag] : []) + followed.filter { $0 != tag }

@@ -19,6 +19,11 @@ struct DiscoveryChecks {
 
     static func topics() {
         precondition(Channel.topic(" #ΛΕΜΕΣΟΣ ") == "λεμεσοσ")
+        precondition(TopicPreferences.matches("ποδόσφαιρο", query: "#ΠΟΔΟΣ"))
+        precondition(TopicPreferences.matches("λίγκα_1", query: "ιγκα_1"))
+        precondition(TopicPreferences.matches("club", query: "#"))
+        precondition(!TopicPreferences.matches("ποδόσφαιρο", query: "γήπεδο"))
+        precondition(!TopicPreferences.matches("goal", query: "a/b"))
         precondition(Channel.topic("Α\u{301}λφα_2") == "άλφα_2")
         precondition(Channel.topic("Football_24") == "football_24")
         precondition(Channel.topic(String(repeating: "α", count: 64)) != nil)

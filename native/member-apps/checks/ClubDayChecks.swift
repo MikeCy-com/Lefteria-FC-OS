@@ -40,9 +40,37 @@ struct ClubDayChecks {
         }
     }
 
+    static func nextActivity(_ now: Date) {
+        let home = Record(["id":"training-1","kind":"training","organization_id":"lefteria_fc_academy",
+                           "date":"2027-01-01","end_date":"2027-01-01","start_time":"18:00",
+                           "status":"scheduled","is_cancelled":false,"title":"Προπόνηση"])
+        func changed(_ data: Payload) -> Record { Record(home.values.merging(data) { _,value in value }) }
+        let fresh = changed(["location":"Γήπεδο 2","responses":[["status":"going","player_id":"a"]]])
+        let focus = ClubDay.Focus(home,rows:[fresh],now:now)!
+        precondition(focus.item["location"] == "Γήπεδο 2")
+        precondition(ClubDay.ownReply(focus.item,selected:"a") == .going)
+        precondition(ClubDay.ownReply(focus.item,selected:"b") == nil)
+        precondition(ClubDay.ownReply(home,selected:"a") == nil)
+        precondition(ClubDay.ownReply(changed(["responses":[Payload]()]),selected:"a") == .pending)
+        let reply: Payload = ["player_id":"a","status":"unknown"]
+        precondition(ClubDay.ownReply(changed(["responses":[reply]]),selected:"a") == nil)
+        precondition(ClubDay.ownReply(changed(["responses":[reply,reply]]),selected:"a") == nil)
+        precondition(ClubDay.Focus(home,rows:[fresh],now:focus.start) == nil)
+        precondition(ClubDay.Focus(home,rows:[],now:now) == nil)
+        precondition(ClubDay.Focus(home,rows:[fresh,fresh],now:now) == nil)
+        let earlier = changed(["id":"training-2","start_time":"16:00"])
+        precondition(ClubDay.Focus(home,rows:[fresh,earlier],now:now) == nil)
+        for changes: Payload in [["is_cancelled":true],["status":"completed"],["start_time":"18:01"],
+                                 ["id":"other"],["kind":"event"],["organization_id":"lefteria_fc"],
+                                 ["date":"2027-01-02","end_date":"2027-01-02"],["end_date":"2027-01-02"]] {
+            precondition(ClubDay.Focus(home,rows:[changed(changes)],now:now) == nil)
+        }
+    }
+
     static func main() {
         goals()
         let start = ISO8601DateFormatter().date(from:"2026-12-31T22:00:00Z")!
+        nextActivity(start)
         let day = ClubDay.today(start)
         precondition(day == "2027-01-01")
         precondition(ClubDay.onDay(Record(["date":"2026-12-30","end_date":day]),day))

@@ -71,7 +71,19 @@ struct ReadingLessonChecks {
         let plans = try ReadingGuide(page([initial],[tip]))
         let empty = try ReadingGuide(page([],[]))
         precondition(plans.tracks.count == 4 && empty.tracks.allSatisfy({ $0.steps.isEmpty }))
-        precondition(plans.contains(plans.tracks[0].steps[0]))
+        let step = plans.tracks[0].steps[0]
+        precondition(plans.contains(step))
+        let first = ReadingPage.scan(step,0), middle = ReadingPage.scan(step,1), last = ReadingPage.scan(step,2)
+        precondition(first.previousObservation == .tutor(step) && first.nextObservation == middle)
+        precondition(middle.previousObservation == first && middle.nextObservation == last)
+        precondition(last.previousObservation == middle && last.nextObservation == .decide(step))
+        precondition(ReadingPage.decide(step).previousObservation == last)
+        precondition(ReadingPage.decide(step).nextObservation == nil)
+        precondition(ReadingPage.scan(step,-1).nextObservation == nil)
+        precondition(ReadingPage.scan(step,3).previousObservation == nil)
+        precondition(ReadingPage.waiting.previousObservation == nil && ReadingPage.waiting.nextObservation == nil)
+        let answered = ReadingPage.feedback(step,item.choices[1],feedback)
+        precondition(answered.previousObservation == nil && answered.nextObservation == nil)
         precondition(empty.tracks.allSatisfy { $0.recommendation == nil })
         var review = tip
         review["topic"] = "due"

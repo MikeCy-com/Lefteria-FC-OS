@@ -523,7 +523,7 @@ public final class FootVersActivity extends Activity {
 
     private void load(int tab, boolean retrying, Place visible) {
         if (busy) return;
-        if (tab != 0 && token == null) { chooseLogin(); return; }
+        if (tab != 0 && token == null) { chooseLogin(tab); return; }
         boolean returning = selected >= SAVED && tab < SAVED;
         Place target = route.move(token != null, selected, tab, visible);
         selected = tab;
@@ -677,30 +677,82 @@ public final class FootVersActivity extends Activity {
         if (first) showSponsored();
     }
 
-    private void chooseLogin() {
-        if (busy) return;
+    private void chooseLogin() { chooseLogin(0); }
+
+    private void chooseLogin(int channel) {
+        if (busy || token != null) return;
         if (challengedPhone != null) { ask(challengedPhone); return; }
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout panel = group(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(INK);
+        panel.setPadding(dp(18), dp(12), dp(18), dp(10));
+        scroll.addView(panel, -1, -2);
         LinearLayout heading = group(LinearLayout.HORIZONTAL);
-        heading.setPadding(dp(16), dp(12), dp(16), 0);
-        int side = dp(getResources().getConfiguration().screenHeightDp < 420 ? 56 : 96);
-        heading.addView(logo(), side, side);
+        heading.addView(logo(), dp(58), dp(58));
         TextView title = text("Σύνδεση στο FootVers", 19, WHITE, Typeface.BOLD);
-        title.setPadding(dp(12), 0, 0, 0);
+        title.setPadding(dp(10), 0, 0, 0);
         title.setAccessibilityHeading(true);
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        dialog = new AlertDialog.Builder(this).setCustomTitle(heading)
-                .setItems(enabled("registration")
-                        ? new String[]{"Συνέχεια με " + clubName, "Σύνδεση με SMS", "Δημιουργία λογαριασμού"}
-                        : new String[]{"Συνέχεια με " + clubName, "Σύνδεση με SMS"}, (d, index) -> {
-                    if (index == 0) perform(ClubApi::registration, club -> {
-                        String url = vault.begin(club);
-                        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); }
-                        catch (Exception error) { vault.cancel(); throw error; }
-                    });
-                    else if (index == 2) signup();
-                    else ask(null);
-                })
-                .setNegativeButton("Κλείσιμο", null).show();
+        panel.addView(heading, -1, -2);
+        if (channel > 0 && channel < TABS.length) {
+            TextView detail = text("Η ροή «" + TABS[channel] + "» είναι διαθέσιμη μετά τη σύνδεση.",
+                    15, 0xffc7c7c7, Typeface.NORMAL);
+            detail.setPadding(0, dp(6), 0, dp(10));
+            panel.addView(detail, -1, -2);
+        }
+        AlertDialog choices = new AlertDialog.Builder(this).setView(scroll).create();
+        accessGroup(panel, "Παίκτης συλλόγου");
+        accessChoice(panel, choices, "Συνέχεια με " + clubName, R.drawable.crest, false,
+                () -> perform(ClubApi::registration, club -> {
+                    String url = vault.begin(club);
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); }
+                    catch (Exception error) { vault.cancel(); throw error; }
+                }));
+        accessGroup(panel, "Φίλαθλος");
+        accessChoice(panel, choices, "Σύνδεση με SMS", R.drawable.feed_inbox, true, () -> ask(null));
+        if (enabled("registration"))
+            accessChoice(panel, choices, "Δημιουργία λογαριασμού", R.drawable.feed_add, false, () -> {
+                if (enabled("registration")) signup();
+            });
+        Button dismiss = button("Συνέχεια ως επισκέπτης", v -> choices.dismiss());
+        dismiss.setTextColor(WHITE);
+        panel.addView(dismiss, -1, -2);
+        dialog = choices;
+        choices.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        choices.show();
+    }
+
+    private void accessGroup(LinearLayout panel, String label) {
+        TextView heading = text(label, 15, FEED_ACCENT, Typeface.BOLD);
+        heading.setPadding(0, dp(12), 0, dp(6));
+        heading.setAccessibilityHeading(true);
+        panel.addView(heading, -1, -2);
+    }
+
+    private void accessChoice(LinearLayout panel, AlertDialog sheet, String label, int symbol, boolean primary,
+                              Runnable action) {
+        int origin = revision;
+        Button choice = button(label, v -> {
+            if (dialog != sheet || !sheet.isShowing() || token != null || !resumed || busy || origin != revision
+                    || isFinishing() || isDestroyed()) return;
+            sheet.dismiss();
+            action.run();
+        });
+        choice.setSingleLine(false);
+        choice.setBackground(pill(primary ? FEED_ACCENT : 0xff202222));
+        choice.setTextColor(primary ? INK : WHITE);
+        choice.setTextSize(15);
+        choice.setTypeface(Typeface.DEFAULT_BOLD);
+        choice.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        choice.setPadding(dp(14), dp(12), dp(14), dp(12));
+        Drawable icon = getDrawable(symbol).mutate();
+        if (symbol != R.drawable.crest) icon.setTint(primary ? INK : FEED_ACCENT);
+        icon.setBounds(0, 0, dp(24), dp(24));
+        choice.setCompoundDrawablesRelative(icon, null, null, null);
+        choice.setCompoundDrawablePadding(dp(12));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        panel.addView(choice, params);
     }
 
     private boolean enabled(String flag) { return settings != null && settings.optBoolean(flag, false); }

@@ -52,7 +52,23 @@ final class ClubDayChecks {
         page.remove("goals");
         reject(()->ClubDay.goals("actor","a",page));
     }
+    static void focusedActivity() {
+        var before=row("id","s1","organization_id",ClubAgenda.ACADEMY,"kind","training",
+            "date","2026-12-30","end_date","2026-12-30","start_time","17:00","is_cancelled",false);
+        var fresh=new LinkedHashMap<>(before);
+        fresh.put("responses",List.of(row("status","going")));
+        expect(ClubDay.sameActivity(before,fresh));
+        for (String key:before.keySet()) {
+            var changed=new LinkedHashMap<>(fresh);
+            changed.put(key,key.equals("is_cancelled") ? true : "different");
+            expect(!ClubDay.sameActivity(before,changed));
+            changed.remove(key);
+            expect(!ClubDay.sameActivity(before,changed));
+        }
+    }
+
     public static void main(String[] args) {
+        focusedActivity();
         goals();
         LocalDate day=ClubDay.today(Clock.fixed(Instant.parse("2026-12-31T22:00:00Z"),ZoneOffset.UTC));
         expect(day.equals(LocalDate.of(2027,1,1)));
