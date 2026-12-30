@@ -153,6 +153,50 @@ internal static partial class Program
         Check(standing == 102 && exits == 2210,
               $"240 Hz first-touch exits, {standing} standing and {exits-standing} after a run, nearest {closest:F5} m");
 
+        // A ball-clearance check alone can miss an ankle jumping from
+        // one valid side of the ball to the other. Resolve both sides
+        // of the instep tangent and both crossings of the rising lane.
+        float maxStep = 0;
+        void CheckExitStride(int steps, int lane, int number, Kick next, int to, Point direction = default, bool cut = false)
+        {
+            var game = new Session();
+            Run(game,steps,new Controls(new Point(1,lane),true));
+            Frame landed = KickAndWait(game,Kick.Pass,number);
+            if (landed.Event != Moment.Received) throw new Exception("Missing first-touch stride fixture");
+            int slot = landed.Controlled;
+            const int parts = 1200;
+            for (int tick=0; tick<5; ++tick)
+            {
+                Run(game,1,new Controls(direction,next == Kick.None,action:tick == 0 ? next : Kick.None,
+                                        cut:tick == 0 && cut,receiver:to));
+                Frame a = game.From, b = game.To;
+                if (tick == 0 && next != Kick.None && (!b.Flying || !b.FirstTimeRelease))
+                    throw new Exception("Expected a one-touch release");
+                for (int sub=0; sub<=parts; ++sub)
+                {
+                    float t = sub/(float)parts;
+                    other.Outfield(a,b,t,slot);
+                    Point root = a.Position(slot)*(1-t) + b.Position(slot)*t;
+                    for (int leg=0; leg<2; ++leg)
+                    {
+                        Vector3 ankle = BootMatrix(other,slot,leg == 0 ? 8 : 11,root).Translation;
+                        if (tick != 0 || sub != 0)
+                            maxStep = Math.Max(maxStep,Vector3.Distance(ankles[leg],ankle));
+                        ankles[leg] = ankle;
+                    }
+                }
+            }
+        }
+        CheckExitStride(20,0,11,Kick.Cross,9);
+        CheckExitStride(18,0,11,Kick.Cross,9);
+        CheckExitStride(20,0,7,Kick.Pass,11);
+        CheckExitStride(0,0,7,Kick.Pass,9);
+        CheckExitStride(18,0,7,Kick.None,0,new Point(0,-1),true);
+        CheckExitStride(20,-1,11,Kick.None,0,new Point(0,-1),true);
+        Check(maxStep < .003f,$"six first-touch exits at 24000 Hz, peak ankle step {maxStep*1000:F3} mm");
+        CheckExitStride(20,1,11,Kick.None,0,new Point(1,1).Unit);
+        Check(maxStep < .007f,$"including a near reversal at 24000 Hz, peak ankle step {maxStep*1000:F3} mm");
+
         int releases = 0;
         foreach (Kick kick in new[] { Kick.Pass,Kick.Cross })
         foreach (int number in new[] { 11,7,10 })

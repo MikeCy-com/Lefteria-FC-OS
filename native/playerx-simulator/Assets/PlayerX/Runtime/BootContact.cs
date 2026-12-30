@@ -69,25 +69,39 @@ namespace PlayerX.Practice
                 // Let an outward pass clear the forefoot before the
                 // heel rises. Trailing in depth avoids a lateral swap.
                 float sweepAcross = Smooth((across-.04f)/.21f)*(1-Smooth((across-.42f)/.46f))*action;
-                float behind = Smooth((z-.12f)/.16f);
+                float behind = Smooth((z+.058f)/.18f);
                 float lead = MathF.Max(forward,z+.232f);
                 float trail = MathF.Min(forward,z-.36f);
                 forward += (lead+(trail-lead)*behind-forward)*sweepAcross;
-                float under = Smooth((y-radius-.025f)/.14f)*action;
+                // Release the height constraint continuously at both
+                // edges of the lane, including on a rising back pass.
+                float acrossFoot = Smooth((across+.12f)/.22f)*(1-Smooth((across-.4f)/.46f));
+                float under = Smooth((y-radius-.025f)/.14f)*action*acrossFoot;
                 lift += under*(MathF.Min(lift,MathF.Max(0,y-radius-.21f))-lift);
+                float stepOver = Smooth((across-.11f)/.18f)*(1-Smooth((across-.43f)/.28f));
+                stepOver *= Smooth((z+.30f)/.22f)*(1-Smooth((z-.26f)/.22f));
+                stepOver *= 1-Smooth((y-.295f)/.14f);
+                lift += stepOver*action*MathF.Max(0,above+.022f-lift);
                 lift = MathF.Max(lift,sole-.08f);
             }
         }
 
         // Project a near boot away from the ball in the ankle plane.
         // The rounded forefoot and heel form a conservative capsule.
-        public void KeepOutside(int side, ref float offset, float forward,
+        public void KeepOutside(int side, ref float offset, ref float forward,
                                 float lift, float sin, float cos, float drop, float strength, bool kicking)
         {
             if (strength <= 0 || y > lift+.37f || z < -.58f || z > .84f) return;
             float dx = .101f*side+offset-x;
             float separation = radius+(kicking ? .076f : .069f);
             if (MathF.Abs(dx) >= separation) return;
+            if (!kicking)
+            {
+                float cross = 1-Smooth((MathF.Abs(dx)-.06f)/(separation-.06f));
+                float trail = MathF.Min(0,z-.356f-forward)*Smooth((z+.08f)/.12f);
+                float lead = MathF.Max(0,z+.238f-forward)*(1-Smooth((z+.23f)/.13f));
+                forward += cross*Smooth(strength*2)*(lead+trail);
+            }
             float depth = .85f-drop-lift;
             float span = MathF.Max(0,.85f*.85f-depth*depth);
             float maxZ = MathF.Sqrt(MathF.Max(0,span-offset*offset));
@@ -97,8 +111,8 @@ namespace PlayerX.Practice
             float dy = lift+.08f-end*sin-.026f*cos-y;
             float room = separation*separation-dy*dy-dz*dz;
             if (room <= dx*dx) return;
-            float sign = dx < 0 ? -1 : 1;
-            float desired = offset+sign*MathF.Sqrt(room)-dx;
+            float sign = Math.Clamp(dx/.075f,-1,1);
+            float desired = offset+sign*(MathF.Sqrt(room)-MathF.Abs(dx));
             float extent = kicking ? 1 : .018f+.22f*(1-Smooth((z-.18f)/.16f));
             offset += Math.Clamp(desired-offset,-extent,extent)*strength;
         }
@@ -120,43 +134,49 @@ namespace PlayerX.Practice
         public void OpenForRelease(int side, ref float offset, ref float forward,
                                    float lift, float sin, float cos, float t)
         {
-            float aim = MathF.Min(.375f,side*x+radius+.056f);
+            // Open a little wider than the toe while rotating through
+            // the tangent, then close back onto the contact point.
+            float margin = .014f*(1-Smooth((t-.72f)/.28f));
+            float aim = MathF.Min(.375f,side*x+radius+.056f+margin);
             float space = aim - (.101f+side*offset);
             offset += side*MathF.Max(0,space)*Smooth(t*2.35f);
             float limit = Cushion(.101f*side+offset,forward,lift,sin,cos);
-            forward += (limit-forward)*Smooth(t*6);
+            forward += (limit-forward)*Smooth(t*6)*(1-Smooth((t-.55f)/.36f));
         }
 
         // Cover the rounded toe and forefoot at the current pitch. Restrict
         // only forward reach, so the boot can still lift over a low ball.
-        public float Limit(float ankleX, float forward, float lift, float sin, float cos)
+        public float Limit(float ankleX, float forward, float lift, float sin, float cos, bool turning = false)
         {
-            if (z < .20f || z > .84f || y > .48f) return forward;
+            if (z < (turning ? .14f : .20f) || z > .84f || y > .48f) return forward;
             float dx = ankleX - x;
-            float reach = Edge(dx, lift, sin, cos, .175f, -.041f, .041f, forward);
-            return Edge(dx, lift, sin, cos, .125f, -.039f, .055f, reach);
+            float reach = Edge(dx, lift, sin, cos, .175f, -.041f, .041f, forward,turning);
+            reach = Edge(dx, lift, sin, cos, .125f, -.039f, .055f, reach,turning);
+            return turning ? forward+(reach-forward)*Smooth((z-.14f)/.06f) : reach;
         }
 
         // A ball from behind can still be between the hips when the
         // receiver starts to turn away. Keep the inside toe behind it.
         public float Cushion(float ankleX, float forward, float lift, float sin, float cos)
         {
-            if (z < -.085f || z > .84f || y > .48f) return forward;
+            if (z < -.165f || z > .84f || y > .48f) return forward;
             float dx = ankleX-x;
             float reach = Edge(dx,lift,sin,cos,.175f,-.041f,.036f,forward);
             reach = Edge(dx,lift,sin,cos,.125f,-.039f,.058f,reach);
-            return reach;
+            return forward+(reach-forward)*Smooth((z+.165f)/.08f);
         }
 
         private float Edge(float dx, float lift, float sin, float cos,
-                           float along, float up, float width, float forward)
+                           float along, float up, float width, float forward, bool soften = true)
         {
             float dy = .08f + lift + up * cos - along * sin - y;
             float distance = radius + width;
             float room = distance * distance - dx * dx - dy * dy;
             if (room <= 0) return forward;
             float end = z - along * cos - up * sin - MathF.Sqrt(room);
-            return MathF.Min(forward,end);
+            // At a tangent the squared overlap approaches zero even
+            // when the unconstrained ankle is ahead of the contact.
+            return soften ? forward+MathF.Min(0,end-forward)*Smooth(room/.0035f) : MathF.Min(forward,end);
         }
     }
 }

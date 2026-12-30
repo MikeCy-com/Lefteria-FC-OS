@@ -95,7 +95,10 @@ namespace PlayerX.Practice
             Bank = 0;
             Point start = DeliveryFacing(a,slot), finish = DeliveryFacing(b,slot);
             Point facing = start*(1-t) + finish*t;
-            if ((a.FirstTimeRelease && a.Controlled == slot || b.FirstTimeRelease && b.Controlled == slot) && t>0 && t<1)
+            // A near reversal on the way out of a reception would pass
+            // through a near-zero heading halfway through a linear blend.
+            bool turning = a.Controlled == slot && a.Event == Moment.Received;
+            if ((turning || a.FirstTimeRelease && a.Controlled == slot || b.FirstTimeRelease && b.Controlled == slot) && t>0 && t<1)
             {
                 Point perpendicular = new Point(-start.Y,start.X);
                 float angle = t*MathF.Atan2(Point.Dot(perpendicular,finish),Point.Dot(start,finish));
@@ -385,7 +388,7 @@ namespace PlayerX.Practice
                 }
                 float ankle = .101f*side + offset;
                 float control = trap ? Ease(Sat(settle*2)) : 0;
-                float held = carrying > 0 && control < 1 ? Mix(z,contact.Limit(ankle,z,height,sin,cos),carrying) : z;
+                float held = carrying > 0 && control < 1 ? Mix(z,contact.Limit(ankle,z,height,sin,cos,turning),carrying) : z;
                 z = control > 0 ? Mix(held,contact.Cushion(ankle,z,height,sin,cos),control) : held;
                 if (dispossessed) z = contact.Limit(ankle,z,height,sin,cos);
                 if (firstTurn > 0 && !releasing && transfer > 0)
@@ -420,7 +423,7 @@ namespace PlayerX.Practice
                     }
                     contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clearance,immediate);
                 }
-                if (protect > 0) contact.KeepOutside(side,ref offset,z,height,sin,cos,Drop,protect,immediate);
+                if (protect > 0) contact.KeepOutside(side,ref offset,ref z,height,sin,cos,Drop,protect,immediate);
                 float rollAngle = MathF.Atan2(offset, MathF.Max(.18f, .85f - Drop - height)) / Rad;
                 // Soften the airborne return from a fully extended pass.
                 // The standing leg and the actual impact keep their reach.
