@@ -119,13 +119,12 @@ final class Reading {
             }
             Track current=guide.track(position);
             if (request==null) {
-                track(current,filter);
-                ui.returnTo(()->ui.schoolLink(MemberNavigation.Route.PROGRESS));
+                track(current,filter,()->ui.schoolLink(MemberNavigation.Route.PROGRESS));
                 return;
             }
             Step selected=current.resolve(request,filter);
             if (selected==null) {
-                track(current,filter);
+                track(current,filter,this::load);
                 ui.hint(request.repeat() ? "Η φάση άλλαξε. Διάλεξε από τη νέα λίστα." :
                         "Δεν υπάρχει άλλη φάση σε αυτή τη λίστα.");
                 return;
@@ -160,12 +159,12 @@ final class Reading {
         Practice prior=ui.lastPractice();
         return prior==null ? "Όλες οι φάσεις" : prior.listTitle(position);
     }
-    private void track(Track path) { track(path,filterFor(path)); }
+    private void track(Track path) { track(path,filterFor(path),this::load); }
 
-    private void track(Track path,Filter filter) {
+    private void track(Track path,Filter filter,Runnable parent) {
         verify();
         ui.page("");
-        ui.returnTo(this::load);
+        ui.returnTo(parent);
         LinearLayout banner=ui.card();
         SchoolPanel.playerCard(ui,banner,path.position());
         ui.label(banner,"//  ΔΙΑΔΡΟΜΗ",12,ACCENT,true);
@@ -179,7 +178,7 @@ final class Reading {
         ui.rememberPractice(new Practice(path.position(),filter.name()));
         Button[] filters=new Button[Filter.values().length];
         for (Filter item:Filter.values()) {
-            Button button=item==filter ? ui.primary(item.label,()->{}) : ui.button(item.label,()->track(path,item));
+            Button button=item==filter ? ui.primary(item.label,()->{}) : ui.button(item.label,()->track(path,item,parent));
             button.setSelected(item==filter);
             button.setEnabled(item!=filter);
             button.setContentDescription(switch (item) {
