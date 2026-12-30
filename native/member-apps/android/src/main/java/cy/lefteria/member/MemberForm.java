@@ -24,6 +24,44 @@ final class MemberForm {
         return missing;
     }
 
+    /** A single in-memory quiz. The position after the last prompt is the review. */
+    static final class Quiz {
+        final List<String> keys;
+        private final List<Integer> sizes;
+        private final Map<String,Integer> answers=new java.util.HashMap<>();
+        private int position;
+        private boolean sent;
+
+        Quiz(List<String> ids,List<Integer> options) {
+            unanswered(ids,answers);
+            if (options.size()!=ids.size() || options.stream().anyMatch(n -> n==null || n<=0))
+                throw new SecurityException();
+            keys=java.util.Collections.unmodifiableList(new ArrayList<>(ids));
+            sizes=new ArrayList<>(options);
+        }
+        int position() { return position; }
+        boolean reviewing() { return position==keys.size(); }
+        Integer selection(int index) { return answers.get(keys.get(index)); }
+        List<Integer> missing() { return unanswered(keys,answers); }
+        boolean move(int to) {
+            if (sent || to<0 || to>keys.size()) return false;
+            position=to;
+            return true;
+        }
+        boolean choose(int index,int choice) {
+            if (sent || reviewing() || index!=position || choice<0 || choice>=sizes.get(index)) return false;
+            answers.put(keys.get(index),choice);
+            return true;
+        }
+        List<Integer> take() {
+            if (sent || !reviewing() || !missing().isEmpty()) return null;
+            List<Integer> ordered=new ArrayList<>(keys.size());
+            for (String key:keys) ordered.add(answers.get(key));
+            sent=true;
+            return ordered;
+        }
+    }
+
     static String missing(String phone, boolean registration, String first, String last, String birthday) {
         if (phone.trim().isEmpty()) return "Συμπλήρωσε το κινητό σου με τον κωδικό χώρας.";
         if (!registration) return "";

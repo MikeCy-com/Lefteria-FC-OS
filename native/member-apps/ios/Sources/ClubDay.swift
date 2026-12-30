@@ -26,6 +26,36 @@ enum ClubDay {
         return start <= day && day <= end && date(start) && date(end)
     }
 
+    enum Kind: String, CaseIterable {
+        case all, training, match, event
+        var label: String {
+            switch self {
+            case .all: return "Όλες οι δραστηριότητες"
+            case .training: return "Προπονήσεις"
+            case .match: return "Αγώνες"
+            case .event: return "Εκδηλώσεις"
+            }
+        }
+        var title: String {
+            switch self {
+            case .all: return "Δραστηριότητα"
+            case .training: return "Προπόνηση"
+            case .match: return "Αγώνας"
+            case .event: return "Εκδήλωση"
+            }
+        }
+    }
+
+    /// Keep the search on the same displayed fields as the Android calendar.
+    static func matches(_ item: Record,kind: Kind,query: String) -> Bool {
+        guard kind == .all || item["kind"] == kind.rawValue else { return false }
+        if query.isEmpty { return true }
+        let title = (Kind(rawValue:item["kind"]) ?? .all).title
+        let text = ClubAnnouncements.folded([title,item["title"],item["location"],item["start_time"],
+                                             item.flag("is_cancelled") ? "Ακυρώθηκε" : ""].joined(separator:" "))
+        return ClubAnnouncements.folded(query).split(whereSeparator:{ $0.isWhitespace }).allSatisfy { text.contains($0) }
+    }
+
     struct DayCount {
         let date, weekday, label: String
         var total = 0, cancelled = 0

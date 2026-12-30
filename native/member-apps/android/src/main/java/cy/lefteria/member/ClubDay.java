@@ -34,18 +34,48 @@ final class ClubDay {
         return !day.isBefore(first) && !day.isAfter(last);
     }
 
+    enum Kind {
+        ALL("","Όλες οι δραστηριότητες",""), TRAINING("training","Προπονήσεις","Προπόνηση"),
+        MATCH("match","Αγώνες","Αγώνας"), EVENT("event","Εκδηλώσεις","Εκδήλωση");
+        final String key,label,title;
+        Kind(String key,String label,String title) { this.key=key; this.label=label; this.title=title; }
+        static String title(String key) {
+            for (Kind kind:values()) if (kind!=ALL && kind.key.equals(key)) return kind.title;
+            return "Δραστηριότητα";
+        }
+    }
+
+    /** Only displayed card fields are indexed. No IDs, response records or private notes. */
+    record ActivityText(String kind,String text) {
+        ActivityText(String kind,String title,String location,String start,boolean cancelled) {
+            this(kind,ClubAnnouncements.folded(Kind.title(kind)+" "+title+" "+location+" "+start+
+                    (cancelled ? " Ακυρώθηκε" : "")));
+        }
+        boolean matches(Kind selected,String term) {
+            if (selected!=Kind.ALL && !selected.key.equals(kind)) return false;
+            for (String word:ClubAnnouncements.folded(term).split("\\s+")) if (!text.contains(word)) return false;
+            return true;
+        }
+    }
+
     /** A pinned date stays fixed at midnight. Today always follows the Cyprus clock. */
-    record Filter(boolean pendingOnly,boolean daily,LocalDate pinned,String player,String owner) {
-        static final Filter ALL=new Filter(false,false,null,null,null), TODAY=new Filter(false,true,null,null,null),
-                PENDING=new Filter(true,false,null,null,null);
+    record Filter(boolean pendingOnly,boolean daily,LocalDate pinned,String player,String owner,
+                  YearMonth month,Kind kind,String query) {
+        static final Filter ALL=new Filter(false,false,null,null,null,null,Kind.ALL,""),
+                TODAY=new Filter(false,true,null,null,null,null,Kind.ALL,""),
+                PENDING=new Filter(true,false,null,null,null,null,Kind.ALL,"");
         static Filter day(LocalDate date,String player,String owner) {
-            return new Filter(false,false,Objects.requireNonNull(date),player,owner);
+            return new Filter(false,false,date,player,owner,YearMonth.from(date),Kind.ALL,"");
         }
-        Filter inScope(YearMonth month,String selected,String organization) {
-            return pinned==null || (month.equals(YearMonth.from(pinned)) &&
-                    Objects.equals(player,selected) && Objects.equals(owner,organization)) ? this : ALL;
+        Filter withSearch(YearMonth page,String selected,String organization,Kind type,String term) {
+            return new Filter(pendingOnly,daily,pinned,selected,organization,page,type,term);
         }
-        Filter forChild() { return pinned==null ? this : ALL; }
+        Filter inScope(YearMonth page,String selected,String organization) {
+            if (month==null || (page.equals(month) && Objects.equals(player,selected) &&
+                    Objects.equals(owner,organization))) return this;
+            return forChild();
+        }
+        Filter forChild() { return daily ? TODAY : pendingOnly ? PENDING : ALL; }
         LocalDate date(Clock clock) { return daily ? today(clock) : pinned; }
     }
 

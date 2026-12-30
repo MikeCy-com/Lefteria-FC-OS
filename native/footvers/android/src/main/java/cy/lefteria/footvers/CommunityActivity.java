@@ -46,7 +46,10 @@ public final class CommunityActivity extends Activity {
     ScrollView scroll;
     TextView title, notice;
     private Button close;
-    private int generation;
+    private volatile int generation;
+    private volatile boolean foreground;
+    private Runnable removeSystemBack;
+    private AlertDialog prompt;
     private boolean busy;
     private Runnable back;
     private Creator editor;
@@ -149,9 +152,7 @@ public final class CommunityActivity extends Activity {
         title = label("FootVers", 22, GOLD);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        close = action("Κλείσιμο", () -> {
-            if (back == null) finish(); else back.run();
-        });
+        close = action("Κλείσιμο", () -> navigateBack(generation));
         bar.addView(close);
         root.addView(bar);
         notice = label("", 15, GOLD);
@@ -231,23 +232,93 @@ public final class CommunityActivity extends Activity {
         return selector;
     }
 
-    void confirm(String text, Runnable yes) {
-        AlertDialog confirm = new AlertDialog.Builder(this).setTitle(text)
-                .setPositiveButton("Επιβεβαίωση", (d, i) -> { if (!busy) yes.run(); })
-                .setNegativeButton("Ακύρωση", null).show();
-        confirm.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    int screenId() { return generation; }
+
+    boolean live(int origin) {
+        return foreground && origin == generation && !isFinishing() && !isDestroyed() && sameAccount();
     }
+
+    private boolean mayNavigate(int origin) {
+        boolean external = pickingCover >= 0 || editor != null && editor.picking || scans != null && scans.externalUi();
+        if (!DiscoveryPolicy.canNavigate(origin, generation, foreground, busy, external)
+                || isFinishing() || isDestroyed()) return false;
+        if (!sameAccount()) { finish(); return false; }
+        return true;
+    }
+
+    private void navigateBack(int origin) {
+        // Dialogs, pickers and the keyboard handle Back in their own windows first.
+        if (prompt != null || !hasWindowFocus() || !mayNavigate(origin)) return;
+        if (back == null) finish(); else back.run();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() { navigateBack(generation); }
+
+    private void bindBack() {
+        if (removeSystemBack != null) { removeSystemBack.run(); removeSystemBack = null; }
+        if (!foreground || isFinishing()) return;
+        int origin = generation;
+        close.setOnClickListener(v -> navigateBack(origin));
+        if (android.os.Build.VERSION.SDK_INT >= 33)
+            removeSystemBack = BackApi33.register(this, () -> navigateBack(origin));
+    }
+
+    @android.annotation.TargetApi(33)
+    private static final class BackApi33 {
+        static Runnable register(Activity host, Runnable action) {
+            android.window.OnBackInvokedDispatcher dispatcher = host.getOnBackInvokedDispatcher();
+            android.window.OnBackInvokedCallback callback = action::run;
+            dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+        }
+    }
+
+    void leaveMessage(DiscoveryPolicy.Exit decision, Runnable leave) {
+        if (decision == DiscoveryPolicy.Exit.LEAVE) { leave.run(); return; }
+        boolean uncertain = decision == DiscoveryPolicy.Exit.UNCERTAIN;
+        confirm(uncertain ? "Η αποστολή δεν επιβεβαιώθηκε" : "Απόρριψη πρόχειρου;",
+                uncertain ? "Το μήνυμα μπορεί να στάλθηκε. Δεν θα γίνει νέα αποστολή."
+                        : "Το κείμενό σου θα χαθεί.",
+                uncertain ? "Έξοδος" : "Απόρριψη", "Παραμονή", leave);
+    }
+
+    void confirm(String text, Runnable yes) {
+        confirm(text, null, "Επιβεβαίωση", "Ακύρωση", yes);
+    }
+
+    private void confirm(String title, String detail, String accept, String cancel, Runnable yes) {
+        if (prompt != null || isDestroyed() || isFinishing()) return;
+        int origin = generation;
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setMessage(detail)
+                .setPositiveButton(accept, (d, i) -> {
+                    if (d != prompt || !mayNavigate(origin)) return;
+                    prompt = null;
+                    yes.run();
+                }).setNegativeButton(cancel, null).create();
+        prompt = dialog;
+        dialog.setOnDismissListener(d -> { if (prompt == d) prompt = null; });
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+    }
+
+    private void clearPrompt() {
+        if (prompt != null) { prompt.dismiss(); prompt = null; }
+    }
+
     void page(String heading, Runnable parent) {
         if (sharing != null) sharing.stop();
         if (scans != null) { scans.cancel(); scans = null; }
         profileView = null;
         worldView = false;
         generation++;
+        clearPrompt();
         busy = false;
         timer.removeCallbacksAndMessages(null);
         stopPlayback();
         title.setText(heading);
         back = parent;
+        bindBack();
         close.setText(back == null ? "Κλείσιμο" : "Πίσω");
         close.setEnabled(true);
         fields.removeAllViews();
@@ -579,6 +650,8 @@ public final class CommunityActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        foreground = true;
+        bindBack();
         if (reopenProfiles && !isFinishing()) {
             reopenProfiles = false;
             if (sameAccount()) open();
@@ -587,11 +660,15 @@ public final class CommunityActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        foreground = false;
+        bindBack();
+        clearPrompt();
         if (sharing != null) sharing.leave();
         if ((worldView && (scans == null || !scans.externalUi())) || profileView != null || (loadingProfileRoot && pickingCover < 0)) {
             // Invalidate queued reads and drop peer aliases, card drafts and payment dates.
             // Reopen from the authenticated root. Never replay a write on return.
             page("FootVers", null);
+            inbox = new Conversations(this);
             reopenProfiles = true;
         }
         boolean predictions = "predictions".equals(getIntent().getAction());
@@ -624,6 +701,9 @@ public final class CommunityActivity extends Activity {
                 && (scans == null || !scans.externalUi())) { generation++; finish(); }
     }
     @Override protected void onDestroy() {
+        foreground = false;
+        bindBack();
+        clearPrompt();
         if (sharing != null) sharing.stop();
         if (scans != null) scans.cancel();
         generation++;

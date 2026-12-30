@@ -45,6 +45,18 @@ final class MemberSession: ObservableObject {
     @Published private(set) var dayOnly = false
     @Published private(set) var pinnedDay: String?
     private(set) var calendarDays = [ClubDay.DayCount]()
+    @Published private(set) var calendarQuery = ""
+    @Published private(set) var calendarKind = ClubDay.Kind.all
+    private struct ReportOrigin {
+        let actor, month, query: String
+        let offset: Int
+        let pin: String?
+        let today: Bool
+        let kind: ClubDay.Kind
+    }
+    private var reportOrigin: ReportOrigin?
+    var fromCalendar: Bool { reportOrigin != nil }
+    private(set) var reportMonth = ""
     @Published private(set) var report: ClubDay.Report?
     @Published private(set) var match: ClubMatch?
     @Published private(set) var matchTarget: ClubAgenda.ResponseTarget?
@@ -126,7 +138,16 @@ final class MemberSession: ObservableObject {
     @Published var first = ""
     @Published var last = ""
     @Published var birthday = ""
-    @Published var answers: [String:Int] = [:]
+    @Published private(set) var quiz: MemberForm.Quiz?
+    var answers: [String:Int] {
+        guard let quiz, !quiz.sent else { return [:] }
+        return quiz.answers
+    }
+    private enum QuizSource: Equatable {
+        case weekly(ClassroomOwner,String)
+        case unit(String,String)
+    }
+    private var quizSource: QuizSource?
     var signedIn: Bool { token != nil }
     var external: Bool { Client.school && role == "fan" }
     #if !PLAYER_X
@@ -161,6 +182,10 @@ final class MemberSession: ObservableObject {
         homeReadFailed = false
         eventAnchor = nil
         report = nil
+        reportMonth = ""
+        reportOrigin = nil
+        calendarQuery = ""
+        calendarKind = .all
         postgame = nil
         inbox = nil
         alertDetail = nil
@@ -191,8 +216,10 @@ final class MemberSession: ObservableObject {
         result = page
         calendarDays = view == .calendar ? ClubDay.days(page["month"],items:visibleRows("items")) : []
         warning = ""
-        answers = [:]
         screen = view
+        quiz = nil
+        quizSource = nil
+        if view == .weekly || view == .questions { prepareQuiz() }
     }
     func start() {
         guard !launched else { return }
@@ -532,6 +559,10 @@ final class MemberSession: ObservableObject {
         if alertDetail != nil { closeAlert(); return }
         if screen == .announcements && fullNotice != nil { closeNotice(); return }
         if screen == .calendar && postgame != nil { postgame = nil; return }
+        if screen == .report, let origin = reportOrigin, role == "coach", identity == origin.actor {
+            calendar(origin.month,"",origin.offset,returning:true)
+            return
+        }
         if Client.school && role == "player" && [.classroom,.lesson,.weekly].contains(screen) {
             show(.classes)
             return
@@ -728,7 +759,13 @@ final class MemberSession: ObservableObject {
     func attendanceReport(_ month: String = ClubAgenda.current()) {
         guard role == "coach", agendaReady, !busy, ClubAgenda.month(month) == month,
               [.home,.calendar,.report].contains(screen) else { return }
+        // Preserve only coordinates. Back always reloads authorized activities.
+        let origin = screen == .calendar ?
+            ReportOrigin(actor:identity,month:result["month"],query:calendarQuery,offset:pageOffset,
+                         pin:pinnedDay,today:dayOnly,kind:calendarKind) : reportOrigin
         show(.report)
+        reportMonth = month
+        reportOrigin = origin
         clubRequest("/api/mobile/coach/attendance/stats?month="+month) { [self] data in
             guard let summary = ClubDay.Report(data,role:role,month:month) else { throw ApiError.denied }
             report = summary
@@ -998,14 +1035,22 @@ final class MemberSession: ObservableObject {
 
     func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0,
                   keepFilter: Bool = false, today: Bool = false, picking: MemberNavigation.Child? = nil,
-                  unanswered: Bool = false) {
+                  unanswered: Bool = false, returning: Bool = false) {
         guard agendaReady, let path = ClubAgenda.path(role,month: month,child: child,offset: offset)
         else { return }
         let expected = picking ?? familyChoice
         if let expected, role != "parent" || child != expected.id { return }
         let pending = unanswered || (keepFilter && pendingOnly)
-        let day = today || (keepFilter && dayOnly && month == ClubAgenda.current())
-        let pin = keepFilter && !day && !pending && picking == nil && result["month"] == month ? pinnedDay : nil
+        let origin = returning ? reportOrigin : nil
+        if returning {
+            guard screen == .report, role == "coach", let origin, origin.actor == identity,
+                  origin.month == month, origin.offset == offset, child.isEmpty else { return }
+        }
+        let preserve = keepFilter && picking == nil && result["month"] == month
+        let day = today || ((origin?.today == true || (keepFilter && dayOnly)) && month == ClubAgenda.current())
+        let pin = origin?.pin ?? (preserve && !day && !pending ? pinnedDay : nil)
+        let query = origin?.query ?? (preserve ? calendarQuery : "")
+        let kind = origin?.kind ?? (preserve ? calendarKind : .all)
         let previousPlayer = result["selected_player_id"], previousOwner = result["organization_id"]
         clubRequest(path) { [self] r in
             guard !revisit else { return }
@@ -1017,7 +1062,11 @@ final class MemberSession: ObservableObject {
             show(.calendar,r)
             pendingOnly = pending && !r["selected_player_id"].isEmpty
             dayOnly = day
-            if previousPlayer == r["selected_player_id"], previousOwner == r["organization_id"] { pinnedDay = pin }
+            if previousPlayer == r["selected_player_id"], previousOwner == r["organization_id"] {
+                pinnedDay = pin
+                calendarQuery = query
+                calendarKind = kind
+            }
         }
     }
     func chooseCalendarChild(_ id: String,revision: Int) {
@@ -1030,11 +1079,21 @@ final class MemberSession: ObservableObject {
         guard let month = ClubAgenda.month(result["month"],shift: delta) else { return }
         calendar(month,result["selected_player_id"],keepFilter:delta == 0)
     }
-    var calendarItems: [Record] {
+    func filterCalendar(_ query: String,kind: ClubDay.Kind,revision: Int) {
+        guard screen == .calendar, canNavigate, agendaReady, revision == agendaRevision else { return }
+        eventAnchor = nil
+        postgame = nil
+        calendarQuery = String(query.prefix(120))
+        calendarKind = kind
+    }
+    var calendarRange: [Record] {
         let rows = visibleRows("items")
         if pendingOnly { return ClubAgenda.unanswered(rows,role:role,selected:result["selected_player_id"]) }
         guard let day = dayOnly ? ClubDay.today() : pinnedDay else { return rows }
         return rows.filter { ClubDay.onDay($0,day) }
+    }
+    var calendarItems: [Record] {
+        calendarRange.filter { ClubDay.matches($0,kind:calendarKind,query:calendarQuery) }
     }
     func pickDay(_ date: String?,revision: Int) {
         guard screen == .calendar, canNavigate, agendaReady, revision == agendaRevision else { return }
@@ -1281,6 +1340,7 @@ final class MemberSession: ObservableObject {
               !start || (screen == .weekly && !result.flag("started")) else { return }
         send(MemberAPI.hub+"player-quizzes/"+(start ? "start":"next")+owner.query,start ? "POST":"GET") { [self] r in
             guard owner.allowsClassroom(role), r["organization_id"] == owner.rawValue else { throw ApiError.denied }
+            guard !revisit, signedIn else { return }
             if start { weekly(owner) } else { show(.weekly,r) }
         }
     }
@@ -1291,7 +1351,11 @@ final class MemberSession: ObservableObject {
             else { show(.enrollment,r) }
         }
     }
-    func delivery(_ operation: String, locale: String? = nil, replies: [Payload]? = nil) {
+    func delivery(_ operation: String, locale: String? = nil) {
+        guard operation != "submit" else { return }
+        sendDelivery(operation,locale:locale)
+    }
+    private func sendDelivery(_ operation: String,locale: String? = nil,replies: [Payload]? = nil) {
         var data: Payload = ["operation":operation]
         if let locale { data["locale"] = locale }
         if let replies { data["answers"] = replies }
@@ -1301,6 +1365,7 @@ final class MemberSession: ObservableObject {
             data["unit_version_id"] = current["unit_version_id"]
         }
         send(MemberAPI.hub+"training-delivery","POST",data) { [self] r in
+            guard !revisit, signedIn, Client.school else { return }
             let status = r["status"]
             if ["ready","assessed"].contains(status) || (operation == "complete" && status == "released") {
                 guard !current["assignment_id"].isEmpty, r["assignment_id"] == current["assignment_id"],
@@ -1309,21 +1374,65 @@ final class MemberSession: ObservableObject {
             show(status == "ready" ? .questions : status == "assessed" ? .score : .unit,r)
         }
     }
-    func submit(_ quiz: Record, owner: ClassroomOwner?) {
-        let questions = quiz.rows("questions")
-        guard !busy, !revisit, questions.count == answers.count,
-              MemberForm.unanswered(questions.map { $0["id"] },answers:answers)?.isEmpty == true,
-              questions.allSatisfy({ $0.options("choices").indices.contains(answers[$0["id"]] ?? -1) }) else {
-            warning = "Απάντησε σε όλες τις ερωτήσεις."; return
+    private var currentQuiz: (QuizSource, Record)? {
+        guard Client.school, signedIn, !revisit else { return nil }
+        if screen == .weekly, let owner = classroomOwner, owner.allowsClassroom(role),
+           result.flag("started"), let payload = result.nested("quiz"), !payload["id"].isEmpty {
+            return (.weekly(owner,payload["id"]),payload)
         }
-        let replies: [Payload] = questions.map { ["question_id":$0["id"], "selected_index":answers[$0["id"]] ?? -1] }
-        if screen == .questions && owner == nil { delivery("submit",replies:replies) }
-        else if screen == .weekly {
-            guard let owner, owner == classroomOwner, owner.allowsClassroom(role), !quiz["id"].isEmpty,
-                  result.nested("quiz")?["id"] == quiz["id"] else { return }
-            send(MemberAPI.hub+"player-quizzes/submit"+owner.query,"POST",["quiz_id":quiz["id"],"answers":replies]) { [self] r in
-                guard classroomOwner == owner, owner.allowsClassroom(role),
-                      r["organization_id"] == owner.rawValue, r["quiz_id"] == quiz["id"], r.flag("submitted")
+        if screen == .questions, role == "player" || (external && subscriptionActive),
+           !result["assignment_id"].isEmpty, !result["unit_version_id"].isEmpty {
+            return (.unit(result["assignment_id"],result["unit_version_id"]),result)
+        }
+        return nil
+    }
+
+    private func prepareQuiz() {
+        guard let (scope,payload) = currentQuiz else { return }
+        let items = payload.rows("questions")
+        guard (1...50).contains(items.count), items.allSatisfy({ item in
+            !item["prompt"].trimmingCharacters(in:.whitespacesAndNewlines).isEmpty &&
+                item.options("choices").allSatisfy { !$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }
+        }), let state = MemberForm.Quiz(items.map { $0["id"] },sizes:items.map { $0.options("choices").count })
+        else { return }
+        quizSource = scope
+        quiz = state
+    }
+
+    private func activeQuiz(_ id: UUID,at position: Int) -> MemberForm.Quiz? {
+        guard !busy, queued == nil, let state = quiz, state.id == id, state.position == position, !state.sent,
+              let source = quizSource, currentQuiz?.0 == source else { return nil }
+        return state
+    }
+    func chooseAnswer(_ id: UUID,at position: Int,choice: Int) {
+        guard var state = activeQuiz(id,at:position), state.choose(position,choice) else { return }
+        quiz = state
+    }
+    func moveQuestion(_ id: UUID,from position: Int,to target: Int) {
+        guard var state = activeQuiz(id,at:position), state.move(target) else { return }
+        quiz = state
+    }
+    func checkSubmission(_ id: UUID) {
+        guard !busy, queued == nil, let state = quiz, state.id == id, state.sent,
+              let source = quizSource, currentQuiz?.0 == source else { return }
+        switch source {
+        case .weekly(let owner,_): weekly(owner)
+        case .unit: journey()
+        }
+    }
+    func submitQuiz(_ id: UUID) {
+        guard let source = quizSource, let page = quiz, page.reviewing,
+              var state = activeQuiz(id,at:page.position), let ordered = state.take() else { return }
+        // A lost response leaves only a read. No action replays the old answers.
+        quiz = state
+        let replies: [Payload] = zip(state.keys,ordered).map { ["question_id":$0.0,"selected_index":$0.1] }
+        switch source {
+        case .unit:
+            sendDelivery("submit",replies:replies)
+        case .weekly(let owner,let quizID):
+            send(MemberAPI.hub+"player-quizzes/submit"+owner.query,"POST",["quiz_id":quizID,"answers":replies]) { [self] r in
+                guard !revisit, quiz?.id == id, currentQuiz?.0 == source else { return }
+                guard r["organization_id"] == owner.rawValue, r["quiz_id"] == quizID, r.flag("submitted")
                 else { throw ApiError.changed }
                 show(.score,r)
             }

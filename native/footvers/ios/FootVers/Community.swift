@@ -55,6 +55,7 @@ struct MemberScreen: View {
     @ObservedObject var model: StreamModel
     let token: String
     let destination: MemberPanel
+    @State private var holdingMessage = false
     @Environment(\.dismiss) private var close
     @Environment(\.scenePhase) private var phase
 
@@ -81,11 +82,15 @@ struct MemberScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if destination.id != MemberPanel.world.id {
-                    ToolbarItem(placement: .cancellationAction) { Button("Κλείσιμο") { close() } }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Κλείσιμο") { if !holdingMessage { close() } }.disabled(holdingMessage)
+                    }
                 }
             }
         }
         .environmentObject(model)
+        .onPreferenceChange(HoldMessageSheet.self) { holdingMessage = $0 }
+        .interactiveDismissDisabled(holdingMessage)
         .privacySensitive()
         .onChange(of: model.token) { _, value in
             if value != token { close() }

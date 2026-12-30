@@ -187,7 +187,36 @@ struct DiscoveryChecks {
         precondition(stops == ["pending", "inline", "screen"])
     }
 
+    static func contacts() {
+        let applied = ContactQuery(" Νίκος ")!.next!
+        precondition(applied.number == 2 && applied.offset == 20 && applied.matches("Νίκος"))
+        precondition(!applied.matches("Μαρία") && applied.next?.offset == 40)
+        precondition(applied.previous?.number == 1 && applied.previous?.previous == nil)
+        precondition(ContactQuery(String(repeating: "🏆", count: 31)) == nil)
+        precondition(ContactQuery("  ") == .all && applied.text == "Νίκος")
+        let person = Friend(member_id: member, name: "Νίκος", handle: "nikos")
+        let other = Friend(member_id: UUID(), name: "Νίκος", handle: "nikos")
+        let renamed = Friend(member_id: member, name: "Νίκος", handle: "new")
+        let one = FriendPage(enabled: true, items: [person], next_offset: nil)
+        precondition(one.contains(person) && !one.contains(other) && !one.contains(renamed))
+        precondition(!FriendPage(enabled: false, items: [person], next_offset: nil).contains(person))
+        precondition(!FriendPage(enabled: true, items: [person, person], next_offset: nil).valid(at: 0))
+        precondition(!FriendPage(enabled: true, items: [person], next_offset: 20).valid(at: 0))
+        let invalid = Friend(member_id: zero, name: "Νίκος", handle: "nikos")
+        precondition(!FriendPage(enabled: true, items: [invalid], next_offset: nil).valid(at: 0))
+        let ids = (0..<20).map { Friend(member_id: UUID(), name: "Όνομα", handle: "fan\($0)") }
+        let full = FriendPage(enabled: true, items: ids, next_offset: 40)
+        precondition(full.valid(at: applied.offset) && !full.valid(at: 0) && !full.valid(at: 40))
+        precondition(!FriendPage(enabled: true, items: ids, next_offset: 10020).valid(at: 10000))
+        precondition(!FriendPage(enabled: true, items: ids + [person], next_offset: nil).valid(at: 0))
+        precondition(MessageExit(draft: "", attempted: false) == .leave)
+        precondition(MessageExit(draft: "Γεια", attempted: false) == .discard)
+        precondition(MessageExit(draft: "", attempted: true) == .uncertain)
+        precondition(MessageExit(draft: "Γεια", attempted: true) == .uncertain)
+    }
+
     static func main() async throws {
+        contacts()
         await playback()
         transport()
         topics()

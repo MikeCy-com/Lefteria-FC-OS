@@ -136,6 +136,7 @@ final class MemberChrome {
         box.addView(unread,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END));
         return box;
     }
+    void keyboard(boolean visible) { dock.setVisibility(visible ? View.GONE : View.VISIBLE); }
     void clear() {
         alerts=null;
         unread=null;
@@ -176,6 +177,10 @@ final class MemberChrome {
         line(header);
         if (current==null) return;
         line(dock);
+        // Preserve the text at large font sizes and on small windows. Overflow scrolls horizontally.
+        HorizontalScrollView rail=new HorizontalScrollView(host);
+        rail.setFillViewport(true);
+        rail.setHorizontalScrollBarEnabled(false);
         LinearLayout tabs=row();
         tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
         for (Route route:nav.tabs) {
@@ -187,7 +192,9 @@ final class MemberChrome {
             tab.setTextColor(color);
             tab.setTextSize(12);
             tab.setGravity(Gravity.CENTER);
-            tab.setMaxLines(2);
+            tab.setSingleLine(true);
+            tab.setMinWidth(dp(48));
+            tab.setMinimumWidth(dp(48));
             tab.setTooltipText(route.title);
             tab.setEllipsize(TextUtils.TruncateAt.END);
             tab.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
@@ -196,16 +203,14 @@ final class MemberChrome {
             tab.setSelected(active);
             tab.setContentDescription(route.title);
             tab.setBackground(background(active ? (SCHOOL ? 0xff10270e : 0xff2b2110) : INK,14));
-            tab.setPadding(dp(1),dp(7),dp(1),dp(7));
+            tab.setPadding(dp(5),dp(7),dp(5),dp(7));
             tab.setMinHeight(dp(58));
             tab.setOnClickListener(v -> { if (v.isAttachedToWindow()) go.accept(route); });
-            tab.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-                boolean fits=tab.getPaint().measureText(route.label)<=r-l-dp(2);
-                if (fits == (tab.length()==0)) tab.setText(fits ? route.label : "");
-            });
-            tabs.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
+            tabs.addView(tab,new LinearLayout.LayoutParams(-2,-2,1));
+            if (active) rail.post(()->rail.scrollTo(tab.getLeft()+(tab.getWidth()-rail.getWidth())/2,0));
         }
-        dock.addView(tabs,-1,-2);
+        rail.addView(tabs,-2,-2);
+        dock.addView(rail,-1,-2);
     }
     /** A quick action and the matching menu entry dispatch to the same route. */
     Button shortcut(Route route,String label,Runnable action) {

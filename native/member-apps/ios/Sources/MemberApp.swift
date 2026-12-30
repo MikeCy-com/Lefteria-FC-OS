@@ -51,7 +51,6 @@ private struct MemberView: View {
     @Environment(\.scenePhase) private var lifecycle
     @State private var leave = false
     @State private var directory: MemberSession.MenuSource?
-    @State private var jumpToQuestion: Int?
     @FocusState private var typing: Bool
     #if PLAYER_X
     @StateObject private var intro = PlayerXIntro()
@@ -119,11 +118,7 @@ private struct MemberView: View {
                      .onChange(of:model.screen) { _,screen in
                          if screen != .calendar { reader.scrollTo("header",anchor:.top) }
                      }
-                     .onChange(of:jumpToQuestion) { _,number in
-                         guard let number else { return }
-                         reader.scrollTo("question-\(number)",anchor:.top)
-                         jumpToQuestion = nil
-                     }
+                     .onChange(of:model.quiz?.position) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.matchReview?.id) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.agendaRevision) { _,_ in
                          if model.screen == .calendar, let row = model.eventAnchor {
@@ -544,6 +539,7 @@ private struct MemberView: View {
 
     @ViewBuilder private var coachReport: some View {
         heading("Παρουσίες προπόνησης")
+        if model.fromCalendar { action("Πίσω στην επιλογή μου") { model.back() } }
         if let report = model.report {
             Text("Ακαδημία · "+ClubAgenda.label(report.month)).font(.headline)
             Text(report.rate).font(.title2.bold()).foregroundStyle(accent)
@@ -559,8 +555,8 @@ private struct MemberView: View {
             if let next = ClubAgenda.month(report.month,shift:1), next <= ClubAgenda.current() {
                 action("Επόμενος μήνας") { model.attendanceReport(next) }
             }
-            action("Πρόγραμμα ομάδων") { model.calendar(report.month) }
-        } else if !model.busy { action("Νέα προσπάθεια") { model.attendanceReport() } }
+            action("Πρόγραμμα μήνα") { model.calendar(report.month) }
+        } else if !model.busy { action("Νέα προσπάθεια") { model.attendanceReport(model.reportMonth) } }
     }
 
     @ViewBuilder private func squad(_ target: ClubAgenda.ResponseTarget) -> some View {
@@ -719,8 +715,10 @@ private struct MemberView: View {
             }.accessibilityLabel(model.pendingOnly ? "Χωρίς απάντηση · \(pending.count) · Προβολή όλου του προγράμματος" :
                                     "Μόνο δραστηριότητες χωρίς απάντηση · \(pending.count)")
         }
+        calendarSearch(shown.count)
         if shown.isEmpty {
-            note(model.pinnedDay != nil ?
+            note(!model.calendarQuery.isEmpty || model.calendarKind != .all ?
+                 "Δεν βρέθηκε δραστηριότητα με αυτά τα φίλτρα σε αυτή τη σελίδα." : model.pinnedDay != nil ?
                  (paged ? "Δεν υπάρχουν δραστηριότητες για αυτή την ημέρα σε αυτή τη σελίδα." : "Δεν υπάρχουν δραστηριότητες για αυτή την ημέρα.") :
                  model.dayOnly ? "Δεν υπάρχουν σημερινές δραστηριότητες σε αυτή τη σελίδα." :
                  model.pendingOnly ? "Δεν εκκρεμεί απάντηση σε αυτή τη σελίδα." :
@@ -738,6 +736,40 @@ private struct MemberView: View {
             action("Συνέχεια") { model.calendar(page["month"],page["selected_player_id"],more,keepFilter:true) }
         }
     }
+    @ViewBuilder private func calendarSearch(_ count: Int) -> some View {
+        let revision = model.agendaRevision
+        let query = Binding<String>(get:{ model.calendarQuery },set:{ value in
+            model.filterCalendar(value,kind:model.calendarKind,revision:revision)
+        })
+        HStack(spacing:8) {
+            Image(systemName:"magnifyingglass").foregroundStyle(muted).accessibilityHidden(true)
+            TextField("Τίτλος, τοποθεσία ή ώρα",text:query).focused($typing).autocorrectionDisabled()
+                .accessibilityLabel("Αναζήτηση σε αυτή τη σελίδα").submitLabel(.search)
+                .onSubmit { typing = false }
+            if !model.calendarQuery.isEmpty {
+                Button { query.wrappedValue = "" } label: {
+                    Image(systemName:"xmark.circle.fill").frame(width:44,height:48)
+                }.accessibilityLabel("Καθαρισμός αναζήτησης")
+            }
+            Menu {
+                ForEach(ClubDay.Kind.allCases,id:\.self) { kind in
+                    Button { model.filterCalendar(model.calendarQuery,kind:kind,revision:revision) } label: {
+                        if kind == model.calendarKind { Label(kind.label,systemImage:"checkmark") }
+                        else { Text(kind.label) }
+                    }
+                }
+            } label: {
+                Image(systemName:model.calendarKind == .all ? "line.3.horizontal.decrease.circle" :
+                      "line.3.horizontal.decrease.circle.fill").font(.title2).frame(width:44,height:48)
+            }.accessibilityLabel("Είδος δραστηριότητας").accessibilityValue(model.calendarKind.label)
+        }.padding(.leading,12).padding(.trailing,4).frame(minHeight:52)
+            .background(raised,in:RoundedRectangle(cornerRadius:14))
+        if !model.calendarQuery.isEmpty || model.calendarKind != .all {
+            Text(model.calendarKind.label+" · \(count) στη σελίδα").font(.subheadline.bold()).foregroundStyle(accent)
+            action("Καθαρισμός φίλτρων") { model.filterCalendar("",kind:.all,revision:revision) }
+        }
+    }
+
     @ViewBuilder private func dayPicker(paged: Bool) -> some View {
         let days = model.calendarDays
         let revision = model.agendaRevision
@@ -832,7 +864,8 @@ private struct MemberView: View {
     @ViewBuilder private func event(_ item: Record) -> some View {
         let last = item["end_date"]
         let span = last.isEmpty || last == item["date"] ? "" : " – "+ClubAgenda.label(last,day:true)
-        Text(ClubAgenda.label(item["date"],day:true)+span+"  "+item["start_time"]).foregroundStyle(accent)
+        let kind = (ClubDay.Kind(rawValue:item["kind"]) ?? .all).title
+        Text(kind+" · "+ClubAgenda.label(item["date"],day:true)+span+"  "+item["start_time"]).foregroundStyle(accent)
         Text(item["title"]).font(.title3.bold()).accessibilityAddTraits(.isHeader)
         if ["coach","management"].contains(model.role), let owner = ClubAgenda.owners[item["organization_id"]] {
             note(owner)
@@ -1027,43 +1060,91 @@ private struct MemberView: View {
             if !page.flag("started") { action("Έναρξη πρώτης εβδομάδας",true) { model.weekly(owner,start:true) } }
             else if let quiz = page.nested("quiz") {
                 Text(quiz["title"]).font(.title2.bold())
-                questions(quiz,owner:owner)
+                questions(quiz)
             } else { note("Δεν υπάρχει νέο κουίζ αυτή την εβδομάδα.") }
         default: EmptyView()
         }
     }
 
-    @ViewBuilder private func questions(_ quiz: Record, owner: ClassroomOwner? = nil) -> some View {
-        let items = quiz.rows("questions")
-        if let missing = MemberForm.unanswered(items.map { $0["id"] },answers:model.answers),
-           items.allSatisfy({ !$0.options("choices").isEmpty }) {
-            Text("Απαντήσεις · \(items.count-missing.count) / \(items.count)").font(.headline)
-            ProgressView(value:Double(items.count-missing.count),total:Double(items.count))
-                .accessibilityLabel("Απαντήσεις")
-            ForEach(items.indices,id:\.self) { i in
-                let question = items[i]
-                Text("\(i+1). "+question["prompt"]).font(.headline).id("question-\(i+1)")
-                let options = question.options("choices")
-                let key = question["id"]
-                ForEach(options.indices,id:\.self) { index in
-                    let selected = model.answers[key] == index
-                    Button { model.answers[key] = index } label: {
-                        HStack {
-                            Image(systemName:selected ? "checkmark.circle.fill" : "circle")
-                            Text(options[index]).foregroundStyle(.white).multilineTextAlignment(.leading)
-                            Spacer()
-                        }.frame(minHeight:48).contentShape(Rectangle())
-                    }.accessibilityAddTraits(selected ? .isSelected : [])
+    @ViewBuilder private func questions(_ payload: Record) -> some View {
+        let items = payload.rows("questions")
+        if let step = model.quiz, step.keys.count == items.count {
+            if step.sent {
+                if !model.busy {
+                    note("Έλεγξε αν καταχωρίστηκαν οι απαντήσεις σου.")
+                    action("Έλεγχος κατάστασης",true) { model.checkSubmission(step.id) }
                 }
-                Divider()
+            } else {
+                VStack(alignment:.leading,spacing:14) {
+                    Text(step.reviewing ? "Έλεγχος απαντήσεων" : "Ερώτηση \(step.position+1) από \(items.count)")
+                        .font(.title3.bold()).foregroundStyle(accent).accessibilityAddTraits(.isHeader)
+                    ProgressView(value:Double(step.answers.count),total:Double(items.count)) {
+                        Text("Απαντήσεις · \(step.answers.count) / \(items.count)").font(.subheadline)
+                    }.tint(accent)
+                    if step.reviewing { reviewQuiz(step,items) }
+                    else if items.indices.contains(step.position) { questionStep(step,items[step.position]) }
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(14)
+                    .background(raised,in:RoundedRectangle(cornerRadius:18))
             }
-            if let first = missing.first {
-                action("Πρώτη αναπάντητη ερώτηση · \(first)") { jumpToQuestion = first }
-            }
-            action("Υποβολή απαντήσεων",true) { model.submit(quiz,owner:owner) }
-                .disabled(!missing.isEmpty)
         } else { note("Δεν φορτώθηκαν σωστά οι ερωτήσεις. Άνοιξε ξανά την ενότητα.") }
     }
+
+    private func questionLink(_ title: String,_ step: MemberForm.Quiz,to target: Int,primary: Bool = false) -> some View {
+        action(title,primary) { model.moveQuestion(step.id,from:step.position,to:target) }
+    }
+
+    @ViewBuilder private func questionStep(_ step: MemberForm.Quiz,_ item: Record) -> some View {
+        let options = item.options("choices")
+        let current = step.position
+        let count = step.keys.count
+        Text(item["prompt"]).font(.headline)
+        ForEach(options.indices,id:\.self) { index in
+            let selected = step.answers[item["id"]] == index
+            Button { model.chooseAnswer(step.id,at:current,choice:index) } label: {
+                HStack(spacing:10) {
+                    Image(systemName:selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)
+                    Text(options[index]).multilineTextAlignment(.leading)
+                    Spacer(minLength:0)
+                }.padding(.horizontal,12).padding(.vertical,8).frame(minHeight:52)
+                    .foregroundStyle(selected ? Color.black : Color.white)
+                    .background(selected ? accent : Color(white:0.19),in:RoundedRectangle(cornerRadius:14))
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+        }
+        let last = current+1 == count
+        if !last && !step.editing {
+            questionLink("Επόμενη ερώτηση",step,to:current+1,primary:true)
+        }
+        questionLink("Έλεγχος απαντήσεων",step,to:count,primary:last || step.editing)
+        if current > 0 && !step.editing { questionLink("Προηγούμενη ερώτηση",step,to:current-1) }
+    }
+
+    @ViewBuilder private func reviewQuiz(_ step: MemberForm.Quiz,_ items: [Record]) -> some View {
+        if let first = step.missing.first {
+            questionLink("Πρώτη αναπάντητη ερώτηση · \(first)",step,to:first-1,primary:true)
+        } else { note("Διάλεξε μια απάντηση για αλλαγή ή υπέβαλε στο τέλος.") }
+        ForEach(items.indices,id:\.self) { i in
+            let item = items[i]
+            let options = item.options("choices")
+            let answer = step.answers[item["id"]]
+            Button { model.moveQuestion(step.id,from:step.position,to:i) } label: {
+                HStack {
+                    VStack(alignment:.leading,spacing:5) {
+                        Text("\(i+1). "+item["prompt"]).font(.headline)
+                        if let answer, options.indices.contains(answer) { Text(options[answer]) }
+                        else { Text("Χωρίς απάντηση").foregroundStyle(accent) }
+                    }.multilineTextAlignment(.leading)
+                    Spacer(minLength:4)
+                    Image(systemName:"pencil").foregroundStyle(accent).accessibilityHidden(true)
+                }.padding(12).frame(minHeight:52)
+                    .background(Color(white:0.19),in:RoundedRectangle(cornerRadius:14))
+            }.buttonStyle(.plain).accessibilityHint("Επεξεργασία απάντησης")
+        }
+        if step.missing.isEmpty {
+            action("Υποβολή απαντήσεων",true) { model.submitQuiz(step.id) }
+        }
+    }
+
     @ViewBuilder private var journey: some View {
         switch model.screen {
         case .enrollment:

@@ -63,25 +63,42 @@ struct MemberDock: View {
     let tint: Color
     let choose: (MemberNavigation.Route) -> Void
 
-    var body: some View {
+    private var activeTab: MemberNavigation.Route {
+        current == .today && !navigation.tabs.contains(.today) ? .calendar : current
+    }
+
+    private var tabs: some View {
         HStack(alignment:.top,spacing:2) {
             ForEach(navigation.tabs,id:\.self) { route in
-                let selected = route == current || (route == .calendar && current == .today && !navigation.tabs.contains(.today))
+                let selected = route == activeTab
                 Button { choose(route) } label: {
                     VStack(spacing:5) {
                         Image(systemName:route.symbol).font(.system(size:21,weight:selected ? .semibold : .regular))
                             .frame(height:24)
                         Text(route.label).font(.caption.weight(selected ? .bold : .medium))
-                            .lineLimit(2).minimumScaleFactor(0.8)
-                    }.padding(.vertical,7).frame(maxWidth:.infinity,minHeight:58)
+                            .lineLimit(1).fixedSize(horizontal:true,vertical:false)
+                    }.padding(.vertical,7).padding(.horizontal,4).frame(minWidth:48,maxWidth:.infinity,minHeight:58)
                         .foregroundStyle(selected ? tint : Color(white:0.76))
                         .background(selected ? tint.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:14))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).id(route)
                 .accessibilityLabel(route.title)
                 .accessibilityShowsLargeContentViewer { Label(route.title,systemImage:route.symbol) }
                 .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
+    var body: some View {
+        ViewThatFits(in:.horizontal) {
+            tabs
+            ScrollViewReader { reader in
+                ScrollView(.horizontal,showsIndicators:false) { tabs }
+                    .onChange(of:activeTab,initial:true) { _,tab in
+                        if navigation.tabs.contains(tab) { reader.scrollTo(tab,anchor:.center) }
+                        else { reader.scrollTo(MemberNavigation.Route.home,anchor:.leading) }
+                    }
             }
         }.frame(maxWidth:680).padding(5).frame(maxWidth:.infinity)
             .background(.ultraThinMaterial).overlay(alignment:.top) { Divider() }

@@ -19,13 +19,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import static cy.lefteria.footvers.DiscoveryPolicy.ContactQuery;
+
 /** Server-issued contacts, expiring references and explicit private sends. */
 final class Conversations {
     private final CommunityActivity page;
     UUID post;
     Runnable backToPost;
     int revision;
-    private String previous, filter = "";
+    private String previous, threadDraft = "", referenceDraft = "";
+    private String recipientHandle;
     private UUID attempt;
     private DiscoveryPolicy.Attempt pending;
     private Runnable backToMember;
@@ -39,21 +42,24 @@ final class Conversations {
         return attempt;
     }
 
-    private void sendReference(String path, String key, UUID member, int version, String body,
+    private void sendReference(int origin, String path, UUID member, int version, String body,
                                long deadline, Runnable complete) {
-        UUID client = identify(key + "|" + member + "|" + version + "|" + body);
+        if (!page.live(origin)) return;
+        UUID client = identify(path + "|" + member + "|" + version + "|" + body);
         page.run(() -> {
-            ClubApi.require("messages");
-            if (!page.sameAccount() || deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Denied();
+            if (post != null) verifyRecipient(member, origin);
+            else ClubApi.require("messages");
+            if (!page.live(origin) || deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Denied();
             JSONObject data = new JSONObject().put("client_id", client.toString())
                     .put("expected_revision", version).put("body", body);
             return ClubApi.json(ClubApi.SOCIAL + path, "POST", data, page.token);
         }, reply -> {
-            if (!page.sameAccount()) { page.finish(); return; }
+            if (!page.live(origin)) { page.finish(); return; }
             DiscoveryPolicy.sequence(reply.get("number"), 0, 0);
             if (!member.toString().equals(reply.opt("member_id")) || !client.toString().equals(reply.opt("client_id")))
                 throw new ClubApi.Changed();
             previous = null;
+            referenceDraft = "";
             complete.run();
         });
     }
@@ -129,74 +135,161 @@ final class Conversations {
         });
     }
 
-    private JSONObject eligible(String query, int offset) throws Exception {
+    private static final class Contact {
+        final UUID id;
+        final String label, handle, preview;
+
+        Contact(JSONObject row) throws Exception {
+            id = PostComments.uuid(row.get("member_id"));
+            if (!(row.get("name") instanceof String name) || name.trim().isEmpty()
+                    || !(row.get("handle") instanceof String alias) || alias.trim().isEmpty() || alias.length() > 60)
+                throw new ClubApi.Changed();
+            handle = alias;
+            label = name + " · @" + handle;
+            if (!row.isNull("last_message_at") && row.opt("outgoing") instanceof Boolean outgoing) {
+                String kind = switch (row.optString("last_kind", "")) {
+                    case "story" -> "Απάντηση σε ιστορία";
+                    case "post" -> "Κοινοποίηση";
+                    default -> "Μήνυμα";
+                };
+                preview = "\n" + (outgoing ? "Εσύ · " : "") + kind + " · "
+                        + PostComments.DATE.format(OffsetDateTime.parse(row.getString("last_message_at")));
+            } else preview = "";
+        }
+    }
+
+    private static final class Contacts {
+        final List<Contact> items = new ArrayList<>();
+        final boolean more;
+        Contacts(JSONObject reply, ContactQuery applied) throws Exception {
+            if (!Boolean.TRUE.equals(reply.opt("enabled"))) throw new ClubApi.Denied();
+            JSONArray rows = reply.getJSONArray("items");
+            if (rows.length() > 20) throw new ClubApi.Changed();
+            List<UUID> members = new ArrayList<>();
+            for (int i = 0; i < rows.length(); i++) {
+                Contact contact = new Contact(rows.getJSONObject(i));
+                members.add(contact.id);
+                items.add(contact);
+            }
+            more = !reply.isNull("next_offset");
+            if (!applied.accepts(members, more ? reply.get("next_offset") : null)) throw new ClubApi.Changed();
+        }
+
+        Contact require(UUID member, String handle) throws ClubApi.Denied {
+            for (Contact contact : items)
+                if (contact.id.equals(member) && contact.handle.equals(handle)) return contact;
+            throw new ClubApi.Denied();
+        }
+    }
+
+    private Contacts eligible(ContactQuery query) throws Exception {
         ClubApi.require("messages");
         if (!page.sameAccount()) throw new ClubApi.Denied();
-        return ClubApi.json(ClubApi.SOCIAL + "/share-friends?offset=" + offset + "&query="
-                + android.net.Uri.encode(query), "GET", null, page.token);
+        JSONObject reply = ClubApi.json(ClubApi.SOCIAL + "/share-friends?offset=" + query.offset + "&query="
+                + android.net.Uri.encode(query.text), "GET", null, page.token);
+        return new Contacts(reply, query);
+    }
+
+    private void verifyRecipient(UUID member, int origin) throws Exception {
+        if (!page.live(origin)) throw new ClubApi.Denied();
+        eligible(new ContactQuery(recipientHandle, 0)).require(member, recipientHandle);
+        if (!page.live(origin)) throw new ClubApi.Denied();
     }
 
     // A profile link is only a search hint. Only an enabled picker row can open a conversation.
     void contact(UUID member, String handle, Runnable back) {
+        ProfilePages screen = new ProfilePages(page);
+        screen.begin("Μηνύματα", back, () -> contact(member, handle, back));
+        screen.request(() -> eligible(new ContactQuery(handle, 0)).require(member, handle),
+                friend -> select(friend, back));
+    }
+
+    private void select(Contact friend, Runnable back) {
         backToMember = back;
-        ProfilePages screen = new ProfilePages(page);
-        screen.begin("Μηνύματα", back, back);
-        screen.request(() -> eligible(handle, 0), reply -> {
-            if (!Boolean.TRUE.equals(reply.opt("enabled"))) throw new ClubApi.Denied();
-            JSONArray rows = reply.getJSONArray("items");
-            for (int i = 0; i < rows.length(); i++) {
-                JSONObject friend = rows.getJSONObject(i);
-                if (member.equals(PostComments.uuid(friend.get("member_id"))) && handle.equals(friend.opt("handle"))) {
-                    thread(member, friend.getString("name") + " · @" + handle, 0, "");
-                    return;
-                }
-            }
-            throw new ClubApi.Denied();
-        });
+        recipientHandle = friend.handle;
+        if (post == null) thread(friend.id, friend.label, 0);
+        else share(friend.id, friend.label);
     }
 
-    void friends(int offset) {
+    void friends(int offset) { friends(new ContactQuery("", offset)); }
+
+    private void friends(ContactQuery applied) {
         ProfilePages screen = new ProfilePages(page);
-        screen.begin(post == null ? "Μηνύματα" : "Αποστολή σε φίλο", backToPost, () -> friends(0));
-        EditText search = page.input("Όνομα ή όνομα χρήστη", filter, 60);
-        page.button("Αναζήτηση", () -> {
-            filter = search.getText().toString().trim();
-            friends(0);
+        Runnable reload = () -> friends(applied);
+        screen.begin(post == null ? "Μηνύματα" : "Αποστολή σε φίλο", backToPost, reload);
+        int origin = page.screenId();
+        EditText search = page.input("Όνομα ή όνομα χρήστη", applied.text, 60);
+        search.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                | android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        Button submit = screen.primary(page.fields, "Αναζήτηση", () -> {
+            if (page.live(origin)) friends(new ContactQuery(search.getText().toString(), 0));
         });
-        page.paragraph("Για ιδιωτικά μηνύματα χρειάζεται αμοιβαία ακολούθηση και συναίνεση.");
-        String query = filter;
-        screen.request(() -> eligible(query, offset), reply -> {
-            if (!Boolean.TRUE.equals(reply.opt("enabled"))) { page.paragraph("Τα μηνύματα δεν είναι διαθέσιμα."); return; }
-            JSONArray items = reply.getJSONArray("items");
-            if (items.length() == 0) page.paragraph("Δεν βρέθηκαν διαθέσιμοι φίλοι.");
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject friend = items.getJSONObject(i);
-                UUID member = PostComments.uuid(friend.get("member_id"));
-                String label = friend.getString("name") + " · @" + friend.getString("handle");
-                String recent = "";
-                if (post == null && !friend.isNull("last_message_at") && friend.opt("outgoing") instanceof Boolean outgoing) {
-                    String kind = switch (friend.optString("last_kind", "")) {
-                        case "story" -> "Απάντηση σε ιστορία";
-                        case "post" -> "Κοινοποίηση";
-                        default -> "Μήνυμα";
-                    };
-                    recent = "\n" + (outgoing ? "Εσύ · " : "") + kind + " · "
-                            + PostComments.DATE.format(OffsetDateTime.parse(friend.getString("last_message_at")));
-                }
-                Button conversation = page.action(label + recent, () -> {
-                    if (post == null) thread(member, label, 0, "");
-                    else share(member, label);
+        search.setOnEditorActionListener((v, action, event) ->
+                action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH && submit.performClick());
+        Button reset = page.action("Όλοι οι φίλοι", () -> { if (page.live(origin)) friends(0); });
+        page.fields.addView(reset);
+        Button undo = page.action("Επιστροφή στα αποτελέσματα", () -> {
+            search.setText(applied.text);
+            search.setSelection(applied.text.length());
+        });
+        page.fields.addView(undo);
+        TextView hint = page.label("", 14, CommunityActivity.GOLD);
+        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        page.fields.addView(hint);
+        LinearLayout results = page.column();
+        page.fields.addView(results, -1, -2);
+        Runnable edited = () -> {
+            String text = search.getText().toString();
+            boolean current = applied.matches(text);
+            undo.setVisibility(current ? View.GONE : View.VISIBLE);
+            reset.setVisibility(applied.text.isEmpty() && text.isEmpty() && applied.offset == 0 ? View.GONE : View.VISIBLE);
+            results.setVisibility(current ? View.VISIBLE : View.GONE);
+            hint.setText(current ? "Απαιτείται αμοιβαία ακολούθηση και συναίνεση για μηνύματα."
+                    : "Πάτησε «Αναζήτηση» για τα νέα αποτελέσματα.");
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void afterTextChanged(Editable value) { edited.run(); }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
+        });
+        edited.run();
+        screen.request(() -> eligible(applied), contacts -> {
+            String scope = applied.text.isEmpty() ? "Όλοι οι φίλοι" : "«" + applied.text + "»";
+            screen.heading(results, scope + " · Σελίδα " + applied.number(), CommunityActivity.WHITE);
+            java.util.function.BooleanSupplier valid = () -> page.live(origin) && results.isShown()
+                    && applied.matches(search.getText().toString());
+            results.addView(page.action("Ανανέωση", () -> { if (valid.getAsBoolean()) reload.run(); }));
+            if (applied.previous() != null)
+                results.addView(page.action("Προηγούμενη σελίδα", () -> {
+                    if (valid.getAsBoolean()) friends(applied.previous());
+                }));
+            if (contacts.items.isEmpty()) results.addView(page.label("Δεν βρέθηκαν διαθέσιμοι φίλοι.",
+                    16, CommunityActivity.WHITE));
+            for (Contact friend : contacts.items) {
+                Button row = page.action(friend.label + (post == null ? friend.preview : ""), () -> {
+                    if (valid.getAsBoolean()) select(friend, reload);
                 });
-                conversation.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                page.fields.addView(conversation, -1, -2);
+                row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                results.addView(row, -1, -2);
             }
-            if (offset > 0) page.button("Προηγούμενοι", () -> friends(offset - 20));
-            if (offset < 10_000 && reply.optInt("next_offset", -1) == offset + 20)
-                page.button("Επόμενοι", () -> friends(offset + 20));
+            if (contacts.more)
+                results.addView(page.action("Επόμενη σελίδα", () -> {
+                    if (valid.getAsBoolean()) friends(applied.next());
+                }));
         });
     }
 
-    private void guideMessage(EditText field, Button send, boolean optional) {
+    private Runnable guardDraft(boolean reference, Runnable parent) {
+        return () -> page.leaveMessage(DiscoveryPolicy.exit(reference ? referenceDraft : threadDraft,
+                reference ? previous != null : pending != null), () -> {
+            if (reference) { previous = null; referenceDraft = ""; }
+            else { pending = null; threadDraft = ""; }
+            parent.run();
+        });
+    }
+
+    private void guideMessage(EditText field, Button send, boolean optional, boolean reference) {
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         field.setMaxLines(5);
@@ -210,6 +303,7 @@ final class Conversations {
         page.fields.addView(budget, page.fields.indexOfChild(field) + 1);
         Runnable update = () -> {
             String draft = field.getText().toString();
+            if (reference) referenceDraft = draft; else threadDraft = draft;
             boolean ready = DiscoveryPolicy.messageReady(draft, optional);
             send.setEnabled(ready);
             send.setAlpha(ready ? 1f : .55f);
@@ -226,21 +320,26 @@ final class Conversations {
 
     private void share(UUID member, String label) {
         ProfilePages screen = new ProfilePages(page);
-        screen.begin("Αποστολή σε φίλο", () -> friends(0), () -> friends(0));
+        screen.begin("Αποστολή σε φίλο", guardDraft(true, backToMember), () -> share(member, label));
         screen.request(() -> ClubApi.current(post.toString(), revision, page.token), source -> {
             if (!source.shareable) throw new ClubApi.Denied();
             page.paragraph(label);
             page.paragraph(source.headline);
             page.paragraph(source.body);
-            EditText note = page.input("Σχόλιο (προαιρετικό)", "", DiscoveryPolicy.MESSAGE_LIMIT);
+            EditText note = page.input("Σχόλιο (προαιρετικό)", referenceDraft, DiscoveryPolicy.MESSAGE_LIMIT);
+            if (previous != null) {
+                note.setEnabled(false);
+                page.paragraph("Η αποστολή δεν επιβεβαιώθηκε. Νέα προσπάθεια με το ίδιο μήνυμα.");
+            }
+            int origin = page.screenId();
             String path = "/posts/" + post + "/messages/" + member;
-            Button send = page.action("Αποστολή στον χρήστη " + label, () ->
-                sendReference(path, path, member, revision, note.getText().toString().trim(), Long.MAX_VALUE, () -> {
-                    page.page("Αποστολή σε φίλο", () -> friends(0));
+            Button send = page.action((previous == null ? "Αποστολή στον χρήστη " : "Νέα προσπάθεια · ") + label, () ->
+                sendReference(origin, path, member, revision, note.getText().toString().trim(), Long.MAX_VALUE, () -> {
+                    page.page("Αποστολή σε φίλο", backToMember);
                     page.paragraph("Το μήνυμα στάλθηκε στον χρήστη " + label + ".");
                 }));
             page.fields.addView(send);
-            guideMessage(note, send, true);
+            guideMessage(note, send, true, true);
         });
     }
     private static final class Note {
@@ -289,22 +388,22 @@ final class Conversations {
         }
     }
 
-    private void thread(UUID member, String label, long before, String draft) {
-        Runnable parent = backToMember == null ? () -> friends(0) : backToMember;
+    private void thread(UUID member, String label, long before) {
+        Runnable parent = guardDraft(false, backToMember);
         ProfilePages screen = new ProfilePages(page);
-        screen.begin("Συνομιλία", parent, () -> thread(member, label, 0, draft));
+        screen.begin("Συνομιλία", parent, () -> thread(member, label, 0));
         String endpoint = ClubApi.NETWORK + "/members/" + member + "/messages";
         screen.request(() -> {
             ClubApi.require("messages");
             JSONObject data = ClubApi.json(endpoint + (before > 0 ? "?before=" + before : ""), "GET", null, page.token);
             return new History(data, before);
-        }, result -> history(member, label, endpoint, result, before, draft, parent));
+        }, result -> history(member, label, endpoint, result, before, parent));
     }
 
-    private void history(UUID member, String label, String path, History data, long before, String draft,
+    private void history(UUID member, String label, String path, History data, long before,
                          Runnable parent) {
         ProfilePages screen = new ProfilePages(page);
-        screen.begin("Συνομιλία", parent, () -> thread(member, label, 0, draft));
+        screen.begin("Συνομιλία", parent, () -> thread(member, label, 0));
         screen.heading(page.fields, label, CommunityActivity.WHITE);
         EditText search = page.input("Αναζήτηση σε αυτή τη σελίδα", "", 80);
         search.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
@@ -321,14 +420,14 @@ final class Conversations {
         messages.setOrientation(LinearLayout.VERTICAL);
         page.fields.addView(messages, -1, -2);
         if (data.notes.isEmpty()) page.paragraph("Ξεκίνα τη συνομιλία.");
-        EditText composer = page.input("Ιδιωτικό μήνυμα", draft, DiscoveryPolicy.MESSAGE_LIMIT);
+        EditText composer = page.input("Ιδιωτικό μήνυμα", threadDraft, DiscoveryPolicy.MESSAGE_LIMIT);
         composer.setMaxLines(5);
-        composer.setSelection(draft.length());
+        composer.setSelection(threadDraft.length());
         composer.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        Runnable latest = () -> thread(member, label, 0, composer.getText().toString());
+        Runnable latest = () -> thread(member, label, 0);
         if (data.older > 0) {
             page.fields.addView(page.action("Παλαιότερα μηνύματα",
-                    () -> thread(member, label, data.older, composer.getText().toString())), page.fields.indexOfChild(messages));
+                    () -> thread(member, label, data.older)), page.fields.indexOfChild(messages));
         }
         for (Note note : data.notes) bubble(messages, note, member, label, latest);
         search.addTextChangedListener(new TextWatcher() {
@@ -348,25 +447,30 @@ final class Conversations {
             }
         });
         if (before == 0) {
-            Button send = screen.primary(page.fields, "Αποστολή", () -> {
+            int origin = page.screenId();
+            if (pending != null) {
+                composer.setEnabled(false);
+                page.paragraph("Η αποστολή δεν επιβεβαιώθηκε. Έλεγξε τα νεότερα μηνύματα πριν δοκιμάσεις ξανά.");
+            }
+            Button send = screen.primary(page.fields, pending == null ? "Αποστολή" : "Νέα προσπάθεια", () -> {
+                if (!page.live(origin)) return;
                 String text = composer.getText().toString().trim();
                 if (text.isEmpty()) { composer.setError("Γράψε ένα μήνυμα."); return; }
                 pending = DiscoveryPolicy.Attempt.begin(pending, member, text, data.latest);
                 DiscoveryPolicy.Attempt sent = pending;
-                screen.retryWith(() -> thread(member, label, 0, text));
                 screen.request(() -> {
-                    ClubApi.require("messages");
-                    if (!page.sameAccount()) throw new ClubApi.Denied();
+                    verifyRecipient(member, origin);
                     JSONObject payload = new JSONObject().put("client_id", sent.id.toString()).put("body", text);
                     return new History(ClubApi.json(path, "POST", payload, page.token), 0);
                 }, result -> {
                     if (pending != sent || !result.confirms(sent)) throw new ClubApi.Changed();
                     pending = null;
-                    history(member, label, path, result, 0, "", parent);
+                    threadDraft = "";
+                    history(member, label, path, result, 0, parent);
                     page.message("Το μήνυμα στάλθηκε.");
                 });
             });
-            guideMessage(composer, send, false);
+            guideMessage(composer, send, false, false);
         } else composer.setEnabled(false);
         page.button(before == 0 ? "Ανανέωση" : "Νεότερα μηνύματα", latest);
         if (before == 0) page.scroll.post(() -> {
@@ -433,7 +537,8 @@ final class Conversations {
     }
 
     private void open(String path, boolean story, JSONObject original, Runnable back) {
-        page.page(story ? "Ιστορία" : "Ανάρτηση", back);
+        Runnable parent = story ? guardDraft(true, back) : back;
+        page.page(story ? "Ιστορία" : "Ανάρτηση", parent);
         long start = SystemClock.elapsedRealtime();
         page.run(() -> {
             if (story) ClubApi.require("stories");
@@ -455,7 +560,7 @@ final class Conversations {
                 long deadline = end(source.getString("server_time"), source.getString("expires_at"), start);
                 if (!page.sameAccount() || deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Denied();
                 page.timer.postDelayed(() -> {
-                    page.page("Ιστορία", back);
+                    page.page("Ιστορία", parent);
                     page.paragraph("Η ιστορία έληξε.");
                 }, deadline - SystemClock.elapsedRealtime());
                 page.paragraph(author.getString("display_name"));
@@ -464,16 +569,17 @@ final class Conversations {
                 if (page.settings.getBoolean("messages") && source.getBoolean("can_reply") && !row.getBoolean("own")) {
                     UUID member = UUID.fromString(author.getString("member_id"));
                     EditText answer = page.input("Ιδιωτική απάντηση", "", DiscoveryPolicy.MESSAGE_LIMIT);
+                    int origin = page.screenId();
                     String route = "/stories/" + id + "/replies";
                     Button send = page.action("Αποστολή", () -> {
                         String body = answer.getText().toString().trim();
                         if (body.isEmpty()) { answer.setError("Γράψε μια απάντηση."); return; }
-                        sendReference(route, route, member, version, body, deadline, () -> {
+                        sendReference(origin, route, member, version, body, deadline, () -> {
                             answer.setText(""); page.message("Η ιδιωτική απάντηση στάλθηκε.");
                         });
                     });
                     page.fields.addView(send);
-                    guideMessage(answer, send, false);
+                    guideMessage(answer, send, false, true);
                 }
             } else {
                 if (!"public".equals(row.getString("audience")) || !source.isNull("expires_at")

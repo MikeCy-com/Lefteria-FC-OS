@@ -63,6 +63,27 @@ Tap an eligible author to read their current public identity and bio. The direct
 
 Use **Μηνύματα** to search eligible friends, refresh, load older messages and send text or an authorized post. The server requires current mutual access and enabled messaging. A retry in the same conversation reuses its client identifier. Text delivery returns a thread page, so check for a newer outgoing text match. A shared post returns an explicit receipt tied to the recipient and attempt. These checks do not imply that the recipient has read a message. The inbox uses manual refresh.
 
+Editing the friend search hides the previous results. Choose **Αναζήτηση** to apply the edit, **Επιστροφή στα αποτελέσματα** to undo it or **Όλοι οι φίλοι** to reset. Selecting someone opens a conversation or a share preview. It never sends a message. Back reloads the same applied query and page. Contacts can move when the server order changes. An empty later page still offers **Προηγούμενη σελίδα**.
+
+Back from a typed draft asks before discarding it. An unconfirmed send gets a separate warning, even for a share without a note. **Παραμονή** keeps the attempt. Leaving does not retract a message. Reloading never sends one. A session change or background privacy reset takes priority over preserving drafts.
+
+### Navigation inventory
+
+This is a source review of the native entry points. The dispatchers are Android’s `FootVersActivity` and `CommunityActivity`, and iOS’s `FootVersApp`, `FeedTools` and `MemberScreen`. The table follows their callers into the screens. Portable checks exercise routing, paging, picker validation and draft decisions. Visual layout, gestures and real account transitions still require device testing.
+
+| Starting point | Destinations and gates | Return |
+| --- | --- | --- |
+| Launch, app link or sign-in | The loader restores a fan session or offers public news. Guests can tour the stadium, check for updates, sign in by phone or use player consent. Registration depends on settings. The launcher link and player callback have separate handlers. | Cancel sign-in to keep public access. Session recovery is a separate action. |
+| Header, dock and menu | `FeedDestination` exposes the map and profile to members. Create, inbox and stories each require their own feature. Menu search filters enabled tools. Updates use the platform updater. Sign-out requires an explicit tap. | Dismiss without a selection to keep the channel. The app checks the account and feed again before routing. |
+| Feed and collections | News, For You and Following are primary channels. Discovery opens tags and topic choices. Saved, reposts and followed topics share a switcher. Activity opens eligible events and replies. Predictions opens fixtures, score entry and standings. | Collections and tags return to the original channel. Activity and predictions close to the feed. |
+| Post, photo, clip or story | Albums page by slot. Eligible clips open the player from the feed or **Βίντεο**. Android also indexes clips in the menu. Current permissions govern author profiles, likes, saves, reposts, comments, reports, blocks and shares. Story sources check their deadline. | Close the viewer or return from its child discussion. A protected or expired source must be read again. |
+| Create and profile | `Creator` handles drafts, media selection, audience and submission. Profile links lead to details, cover, football card, plan requests and status, visibility, ad preferences, directory, follows, requests and blocked accounts. The author page checks identity and access separately. | Picker cancellation returns to the editor. A profile or directory conversation returns to its caller. |
+| Inbox, share or device alerts | `NativeAlerts` manages notification choices and links to activity or enabled messages. Feed, clip and business shares enter `Conversations`. The picker checks the entire page. A text or post share requires a fresh match for the recipient ID and handle. An attachment opens its authorized source. | Attachment → thread → applied friend page → caller. A share preview returns to the same picker page. No automatic resend. |
+| Map, meetings and scans | `World` and `WorldScreen` lead to the city, venues, boards, meetings, pages and scans. Sharing requires an explicit friend, time and permission. Camera, live scanning and photo selection have separate controls. Android offers scan history in the account menu. iOS includes scans in the map tabs. | Cancel a picker or permission request in its own window. Leaving the map ends active location sharing. |
+| Teams, businesses and owner tools | Directory and venue links open official or business pages, follows, fixtures, posts and video. Owner access governs page editing, insights, promotions, audience, estimates, spending limits, wallet and funding history. | Return to the originating page or map. A stale page or campaign requires a fresh read before another change. |
+
+**Device checks still needed.** Compare Android toolbar Back with system Back on API 32 and API 33 or later. Exercise iOS Back, edge swipe and sheet dismissal. Try an open keyboard, a confirmation dialog, a picker and a busy send. On each platform search, page forward, edit and undo, then open a thread or share and return. Repeat after contact removal, a network failure, an uncertain receipt, backgrounding and an account change. Check screen reader labels and large text on a compact display.
+
 ### Feed checks
 
 The portable checks run from the project root without a login or network connection.

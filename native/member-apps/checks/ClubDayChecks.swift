@@ -20,6 +20,12 @@ struct ClubDayChecks {
                      days[3].total == 0 && days[28].total == 1)
         precondition(ClubDay.days("2026-03",items:[]).last?.weekday == "Τρί")
         precondition(ClubDay.days("2027-13",items:[]).isEmpty)
+        let fixture = Record(["title":"Τελικός Κ12","location":"Γήπεδο Λευτεριά","kind":"match",
+                              "start_time":"18:30","is_cancelled":true,"id":"μυστικό"])
+        precondition(ClubDay.matches(fixture,kind:.all,query:"λευτερια ΤΕΛΙΚΟΣ 18:30"))
+        precondition(ClubDay.matches(fixture,kind:.match,query:"αγωνας ακυρωθηκε"))
+        precondition(!ClubDay.matches(fixture,kind:.training,query:"Κ12"))
+        precondition(!ClubDay.matches(fixture,kind:.all,query:"μυστικο"))
         func activity(_ time: String,_ status: String = "scheduled",_ cancelled: Bool = false,
                       _ startDay: String = "2027-01-01") -> Record {
             Record(["date":startDay,"end_date":startDay,"start_time":time,"kind":"training",

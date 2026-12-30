@@ -13,7 +13,31 @@ public final class NavigationChecks {
         try { action.run(); } catch (IllegalArgumentException expected) { return; }
         throw new AssertionError("Invalid choice accepted");
     }
+    private static void inventory() {
+        var routes=java.util.EnumSet.noneOf(MemberNavigation.Route.class);
+        var tasks=java.util.EnumSet.noneOf(Quick.class);
+        var flags=Arrays.asList(false,true);
+        for (String role:Arrays.asList("parent","player","coach","management","fan","unknown"))
+        for (boolean school:flags) for (boolean ready:flags)
+        for (boolean active:flags) for (boolean code:flags) {
+            var n=MemberNavigation.forMember(school,role,ready,active,code);
+            boolean valid=(school ? Arrays.asList("player","fan")
+                    : Arrays.asList("parent","player","coach","management")).contains(role);
+            check(n.menu.isEmpty()==!valid && n.tabs.isEmpty()==!valid);
+            check(n.tabs.size()<=5 && n.menu.containsAll(n.tabs));
+            check(new HashSet<>(n.tabs).size()==n.tabs.size() && new HashSet<>(n.menu).size()==n.menu.size());
+            check(new HashSet<>(n.shortcuts).size()==n.shortcuts.size());
+            if (valid && !school && !ready) check(n.menu.equals(Arrays.asList(HOME,ACCOUNT)));
+            for (var route:n.menu) check(route.matches(route.title) && route.matches(route.label));
+            for (var task:n.shortcuts) check(n.menu.contains(task.route) && task.matches(task.title));
+            routes.addAll(n.menu);
+            tasks.addAll(n.shortcuts);
+        }
+        check(routes.equals(java.util.EnumSet.allOf(MemberNavigation.Route.class)));
+        check(tasks.equals(java.util.EnumSet.allOf(Quick.class)));
+    }
     public static void main(String[] args) {
+        inventory();
         String academy="lefteria_fc_academy", team="lefteria_fc";
         var child=new MemberNavigation.Child("selected",academy);
         check(child.academy() && child.matches("selected",academy));

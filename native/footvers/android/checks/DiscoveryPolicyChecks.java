@@ -1,6 +1,8 @@
 package cy.lefteria.footvers;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static cy.lefteria.footvers.DiscoveryPolicy.*;
@@ -150,7 +152,32 @@ public final class DiscoveryPolicyChecks {
         expect(!sent(33, 45, true, false, "Άλλο", first.body));
     }
 
+    private static void contacts() {
+        ContactQuery applied = new ContactQuery(" Νίκος ", 20);
+        expect(applied.number() == 2 && applied.matches("Νίκος") && !applied.matches("Μαρία"));
+        expect(applied.next().offset == 40 && applied.next().matches("Νίκος"));
+        expect(applied.previous().offset == 0 && applied.previous().previous() == null);
+        expect(applied.offset == 20 && applied.accepts(List.of(), null));
+        expect(!applied.accepts(List.of(MEMBER), 40));
+        expect(!applied.accepts(List.of(MEMBER, MEMBER), null));
+        expect(!applied.accepts(List.of(new UUID(0, 0)), null));
+        List<UUID> ids = new ArrayList<>();
+        for (int i = 1; i <= 20; i++) ids.add(new UUID(0, i));
+        expect(applied.accepts(ids, 40) && applied.accepts(ids, null));
+        expect(!applied.accepts(ids, 20) && !applied.accepts(ids, 60) && !applied.accepts(ids, "40"));
+        ContactQuery end = new ContactQuery("", 10_000);
+        expect(end.next() == null && !end.accepts(ids, 10_020));
+        ids.add(MEMBER);
+        expect(!applied.accepts(ids, null));
+        expect(exit("", false) == Exit.LEAVE && exit("draft", false) == Exit.DISCARD);
+        expect(exit("", true) == Exit.UNCERTAIN && exit("draft", true) == Exit.UNCERTAIN);
+        expect(canNavigate(1, 1, true, false, false));
+        expect(!canNavigate(1, 2, true, false, false) && !canNavigate(1, 1, false, false, false));
+        expect(!canNavigate(1, 1, true, true, false) && !canNavigate(1, 1, true, false, true));
+    }
+
     public static void main(String[] args) throws Exception {
+        contacts();
         topics();
         clips();
         transport();

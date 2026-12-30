@@ -4,6 +4,7 @@ import android.view.View;
 import cy.lefteria.member.MemberNavigation.Route;
 import cy.lefteria.member.MemberNavigation.PracticeTarget;
 import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -12,6 +13,9 @@ import java.util.*;
 import java.util.function.Consumer;
 import org.json.*;
 import static cy.lefteria.member.MemberApi.*;
+import static cy.lefteria.member.MemberActivity.ACCENT;
+import static cy.lefteria.member.MemberActivity.MUTED;
+import static cy.lefteria.member.MemberActivity.PAPER;
 
 /** Writes always use the current server's own content, revision and assignment identifiers. */
 final class Learning {
@@ -125,7 +129,7 @@ final class Learning {
             if (quiz == null) { ui.text("Δεν υπάρχει νέο κουίζ αυτή την εβδομάδα."); return; }
             String id = require(quiz,"id");
             ui.title(require(quiz,"title"));
-            questions(quiz, answers -> ui.post(HUB+"player-quizzes/submit"+owner.query,
+            questions(quiz, ()->weekly(owner), answers -> ui.post(HUB+"player-quizzes/submit"+owner.query,
                     object("quiz_id",id,"answers",answers),result -> {
                 owner.verify(value(result,"organization_id"));
                 if (!owner.allowsClassroom(MemberActivity.SCHOOL,ui.role) || !id.equals(value(result,"quiz_id")) ||
@@ -134,53 +138,109 @@ final class Learning {
             }));
         });
     }
-    private void questions(JSONObject quiz, Consumer<JSONArray> submit) {
-        JSONArray questions = array(quiz,"questions");
-        if (questions.length()==0 || questions.length()>50) throw new SecurityException();
-        Map<String,Integer> choices = new LinkedHashMap<>();
+    /** Only the current prompt or review is mounted. Step changes never leave this server response. */
+    private void questions(JSONObject quiz,Runnable refresh,Consumer<JSONArray> submit) {
+        JSONArray items=array(quiz,"questions");
+        if (items.length()<1 || items.length()>50) throw new SecurityException();
         List<String> keys=new ArrayList<>();
-        List<TextView> headings=new ArrayList<>();
-        ui.markQuiz();
-        TextView progress=ui.title("");
-        progress.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        class Progress {
-            Button next,send;
-            void update() {
-                List<Integer> missing=MemberForm.unanswered(keys,choices);
-                progress.setText("Απαντήσεις · "+(keys.size()-missing.size())+" / "+keys.size());
-                next.setVisibility(missing.isEmpty() ? View.GONE : View.VISIBLE);
-                if (!missing.isEmpty()) next.setText("Πρώτη αναπάντητη ερώτηση · "+missing.get(0));
-                send.setEnabled(missing.isEmpty());
-                send.setAlpha(missing.isEmpty() ? 1f : .55f);
+        List<Integer> sizes=new ArrayList<>();
+        List<String> prompts=new ArrayList<>();
+        List<JSONArray> options=new ArrayList<>();
+        for (int i=0;i<items.length();i++) {
+            JSONObject item=items.optJSONObject(i);
+            keys.add(require(item,"id"));
+            prompts.add(require(item,"prompt"));
+            JSONArray answers=array(item,"choices");
+            for (int j=0;j<answers.length();j++)
+                if (!(answers.opt(j) instanceof String text) || text.trim().isEmpty()) throw new SecurityException();
+            options.add(answers);
+            sizes.add(answers.length());
+        }
+        MemberForm.Quiz state=new MemberForm.Quiz(keys,sizes);
+        LinearLayout panel=ui.card();
+        class Steps {
+            final int count=keys.size();
+            boolean editing;
+            void move(int to,boolean edit) {
+                if (!ui.quizActive(panel) || !state.move(to)) return;
+                editing=edit;
+                draw();
+            }
+            void draw() {
+                panel.removeAllViews();
+                int index=state.position();
+                String title=state.reviewing() ? "Έλεγχος απαντήσεων" : "Ερώτηση "+(index+1)+" από "+count;
+                TextView heading=ui.label(panel,title,18,ACCENT,true);
+                ui.focusQuiz(heading);
+                TextView progress=ui.label(panel,total(),15,MUTED,false);
+                progress.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                if (state.reviewing()) { review(); return; }
+                ui.label(panel,prompts.get(index),20,PAPER,true);
+                List<Button> choices=new ArrayList<>();
+                JSONArray answers=options.get(index);
+                for (int i=0;i<answers.length();i++) {
+                    int choice=i;
+                    Button button=ui.action(panel,answers.optString(i),()->{
+                        if (!ui.quizActive(panel) || !state.choose(index,choice)) return;
+                        ui.markQuiz();
+                        paint(choices,choice);
+                        progress.setText(total());
+                    },false);
+                    button.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+                    choices.add(button);
+                }
+                paint(choices,state.selection(index));
+                boolean last=index+1==count;
+                if (editing || last) {
+                    ui.action(panel,"Έλεγχος απαντήσεων",()->move(count,false),true);
+                } else {
+                    ui.action(panel,"Επόμενη ερώτηση",()->move(index+1,false),true);
+                }
+                if (!editing && index>0) ui.action(panel,"Προηγούμενη ερώτηση",()->move(index-1,false),false);
+                if (!editing && !last) ui.action(panel,"Έλεγχος απαντήσεων",()->move(count,false),false);
+            }
+            String total() { return "Απαντήσεις · "+(count-state.missing().size())+" / "+count; }
+            void paint(List<Button> choices,Integer picked) {
+                for (int i=0;i<choices.size();i++) {
+                    boolean active=picked!=null && i==picked;
+                    Button b=choices.get(i);
+                    ui.styleChoice(b,active);
+                    b.setSelected(active);
+                    b.setText((active ? "✓  " : "○  ")+options.get(state.position()).optString(i));
+                    b.setContentDescription((active ? "Επιλεγμένη απάντηση · " : "")+options.get(state.position()).optString(i));
+                }
+            }
+            void review() {
+                List<Integer> missing=state.missing();
+                if (!missing.isEmpty()) {
+                    int first=missing.get(0);
+                    ui.action(panel,"Πρώτη αναπάντητη ερώτηση · "+first,()->move(first-1,true),true);
+                } else ui.label(panel,"Διάλεξε μια απάντηση για αλλαγή ή υπέβαλε στο τέλος.",15,MUTED,false);
+                for (int i=0;i<count;i++) {
+                    int pos=i;
+                    Integer picked=state.selection(i);
+                    String reply=picked==null ? "Χωρίς απάντηση" : options.get(i).optString(picked);
+                    String caption=(i+1)+". "+prompts.get(i)+"\n"+reply;
+                    Button row=ui.action(panel,caption,()->move(pos,true),false);
+                    row.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+                    row.setContentDescription("Επεξεργασία · "+caption);
+                    if (picked==null) row.setTextColor(ACCENT);
+                }
+                if (missing.isEmpty()) ui.action(panel,"Υποβολή απαντήσεων",()->{
+                    if (!ui.quizActive(panel)) return;
+                    List<Integer> values=state.take();
+                    if (values==null) return;
+                    JSONArray answers=new JSONArray();
+                    for (int i=0;i<count;i++)
+                        answers.put(object("question_id",keys.get(i),"selected_index",values.get(i)));
+                    // Leave only a fresh read if the server response is lost.
+                    ui.page("Έλεγχος υποβολής");
+                    ui.button("Έλεγχος κατάστασης",refresh);
+                    submit.accept(answers);
+                },true);
             }
         }
-        Progress state=new Progress();
-        for (int i=0;i<questions.length();i++) {
-            JSONObject q=questions.optJSONObject(i);
-            String key=require(q,"id");
-            JSONArray options=array(q,"choices");
-            if (options.length()==0) throw new SecurityException();
-            keys.add(key);
-            TextView heading=ui.title((i+1)+". "+require(q,"prompt"));
-            heading.setFocusableInTouchMode(true);
-            headings.add(heading);
-            ui.choices(options,index -> {
-                choices.put(key,index);
-                state.update();
-            });
-        }
-        state.next=ui.button("Πρώτη αναπάντητη ερώτηση",() -> {
-            List<Integer> missing=MemberForm.unanswered(keys,choices);
-            if (!missing.isEmpty()) ui.revealQuestion(headings.get(missing.get(0)-1));
-        });
-        state.send=ui.primary("Υποβολή απαντήσεων",() -> {
-            if (keys.size()!=choices.size() || !MemberForm.unanswered(keys,choices).isEmpty()) return;
-            JSONArray answers=new JSONArray();
-            for (String id:keys)
-                answers.put(object("question_id",id,"selected_index",choices.get(id)));
-            submit.accept(answers);
-        });
-        state.update();
+        new Steps().draw();
     }
     private void score(JSONObject result, String classroom) {
         ui.page("Αποτέλεσμα");
@@ -224,7 +284,7 @@ final class Learning {
                     ui.primary("Ελληνικά",() -> delivery(object("operation","release","locale","el")));
                     ui.button("English",() -> delivery(object("operation","release","locale","en")));
                 }
-                case "ready" -> questions(r,answers -> delivery(object("operation","submit",
+                case "ready" -> questions(r,this::journey,answers -> delivery(object("operation","submit",
                     "assignment_id",require(r,"assignment_id"),"unit_version_id",require(r,"unit_version_id"),"answers",answers)));
                 case "assessed" -> score(r,null);
                 case "released" -> unit(r);

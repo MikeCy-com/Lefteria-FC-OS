@@ -43,6 +43,15 @@ final class ClubDayChecks {
                 pin.inScope(leap,"p","academy")==ClubDay.Filter.ALL && pin.forChild()==ClubDay.Filter.ALL &&
                 pin.inScope(leap.plusMonths(1),"p","team")==ClubDay.Filter.ALL);
         expect(pin.date(Clock.systemUTC()).equals(last) && ClubDay.Filter.TODAY.forChild()==ClubDay.Filter.TODAY);
+        var query=pin.withSearch(leap,"p","team",ClubDay.Kind.MATCH,"τέρμα");
+        expect(query.inScope(leap,"p","team").query().equals("τέρμα") && query.forChild()==ClubDay.Filter.ALL);
+        expect(query.inScope(leap.plusMonths(1),"p","team")==ClubDay.Filter.ALL &&
+                query.inScope(leap,"p","other")==ClubDay.Filter.ALL &&
+                ClubDay.Filter.TODAY.withSearch(leap,"p","team",ClubDay.Kind.MATCH,"x").forChild()==ClubDay.Filter.TODAY);
+        var fixture=new ClubDay.ActivityText("match","Τελικός Κ12","Γήπεδο Λευτεριά","18:30",true);
+        expect(fixture.matches(ClubDay.Kind.ALL,"λευτερια ΤΕΛΙΚΟΣ 18:30") &&
+                fixture.matches(ClubDay.Kind.MATCH,"αγωνας ακυρωθηκε") &&
+                !fixture.matches(ClubDay.Kind.TRAINING,"Κ12") && !fixture.matches(ClubDay.Kind.ALL,"μυστικό"));
         expect(ClubDay.finished("match","FT") && !ClubDay.finished("training","ft"));
         Clock at=Clock.fixed(Instant.parse("2026-12-31T22:00:00Z"),ZoneOffset.UTC);
         String first=day.toString();

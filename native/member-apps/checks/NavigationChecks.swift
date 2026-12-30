@@ -2,7 +2,38 @@ import Foundation
 
 @main
 struct NavigationChecks {
+    static func inventory() {
+        typealias Route = MemberNavigation.Route
+        typealias Quick = MemberNavigation.Quick
+        var routes = Set<Route>(), tasks = Set<Quick>()
+        let flags = [false,true]
+        for role in ["parent","player","coach","management","fan","unknown"] {
+            for school in flags {
+                let valid = (school ? ["player","fan"] : ["parent","player","coach","management"]).contains(role)
+                for ready in flags {
+                    for active in flags {
+                        for code in flags {
+                            let n = MemberNavigation(school:school,role:role,agendaReady:ready,active:active,hasCode:code)
+                            precondition(n.menu.isEmpty == !valid && n.tabs.isEmpty == !valid)
+                            precondition(n.tabs.count <= 5 && Set(n.tabs).isSubset(of:Set(n.menu)))
+                            precondition(Set(n.tabs).count == n.tabs.count && Set(n.menu).count == n.menu.count)
+                            precondition(Set(n.shortcuts).count == n.shortcuts.count)
+                            if valid && !school && !ready { precondition(n.menu == [.home,.account]) }
+                            precondition(n.menu.allSatisfy { $0.matches($0.title) && $0.matches($0.label) })
+                            precondition(n.shortcuts.allSatisfy { n.menu.contains($0.route) && $0.matches($0.title) })
+                            routes.formUnion(n.menu)
+                            tasks.formUnion(n.shortcuts)
+                        }
+                    }
+                }
+            }
+        }
+        precondition(routes == Set(Route.allCases))
+        let common: Set<Quick> = [.pending,.unread,.due,.receipts]
+        precondition(tasks == common.union(MemberNavigation.Position.allCases.map(Quick.position)))
+    }
     static func main() {
+        inventory()
         typealias Child = MemberNavigation.Child
         typealias Position = MemberNavigation.Position
         let academy = "lefteria_fc_academy", team = "lefteria_fc"

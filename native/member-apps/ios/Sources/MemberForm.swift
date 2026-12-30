@@ -8,6 +8,42 @@ enum MemberForm {
         return keys.indices.compactMap { answers[keys[$0]] == nil ? $0 + 1 : nil }
     }
 
+    /// One presentation per quiz. The last position is an editable review.
+    struct Quiz {
+        let id = UUID()
+        let keys: [String]
+        private let sizes: [Int]
+        private(set) var position = 0
+        private(set) var editing = false
+        private(set) var answers = [String:Int]()
+        private(set) var sent = false
+        var reviewing: Bool { position == keys.count }
+        var missing: [Int] { keys.indices.compactMap { answers[keys[$0]] == nil ? $0+1 : nil } }
+
+        init?(_ keys: [String],sizes: [Int]) {
+            guard MemberForm.unanswered(keys,answers:[:]) != nil, keys.count == sizes.count,
+                  sizes.allSatisfy({ $0 > 0 }) else { return nil }
+            self.keys = keys
+            self.sizes = sizes
+        }
+        mutating func move(_ to: Int) -> Bool {
+            guard !sent, (0...keys.count).contains(to) else { return false }
+            editing = reviewing && to < keys.count
+            position = to
+            return true
+        }
+        mutating func choose(_ index: Int,_ choice: Int) -> Bool {
+            guard !sent, !reviewing, index == position, (0..<sizes[index]).contains(choice) else { return false }
+            answers[keys[index]] = choice
+            return true
+        }
+        mutating func take() -> [Int]? {
+            guard !sent, reviewing, missing.isEmpty else { return nil }
+            sent = true
+            return keys.compactMap { answers[$0] }
+        }
+    }
+
     static func missing(phone: String, registration: Bool, first: String, last: String, birthday: String) -> String? {
         let blank = CharacterSet.whitespacesAndNewlines
         if phone.trimmingCharacters(in: blank).isEmpty { return "Συμπλήρωσε το κινητό σου με τον κωδικό χώρας." }

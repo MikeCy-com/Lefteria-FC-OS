@@ -83,6 +83,9 @@ public final class MemberActivity extends Activity {
         scroll.setBackgroundColor(INK);
         chrome = new MemberChrome(this,scroll);
         chrome.root.setOnApplyWindowInsetsListener((view, insets) -> {
+            boolean keyboard=Build.VERSION.SDK_INT>=30 ? insets.isVisible(WindowInsets.Type.ime())
+                    : insets.getSystemWindowInsetBottom()>dp(128);
+            chrome.keyboard(keyboard);
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
@@ -133,7 +136,7 @@ public final class MemberActivity extends Activity {
             forgetChoices();
             recheck = true;
             chrome.root.setVisibility(View.INVISIBLE);
-            if (!SCHOOL) page("Έλεγχος σύνδεσης");
+            if (!SCHOOL || quiz) page("Έλεγχος σύνδεσης");
         }
     }
     @Override protected void onStart() {
@@ -178,8 +181,9 @@ public final class MemberActivity extends Activity {
         }
     }
     private boolean handlesClubBack() {
-        return foreground && clubSubpage && !onHome && !recheck &&
-                bearer != null && (SCHOOL || clubRole(role)) && !identity.isEmpty();
+        if (!foreground || onHome || recheck) return false;
+        if (bearer==null) return returnToParent!=null;
+        return clubSubpage && (SCHOOL || clubRole(role)) && !identity.isEmpty();
     }
     private void bindClubBack() {
         unbindClubBack();
@@ -285,6 +289,11 @@ public final class MemberActivity extends Activity {
     }
     void illustration(View view) { stack.addView(view,-1,-2); }
     void markQuiz() { quiz = true; }
+    boolean quizActive(View panel) {
+        return SCHOOL && panel.isAttachedToWindow() && panel.isShown() && foreground && !busy &&
+                !recheck && deferredLink==null && clubDialog==null && bearer!=null && !identity.isEmpty() &&
+                ("player".equals(role) || "fan".equals(role) && subscriptionActive);
+    }
     void hint(String value) {
         message.setText(value);
         message.setVisibility(value.isEmpty() ? View.GONE : View.VISIBLE);
@@ -305,11 +314,13 @@ public final class MemberActivity extends Activity {
         return text;
     }
     TextView title(String value) { return label(value,19,PAPER,true); }
-    void revealQuestion(TextView heading) {
-        if (heading.isAttachedToWindow()) {
-            scroll.smoothScrollTo(0,heading.getTop());
-            heading.requestFocusFromTouch();
-        }
+    void focusQuiz(TextView heading) {
+        heading.setAccessibilityHeading(true);
+        heading.post(()-> {
+            if (!quizActive(heading)) return;
+            scroll.scrollTo(0,0);
+            heading.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,null);
+        });
     }
     void text(String value) { label(value,16,MUTED,false); }
     void showSchoolCode() {
@@ -344,7 +355,7 @@ public final class MemberActivity extends Activity {
         styleChoice(b,primary);
         b.setMinHeight(dp(52));
         b.setPadding(dp(14),dp(10),dp(14),dp(10));
-        b.setOnClickListener(v -> { if (!busy && v.isAttachedToWindow()) safe(click); });
+        b.setOnClickListener(v -> { if (!busy && !recheck && foreground && v.isAttachedToWindow() && v.isShown()) safe(click); });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
         params.topMargin = dp(10);
         parent.addView(b,params);
@@ -500,8 +511,13 @@ public final class MemberActivity extends Activity {
             public void afterTextChanged(android.text.Editable value) { update.run(); }
         });
     }
+    private void backToSignIn() {
+        returnToParent=()->login(false);
+        bindClubBack();
+    }
     private void login(boolean register) {
         page(register ? "Δημιουργία λογαριασμού" : "Σύνδεση", false);
+        if (register) backToSignIn();
         if (SCHOOL && !register) {
             text("Παίζεις στη ΛΕΥΤΕΡΙΑ; Η σχολή είναι δωρεάν για τους παίκτες μας.");
             primary("Συνέχεια με ΛΕΥΤΕΡΙΑ FC OS", this::begin);
@@ -539,6 +555,7 @@ public final class MemberActivity extends Activity {
     }
     private void verifyScreen(String phone) {
         page("Έλεγχος κινητού");
+        backToSignIn();
         EditText code = input("Εξαψήφιος κωδικός SMS", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         TextView progress=label("",15,MUTED,false);
         progress.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -559,6 +576,7 @@ public final class MemberActivity extends Activity {
         post(SCHOOL ? PX+"auth/verify-otp" : AUTH+"verify-otp",body,r -> {
             if (!SCHOOL && r.optBoolean("multi_role")) {
                 page("Επίλεξε ρόλο");
+                backToSignIn();
                 JSONArray identities = array(r,"identities");
                 for (int i=0;i<identities.length();i++) {
                     JSONObject identity = identities.optJSONObject(i);
@@ -1141,14 +1159,33 @@ public final class MemberActivity extends Activity {
 
     /** A local filter over the currently authorized page. No keystroke triggers a request. */
     private final class InboxSearch {
+        private LinearLayout searchRow;
         final EditText field;
         final TextView count;
         final Button clear;
         final List<View> bulk=new ArrayList<>();
         final List<java.util.function.Predicate<String>> rows=new ArrayList<>();
 
-        InboxSearch(String query,String prompt) {
-            field=input(prompt,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        InboxSearch(String query,String prompt) { this(query,prompt,false); }
+        InboxSearch(String query,String prompt,boolean compact) {
+            int type=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+            if (compact) {
+                field=new EditText(MemberActivity.this);
+                chrome.style(field);
+                field.setMinHeight(dp(52));
+                field.setInputType(type);
+                field.setSingleLine(true);
+                field.setHint(prompt);
+                field.setContentDescription(prompt);
+                field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+                field.setSaveEnabled(false);
+                searchRow=new LinearLayout(MemberActivity.this);
+                searchRow.setGravity(Gravity.CENTER_VERTICAL);
+                searchRow.addView(field,new LinearLayout.LayoutParams(0,-2,1));
+                LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+                params.topMargin=dp(10);
+                stack.addView(searchRow,params);
+            } else field=input(prompt,type);
             field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING |
                 android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
             field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
@@ -1156,6 +1193,34 @@ public final class MemberActivity extends Activity {
             clear=button("Καθαρισμός αναζήτησης",() -> field.setText(""));
             count=label("",15,MUTED,false);
             count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        }
+        void kinds(ClubDay.Kind selected,Consumer<ClubDay.Kind> choose) {
+            ImageButton filter=new ImageButton(MemberActivity.this);
+            filter.setImageResource(android.R.drawable.ic_menu_sort_by_size);
+            filter.setColorFilter(selected==ClubDay.Kind.ALL ? MUTED : ACCENT);
+            filter.setBackgroundResource(android.R.drawable.list_selector_background);
+            filter.setContentDescription("Είδος δραστηριότητας · "+selected.label);
+            filter.setTooltipText("Φίλτρα");
+            TextView origin=message;
+            filter.setOnClickListener(v -> {
+                if (!v.isShown() || !canNavigate() || origin!=message) return;
+                ClubDay.Kind[] kinds=ClubDay.Kind.values();
+                String[] labels=new String[kinds.length];
+                for (int i=0;i<kinds.length;i++) labels[i]=kinds[i].label;
+                showClubDialog(new AlertDialog.Builder(MemberActivity.this)
+                    .setTitle("Είδος δραστηριότητας")
+                    .setSingleChoiceItems(labels,selected.ordinal(),(dialog,index)->{
+                        if (dialog!=clubDialog || message!=origin || !canNavigate()) return;
+                        dismissClubDialog();
+                        safe(()->choose.accept(kinds[index]));
+                    }).setNegativeButton("Ακύρωση",null));
+            });
+            searchRow.addView(filter,dp(48),dp(52));
+            if (selected!=ClubDay.Kind.ALL) {
+                Button chip=action(selected.label+"   ×",()->choose.accept(ClubDay.Kind.ALL),true);
+                chip.setContentDescription(selected.label+" · Εμφάνιση όλων των δραστηριοτήτων");
+                chip.setSelected(true);
+            }
         }
         void add(java.util.function.Predicate<String> match,View... views) {
             rows.add(query -> {
@@ -1172,7 +1237,8 @@ public final class MemberActivity extends Activity {
             int found=0;
             for (java.util.function.Predicate<String> row:rows) if (row.test(term)) found++;
             clear.setVisibility(filtered ? View.VISIBLE : View.GONE);
-            count.setText("Αποτελέσματα · "+found+" από "+rows.size());
+            count.setText(found==0 ? "Δεν βρέθηκε αποτέλεσμα σε αυτή τη σελίδα." :
+                    "Αποτελέσματα · "+found+" από "+rows.size());
             count.setVisibility(filtered ? View.VISIBLE : View.GONE);
             for (View action:bulk) action.setVisibility(filtered ? View.GONE : View.VISIBLE);
         }
@@ -1315,11 +1381,16 @@ public final class MemberActivity extends Activity {
         });
     }
 
-    private void report(YearMonth month) {
+    private void report(YearMonth month) { report(month,null); }
+    private void report(YearMonth month,Runnable back) {
         if (!"coach".equals(role) || !agendaReady()) return;
         section("Παρουσίες προπόνησης",Route.REPORT);
+        if (back!=null) {
+            returnToParent=back;
+            button("Πίσω στην επιλογή μου",back);
+        }
         accent("Ακαδημία · "+ClubAgenda.monthLabel(month));
-        button("Ανανέωση",() -> report(month));
+        button("Ανανέωση",() -> report(month,back));
         clubRequest("/api/mobile/coach/attendance/stats?month="+month,null,r -> {
             ClubDay.Report data=new ClubDay.Report(role,month,fields(r));
             title(data.rate());
@@ -1328,10 +1399,10 @@ public final class MemberActivity extends Activity {
                 accent("Παρουσίες · "+data.present+"    Απουσίες · "+data.absent);
             }
             text("Μετρούν μόνο οι καταχωρίσεις στο παρουσιολόγιο των ομάδων σου.");
-            button("Προηγούμενος μήνας",() -> report(month.minusMonths(1)));
+            button("Προηγούμενος μήνας",() -> report(month.minusMonths(1),back));
             if (month.isBefore(ClubAgenda.current(Clock.systemUTC())))
-                button("Επόμενος μήνας",() -> report(month.plusMonths(1)));
-            button("Πρόγραμμα ομάδων",() -> calendar(month,null,0));
+                button("Επόμενος μήνας",() -> report(month.plusMonths(1),back));
+            button("Πρόγραμμα μήνα",() -> calendar(month,null,0));
         });
     }
 
@@ -1835,17 +1906,31 @@ public final class MemberActivity extends Activity {
         boolean cancelled=visible.stream().anyMatch(item->item.optBoolean("is_cancelled"));
         text("Δραστηριότητες ανά ημέρα"+(paged ? " · Σελίδα "+(offset/200+1) : "")+
                 (cancelled ? "  * Περιλαμβάνονται ακυρώσεις" : ""));
-        dayPicker(month,visible,selectedDay,date->showCalendar(r,month,offset,visible,Filter.day(date,selected,nullableId(r,"organization_id")),null));
+        String ownerId=nullableId(r,"organization_id");
+        // Day and reply filters share the text field without storing the query outside this page.
+        class Search {
+            InboxSearch form;
+            Filter apply(Filter range,ClubDay.Kind kind) {
+                return range.withSearch(month,selected,ownerId,kind,form.query());
+            }
+            Filter current() { return apply(filter,filter.kind()); }
+            void range(Filter range) { showCalendar(r,month,offset,visible,apply(range,filter.kind()),null); }
+        }
+        Search search=new Search();
+        dayPicker(month,visible,selectedDay,date->search.range(Filter.day(date,selected,ownerId)));
         if (filter.pinned()!=null) title(ClubAgenda.dateLabel(selectedDay.toString()));
         Button refresh=button("Ανανέωση",() -> calendar(daily ? ClubAgenda.current(Clock.systemUTC()) : month,
-                target,offset,filter));
-        Button range=selectedDay!=null ? button("Όλος ο μήνας",()->showCalendar(r,month,offset,visible,Filter.ALL,null))
-                : currentMonth ? button("Σήμερα",()->showCalendar(r,month,offset,visible,Filter.TODAY,null))
+                target,offset,search.current()));
+        Button range=selectedDay!=null ? button("Όλος ο μήνας",()->search.range(Filter.ALL))
+                : currentMonth ? button("Σήμερα",()->search.range(Filter.TODAY))
                 : button("Τρέχων μήνας",()->calendar(ClubAgenda.current(Clock.systemUTC()),target,0));
         group(stack,range,refresh);
         if (role.equals("coach") && !month.isAfter(ClubAgenda.current(Clock.systemUTC())))
-            button("Παρουσίες προπόνησης",() -> report(month));
-        if (offset>0) button("Αρχή του μήνα",() -> calendar(month,target,0,filter));
+            button("Παρουσίες προπόνησης",() -> {
+                Filter original=search.current();
+                report(month,()->calendar(month,null,offset,original));
+            });
+        if (offset>0) button("Αρχή του μήνα",() -> calendar(month,target,0,search.current()));
         List<JSONObject> shown=visible;
         if (selectedDay!=null) {
             shown=new ArrayList<>();
@@ -1859,19 +1944,27 @@ public final class MemberActivity extends Activity {
             if (pendingOnly) shown=unanswered;
             if (pendingOnly || !unanswered.isEmpty() || paged)
                 action(pendingOnly ? "Χωρίς απάντηση · "+unanswered.size()+"   ×" : "Χωρίς απάντηση · "+unanswered.size(),
-                    () -> showCalendar(r,month,offset,visible,pendingOnly ? Filter.ALL : Filter.PENDING,null),pendingOnly)
+                    () -> search.range(pendingOnly ? Filter.ALL : Filter.PENDING),pendingOnly)
                     .setContentDescription(pendingOnly ? "Χωρίς απάντηση · "+unanswered.size()+" · Προβολή όλου του προγράμματος" :
                             "Μόνο δραστηριότητες χωρίς απάντηση · "+unanswered.size());
         }
-        if (shown.isEmpty()) text(filter.pinned()!=null ?
+        search.form=new InboxSearch(filter.query(),"Τίτλος, τοποθεσία ή ώρα",true);
+        search.form.field.setContentDescription("Αναζήτηση σε αυτή τη σελίδα");
+        search.form.kinds(filter.kind(),kind->showCalendar(r,month,offset,visible,search.apply(filter,kind),null));
+        if (filter.kind()!=ClubDay.Kind.ALL) {
+            shown=new ArrayList<>(shown);
+            shown.removeIf(row->!filter.kind().key.equals(value(row,"kind")));
+        }
+        if (shown.isEmpty()) search.form.bulk.add(label(filter.kind()!=ClubDay.Kind.ALL ?
+                "Δεν βρέθηκε δραστηριότητα αυτού του είδους σε αυτή τη σελίδα." : filter.pinned()!=null ?
                 (paged ? "Δεν υπάρχουν δραστηριότητες για αυτή την ημέρα σε αυτή τη σελίδα." : "Δεν υπάρχουν δραστηριότητες για αυτή την ημέρα.") :
                 daily ? "Δεν υπάρχουν σημερινές δραστηριότητες σε αυτή τη σελίδα." : pendingOnly ? "Δεν εκκρεμεί απάντηση σε αυτή τη σελίδα." :
                 !paged && array(r,"items").length()==0 ? "Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα." :
-                "Δεν υπάρχουν δραστηριότητες για την επιλογή σου σε αυτή τη σελίδα.");
+                "Δεν υπάρχουν δραστηριότητες για την επιλογή σου σε αυτή τη σελίδα.",16,MUTED,false));
         for (JSONObject item : shown) {
             LinearLayout card=card();
             if (item==focus) card.post(()-> {
-                if (!card.isAttachedToWindow()) return;
+                if (!card.isAttachedToWindow() || !card.isShown() || !search.form.query().isEmpty()) return;
                 scroll.scrollTo(0,card.getTop()-dp(8));
                 card.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,null);
             });
@@ -1879,7 +1972,11 @@ public final class MemberActivity extends Activity {
             if (!value(item,"date").equals(value(item,"end_date")) && !value(item,"end_date").isEmpty())
                 date+=" – "+ClubAgenda.dateLabel(require(item,"end_date"));
             String time=value(item,"start_time");
-            label(card,date+(time.isEmpty() ? "" : " · "+time),15,ACCENT,true);
+            String category=require(item,"kind");
+            ClubDay.ActivityText index=new ClubDay.ActivityText(category,require(item,"title"),value(item,"location"),
+                    time,item.optBoolean("is_cancelled",true));
+            search.form.add(term->index.matches(filter.kind(),term),card);
+            label(card,ClubDay.Kind.title(category)+" · "+date+(time.isEmpty() ? "" : " · "+time),15,ACCENT,true);
             label(card,require(item,"title"),19,PAPER,true).setAccessibilityHeading(true);
             if (!member) label(card,ClubAgenda.label(require(item,"organization_id")),16,MUTED,false);
             if (!value(item,"location").isEmpty()) label(card,require(item,"location"),16,MUTED,false);
@@ -1894,8 +1991,8 @@ public final class MemberActivity extends Activity {
             String id = require(item,"id"), kind = require(item,"kind");
             if (!member && ClubAgenda.responsePath(role,management,organizationFilter,
                     value(item,"organization_id"),kind,id,item.opt("is_cancelled"),0)!=null) {
-                action(card,"Δηλώσεις συμμετοχής",() -> responses(item,month,offset,0,filter),false);
-                if ("match".equals(kind)) action(card,"Αποστολή και παρουσίες",() -> matchSheet(item,month,offset,filter),false);
+                action(card,"Δηλώσεις συμμετοχής",() -> responses(item,month,offset,0,search.current()),false);
+                if ("match".equals(kind)) action(card,"Αποστολή και παρουσίες",() -> matchSheet(item,month,offset,search.current()),false);
             }
             if (ClubDay.finished(kind,value(item,"status"))) {
                 if (member && selected!=null && id.length()<=128 && !id.equals(".") && !id.contains("..") &&
@@ -1903,8 +2000,9 @@ public final class MemberActivity extends Activity {
                         id.chars().noneMatch(Character::isISOControl)) {
                     String owner=require(item,"organization_id");
                     action(card,"Στοιχεία αγώνα",() -> {
+                        Filter original=search.current();
                         page("Στοιχεία αγώνα");
-                        returnToParent=() -> calendar(month,target,offset,filter);
+                        returnToParent=() -> calendar(month,target,offset,original);
                         button("Πίσω στο πρόγραμμα",returnToParent);
                         title(require(item,"title"));
                         clubRequest("/api/mobile/calendar/match/"+Uri.encode(id)+"/matchday",null,data -> {
@@ -1925,7 +2023,7 @@ public final class MemberActivity extends Activity {
                     if (!selected.equals(value(reply,"player_id")) || !id.equals(value(reply,"event_id")) ||
                         !kind.equals(value(reply,"event_type")) || !status.equals(value(reply,"status")))
                         throw new SecurityException();
-                    calendar(month,target,offset,filter);
+                    calendar(month,target,offset,search.current());
                 }),chosen);
                 option.setContentDescription((chosen ? "Η απάντησή μου · " : "")+label+" · "+require(item,"title"));
                 option.setSelected(chosen);
@@ -1934,9 +2032,10 @@ public final class MemberActivity extends Activity {
             }
             group(card,choices.toArray(new Button[0]));
         }
+        search.form.start();
         int next = r.optInt("next_offset",-1);
-        if (next>offset && next<=100000) button("Συνέχεια",() -> calendar(month,target,next,filter));
-        if (offset>=200) button("Προηγούμενη σελίδα",() -> calendar(month,target,offset-200,filter));
+        if (next>offset && next<=100000) button("Συνέχεια",() -> calendar(month,target,next,search.current()));
+        if (offset>=200) button("Προηγούμενη σελίδα",() -> calendar(month,target,offset-200,search.current()));
     }
     private void responses(JSONObject item, YearMonth month, int monthOffset, int offset, Filter range) {
         String actor=identity, staff=role, filter=organizationFilter;

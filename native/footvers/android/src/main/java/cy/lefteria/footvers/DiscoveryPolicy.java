@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -139,7 +140,41 @@ final class DiscoveryPolicy {
                 && !expected.trim().isEmpty() && expected.equals(body);
     }
 
-    /** Reuse one client id and original watermark after timeouts, including across an explicit refresh. */
+    /** Only an applied query and page number survive a trip into a conversation. */
+    static final class ContactQuery {
+        final String text;
+        final int offset;
+        ContactQuery(String text, int offset) {
+            if (text == null || text.length() > 60 || offset < 0 || offset > 10_000 || offset % 20 != 0)
+                throw new IllegalArgumentException();
+            this.text = text.trim();
+            this.offset = offset;
+        }
+
+        boolean matches(String edit) { return edit.length() <= 60 && text.equals(edit.trim()); }
+        int number() { return 1 + offset / 20; }
+        ContactQuery previous() { return offset == 0 ? null : new ContactQuery(text, offset - 20); }
+        ContactQuery next() { return offset == 10_000 ? null : new ContactQuery(text, offset + 20); }
+
+        boolean accepts(List<UUID> members, Object next) {
+            if (members.size() > 20) return false;
+            HashSet<UUID> distinct = new HashSet<>();
+            for (UUID member : members)
+                if (member == null || member.equals(new UUID(0, 0)) || !distinct.add(member)) return false;
+            return next == null || members.size() == 20 && offset < 10_000
+                    && (next instanceof Integer || next instanceof Long)
+                    && ((Number) next).longValue() == offset + 20;
+        }
+    }
+
+    enum Exit { LEAVE, DISCARD, UNCERTAIN }
+    static Exit exit(String draft, boolean attempted) {
+        return attempted ? Exit.UNCERTAIN : draft.isEmpty() ? Exit.LEAVE : Exit.DISCARD;
+    }
+    static boolean canNavigate(int origin, int current, boolean active, boolean busy, boolean external) {
+        return origin == current && active && !busy && !external;
+    }
+
     // Java String.length and Swift utf16.count measure the same message budget.
     static final int MESSAGE_LIMIT = 1000;
 
@@ -159,6 +194,7 @@ final class DiscoveryPolicy {
         return true;
     }
 
+    /** Reuse one client id and original watermark after timeouts, including across an explicit refresh. */
     static final class Attempt {
         final UUID member, id;
         final String body;

@@ -173,6 +173,63 @@ enum ProfileFilter: String, CaseIterable {
     }
 }
 
+struct Friend: Decodable, Identifiable, Hashable {
+    let member_id: UUID
+    let name, handle: String
+    var last_message_at, last_kind: String?
+    var outgoing: Bool?
+    var id: UUID { member_id }
+}
+struct FriendPage: Decodable {
+    let enabled: Bool
+    let items: [Friend]
+    let next_offset: Int?
+
+    func contains(_ contact: Friend) -> Bool {
+        valid(at: 0) && items.contains { $0.id == contact.id && $0.handle == contact.handle }
+    }
+
+    func valid(at offset: Int) -> Bool {
+        guard enabled, (0...10_000).contains(offset), offset.isMultiple(of: 20), items.count <= 20,
+              Set(items.map(\.id)).count == items.count,
+              items.allSatisfy({ $0.id.uuidString != "00000000-0000-0000-0000-000000000000"
+                  && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                  && !$0.handle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                  && $0.handle.utf16.count <= 60 }) else { return false }
+        guard let next_offset else { return true }
+        return items.count == 20 && next_offset == offset + 20 && next_offset <= 10_000
+    }
+}
+// Keep the applied query separate from edits and ephemeral results.
+struct ContactQuery: Equatable {
+    let text: String
+    let offset: Int
+    static let all = ContactQuery(text: "", offset: 0)
+
+    private init(text: String, offset: Int) {
+        self.text = text
+        self.offset = offset
+    }
+
+    init?(_ edit: String) {
+        guard edit.utf16.count <= 60 else { return nil }
+        self.init(text: edit.trimmingCharacters(in: .whitespacesAndNewlines), offset: 0)
+    }
+
+    var number: Int { 1 + offset / 20 }
+    var previous: Self? { offset > 0 ? Self(text: text, offset: offset - 20) : nil }
+    var next: Self? { offset < 10_000 ? Self(text: text, offset: offset + 20) : nil }
+    func matches(_ edit: String) -> Bool { ContactQuery(edit)?.text == text }
+}
+
+enum MessageExit {
+    case leave, discard, uncertain
+
+    init(draft: String, attempted: Bool) {
+        self = attempted ? .uncertain : draft.isEmpty ? .leave : .discard
+    }
+}
+
 // A text send returns an authorized thread page. A post share instead
 // returns the exact idempotency key and recipient in an explicit receipt.
 struct Note: Decodable, Identifiable {
