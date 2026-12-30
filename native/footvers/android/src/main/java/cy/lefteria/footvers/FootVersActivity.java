@@ -314,6 +314,9 @@ public final class FootVersActivity extends Activity {
 
     private void reset() {
         feedPresented = false;
+        // Only a successful first page can enable features for the new feed.
+        // Transient pagination failures keep the current feed and its settings.
+        settings = null;
         sponsored.reset();
         feedScope = new Object();
         photos.getQueue().clear();

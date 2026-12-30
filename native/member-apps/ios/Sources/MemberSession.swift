@@ -193,6 +193,9 @@ final class MemberSession: ObservableObject {
             defer {
                 if !busy && revisit && UIApplication.shared.applicationState == .active { resume() }
                 if !busy, let url = queued { queued = nil; route(url) }
+                if !busy && !revisit && screen == .home && agendaReady && homeAgenda == nil && dailySummary.isEmpty {
+                    glance()
+                }
             }
             do {
                 let received = try await transport.send(path,method,body,token)
@@ -500,14 +503,14 @@ final class MemberSession: ObservableObject {
             guard let self else { return false }
             return self.screen == .home && self.summarySequence == sequence && !self.revisit &&
                 self.identity == actor && self.role == viewer && self.token == token &&
-                self.organization == scope && self.organizationFilter == filter && ClubDay.today() == day
+                self.organization == scope && self.organizationFilter == filter
         }
         // A filtered workspace cannot use a combined unread total.
         if filter == nil {
             badgeTask = Task { [weak self] in
                 guard let self,
                       let page = try? await transport.send("/api/mobile/app/notifications?offset=0","GET",nil,token),
-                      current(), !Task.isCancelled,
+                      current(), ClubDay.today() == day, !Task.isCancelled,
                       let inbox = ClubDay.Inbox(page,offset:0,role:viewer,scope:scope,filter:nil), inbox.enabled
                 else { return }
                 homeUnread = inbox.unread
@@ -518,6 +521,7 @@ final class MemberSession: ObservableObject {
             do {
                 let page = try await transport.send(path,"GET",nil,token)
                 guard current(), !Task.isCancelled else { return }
+                guard day == ClubDay.today() else { glance(); return }
                 guard ClubAgenda.accepts(page,role:viewer,identity:actor,workspace:scope,month:String(day.prefix(7)),child:"")
                 else { throw ApiError.denied }
                 let visible = page.rows("items").filter { filter == nil || $0["organization_id"] == filter }
@@ -823,7 +827,9 @@ final class MemberSession: ObservableObject {
         do { try await Task.sleep(nanoseconds:UInt64(delay*1_000_000_000)+1_000_000) }
         catch { return }
         guard !Task.isCancelled, screen == .home, !revisit, homeAgenda?.expires == expires else { return }
-        if !busy { glance() } else { homeAgenda = nil; dailySummary = "" }
+        // Invalidate immediately even when another read owns the navigation transition.
+        if busy { homeAgenda = nil; dailySummary = ""; return }
+        glance()
     }
 
     /// Re-read the current page. Never open the row or send a reply from a Home snapshot.

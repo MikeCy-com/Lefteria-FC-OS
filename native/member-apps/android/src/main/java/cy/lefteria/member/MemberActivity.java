@@ -854,10 +854,18 @@ public final class MemberActivity extends Activity {
         expireAgenda=null;
     }
     private void glance() {
+        LinearLayout slot=new LinearLayout(this);
+        slot.setOrientation(LinearLayout.VERTICAL);
+        stack.addView(slot,-1,-2);
+        glance(slot);
+    }
+    private void glance(LinearLayout slot) {
+        cancelExpiry();
+        slot.removeAllViews();
         Clock clock=Clock.fixed(java.time.Instant.now(),java.time.ZoneOffset.UTC);
         java.time.LocalDate day=ClubDay.today(clock);
         YearMonth month=YearMonth.from(day);
-        LinearLayout panel=chrome.feature(stack,"Σήμερα",ClubAgenda.dateLabel(day.toString()));
+        LinearLayout panel=chrome.feature(slot,"Σήμερα",ClubAgenda.dateLabel(day.toString()));
         TextView summary=label(panel,"Έλεγχος προγράμματος…",16,PAPER,false);
         summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         Button today=action(panel,"Πρόγραμμα ημέρας",()->go(Route.TODAY),true);
@@ -865,7 +873,7 @@ public final class MemberActivity extends Activity {
         ClubAgenda.Workspace scope=management;
         TextView origin=message;
         // A combined unread total is never valid for a narrowed management view.
-        if (filter==null) badgeWork=summaryWorker.submit(()->{
+        if (filter==null && badgeWork==null) badgeWork=summaryWorker.submit(()->{
             try {
                 JSONObject raw=MemberApi.send("GET","/api/mobile/app/notifications?offset=0",null,token);
                 ClubDay.Inbox inbox=new ClubDay.Inbox(fields(raw),0,viewer,scope,null);
@@ -885,7 +893,8 @@ public final class MemberActivity extends Activity {
                 if (!onHome || message!=origin || recheck || !viewer.equals(role) || !actor.equals(identity) ||
                         !Objects.equals(bearer,token) || scope!=management || !Objects.equals(filter,organizationFilter)) return;
                 try {
-                    if (page==null || !day.equals(ClubDay.today(Clock.systemUTC()))) throw new SecurityException();
+                    if (!day.equals(ClubDay.today(Clock.systemUTC()))) { glance(slot); return; }
+                    if (page==null) throw new SecurityException();
                     List<JSONObject> visible=calendarRows(page,month,null);
                     String selected=nullableId(page,"selected_player_id");
                     Clock now=Clock.fixed(java.time.Instant.now(),java.time.ZoneOffset.UTC);
@@ -936,9 +945,11 @@ public final class MemberActivity extends Activity {
                         chrome.style(today,false);
                         today.setTextColor(PAPER);
                     }
-                    // One refresh at the next start or local midnight. No polling between events.
+                    // Replace only the expired card. Keep an open menu or foreground request intact.
                     expireAgenda=()->{
-                        if (onHome && message==origin && canNavigate() && clubDialog==null) safe(this::home);
+                        if (onHome && message==origin && !recheck && slot.getParent()==stack &&
+                                viewer.equals(role) && actor.equals(identity) && Objects.equals(bearer,token) &&
+                                scope==management && Objects.equals(filter,organizationFilter)) glance(slot);
                     };
                     chrome.root.postDelayed(expireAgenda,Math.max(1,expiry-System.currentTimeMillis()+1));
                 } catch (RuntimeException invalid) { summary.setText("Άνοιξε το πρόγραμμα για νέο έλεγχο."); }
