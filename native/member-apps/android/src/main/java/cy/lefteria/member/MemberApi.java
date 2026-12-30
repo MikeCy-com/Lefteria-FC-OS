@@ -10,6 +10,7 @@ import javax.net.ssl.HttpsURLConnection;
 /** Both apps use the same OS API. The OS credential is never sent to the school. */
 final class MemberApi {
     static final String AUTH = "/api/mobile/auth/", PX = "/api/playerx/", HUB = "/api/mobile/hub/";
+    static final class ChannelSignIn extends IOException {}
     static final class Failure extends IOException {
         final int status;
         Failure(int status) { this.status = status; }
@@ -80,6 +81,20 @@ final class MemberApi {
         return pdf;
     }
 
+    /** Only this one denied channel can be recovered by returning to the shared conversation. */
+    private static boolean needsChannelLogin(HttpsURLConnection http) {
+        try (InputStream input=http.getErrorStream(); ByteArrayOutputStream body=new ByteArrayOutputStream()) {
+            if (input==null || http.getContentLengthLong()>8192) return false;
+            byte[] chunk=new byte[1024];
+            for (int n; (n=input.read(chunk))!=-1;) {
+                if (body.size()+n>8192) return false;
+                body.write(chunk,0,n);
+            }
+            JSONObject error=new JSONObject(new String(body.toByteArray(),StandardCharsets.UTF_8));
+            return "communication_session_required".equals(error.opt("code"));
+        } catch (Exception unknown) { return false; }
+    }
+
     private static byte[] exchange(String method, String path, JSONObject body, String bearer,String media,boolean preview) throws Exception {
         if (!path.startsWith("/api/") || path.contains("..") || path.contains("#")) throw new SecurityException();
         URI uri = URI.create(BuildConfig.CLUB + path);
@@ -112,6 +127,9 @@ final class MemberApi {
                 http.getOutputStream().close();
             }
             int status = http.getResponseCode();
+            if (status==403 && path.startsWith("/api/mobile/chat/groups/") &&
+                    path.contains("/messages?channel=players") && needsChannelLogin(http))
+                throw new ChannelSignIn();
             if (status != 200) throw new Failure(status);
             if (http.getContentType() == null ||
                 !media.equalsIgnoreCase(http.getContentType().split(";")[0].trim()) || http.getContentLengthLong()>2_000_000) throw new IOException();

@@ -1333,7 +1333,7 @@ final class MemberSession: ObservableObject {
                           prior.rawValue != status, prior == ClubDay.ownReply(focus.item,selected:card.selected),
                           ClubAgenda.canReply(focus.item,role:role,selected:card.selected)
                     else { warning = "Η συμμετοχή άλλαξε. Έλεγξε τη νέα απάντηση."; return }
-                    reply(focus.item,status,revision:agendaRevision)
+                    submitReply(focus.item,status,selected:card.selected)
                 case .squad:
                     if let target = responseTarget(focus.item), ClubMatch.path(target) != nil { openMatch(target) }
                 case .players:
@@ -1524,6 +1524,30 @@ final class MemberSession: ObservableObject {
                   $0["id"] == item["id"] && $0["kind"] == item["kind"] &&
                   $0["organization_id"] == item["organization_id"] && ClubAgenda.canReply($0,role: role,selected: selected)
               }), currentActivity() else { return }
+        let month = result["month"], day = ClubDay.today(), owner = result["organization_id"]
+        let focused = calendarFocus != nil, offset = pageOffset
+        guard let path = ClubAgenda.path(role,month:month,child:selected,offset:offset) else { return }
+        clubRequest(path) { [self] page in
+            guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,
+                                     month:month,child:selected),
+                  page["selected_player_id"] == selected, page["organization_id"] == owner,
+                  role != "parent" || MemberNavigation.Family(page.values,expected:familyChoice) != nil
+            else { throw ApiError.changed }
+            guard day == ClubDay.today(), let latest = ClubDay.confirmedReply(item,rows:page.rows("items"),
+                    role:role,selected:selected,focused:focused) else {
+                calendar(month,selected,offset,keepFilter:true)
+                warning = "Το πρόγραμμα ή η συμμετοχή άλλαξε. Έλεγξε ξανά τη δραστηριότητα."
+                return
+            }
+            submitReply(latest,status,selected:selected)
+        }
+    }
+
+    private func submitReply(_ item: Record,_ status: String,selected: String) {
+        guard screen == .calendar, canNavigate, agendaReady, verifyingReply == nil,
+              selected == result["selected_player_id"], ClubAgenda.Answer.writable(status),
+              ClubAgenda.canReply(item,role:role,selected:selected), currentActivity(),
+              let prior = ClubDay.ownReply(item,selected:selected), prior.rawValue != status else { return }
         let data = ["player_id":selected,"event_id":item["id"],"event_type":item["kind"],"status":status]
         // An interrupted write leaves only a read action until a new reply is verified.
         if calendarFocus != nil {

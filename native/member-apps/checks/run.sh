@@ -14,6 +14,7 @@ java --module jdk.compiler/com.sun.tools.javac.Main -d "$temp" "$temp/BuildConfi
     android/src/main/java/cy/lefteria/member/ClubAgenda.java checks/ClubAgendaChecks.java \
     android/src/main/java/cy/lefteria/member/ClubAnnouncements.java \
     android/src/main/java/cy/lefteria/member/ClubDay.java checks/ClubDayChecks.java \
+    android/src/main/java/cy/lefteria/member/ClubRoster.java \
     android/src/main/java/cy/lefteria/member/ClubChat.java checks/ClubDirectoryChecks.java \
     android/src/main/java/cy/lefteria/member/SchoolNotices.java checks/SchoolNoticeChecks.java \
     android/src/playerx/java/cy/lefteria/member/PlayerProgress.java checks/PlayerProgressChecks.java \

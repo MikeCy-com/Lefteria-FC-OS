@@ -143,6 +143,22 @@ enum ClubDay {
         return (row["status"] as? String).flatMap(ClubAgenda.Answer.read)
     }
 
+    /// A regular calendar row can be untimed. A Home detail must also still be next.
+    static func confirmedReply(_ shown: Record, rows: [Record], role: String, selected: String,
+                               focused: Bool, now: Date = Date()) -> Record? {
+        let matches = rows.filter { $0["id"] == shown["id"] && $0["kind"] == shown["kind"] }
+        guard matches.count == 1, let latest = matches.first,
+              ClubAgenda.canReply(latest,role:role,selected:selected),
+              !["cancelled","canceled"].contains(latest["status"].lowercased()),
+              ["id","kind","organization_id","date","end_date"].allSatisfy({
+                  !shown[$0].isEmpty && shown[$0] == latest[$0]
+              }),
+              shown["start_time"] == latest["start_time"],
+              let prior = ownReply(shown,selected:selected), ownReply(latest,selected:selected) == prior,
+              !focused || Focus(shown,rows:rows,now:now) != nil else { return nil }
+        return latest
+    }
+
     /// Rebuild the detail from a fresh, authorized month. Never act on the Home snapshot
     /// or silently replace it with a different or rescheduled event.
     struct Focus {

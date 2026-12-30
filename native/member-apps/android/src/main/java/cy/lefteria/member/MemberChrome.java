@@ -922,10 +922,12 @@ final class MemberChrome {
     }
 
     void replyCounts(LinearLayout parent,int yes,int no,int pending) {
+        metrics(parent,new String[]{"Ναι","Όχι","Εκκρεμεί"},new int[]{yes,no,pending});
+    }
+
+    void metrics(LinearLayout parent,String[] names,int[] counts) {
         LinearLayout bar=row();
         bar.setPadding(0,dp(8),0,dp(5));
-        String[] names={"Πάω","Δεν πάω","Εκκρεμούν"};
-        int[] counts={yes,no,pending};
         for (int i=0;i<names.length;i++) {
             if (i>0) {
                 View divider=new View(host);

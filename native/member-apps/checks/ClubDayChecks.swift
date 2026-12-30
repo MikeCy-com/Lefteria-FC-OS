@@ -55,6 +55,14 @@ struct ClubDayChecks {
         let legacy = changed(["responses":[["status":"maybe","player_id":"a"]]])
         precondition(ClubDay.ownReply(legacy,selected:"a") == .pending)
         precondition(ClubDay.ownReply(legacy,selected:"b") == nil)
+        func verified(_ source: Record,_ rows: [Record],focused: Bool = false) -> Bool {
+            ClubDay.confirmedReply(source,rows:rows,role:"parent",selected:"a",focused:focused,now:now) != nil
+        }
+        let untimed = changed(["start_time":NSNull(),"responses":[Payload]()])
+        precondition(verified(fresh,[fresh],focused:true) && verified(untimed,[untimed]))
+        precondition(!verified(untimed,[untimed],focused:true) && !verified(fresh,[fresh,fresh]))
+        precondition(!verified(fresh,[legacy]) && !verified(legacy,[fresh]) && !verified(legacy,[untimed]))
+        precondition(!verified(legacy,[changed(["is_cancelled":true,"responses":[Payload]()])]))
         let reply: Payload = ["player_id":"a","status":"unknown"]
         precondition(ClubDay.ownReply(changed(["responses":[reply]]),selected:"a") == nil)
         precondition(ClubDay.ownReply(changed(["responses":[reply,reply]]),selected:"a") == nil)

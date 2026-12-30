@@ -43,6 +43,17 @@ final class ClubDirectoryChecks {
         require(ClubChat.message(deleted,room,false).deleted());
         require(ClubChat.validBody("Καλημέρα!") && !ClubChat.validBody(" ") && !ClubChat.validBody("a\nb"));
         require(!ClubChat.validBody("a".repeat(10001)));
-        System.out.println("Club OS group access, channels and pages passed");
+        var self=new MemberNavigation.Child("p1",academy);
+        Map<String,Object> directory=Map.of("identity_id","actor","player_id","p1","organization_id",academy,
+                "teams",List.of(youth),"team",youth,"roster",List.of(Map.of("id","p1","name","Γιώργος","number",10)));
+        var group=ClubRoster.teams(directory,"actor",self).get(0);
+        require(ClubRoster.roster(directory,"actor",self,group).equals(List.of("Γιώργος · 10")));
+        rejected(()->ClubRoster.teams(directory,"other",self));
+        rejected(()->ClubRoster.teams(directory,"actor",new MemberNavigation.Child("p2",academy)));
+        rejected(()->ClubRoster.roster(directory,"actor",self,new ClubRoster.Team("academy_group","u8","Κ8")));
+        rejected(()->new ClubRoster.Team("academy_group","../senior","Κ12"));
+        require(ClubRoster.assigned(Map.of("items",List.of(Map.of("id","p1","name","Γιώργος","organization_id",academy)))).size()==1);
+        rejected(()->ClubRoster.assigned(Map.of("items",List.of(Map.of("id","p1","name","Γιώργος","organization_id","other")))));
+        System.out.println("Club OS roster ownership, group access, channels and pages passed");
     }
 }

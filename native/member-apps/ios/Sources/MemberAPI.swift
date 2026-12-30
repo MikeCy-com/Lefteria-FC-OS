@@ -48,10 +48,11 @@ struct Record {
     func options(_ key: String) -> [String] { values[key] as? [String] ?? [] }
 }
 enum ApiError: Error {
-    case transport, invalid, denied, expired, throttled, changed
+    case transport, invalid, denied, expired, throttled, changed, channelSignIn
     var explanation: String {
         switch self {
         case .invalid: return "Έλεγξε τα στοιχεία σου ή ζήτησε νέο κωδικό."
+        case .channelSignIn: return "Συνδέσου ξανά για το κανάλι παικτών ή επίλεξε την κοινή συζήτηση."
         case .denied: return "Δεν έχεις πρόσβαση σε αυτή την επιλογή."
         case .expired: return "Η σύνδεσή σου έληξε."
         case .throttled: return "Περίμενε λίγο πριν δοκιμάσεις ξανά."
@@ -121,7 +122,14 @@ final class MemberAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         switch http.statusCode {
         case 200: break
         case 401: throw token == nil ? ApiError.invalid : ApiError.expired
-        case 403: throw ApiError.denied
+        case 403:
+            if path.hasPrefix("/api/mobile/chat/groups/"), path.contains("/messages?channel=players"),
+               bytes.count <= 8192,
+               let error = try? JSONSerialization.jsonObject(with:bytes) as? Payload,
+               error["code"] as? String == "communication_session_required" {
+                throw ApiError.channelSignIn
+            }
+            throw ApiError.denied
         case 409: throw ApiError.changed
         case 429: throw ApiError.throttled
         case 400,422: throw ApiError.invalid
