@@ -7,7 +7,7 @@ internal static partial class Program
     private static void CheckPlaySequence()
     {
         var s = new PlaySequence();
-        var counts = new int[12];
+        var counts = new int[15];
         var pose = new PlayerPose();
         var takes = new FootballTakes(null,null,null);
         var custom = new PlayerPose();
@@ -17,7 +17,7 @@ internal static partial class Program
         int time = 0, contacts = 0, step = 0;
         double previous = -1;
         bool advancing = true, cameras = true, timing = true;
-        while (!s.Done && ++step < 500)
+        while (!s.Done && ++step < 600)
         {
             s.Step();
             if (s.Timed) time++;
@@ -31,7 +31,8 @@ internal static partial class Program
                 var motion = pose.MatchLayer;
                 bool measured = s.Source(takes,motion).StartsWith("SkillCorner ",StringComparison.Ordinal);
                 attribution &= measured == (motion.Weight > 0);
-                if (motion.Action == s.Expected(takes) && motion.Action != MatchMotion.Move.None && motion.Weight >= .5f)
+                if (motion.Action == s.Expected(takes) && motion.Action != MatchMotion.Move.None && motion.Weight >= .5f &&
+                    (!s.IsReception || (s.Index == s.Contact && !motion.Preparing)))
                     observed |= 1 << s.Stage;
                 double position = s.Game.From.Tick + (s.Game.To.Tick - s.Game.From.Tick) * (double)s.Game.Blend;
                 if (counts[s.Stage] != 0) advancing &= Math.Abs(position - previous - 1d/3) < .0001;
@@ -45,6 +46,10 @@ internal static partial class Program
                         directions &= s.Display.DuelAt(s.Actor).CutTick == 5 &&
                                       s.Display.DuelAt(s.Actor).Side == (s.Stage == 7 ? -1 : 1);
                     if (s.Stage == 9) directions &= s.Display.Tackler == s.Actor;
+                    if (s.IsReception)
+                        directions &= s.Actor == s.Display.Controlled && s.Display.Reception.Confirmed &&
+                                      s.Display.Reception.Foot == (s.Stage == 12 ? -1 : 1) &&
+                                      motion.Mirrored == (s.Stage == 14) && motion.Weight > .99f;
                     if (s.IsKeeper) attribution &= !measured && s.Source(takes,motion) == "Procedural goalkeeper";
                     if (s.Stage >= 2 && s.Stage <= 4)
                     {
@@ -67,9 +72,9 @@ internal static partial class Program
             }
             counts[s.Stage]++;
         }
-        Check(s.Done && string.Join(",",counts) == "1,1,22,22,34,43,31,31,31,31,43,55", "Play check covers twelve views with 345 captures");
-        Check(advancing && contacts == 10 && timing, "replays advance at 60 samples per second through ten marked actions");
-        Check(observed == (1023 << 2) && directions, "all ten match sequences reach the correct actors including the tackler");
+        Check(s.Done && string.Join(",",counts) == "1,1,22,22,34,43,31,31,31,31,43,55,37,37,37", "Play check covers fifteen views with 456 captures");
+        Check(advancing && contacts == 13 && timing, "replays advance at 60 samples per second through thirteen marked actions");
+        Check(observed == (8191 << 2) && directions, "all thirteen sequences reach the correct actors and mark confirmed first touches");
         Check(attribution, "review sources follow the applied pose and stop crediting match channels at keeper contact");
         Check(releases, "match arms and trunk respect private overrides and preserve all six leg rotations at release");
         Check(cameras && time == 61, "60 timing intervals separate from replay captures");

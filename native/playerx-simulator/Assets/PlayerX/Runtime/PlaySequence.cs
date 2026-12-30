@@ -13,22 +13,27 @@ namespace PlayerX.Practice
         internal int Stage { get; private set; }
         internal int Index { get; private set; } = -1;
         internal int Last { get; private set; } = Warmup + Intervals;
-        internal bool Done => Stage == 11 && Index == Last;
+        internal bool Done => Stage == 14 && Index == Last;
         internal bool Timed => Stage == 0 && Index >= Warmup;
         internal bool Capture => Stage >= 2 || Index == Last;
         internal bool Eye => Stage == 1;
         internal bool IsKeeper => Stage == 5 || Stage == 10;
-        internal int Actor => IsKeeper ? Pitch.Count : Stage == 9 ? Pitch.Attackers : 0;
-        internal Lighting Light => Stage == 0 || Stage == 2 || (Stage >= 6 && Stage <= 9) || Stage == 11 ? Lighting.Day :
+        internal bool IsReception => Stage >= 12;
+        private int receiver;
+        internal int Actor => IsReception ? receiver : IsKeeper ? Pitch.Count : Stage == 9 ? Pitch.Attackers : 0;
+        internal Lighting Light => Stage == 0 || Stage == 2 || (Stage >= 6 && Stage <= 9) || Stage >= 11 ? Lighting.Day :
                                    Stage == 1 || Stage == 3 ? Lighting.Sunset : Lighting.Floodlights;
         internal string Name => Stage switch
         {
             0 => "sprint", 1 => "first-person", 2 => "pass", 3 => "cross", 4 => "shot", 5 => "save",
-            6 => "dribble", 7 => "cut-left", 8 => "cut-right", 9 => "tackle", 10 => "reflex", _ => "walk"
+            6 => "dribble", 7 => "cut-left", 8 => "cut-right", 9 => "tackle", 10 => "reflex", 11 => "walk",
+            12 => "receive-left", 13 => "receive-right", 14 => "receive-loft",
+            _ => throw new InvalidOperationException("Unknown play check stage.")
         };
         internal Moment Action => Stage switch
         {
             2 => Moment.Pass, 3 => Moment.Cross, 4 or 5 or 10 => Moment.Shot, 9 => Moment.Intercepted,
+            12 or 13 or 14 => Moment.Received,
             _ => Moment.Running
         };
         internal MatchMotion.Move Expected(FootballTakes takes) => Stage switch
@@ -39,11 +44,13 @@ namespace PlayerX.Practice
             5 => MatchMotion.Move.Dive, 6 => MatchMotion.Move.Dribble, 7 => MatchMotion.Move.Left,
             8 => MatchMotion.Move.Right, 9 => MatchMotion.Move.Tackle, 10 => MatchMotion.Move.Block,
             11 => MatchMotion.Move.Walk,
+            12 => MatchMotion.Move.ReceiveLeft, 13 => MatchMotion.Move.ReceiveRight, 14 => MatchMotion.Move.ReceiveLoft,
             _ => MatchMotion.Move.None
         };
         internal string Source(FootballTakes takes, MatchMotion.Layer applied)
         {
             if (Eye) return "First-person camera";
+            if (IsReception) return applied.Credit ?? "Receiver locomotion";
             if (IsKeeper) return applied.Credit ?? "Procedural goalkeeper";
             if (Stage == 9) return applied.Credit ?? "Defender locomotion";
             if (Stage >= 2 && Stage <= 4 && applied.Weight > 0) return applied.Credit + " + " + takes.Source(Action);
@@ -66,6 +73,19 @@ namespace PlayerX.Practice
             Index = 0;
             Game = new Session();
             if (Eye) { Last = 20; return; }
+            if (IsReception)
+            {
+                int number = Stage == 12 ? 11 : 7;
+                Game.Advance(Pitch.Step,new Controls(default,action:Stage == 14 ? Kick.Cross : Kick.Pass,receiver:number));
+                for (int i=0; i<50 && Game.Live.Flying; i++) Game.Advance(Pitch.Step,default);
+                receiver = Game.Live.Controlled;
+                if (Game.Live.Event != Moment.Received || Pitch.Number(receiver) != number)
+                    throw new InvalidOperationException("Expected a completed pass.");
+                int arrived = Game.Live.Tick;
+                for (int i=0; i<6; i++) Game.Advance(Pitch.Step,default);
+                Window(arrived,6,6);
+                return;
+            }
             if (Stage == 11)
             {
                 for (int k = 0; k < 24; k++) Game.Advance(Pitch.Step,new Controls(new Point(.36f,0)));

@@ -33,7 +33,7 @@ namespace PlayerX.Editor
             public string file, stage, camera, light, moment, source;
             public int unityFrame, tick, fromTick, toTick, actor;
             public float blend, pitchFraction, contrast, matchWeight;
-            public bool contact;
+            public bool contact, preparing, mirrored;
         }
 
         private readonly PlaySequence sequence = new PlaySequence();
@@ -175,7 +175,7 @@ namespace PlayerX.Editor
             // Adjacent subframes can be almost identical. Test the ends of
             // each motion instead of rejecting a real pause in a keeper catch.
             if (sequence.Stage >= 2 && sequence.Index == 0) reference = scan.Preview;
-            else if (sequence.Index == sequence.Last)
+            else if (sequence.Index == (sequence.IsReception ? sequence.Contact : sequence.Last))
             {
                 if (reference != null && !scan.Distinct(reference))
                     throw new InvalidDataException("Repeated camera output for " + sequence.Name);
@@ -189,7 +189,9 @@ namespace PlayerX.Editor
             var expected = sequence.Expected(owner.View.Takes);
             if (expected != MatchMotion.Move.None)
             {
-                observed |= applied.Action == expected && applied.Weight >= .5f;
+                observed |= applied.Action == expected && applied.Weight >= .5f &&
+                            (!sequence.IsReception || (sequence.Index == sequence.Contact && !applied.Preparing &&
+                             current.Reception.Confirmed && current.Controlled == sequence.Actor));
                 if (!observed && sequence.Index == sequence.Last)
                     throw new InvalidDataException("Missing match movement for " + sequence.Name);
             }
@@ -199,7 +201,9 @@ namespace PlayerX.Editor
             report.samples.Add(new Sample
             {
                 file = file, stage = sequence.Name,
-                camera = sequence.IsKeeper ? "Goalkeeper" : game.Watching ? "Replay" : sequence.Eye ? "First person" : "TV",
+                camera = sequence.IsReception ? "Receiver" : sequence.IsKeeper ? "Goalkeeper" :
+                         game.Watching ? "Replay" : sequence.Eye ? "First person" : "TV",
+                preparing = applied.Preparing, mirrored = applied.Mirrored,
                 light = sequence.Light.ToString(), moment = current.Event.ToString(),
                 actor = sequence.Actor, source = sequence.Source(owner.View.Takes,applied), matchWeight = applied.Weight,
                 unityFrame = rendered, tick = current.Tick, fromTick = game.From.Tick, toTick = game.To.Tick,
@@ -225,8 +229,8 @@ namespace PlayerX.Editor
         private string Save()
         {
             PracticeCapture.VerifyShaders();
-            if (!Valid() || report.timingIntervals != times.Length || report.samples.Count != 345 ||
-                report.samples.FindAll(s => s.contact).Count != 10)
+            if (!Valid() || report.timingIntervals != times.Length || report.samples.Count != 456 ||
+                report.samples.FindAll(s => s.contact).Count != 13)
                 throw new InvalidDataException("Incomplete Play check.");
             Array.Sort(times);
             int centre = times.Length / 2;

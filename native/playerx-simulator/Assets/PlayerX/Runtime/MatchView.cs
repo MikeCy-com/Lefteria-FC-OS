@@ -110,7 +110,7 @@ namespace PlayerX.Practice
         private static Vector3 World(Point p) => new Vector3(p.X, 0, -p.Y);
 
         public void Draw(Session game, bool firstPerson, float yaw, bool closeReplay = false, int portrait = -1,
-                         DetailView framing = DetailView.Head, bool keeperReview = false)
+                         DetailView framing = DetailView.Head, bool keeperReview = false, int receiverReview = -1)
         {
             if (portrait >= 0 && (portrait > Pitch.Count || firstPerson || closeReplay))
                 throw new System.ArgumentException("Use a visible subject in a dedicated camera check.");
@@ -154,6 +154,15 @@ namespace PlayerX.Practice
             if (goalie.Held) Ball = World(goalie.Ball) + Vector3.up * goalie.Height;
             FrameCamera(firstPerson, yaw, tracking);
 #if UNITY_EDITOR
+            if (receiverReview >= 0 && CloseReplay)
+            {
+                // Look across the passing lane. Never jump between players
+                // when ownership changes at the centre of the review.
+                Vector3 target = positions[receiverReview] + Vector3.up*.90f;
+                lens.transform.position = target + new Vector3(3.55f,.80f,receiverReview == 1 ? -1.65f : 1.65f);
+                lens.fieldOfView = 38;
+                lens.transform.LookAt(target);
+            }
             if (keeperReview && CloseReplay)
             {
                 // Keep both posts in shot throughout takeoff and first contact.

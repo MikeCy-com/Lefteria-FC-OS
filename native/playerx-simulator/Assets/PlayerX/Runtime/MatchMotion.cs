@@ -7,7 +7,8 @@ namespace PlayerX.Practice
     // tracks cannot steer players, trigger tackles or change a save outcome.
     internal static partial class MatchMotion
     {
-        internal enum Move { None, Dribble, Left, Right, Tackle, Block, Dive, Walk, Pass, Cross, Shot }
+        internal enum Move { None, Dribble, Left, Right, Tackle, Block, Dive, Walk, Pass, Cross, Shot,
+                             ReceiveLeft, ReceiveRight, ReceiveLoft }
 
         internal readonly struct Limb
         {
@@ -57,11 +58,14 @@ namespace PlayerX.Practice
             internal readonly Move Action;
             internal readonly Sample Target;
             internal readonly float Weight;
+            internal readonly bool Preparing, Mirrored;
 
-            internal Layer(Move action, Sample target, float weight, bool mirror = false)
+            internal Layer(Move action, Sample target, float weight, bool mirror = false, bool preparing = false)
             {
                 Action = weight > 0 ? action : Move.None;
                 Weight = weight;
+                Preparing = preparing;
+                Mirrored = mirror;
                 Target = mirror ? target.Mirror() : target;
             }
 
@@ -72,6 +76,9 @@ namespace PlayerX.Practice
                 Move.Pass => "SkillCorner 1925299 / low pass",
                 Move.Cross => "SkillCorner 1996435 / lofted pass",
                 Move.Shot => "SkillCorner 1996435 / shot",
+                Move.ReceiveLeft => Preparing ? "SkillCorner 1996435 / left approach" : "SkillCorner 1996435 / left control",
+                Move.ReceiveRight => Preparing ? "SkillCorner 1996435 / right approach" : "SkillCorner 1996435 / right control",
+                Move.ReceiveLoft => Preparing ? "SkillCorner 1925299 / loft approach" : "SkillCorner 1925299 / loft control",
                 Move.Left => "SkillCorner 1925299 / left cut",
                 Move.Right => "SkillCorner 1925299 / right cut",
                 Move.Tackle => "SkillCorner 1925299 / standing regain",
@@ -134,6 +141,16 @@ namespace PlayerX.Practice
             float fraction = transfer / weight;
             var primary = fraction < .5f ? gait : left ? Move.Left : Move.Right;
             return new Layer(primary,Sample.Blend(cycle,cut,fraction),weight);
+        }
+
+        internal static Layer FirstTouch(Reception take, float seconds, float weight)
+        {
+            // Thirteen 25 Hz estimates centred on sample six. Only the
+            // airborne reception needs reflection for a right-foot take.
+            float phase = .5f + seconds/.48f;
+            if (take.Lofted) return new Layer(Move.ReceiveLoft,Read(ReceiveLoft,phase),weight,take.Foot>0,seconds<0);
+            return take.Foot < 0 ? new Layer(Move.ReceiveLeft,Read(ReceiveLeft,phase),weight,false,seconds<0) :
+                                  new Layer(Move.ReceiveRight,Read(ReceiveRight,phase),weight,false,seconds<0);
         }
 
         internal static Layer Release(Moment action, float seconds, float weight, FootballTakes takes)

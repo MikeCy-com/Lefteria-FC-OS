@@ -32,8 +32,13 @@ WINDOWS = {
     "ShortPass": ("1925299", "8_390", 56953, 56964),
     "Loft": ("1996435", "8_207", 21158, 21169),
     "Finish": ("1996435", "8_914", 126901, 126912),
+    "ReceiveLeft": ("1996435", "8_305", 31398, 31410),
+    "ReceiveRight": ("1996435", "8_648", 87401, 87413),
+    "ReceiveLoft": ("1925299", "8_88", 11313, 11325),
 }
 DELIVERIES = ("ShortPass", "Loft", "Finish")
+RECEPTIONS = {"ReceiveLeft": ("8_304", "lBigToe"), "ReceiveRight": ("8_647", "rBigToe"),
+              "ReceiveLoft": ("8_87", "lBigToe")}
 
 
 def require(ok, message):
@@ -76,7 +81,17 @@ def actor(name, event, events, windows, roster):
                     and str(p["team_id"]) != event["team_id"]]
         require(len(opposing) == 1, "Ambiguous keeper")
         return opposing[0]["id"]
-    if name in DELIVERIES:
+    if name in RECEPTIONS:
+        sender = events[RECEPTIONS[name][0]]
+        require(event["event_type"] == "player_possession" and event["start_type"] == "pass_reception"
+                and event["is_previous_pass_matched"] == "True" and abs(a+6-first) <= 3
+                and sender["end_type"] == "pass" and sender["pass_outcome"] == "successful"
+                and sender["high_pass"] == str(name == "ReceiveLoft") and sender["period"] == event["period"]
+                and sender["player_targeted_id"] == event["player_id"] and sender["team_id"] == event["team_id"]
+                and sender["player_id"] != event["player_id"] and int(sender["frame_end"]) < int(event["frame_start"])
+                and all(r["possession"]["player_id"] == int(event["player_id"]) for r in windows[6:]),
+                "Unconfirmed change of possession between teammates")
+    elif name in DELIVERIES:
         require(event["event_type"] == "player_possession" and abs(a+5-last) <= 3,
                 "Unaligned release event")
         if name == "Finish":
@@ -117,6 +132,24 @@ def extract(name, rows, player):
     hips, neck = joint("midHip"), joint("neck")
     left, right = joint("lHip"), joint("rHip")
     require(np.max(np.linalg.norm(hips[:, :2]-tracking, axis=1)) <= .32, "Tracking and skeleton disagree")
+    if name in RECEPTIONS:
+        # Select a plausible control window, never infer an exact impact
+        # from a projected toe. Use the game's own ball for foot placement.
+        ball = np.array([[r["ball_data"]["x"], r["ball_data"]["y"]] for r in rows])
+        toe = RECEPTIONS[name][1]
+        marker = athletes[6]["joints"][toe]
+        incoming = np.linalg.norm(ball[6]-ball[2])
+        outgoing = np.linalg.norm(ball[10]-ball[6])
+        high = name == "ReceiveLoft"
+        require(all(r["ball_data"]["is_detected"] for r in rows)
+                and 0 <= marker["p90_mae_cm"] <= 20
+                and np.linalg.norm(np.array(marker["xyz"][:2])-ball[6]) < (.25 if high else .12)
+                and incoming > .45 and outgoing < .8*incoming
+                and rows[6]["ball_data"]["z"] < .25, "Unclear first touch")
+        if high:
+            require(rows[0]["ball_data"]["z"]-rows[6]["ball_data"]["z"] > .45, "No descending ball")
+        else:
+            require(max(r["ball_data"]["z"] for r in rows) < .3, "Expected a ground pass")
     if delivery:
         # A nearby toe on the event alone is insufficient. Verify separation
         # from the striking boot and outward travel in the following frames.

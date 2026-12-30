@@ -114,6 +114,21 @@ namespace PlayerX.Practice
             new Sample(8, -11, -1, new Limb(27, -23), new Limb(-1, 34)),
             new Sample(6, -9, -1, new Limb(24, -20), new Limb(-6, 30)),
         };
+        private static readonly Sample[] ReceiveLoft = {
+            new Sample(6, -6, 8, new Limb(23, -12, 48, 6, 29, 14), new Limb(-1, 31, 28, 4, -165, 65)),
+            new Sample(10, -7, 6, new Limb(25, -12, 51, 0, 30, 52), new Limb(-3, 31, 35, 4, -46, 22)),
+            new Sample(12, -7, 3, new Limb(27, -15, 52, -10, 32, 85), new Limb(0, 33, 42, 6, 96, 0)),
+            new Sample(11, -6, 4, new Limb(24, -17, 54, -19, 84, 95), new Limb(4, 34, 44, 12, 188, 0)),
+            new Sample(7, -7, 8, new Limb(22, -16, 58, -19, 201, 82), new Limb(1, 40, 43, 17, 200, 0)),
+            new Sample(4, -8, 11, new Limb(21, -12, 59, -3, 314, 47), new Limb(-5, 42, 43, 17, 145, 17)),
+            new Sample(4, -7, 12, new Limb(22, -12, 56, 10, 346, 12), new Limb(-5, 40, 48, 13, 105, 67)),
+            new Sample(4, -4, 13, new Limb(21, -13, 52, 9, 286, 0), new Limb(0, 40, 52, 12, 119, 106)),
+            new Sample(4, 1, 12, new Limb(17, -12, 48, 6, 184, 0), new Limb(7, 43, 55, 17, 183, 102)),
+            new Sample(5, 4, 9, new Limb(16, -10, 43, 3, 76, 8), new Limb(15, 44, 54, 19, 252, 70)),
+            new Sample(6, 5, 6, new Limb(16, -11, 39, -1, -7, 17), new Limb(23, 41, 52, 18, 302, 28)),
+            new Sample(7, 8, 5, new Limb(17, -13, 38, -3, -47, 8), new Limb(33, 38, 53, 24, 372, 17)),
+            new Sample(7, 10, 5, new Limb(16, -14, 36, -5, -61, 0), new Limb(41, 35, 54, 32, 412, 28)),
+        };
         private static readonly Sample[] Reflex = {
             new Sample(32, -3, -5, new Limb(22, -34, 41, -36), new Limb(15, 32, 36, 46)),
             new Sample(32, -2, -4, new Limb(18, -34, 40, -37), new Limb(19, 33, 41, 42)),
@@ -171,6 +186,36 @@ namespace PlayerX.Practice
             new Sample(20, 14, -1, new Limb(-27, -13), new Limb(58, 12)),
             new Sample(22, 20, -3, new Limb(-24, -10), new Limb(67, -4)),
             new Sample(18, 24, -9, new Limb(-18, -11), new Limb(67, -22)),
+        };
+        private static readonly Sample[] ReceiveLeft = {
+            new Sample(18, 6, -2, new Limb(34, -26, 1, 12, -270, 31), new Limb(17, 29, 33, 14, 232, 0)),
+            new Sample(15, 5, -2, new Limb(32, -24, 1, 13, -279, 40), new Limb(16, 28, 31, 16, 184, 0)),
+            new Sample(11, 3, -1, new Limb(31, -19, 0, 12, -298, 66), new Limb(14, 27, 28, 16, 110, 0)),
+            new Sample(9, -4, 1, new Limb(30, -13, 1, 9, -300, 74), new Limb(12, 28, 21, 15, 13, 0)),
+            new Sample(13, -8, 2, new Limb(29, -9, 7, 3, -267, 55), new Limb(8, 30, 13, 15, -110, 0)),
+            new Sample(21, -7, 4, new Limb(28, -7, 13, -4, -243, 49), new Limb(1, 33, 7, 17, -186, 0)),
+            new Sample(24, -4, 5, new Limb(27, -6, 13, -8, -228, 42), new Limb(-6, 36, 6, 20, -169, 7)),
+            new Sample(21, 0, 5, new Limb(27, -8, 8, -7, -211, 15), new Limb(-12, 42, 9, 24, -113, 22)),
+            new Sample(16, 1, 4, new Limb(27, -10, 5, -5, -214, 0), new Limb(-19, 49, 10, 27, -83, 34)),
+            new Sample(14, 1, 3, new Limb(26, -12, 6, -5, -212, 0), new Limb(-25, 53, 10, 29, -104, 46)),
+            new Sample(17, -1, 5, new Limb(26, -13, 9, -6, -182, 0), new Limb(-29, 54, 9, 29, -152, 59)),
+            new Sample(21, -2, 7, new Limb(25, -13, 11, -6, -148, 0), new Limb(-35, 51, 9, 27, -174, 66)),
+            new Sample(22, -5, 9, new Limb(24, -12, 10, -5, -126, 0), new Limb(-41, 47, 9, 24, -160, 72)),
+        };
+        private static readonly Sample[] ReceiveRight = {
+            new Sample(13, 3, 3, new Limb(28, -9, 10, 2, -274, 68), new Limb(18, 16, 13, 23, -59, 0)),
+            new Sample(14, 3, 2, new Limb(27, -9, 11, 4, -262, 51), new Limb(20, 15, 17, 22, -75, 9)),
+            new Sample(15, 4, 1, new Limb(25, -11, 8, 4, -266, 17), new Limb(21, 16, 26, 20, -84, 41)),
+            new Sample(16, 6, 0, new Limb(21, -14, 1, 4, -296, 5), new Limb(23, 16, 31, 12, -70, 55)),
+            new Sample(15, 11, 0, new Limb(18, -17, -5, 2, -329, 15), new Limb(24, 15, 30, 2, 32, 23)),
+            new Sample(15, 13, 1, new Limb(16, -19, -7, 2, -340, 14), new Limb(21, 16, 35, 3, 236, 6)),
+            new Sample(16, 14, -1, new Limb(15, -22, -7, 2, -331, 14), new Limb(18, 17, 42, 7, 346, 12)),
+            new Sample(17, 14, -4, new Limb(15, -25, -7, 2, -325, 31), new Limb(17, 18, 39, 6, 255, 6)),
+            new Sample(14, 12, -3, new Limb(16, -29, -7, 3, -336, 46), new Limb(16, 20, 34, 5, 117, 0)),
+            new Sample(10, 8, -3, new Limb(19, -32, -6, 3, -345, 56), new Limb(15, 21, 33, 8, 78, 0)),
+            new Sample(9, 4, -4, new Limb(24, -31, 0, 2, -325, 76), new Limb(15, 22, 29, 12, 50, 0)),
+            new Sample(9, 0, -4, new Limb(29, -28, 9, -2, -284, 89), new Limb(14, 21, 22, 14, -27, 0)),
+            new Sample(6, -4, -1, new Limb(33, -27, 15, -7, -248, 83), new Limb(13, 20, 18, 13, -89, 0)),
         };
     }
 }

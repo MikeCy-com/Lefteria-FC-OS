@@ -75,6 +75,16 @@ namespace PlayerX.Practice
             return Edge(dx, lift, sin, cos, .125f, -.039f, .055f, reach);
         }
 
+        // A ball from behind can still be between the hips when the
+        // receiver starts to turn away. Keep the inside toe behind it.
+        public float Cushion(float ankleX, float forward, float lift, float sin, float cos)
+        {
+            if (z < -.085f || z > .84f || y > .48f) return forward;
+            float dx = ankleX-x;
+            float reach = Edge(dx,lift,sin,cos,.175f,-.041f,.036f,forward);
+            return Edge(dx,lift,sin,cos,.125f,-.039f,.058f,reach);
+        }
+
         private float Edge(float dx, float lift, float sin, float cos,
                            float along, float up, float width, float forward)
         {

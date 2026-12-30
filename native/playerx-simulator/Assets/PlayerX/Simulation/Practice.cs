@@ -16,6 +16,7 @@ namespace PlayerX.Simulation
             Array.Clear(f.Duels, 0, Pitch.Count);
             Array.Clear(f.Kits, 0, f.Kits.Length);
             f.Landing = default;
+            f.Reception = default;
             f.KeeperVelocity = 0;
             f.Tackler = -1;
             f.Net = default;
@@ -39,7 +40,9 @@ namespace PlayerX.Simulation
 
         internal void Step(Frame last, Frame f, Controls input)
         {
+            int intended = receiver;
             Integrate(last, f, input);
+            f.Reception = Reception.Observe(last,f,intended,duration,destination,receiveAt);
             f.Orientation = f.SpinFrom(last, 1);
             if (f.Flying && f.Tick - f.EventTick < 6)
                 f.Headings[f.Controlled] = Duels.Turn(last.Heading(f.Controlled), destination - launch, .56f);
@@ -130,6 +133,7 @@ namespace PlayerX.Simulation
         // or clock. Decelerate, finish the lunge and let the keeper recover.
         internal static void FollowThrough(Frame last, Frame f)
         {
+            f.Reception = default;
             f.Tick = last.Tick + 1;
             f.Event = last.Event;
             f.EventTick = last.EventTick;

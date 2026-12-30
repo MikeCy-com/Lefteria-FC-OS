@@ -85,7 +85,8 @@ namespace PlayerX.Practice
                 var touch = frame.Ball - frame.Position(slot);
                 if (touch.Length > .12f) return touch.Unit;
             }
-            return frame.Heading(slot);
+            Reception take = frame.Reception;
+            return take.Slot == slot && take.Plant > 0 ? take.Facing : frame.Heading(slot);
         }
 
         public void Outfield(Frame a, Frame b, float t, int slot)
@@ -183,6 +184,32 @@ namespace PlayerX.Practice
             float carrying = Mix(a.Controlled == slot && a.CanKick ? 1 : 0,
                                  b.Controlled == slot && b.CanKick ? 1 : 0, t);
             MatchLayer = MatchMotion.Outfield(a,b,slot,t,phase,speed,progress,transfer,strike);
+            Reception before = a.Reception, after = b.Reception;
+            bool had = before.Slot == slot && before.Foot != 0;
+            bool has = after.Slot == slot && after.Foot != 0;
+            Reception take = has ? after : before;
+            float available = (1-transfer) * (1-strike);
+            float settle = Mix(had ? before.Plant : 0,has ? after.Plant : 0,t) * available;
+            float seconds = had && has ? Mix(before.Seconds,after.Seconds,t) :
+                            has ? after.Seconds - (1-t)*Pitch.Step : before.Seconds + t*Pitch.Step;
+            Point meet = default;
+            float stepAround = 0, widePlant = 0;
+            if (settle > 0)
+            {
+                float measuredWeight = Mix(had ? before.Weight : 0,has ? after.Weight : 0,t) * available;
+                if (measuredWeight > MatchLayer.Weight) MatchLayer = MatchMotion.FirstTouch(take,seconds,measuredWeight);
+                // Shape the stance around the projected first touch, not
+                // around the moving ball several metres before arrival.
+                Point target = take.Target - (a.Position(slot)*(1-t) + b.Position(slot)*t);
+                // Open the plant before a ball that arrives under the hips
+                // and leave space for the first touch to roll past the heel.
+                stepAround = Ease(Sat((take.Rear-.33f)/.12f));
+                widePlant = stepAround*Ease(Sat((.33f-target.Length)/.18f));
+                // Once the touch is real, unwind with the controlled ball.
+                // Chasing a world-space marker would cross the legs on exit.
+                if (seconds > 0) target += (ball-target)*Ease(Sat(seconds/.055f));
+                meet = new Point(Point.Dot(right,target)/stature,Point.Dot(facing.Unit,target)/stature);
+            }
             var measured = MatchLayer.Target;
             float influence = MatchLayer.Weight * (1 - .6f*brace);
             float pressure = Mix(MatchMotion.Pressure(a,slot),MatchMotion.Pressure(b,slot),t) * (1-strike);
@@ -195,6 +222,7 @@ namespace PlayerX.Practice
             drop = Mix(drop,redirect.Drop * .00058f,.55f * transfer);
             Drop = Mix(drop, Math.Clamp(shot.Drop * .00048f, .045f, .135f), strike) + .038f * receive;
             Drop = Mix(Drop + .052f * load + .03f * brace, .205f, stepOut);
+            Drop = Mix(Drop, .083f + .015f*receive, settle);
 
             float lean = Mix(Mix(5, gait.Lean * Mix(1,.51f,run) + 3 * sprint, motion), shot.Lean + 4, strike);
             float turn = Mix(gait.Turn * motion, shot.Turn * .74f, strike);
@@ -304,6 +332,19 @@ namespace PlayerX.Practice
                 z = Mix(z, reaching ? .46f : -.21f, stepOut);
                 height = Mix(height, reaching ? .026f : 0, stepOut);
                 toe = Mix(toe, reaching ? -8 : 0, stepOut);
+                bool trap = take.Foot == side;
+                if (settle > 0)
+                {
+                    float behind = -.235f-.138f*Ease(Sat((.16f-meet.Y)/.16f));
+                    float stance = Mix(behind,.24f,stepAround)-.12f*widePlant;
+                    // Leave room for a diagonal ball to clear the instep
+                    // before extending. Avoid a sudden toe correction.
+                    float draw = stepAround*Ease(Sat((side*meet.X-.18f)/.12f))*Math.Clamp(-seconds*6,0,.105f);
+                    float reach = Math.Clamp(meet.Y-.29f+.056f*stepAround-draw,-.31f,.32f);
+                    z = Mix(z,trap ? reach : stance,settle);
+                    height = Mix(height,trap ? .018f + Math.Clamp(limb.Lift*.00022f,0,.028f) : 0,settle);
+                    toe = Mix(toe,0,settle);
+                }
                 // Raise the ankle as the heel comes up so the toe stays on
                 // the surface even on a shorter leg than the recorded actor's.
                 float sin = MathF.Sin(toe * Rad), cos = MathF.Cos(toe * Rad);
@@ -311,10 +352,20 @@ namespace PlayerX.Practice
                              MathF.Max(.063f * cos - .082f * sin, MathF.Max(.069f * cos + .185f * sin,
                                                                             .059f * cos + .207f * sin)));
                 height = MathF.Max(height, MathF.Max(0,sole - .08f));
-                if (side > 0) z += .13f * receive;
+                if (side > 0 && !had && !has) z += .13f * receive;
                 float width = side * (.031f + .054f * strike + .097f * touch + .054f * load * (1 - support));
                 float offset = Math.Clamp(across + width, -.16f, .16f);
-                if (carrying > 0) z = Mix(z, contact.Limit(.101f * side + offset, z, height, sin, cos),carrying);
+                if (settle > 0)
+                {
+                    float aim = Math.Clamp(side*meet.X-.031f+.061f*stepAround,-.08f,.272f);
+                    offset = Mix(offset,side*(trap ? aim : .049f+.155f*stepAround),settle);
+                    if (!trap) offset += side*.125f*widePlant*Ease(Sat(settle*2));
+                }
+                float ankle = .101f*side + offset;
+                float control = trap ? Ease(Sat(settle*2)) : 0;
+                if (control > 0) z = Mix(z,contact.Cushion(ankle,z,height,sin,cos),control);
+                if (carrying > 0 && control < 1)
+                    z = Mix(z,contact.Limit(ankle,z,height,sin,cos),carrying*(1-control));
                 if (releasing && side > 0)
                 {
                     // The contact is on the recorded launch frame. Open the

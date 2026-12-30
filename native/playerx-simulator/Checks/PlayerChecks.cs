@@ -114,6 +114,7 @@ internal static partial class Program
                          / mesh.positionScale - new Vector3(axis,.08f,0)).ToArray();
         var left = Points(10,-.101f);
         var right = Points(13,.101f);
+        CheckReceptions(left,right);
         var pose = new PlayerPose();
         float nearest = 10, floor = 10, contact = 10;
         void Sample(Frame a, Frame b, float t, bool launch = false)
