@@ -176,6 +176,8 @@ final class MemberSession: ObservableObject {
     @Published private(set) var history: [PlayerProgress.Sample]?
     @Published private(set) var trainingStats: (tried: Int, good: Int, count: Int)?
     @Published private(set) var awardsFinished = false
+    @Published private(set) var awardInbox: [PlayerProgress.Award]?
+    @Published private(set) var inboxFinished = false
     @Published private(set) var historyFinished = false
     @Published private(set) var reviews: [String:Int] = [:]
     @Published private(set) var guideFinished = false
@@ -191,6 +193,8 @@ final class MemberSession: ObservableObject {
         trainingStats = nil
         reviews.removeAll()
         awardsFinished = false
+        awardInbox = nil
+        inboxFinished = false
         historyFinished = false
         guideFinished = false
         schoolPopup = nil
@@ -237,15 +241,43 @@ final class MemberSession: ObservableObject {
             self.awardsFinished = true
             guard let record, let verified = PlayerProgress(record.values) else { return }
             self.collection = verified
-            guard verified.earned > 0, self.screen == .awards || completion != nil else { return }
+            guard self.screen == .awards || completion != nil else { return }
+            if verified.earned == 0 {
+                self.awardInbox = []
+                self.inboxFinished = true
+                return
+            }
             self.preview(PlayerProgress.queue) { [weak self] page in
-                guard let self, let page, let medal = verified.pending(page.values)?.first,
-                      self.schoolPopup?.id == completion else { return }
-                self.schoolPopup = .init("Συγχαρητήρια!","\(verified.earned) / 7 βραβεία στη συλλογή σου",
-                                         award:medal,personal:true)
+                guard let self else { return }
+                self.awardInbox = page.flatMap { verified.pending($0.values) }
+                self.inboxFinished = true
+                // Album entry, refresh and filter changes never present a deferred medal.
+                if let completion, self.schoolPopup?.id == completion { self.presentWin() }
             }
         }
     }
+
+    private func presentWin() {
+        guard let collection, let waiting = awardInbox, let medal = waiting.first else { return }
+        let count = waiting.count - 1
+        var detail = "\(collection.earned) / 7 βραβεία στη συλλογή σου"
+        if count > 0 {
+            detail += count == 1 ? "\nΆλλο 1 νέο βραβείο σε περιμένει." : "\nΈχεις ακόμη \(count) νέα βραβεία."
+        }
+        schoolPopup = .init("Συγχαρητήρια!",detail,award:medal,personal:true)
+    }
+
+    func replayAward(_ id: String) {
+        guard screen == .awards, canStudy, !busy, schoolPopup == nil,
+              awardInbox?.first?.id == id else { return }
+        presentWin()
+    }
+    func inspectAward(_ id: String) {
+        guard screen == .awards, canStudy, !busy, schoolPopup == nil,
+              let item = collection?.items.first(where:{ $0.id == id }) else { return }
+        schoolPopup = .init(item.title,item.goal,award:item,inspecting:true)
+    }
+
     func schoolLink(_ destination: MemberNavigation.Route) {
         guard canStudy, !busy, quiz == nil, navigation.menu.contains(destination),
               [.progress,.awards,.classes,.lesson,.journey,.practice].contains(destination) else { return }
@@ -282,14 +314,24 @@ final class MemberSession: ObservableObject {
         guard let value = schoolPopup, value.id == id, canStudy, !busy else { return }
         schoolPopup = nil
         guard confirm else { return }
-        guard let award = value.award, award.earned, let collection else {
+        if value.inspecting, let item = value.award, screen == .awards {
+            schoolLink(item.iq ? .progress : .journey)
+            return
+        }
+        guard let award = value.award else {
             if value.personal { schoolLink(.awards) }
             return
         }
+        guard value.personal, award.earned, awardInbox?.first?.id == award.id, let collection else { return }
+        // Until another verified read, a lost response leaves no actionable local queue.
+        awardInbox = nil
         let page = menuPage
         send(PlayerProgress.queue+"/acknowledge","POST",["code":award.id]) { [self] r in
-            guard canStudy, page == menuPage,
-                  collection.pending(r.values,acknowledged:award.id) != nil else { throw ApiError.changed }
+            guard canStudy, page == menuPage else { return }
+            guard collection.pending(r.values,acknowledged:award.id) != nil else {
+                warning = "Άνοιξε ξανά τη συλλογή για έλεγχο."
+                return
+            }
             schoolLink(.awards)
         }
     }

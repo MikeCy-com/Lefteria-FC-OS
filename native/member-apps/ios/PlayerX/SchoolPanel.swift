@@ -29,7 +29,9 @@ struct FieldArt: View {
 
 struct SchoolPanel: View {
     @ObservedObject var model: MemberSession
-    @State private var selected: String?
+    @State private var shelf = PlayerProgress.Shelf.all
+    @Environment(\.dynamicTypeSize) private var largeType
+    private let gold = Color(red:1,green:0.83,blue:0.47)
     private var next: (String,String) {
         guard let page = model.learningPreview, page["status"] == "released",
               let lesson = page.nested("lesson"), let clock = page.nested("clock")
@@ -80,7 +82,7 @@ struct SchoolPanel: View {
                                                                 startPoint:.leading,endPoint:.trailing))
             }.clipShape(RoundedRectangle(cornerRadius:21))
             if let data = model.collection, let award = data.goal ?? data.items.last {
-                Button { model.schoolLink(.awards) } label: { badge(award,hero:true) }.buttonStyle(.plain)
+                Button { model.schoolLink(.awards) } label: { badge(award) }.buttonStyle(.plain)
             } else if model.awardsFinished {
                 link("Η συλλογή μου","trophy",.awards)
             } else { ProgressView("Φορτώνουμε τη συλλογή σου…") }
@@ -109,53 +111,135 @@ struct SchoolPanel: View {
         }
     }
 
-    private func badge(_ item: PlayerProgress.Award, hero: Bool = false) -> some View {
+    private func badge(_ item: PlayerProgress.Award) -> some View {
         HStack(spacing:12) {
-            Image("px_"+item.id).resizable().scaledToFit().frame(width:hero ? 72 : 54)
-                .saturation(item.earned || hero ? 1 : 0).opacity(item.earned || hero ? 1 : 0.6)
+            Image("px_"+item.id).resizable().scaledToFit().frame(width:72)
                 .accessibilityHidden(true)
             VStack(alignment:.leading,spacing:4) {
-                if hero {
-                    Text(item.earned ? "ΠΛΗΡΗΣ ΣΥΛΛΟΓΗ" : "ΕΠΟΜΕΝΟ ΒΡΑΒΕΙΟ")
-                        .font(.caption2.bold()).foregroundStyle(.yellow)
-                }
-                Text(item.title).font(hero ? .headline : .subheadline.bold())
+                Text(item.earned ? "ΠΛΗΡΗΣ ΣΥΛΛΟΓΗ" : "ΕΠΟΜΕΝΟ ΒΡΑΒΕΙΟ")
+                    .font(.caption2.bold()).foregroundStyle(.yellow)
+                Text(item.title).font(.headline)
                 if item.earned {
-                    Label(hero ? "7 / 7" : "Το κέρδισες",systemImage:"checkmark.circle.fill")
+                    Label("7 / 7",systemImage:"checkmark.circle.fill")
                         .font(.caption).foregroundStyle(lime)
                 } else {
                     HStack {
-                        ProgressView(value:Double(item.progress),total:Double(item.target)).tint(hero ? .yellow : lime)
+                        ProgressView(value:Double(item.progress),total:Double(item.target)).tint(.yellow)
                         Text("\(item.progress) / \(item.target)").font(.caption.bold())
                     }
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
-            Image(systemName:hero ? "chevron.right" : selected == item.id ? "chevron.up" : "chevron.down")
+            Image(systemName:"chevron.right")
                 .font(.caption).foregroundStyle(.secondary)
         }.multilineTextAlignment(.leading).padding(11)
-            .background(hero ? Color.yellow.opacity(0.09) : surface,in:RoundedRectangle(cornerRadius:17))
+            .background(Color.yellow.opacity(0.09),in:RoundedRectangle(cornerRadius:17))
     }
 
     @ViewBuilder private var album: some View {
-        Text("Βραβεία").font(.title.bold()).accessibilityAddTraits(.isHeader)
+        Text("Τα βραβεία μου").font(.title.bold()).accessibilityAddTraits(.isHeader)
         if let data = model.collection {
-            Text("\(data.earned) / 7  κερδισμένα βραβεία").foregroundStyle(.yellow)
-            ForEach(data.items) { item in
-                if item.id == "first_lesson" || item.id == "first_football_iq" {
-                    Text(item.id == "first_lesson" ? "Μαθήματα" : "Football IQ")
-                        .font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                }
-                Button { selected = selected == item.id ? nil : item.id } label: { badge(item) }.buttonStyle(.plain)
-                if selected == item.id {
-                    Text(item.goal)
-                    if item.id.contains("football_iq") { link("Η πρόοδός μου","chart.bar",.progress) }
-                    else { link("Η διαδρομή μου","books.vertical",.journey) }
-                }
+            VStack(alignment:.leading,spacing:9) {
+                Text(data.earned == 7 ? "ΠΛΗΡΗΣ ΣΥΛΛΟΓΗ" : "Η ΣΥΛΛΟΓΗ ΜΟΥ")
+                    .font(.caption.bold()).foregroundStyle(gold)
+                Text("\(data.earned) / 7").font(.largeTitle.bold())
+                Text("Μαθήματα  \(data.section(.earned,iq:false).count) / 4    ·    Football IQ  \(data.section(.earned,iq:true).count) / 3")
+                    .font(.subheadline.bold()).shadow(color:.black,radius:3)
+                HStack(spacing:4) {
+                    ForEach(0..<7,id:\.self) { i in
+                        Capsule().fill(i < data.earned ? gold : Color.white.opacity(0.35)).frame(height:5)
+                    }
+                }.accessibilityHidden(true)
+            }.padding(17).frame(maxWidth:.infinity,alignment:.leading)
+                .background { FieldArt(name:"forward").overlay(LinearGradient(colors:[.black.opacity(0.75),.clear],
+                                                                          startPoint:.leading,endPoint:.trailing)) }
+                .clipShape(RoundedRectangle(cornerRadius:18))
+            celebrations
+            ViewThatFits(in:.horizontal) {
+                HStack(spacing:6) { filters.fixedSize(horizontal:true,vertical:false) }
+                    .frame(maxWidth:.infinity)
+                VStack(spacing:6) { filters }
+            }
+            let lessons = data.section(shelf,iq:false)
+            let intelligence = data.section(shelf,iq:true)
+            if lessons.isEmpty && intelligence.isEmpty {
+                VStack(alignment:.leading,spacing:12) {
+                    Text(shelf == .goals ? "Τα κέρδισες όλα!" : "Εδώ θα μπουν τα βραβεία σου.").font(.headline)
+                    Button("Δες όλα τα βραβεία") { shelf = .all }.buttonStyle(SchoolAction(primary:true))
+                }.padding().background(surface,in:RoundedRectangle(cornerRadius:18))
+            } else {
+                group(lessons,iq:false,data:data)
+                group(intelligence,iq:true,data:data)
             }
         } else if model.awardsFinished { Text("Η συλλογή δεν είναι διαθέσιμη.") }
         else { ProgressView("Φορτώνουμε τη συλλογή σου…") }
         if model.awardsFinished { link("Ανανέωση συλλογής","arrow.clockwise",.awards) }
     }
+    @ViewBuilder private var celebrations: some View {
+        if let waiting = model.awardInbox {
+            if let item = waiting.first {
+                Button { model.replayAward(item.id) } label: {
+                    HStack(spacing:10) {
+                        Image("px_"+item.id).resizable().scaledToFit().frame(width:49).accessibilityHidden(true)
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(waiting.count == 1 ? "1 νέο βραβείο" : "\(waiting.count) νέα βραβεία")
+                                .font(.headline).foregroundStyle(gold)
+                            Text(item.title).font(.subheadline)
+                        }.frame(maxWidth:.infinity,alignment:.leading)
+                        Image(systemName:"chevron.right").foregroundStyle(gold).accessibilityHidden(true)
+                    }.padding(12).background(gold.opacity(0.12),in:RoundedRectangle(cornerRadius:16))
+                        .overlay(RoundedRectangle(cornerRadius:16).stroke(gold.opacity(0.30)))
+                }.buttonStyle(.plain)
+            }
+        } else if model.inboxFinished {
+            Text("Έλεγξε ξανά αν υπάρχουν νέα βραβεία.").font(.subheadline)
+            link("Έλεγχος βραβείων","arrow.clockwise",.awards)
+        } else { ProgressView("Έλεγχος για νέα βραβεία…") }
+    }
+
+    private var filters: some View {
+        ForEach(PlayerProgress.Shelf.allCases,id:\.rawValue) { option in
+            Button(option.rawValue) { shelf = option }
+                .buttonStyle(SchoolAction(primary:option == shelf))
+                .accessibilityAddTraits(option == shelf ? .isSelected : [])
+        }
+    }
+
+    @ViewBuilder private func group(_ items: [PlayerProgress.Award],iq: Bool,data: PlayerProgress) -> some View {
+        if !items.isEmpty {
+            HStack {
+                Text(iq ? "Football IQ" : "Μαθήματα").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                let score = "\(data.section(.earned,iq:iq).count) / \(data.section(.all,iq:iq).count)"
+                Text(score).font(.subheadline.bold()).foregroundStyle(gold).accessibilityLabel("Κερδισμένα · "+score)
+            }
+            let columns = largeType.isAccessibilitySize || largeType >= .xxLarge ? 1 : min(items.count,2)
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:10),count:columns),spacing:10) {
+                ForEach(items) { item in
+                    Button { model.inspectAward(item.id) } label: {
+                        VStack(spacing:6) {
+                            Image("px_"+item.id).resizable().scaledToFit().frame(height:82)
+                                .saturation(item.earned ? 1 : 0).opacity(item.earned ? 1 : 0.62)
+                                .accessibilityHidden(true)
+                            Text(item.title).font(.subheadline.bold()).fixedSize(horizontal:false,vertical:true)
+                            if item.earned {
+                                Label(item.status,systemImage:"checkmark").font(.caption.bold()).foregroundStyle(lime)
+                            } else {
+                                Text("\(item.progress) / \(item.target) · \(item.status)").font(.caption)
+                                    .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                                ProgressView(value:Double(item.progress),total:Double(item.target)).tint(gold)
+                            }
+                        }.multilineTextAlignment(.center).padding(11)
+                            .frame(maxWidth:.infinity,maxHeight:.infinity)
+                            .background(item.earned ? gold.opacity(0.10) : surface,in:RoundedRectangle(cornerRadius:17))
+                            .overlay(RoundedRectangle(cornerRadius:17).stroke(item.earned ? gold.opacity(0.25) : Color.white.opacity(0.10)))
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel("\(item.title) · \(item.status) · \(item.progress) / \(item.target)")
+                }
+            }
+        }
+    }
+
+
     private func bar(_ label: String, _ amount: Int) -> some View {
         ProgressView(value:Double(amount),total:100) {
             Text(label+"  ·  \(amount)%").font(.subheadline.bold())
@@ -244,7 +328,8 @@ struct SchoolCelebration: View {
     private var card: some View {
         VStack(spacing:14) {
             if let award = popup.award {
-                Text("✦   ΝΕΟ ΒΡΑΒΕΙΟ   ✦").font(.caption.bold()).foregroundStyle(.yellow)
+                Text(popup.inspecting ? (award.iq ? "FOOTBALL IQ" : "ΜΑΘΗΜΑΤΑ") : "✦   ΝΕΟ ΒΡΑΒΕΙΟ   ✦")
+                    .font(.caption.bold()).foregroundStyle(.yellow)
                 Image("px_"+award.id).resizable().scaledToFit().frame(height:150)
                     .background { RadialGradient(colors:[.yellow.opacity(0.52),.clear],center:.center,startRadius:12,endRadius:75) }
                     .accessibilityHidden(true)
@@ -253,16 +338,28 @@ struct SchoolCelebration: View {
                     .font(.system(size:56)).foregroundStyle(popup.retry ? .yellow : lime)
             }
             Text(popup.title).font(.title.bold()).accessibilityFocused($focused)
-            if let award = popup.award { Text(award.title).font(.title3.bold()).foregroundStyle(.yellow) }
+            if let award = popup.award {
+                if popup.inspecting {
+                    Text(award.status).font(.headline).foregroundStyle(award.earned ? lime : Color.yellow)
+                    if !award.earned {
+                        ProgressView(value:Double(award.progress),total:Double(award.target)).tint(.yellow)
+                        Text("\(award.progress) / \(award.target)").font(.subheadline)
+                    }
+                } else { Text(award.title).font(.title3.bold()).foregroundStyle(.yellow) }
+            }
             Text(popup.detail).foregroundStyle(.secondary)
-            if popup.personal {
+            if popup.inspecting, let award = popup.award {
+                Button(award.iq ? "Η πρόοδός μου" : "Η διαδρομή μου") {
+                    model.closePopup(popup.id,confirm:true)
+                }.buttonStyle(SchoolAction(primary:true))
+            } else if popup.personal {
                 Button(popup.award == nil ? "Η συλλογή μου" : "Το είδα") {
                     model.closePopup(popup.id,confirm:true)
                 }.buttonStyle(SchoolAction(primary:true))
             }
-            Button(popup.award == nil ? "Συνέχεια" : "Αργότερα") {
+            Button(popup.inspecting ? "Κλείσιμο" : popup.award == nil ? "Συνέχεια" : "Αργότερα") {
                 model.closePopup(popup.id,confirm:false)
-            }.buttonStyle(SchoolAction(primary:!popup.personal))
+            }.buttonStyle(SchoolAction(primary:!popup.personal && !popup.inspecting))
         }.padding(21).frame(maxWidth:430).multilineTextAlignment(.center)
             .background(surface,in:RoundedRectangle(cornerRadius:25))
             .overlay(RoundedRectangle(cornerRadius:25).stroke(Color.yellow.opacity(0.24)))

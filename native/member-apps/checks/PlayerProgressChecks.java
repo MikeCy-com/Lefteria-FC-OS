@@ -26,6 +26,26 @@ final class PlayerProgressChecks {
         Map<String,Object> catalog=Map.of("items",rows,"status","available","catalog_version",1);
         var album=new PlayerProgress(catalog);
         check(album.earned()==4 && album.goal().medal()==PlayerProgress.Medal.SCHOLAR);
+        check(album.section(PlayerProgress.Shelf.EARNED,false).size()==3);
+        check(album.section(PlayerProgress.Shelf.EARNED,true).size()==1);
+        check(album.section(PlayerProgress.Shelf.GOALS,false).get(0)==album.items.get(3));
+        check(album.section(PlayerProgress.Shelf.GOALS,true).get(0)==album.items.get(5));
+        check(album.items.get(3).status().equals("6 ενότητες ακόμα"));
+        check(album.celebrations(queue("first_assessment","learning_consistency"),null)
+                .equals(List.of(album.items.get(1),album.items.get(2))));
+        invalid(()->album.celebrations(queue("first_lesson","football_scholar"),null));
+        invalid(()->album.celebrations(queue("first_lesson","other"),null));
+        for (boolean full:new boolean[]{false,true}) {
+            List<Map<String,Object>> copy=new ArrayList<>();
+            for (var m:PlayerProgress.Medal.values())
+                copy.add(Map.of("code",m.code,"target",m.target,"progress",full ? m.target : 0,"earned",full));
+            var state=new PlayerProgress(Map.of("items",copy,"status","available","catalog_version",1));
+            check(state.earned()==(full ? 7 : 0));
+            for (boolean iq:new boolean[]{false,true}) {
+                check(state.section(full ? PlayerProgress.Shelf.GOALS : PlayerProgress.Shelf.EARNED,iq).isEmpty());
+                check(state.section(PlayerProgress.Shelf.ALL,iq).size()==(iq ? 3 : 4));
+            }
+        }
         check(album.pending(queue("first_assessment","learning_consistency"),null)==album.items.get(1));
         check(album.pending(queue(),"first_assessment")==null);
         invalid(()->album.pending(queue("football_scholar"),null));

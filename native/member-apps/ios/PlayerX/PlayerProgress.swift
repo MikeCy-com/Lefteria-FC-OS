@@ -8,10 +8,26 @@ struct PlayerProgress {
     static let historyPath = "/api/mobile/hub/football-iq/passing/history"
     typealias Fields = [String:Any]
 
+    enum Shelf: String, CaseIterable {
+        case all = "Όλα"
+        case earned = "Δικά μου"
+        case goals = "Στόχοι"
+    }
     struct Award: Identifiable {
         let id, title, goal: String
         let target, progress: Int
         let earned: Bool
+        var iq: Bool { id.contains("football_iq") }
+        var status: String {
+            if earned { return "Το κέρδισες" }
+            if id == "first_lesson" { return "1 μάθημα ακόμα" }
+            if id == "first_assessment" { return "1 αξιολόγηση ακόμα" }
+            let left = target - progress
+            return left == 1 ? "1 ενότητα ακόμα" : "\(left) ενότητες ακόμα"
+        }
+    }
+    func section(_ filter: Shelf, iq: Bool) -> [Award] {
+        items.filter { $0.iq == iq && (filter == .all || $0.earned == (filter == .earned)) }
     }
     struct Sample: Identifiable {
         let id: UUID
@@ -24,12 +40,15 @@ struct PlayerProgress {
         let award: Award?
         let personal: Bool
         let retry: Bool
-        init(_ title: String, _ detail: String, award: Award? = nil, personal: Bool = false, retry: Bool = false) {
+        let inspecting: Bool
+        init(_ title: String, _ detail: String, award: Award? = nil, personal: Bool = false,
+             retry: Bool = false, inspecting: Bool = false) {
             self.title = title
             self.detail = detail
             self.award = award
             self.personal = personal
             self.retry = retry
+            self.inspecting = inspecting
         }
     }
     private static let catalog = [

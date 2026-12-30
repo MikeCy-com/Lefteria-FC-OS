@@ -22,7 +22,24 @@ final class PlayerProgress {
             this.code=code; this.target=target; this.title=title; this.goal=goal;
         }
     }
-    record Award(Medal medal,int progress,boolean earned) {}
+    enum Shelf {
+        ALL("Όλα"), EARNED("Δικά μου"), GOALS("Στόχοι");
+        final String label;
+        Shelf(String label) { this.label=label; }
+    }
+    record Award(Medal medal,int progress,boolean earned) {
+        boolean iq() { return switch (medal) {
+            case IQ,EXPLORER,MASTER -> true;
+            default -> false;
+        }; }
+        String status() {
+            if (earned) return "Το κέρδισες";
+            if (medal==Medal.LESSON) return "1 μάθημα ακόμα";
+            if (medal==Medal.TEST) return "1 αξιολόγηση ακόμα";
+            int left=medal.target-progress;
+            return left==1 ? "1 ενότητα ακόμα" : left+" ενότητες ακόμα";
+        }
+    }
     record Sample(int runs,int received,int opportunities,Integer decision,Integer execution) {}
     private static void check(boolean value) {
         if (!value) throw new IllegalArgumentException("Invalid PlayerX projection");
@@ -63,18 +80,30 @@ final class PlayerProgress {
     int earned() { return (int)items.stream().filter(Award::earned).count(); }
     Award goal() { return items.stream().filter(a->!a.earned()).findFirst().orElse(null); }
 
+    List<Award> section(Shelf filter,boolean iq) {
+        List<Award> visible=new ArrayList<>();
+        for (Award item:items)
+            if (item.iq()==iq && (filter==Shelf.ALL || item.earned()==(filter==Shelf.EARNED))) visible.add(item);
+        return Collections.unmodifiableList(visible);
+    }
+
     /** The pending list never authorizes a medal by itself. */
     Award pending(Map<String,Object> page,String acknowledged) {
+        List<Award> values=celebrations(page,acknowledged);
+        return values.isEmpty() ? null : values.get(0);
+    }
+    List<Award> celebrations(Map<String,Object> page,String acknowledged) {
         var pending=list(page,"pending");
+        check(pending.size()<=items.size());
         int previous=-1;
-        Award first=null;
+        List<Award> ordered=new ArrayList<>();
         for (Object code:pending) {
             Award a=items.stream().filter(x->x.medal().code.equals(code)).findFirst().orElseThrow(IllegalArgumentException::new);
             check(a.earned() && a.medal().ordinal()>previous && !a.medal().code.equals(acknowledged));
             previous=a.medal().ordinal();
-            if (first==null) first=a;
+            ordered.add(a);
         }
-        return first;
+        return Collections.unmodifiableList(ordered);
     }
     private static Integer percent(Map<?,?> row,String key,int runs,int n,int points) {
         if (runs<2 || n<5) {

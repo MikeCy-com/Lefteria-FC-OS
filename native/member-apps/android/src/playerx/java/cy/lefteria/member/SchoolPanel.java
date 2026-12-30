@@ -150,25 +150,142 @@ final class SchoolPanel {
             slot.removeAllViews();
             PlayerProgress data=read(r);
             if (data==null) { unavailable(slot,"Η συλλογή δεν είναι διαθέσιμη.",route); return; }
-            text(slot,data.earned()+" / 7  κερδισμένα βραβεία",16,GOLD,true);
-            LinearLayout shelf=null;
-            for (Award a:data.items) {
-                if (a.medal()==Medal.LESSON || a.medal()==Medal.IQ) {
-                    LinearLayout heading=add(slot,false,14);
-                    text(heading,a.medal()==Medal.IQ ? "Football IQ" : "Μαθήματα",18,PAPER,true)
-                            .setAccessibilityHeading(true);
-                    shelf=add(slot,false,6);
-                    surface(shelf,PANEL,BORDER,17);
-                }
-                awardRow(shelf,a,false);
-            }
-            ui.button("Ανανέωση συλλογής",()->ui.schoolLink(route));
-            if (data.earned()>0) ui.schoolRead(true,SchoolRead.CELEBRATIONS,q->{
-                Award next=first(data,q);
-                if (next!=null && !ui.dialogOpen()) showWin(data,next);
-            });
+            album(slot,data);
         });
     }
+    private void album(LinearLayout slot,PlayerProgress data) {
+        LinearLayout banner=add(slot,false,0);
+        playerCard(ui,banner,"forward");
+        banner.setPadding(dp(18),dp(14),dp(18),dp(17));
+        text(banner,data.earned()==7 ? "ΠΛΗΡΗΣ ΣΥΛΛΟΓΗ" : "Η ΣΥΛΛΟΓΗ ΜΟΥ",12,GOLD,true);
+        text(banner,data.earned()+" / 7",35,PAPER,true);
+        text(banner,"Μαθήματα  "+data.section(Shelf.EARNED,false).size()+" / 4     ·     Football IQ  "+
+                data.section(Shelf.EARNED,true).size()+" / 3",14,PAPER,true);
+        LinearLayout track=add(banner,true,9);
+        for (int i=0;i<7;i++) {
+            View bar=new View(ui);
+            int color=i<data.earned()?GOLD:0x55ffffff;
+            surface(bar,color,color,3);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(5),1);
+            lp.setMarginStart(i==0?0:dp(4));
+            track.addView(bar,lp);
+        }
+        LinearLayout inbox=add(slot,false,0);
+        if (data.earned()>0) {
+            text(inbox,"Έλεγχος για νέα βραβεία…",14,MUTED,false);
+            ui.schoolRead(true,SchoolRead.CELEBRATIONS,q -> {
+                List<Award> waiting=confirmed(data,q);
+                if (waiting==null) { queueUnavailable(inbox); return; }
+                inbox.removeAllViews();
+                if (waiting.isEmpty()) return;
+                Award item=waiting.get(0);
+                LinearLayout news=add(inbox,true,10);
+                surface(news,0xff201f17,0xff534a32,16);
+                news.setPadding(dp(12),dp(9),dp(16),dp(9));
+                medal(news,item.medal(),false,49);
+                LinearLayout copy=box(false);
+                news.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+                copy.setPadding(dp(10),0,dp(6),0);
+                String heading=waiting.size()==1 ? "1 νέο βραβείο" : waiting.size()+" νέα βραβεία";
+                text(copy,heading,16,GOLD,true);
+                text(copy,item.medal().title,14,PAPER,false);
+                text(news,"›",24,GOLD,true).getLayoutParams().width=-2;
+                clickable(news,heading+" · "+item.medal().title+" · Άνοιγμα",()->
+                        showWin(data,waiting,()->queueUnavailable(inbox)));
+            });
+        }
+        LinearLayout controls=add(slot,false,0);
+        LinearLayout gallery=add(slot,false,0);
+        Button[] buttons=new Button[Shelf.values().length];
+        for (Shelf shelf:Shelf.values()) {
+            buttons[shelf.ordinal()]=ui.action(controls,shelf.label,()->
+                    gallery(gallery,data,shelf,buttons),false);
+        }
+        ui.group(controls,buttons);
+        gallery(gallery,data,Shelf.ALL,buttons);
+        ui.action(slot,"Ανανέωση συλλογής",()->ui.schoolLink(Route.AWARDS),false);
+    }
+
+    private void queueUnavailable(LinearLayout inbox) {
+        inbox.removeAllViews();
+        text(inbox,"Έλεγξε ξανά αν υπάρχουν νέα βραβεία.",14,MUTED,false);
+        ui.action(inbox,"Έλεγχος βραβείων",()->ui.schoolLink(Route.AWARDS),false);
+    }
+
+    private void gallery(LinearLayout body,PlayerProgress data,Shelf shelf,Button[] buttons) {
+        for (Shelf option:Shelf.values()) {
+            boolean active=option==shelf;
+            Button b=buttons[option.ordinal()];
+            b.setSelected(active);
+            b.setEnabled(!active);
+            ui.styleChoice(b,active);
+        }
+        body.removeAllViews();
+        boolean narrow=ui.getResources().getConfiguration().screenWidthDp<350 ||
+                ui.getResources().getConfiguration().fontScale>1.18f;
+        for (boolean iq:new boolean[]{false,true}) {
+            List<Award> items=data.section(shelf,iq);
+            if (items.isEmpty()) continue;
+            LinearLayout heading=add(body,true,16);
+            TextView title=text(heading,iq ? "Football IQ" : "Μαθήματα",19,PAPER,true);
+            title.setAccessibilityHeading(true);
+            title.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+            String score=data.section(Shelf.EARNED,iq).size()+" / "+data.section(Shelf.ALL,iq).size();
+            TextView total=text(heading,score,14,GOLD,true);
+            total.setContentDescription("Κερδισμένα · "+score);
+            total.getLayoutParams().width=-2;
+            for (int i=0;i<items.size();i+=narrow?1:2) {
+                LinearLayout row=add(body,true,9);
+                tile(row,items.get(i),false);
+                if (!narrow && i+1<items.size()) tile(row,items.get(i+1),true);
+            }
+        }
+        if (body.getChildCount()==0) {
+            LinearLayout empty=add(body,false,14);
+            surface(empty,PANEL,BORDER,18);
+            empty.setPadding(dp(16),dp(12),dp(16),dp(14));
+            text(empty,shelf==Shelf.GOALS ? "Τα κέρδισες όλα!" : "Εδώ θα μπουν τα βραβεία σου.",18,PAPER,true);
+            ui.action(empty,"Δες όλα τα βραβεία",()->gallery(body,data,Shelf.ALL,buttons),true);
+        }
+    }
+
+    private void tile(LinearLayout row,Award item,boolean second) {
+        LinearLayout tile=box(false);
+        tile.setGravity(Gravity.CENTER_HORIZONTAL);
+        tile.setPadding(dp(10),dp(11),dp(10),dp(12));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
+        if (second) lp.setMarginStart(dp(10));
+        row.addView(tile,lp);
+        surface(tile,item.earned()?0xff191b14:PANEL,item.earned()?0xff48412b:BORDER,17);
+        Medal m=item.medal();
+        medal(tile,m,!item.earned(),82);
+        TextView title=text(tile,m.title,16,PAPER,true);
+        title.setGravity(Gravity.CENTER);
+        String score=item.progress()+" / "+m.target;
+        if (item.earned()) {
+            text(tile,"✓  "+item.status(),13,ACCENT,true).setGravity(Gravity.CENTER);
+        } else {
+            text(tile,score+"  ·  "+item.status(),13,MUTED,false).setGravity(Gravity.CENTER);
+            meter(tile,item.progress(),m.target,GOLD,score);
+        }
+        clickable(tile,m.title+" · "+item.status()+" · "+score,()->{
+            LinearLayout panel=popup();
+            center(panel,item.iq() ? "FOOTBALL IQ" : "ΜΑΘΗΜΑΤΑ",13,GOLD);
+            medal(panel,m,false,146);
+            center(panel,m.title,23,PAPER);
+            center(panel,item.status(),17,item.earned()?ACCENT:GOLD);
+            if (!item.earned()) {
+                meter(panel,item.progress(),m.target,GOLD,score);
+                center(panel,score,14,PAPER);
+            }
+            center(panel,m.goal,16,MUTED);
+            show(panel,item.iq() ? "Η πρόοδός μου" : "Η διαδρομή μου",
+                    ()->ui.schoolLink(item.iq() ? Route.PROGRESS : Route.JOURNEY),"Κλείσιμο");
+        });
+    }
+
+
+
     private void unavailable(LinearLayout slot,String title,Route route) {
         text(slot,title,16,MUTED,false);
         ui.action(slot,"Νέα προσπάθεια",()->ui.schoolLink(route),false);
@@ -177,8 +294,8 @@ final class SchoolPanel {
         try { return response==null ? null : new PlayerProgress(fields(response)); }
         catch (IllegalArgumentException invalid) { return null; }
     }
-    private static Award first(PlayerProgress data,JSONObject response) {
-        try { return response==null ? null : data.pending(fields(response),null); }
+    private static List<Award> confirmed(PlayerProgress data,JSONObject response) {
+        try { return response==null ? null : data.celebrations(fields(response),null); }
         catch (IllegalArgumentException invalid) { return null; }
     }
     private void home(LinearLayout stack,String name) {
@@ -202,7 +319,7 @@ final class SchoolPanel {
                 return;
             }
             Award goal=data.goal();
-            awardRow(target,goal==null ? data.items.get(6) : goal,true);
+            awardPreview(target,goal==null ? data.items.get(6) : goal);
         });
         Practice previous=ui.lastPractice();
         if (previous!=null) {
@@ -289,25 +406,25 @@ final class SchoolPanel {
             t.setGravity(Gravity.CENTER);
         }
     }
-    private void awardRow(LinearLayout parent,Award item,boolean teaser) {
+    private void awardPreview(LinearLayout parent,Award item) {
         Medal m=item.medal();
         LinearLayout row=add(parent,true,0);
         row.setPadding(dp(11),dp(7),dp(11),dp(7));
-        if (teaser) surface(row,0xff201f17,0xff443a22,18);
-        medal(row,m,!teaser && !item.earned(),teaser ? 75 : 55);
+        surface(row,0xff201f17,0xff443a22,18);
+        medal(row,m,false,75);
         LinearLayout info=box(false);
         info.setPadding(dp(12),0,dp(4),0);
         row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-        if (teaser) text(info,item.earned() ? "ΟΛΑ ΤΑ ΒΡΑΒΕΙΑ" : "ΕΠΟΜΕΝΟ ΒΡΑΒΕΙΟ",11,GOLD,true);
-        text(info,m.title,teaser?17:15,PAPER,true);
+        text(info,item.earned() ? "ΟΛΑ ΤΑ ΒΡΑΒΕΙΑ" : "ΕΠΟΜΕΝΟ ΒΡΑΒΕΙΟ",11,GOLD,true);
+        text(info,m.title,17,PAPER,true);
         String label=item.earned() ? "✓  Το κέρδισες" : item.progress()+" / "+m.target;
-        if (item.earned()) text(info,teaser ? "7 / 7  ·  Πλήρης συλλογή" : label,13,ACCENT,false);
+        if (item.earned()) text(info,"7 / 7  ·  Πλήρης συλλογή",13,ACCENT,false);
         else {
             LinearLayout line=add(info,true,1);
             LinearLayout bar=box(false);
             line.addView(bar,new LinearLayout.LayoutParams(0,-2,1));
-            meter(bar,item.progress(),m.target,teaser ? GOLD : ACCENT,label);
-            TextView amount=text(line,"   "+label,13,teaser ? GOLD : MUTED,true);
+            meter(bar,item.progress(),m.target,GOLD,label);
+            TextView amount=text(line,"   "+label,13,GOLD,true);
             amount.getLayoutParams().width=-2;
         }
         TextView end=text(row,"›",22,MUTED,false);
@@ -320,9 +437,7 @@ final class SchoolPanel {
             center(panel,m.goal,16,MUTED);
             meter(panel,item.progress(),m.target,GOLD,label);
             center(panel,label,15,PAPER);
-            Route link=teaser ? Route.AWARDS : m.ordinal()<4 ? Route.JOURNEY : Route.PROGRESS;
-            show(panel,teaser ? "Η συλλογή μου" : link==Route.JOURNEY ? "Η διαδρομή μου" : "Η πρόοδός μου",
-                    ()->ui.schoolLink(link),"Κλείσιμο");
+            show(panel,"Η συλλογή μου",()->ui.schoolLink(Route.AWARDS),"Κλείσιμο");
         });
     }
     private void progress(LinearLayout parent) {
@@ -403,7 +518,11 @@ final class SchoolPanel {
     private void show(LinearLayout panel,String action,Runnable task,String dismiss) {
         ScrollView scroll=new ScrollView(ui);
         scroll.addView(panel,-1,-2);
-        if (task!=null) ui.action(panel,action,()->{ ui.dismissClubDialog(); task.run(); },true);
+        if (task!=null) ui.action(panel,action,()->{
+            if (!ui.dialogOpen() || !ui.practiceAllowed() || !panel.isAttachedToWindow()) return;
+            ui.dismissClubDialog();
+            task.run();
+        },true);
         ui.action(panel,dismiss,ui::dismissClubDialog,task==null);
         ui.schoolDialog(new AlertDialog.Builder(ui).setView(scroll));
         if (ValueAnimator.areAnimatorsEnabled()) {
@@ -411,7 +530,8 @@ final class SchoolPanel {
             panel.animate().scaleX(1).scaleY(1).setDuration(240).start();
         }
     }
-    private void showWin(PlayerProgress data,Award item) {
+    private void showWin(PlayerProgress data,List<Award> waiting,Runnable consume) {
+        Award item=waiting.get(0);
         Medal m=item.medal();
         LinearLayout panel=popup();
         center(panel,"✦   ΝΕΟ ΒΡΑΒΕΙΟ   ✦",13,GOLD);
@@ -436,9 +556,12 @@ final class SchoolPanel {
         medal(shine,m,false,150);
         center(panel,"Συγχαρητήρια!",25,PAPER);
         center(panel,m.title,20,GOLD);
-        center(panel,"Ολοκλήρωσες τον στόχο σου.",15,PAPER);
-        center(panel,data.earned()+" / 7 βραβεία στη συλλογή σου",15,MUTED);
+        center(panel,data.earned()+" / 7 βραβεία στη συλλογή σου",15,PAPER);
+        if (waiting.size()>1) center(panel,waiting.size()==2 ? "Άλλο 1 νέο βραβείο σε περιμένει." :
+                "Έχεις ακόμη "+(waiting.size()-1)+" νέα βραβεία.",15,MUTED);
         show(panel,"Το είδα",()->{
+            // A lost response must lead to a new read, never to replaying this write.
+            consume.run();
             ui.post(QUEUE+"/acknowledge",object("code",m.code),r->{
                 try { data.pending(fields(r),m.code); }
                 catch (RuntimeException invalid) { ui.hint("Άνοιξε ξανά τη συλλογή για έλεγχο."); return; }
@@ -460,8 +583,8 @@ final class SchoolPanel {
             ui.schoolRead(true,SchoolRead.MEDALS,r->{
                 PlayerProgress data=read(r);
                 if (data==null || !panel.isAttachedToWindow() || !panel.isShown()) return;
-                Award a=first(data,q);
-                if (a!=null) showWin(data,a);
+                List<Award> waiting=confirmed(data,q);
+                if (waiting!=null && !waiting.isEmpty()) showWin(data,waiting,()->{});
             });
         });
     }

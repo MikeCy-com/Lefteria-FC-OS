@@ -14,6 +14,23 @@ struct PlayerProgressChecks {
         func queue(_ values: String...) -> Fields { ["status":"available","catalog_version":1,"pending":values] }
         guard let data = PlayerProgress(catalog()) else { fatalError("Missing collection") }
         precondition(data.earned == 4 && data.goal?.id == codes[3])
+        precondition(data.section(.earned,iq:false).count == 3 && data.section(.earned,iq:true).count == 1)
+        precondition(data.section(.goals,iq:false).first?.id == codes[3])
+        precondition(data.section(.goals,iq:true).first?.id == codes[5])
+        precondition(data.items[3].status == "6 ενότητες ακόμα")
+        precondition(data.pending(queue(codes[1],codes[2]))?.map(\.id) == [codes[1],codes[2]])
+        precondition(data.pending(queue(codes[0],codes[3])) == nil && data.pending(queue(codes[0],"other")) == nil)
+        for full in [false,true] {
+            let copy: [Fields] = codes.indices.map { i in
+                ["code":codes[i],"target":targets[i],"progress":full ? targets[i] : 0,"earned":full]
+            }
+            guard let state = PlayerProgress(["status":"available","catalog_version":1,"items":copy]) else { fatalError() }
+            precondition(state.earned == (full ? 7 : 0))
+            for iq in [false,true] {
+                precondition(state.section(full ? .goals : .earned,iq:iq).isEmpty)
+                precondition(state.section(.all,iq:iq).count == (iq ? 3 : 4))
+            }
+        }
         precondition(data.pending(queue(codes[1],codes[2]))?.first?.id == codes[1])
         precondition(data.pending(queue(),acknowledged:codes[1])?.isEmpty == true)
         precondition(data.pending(queue(codes[3])) == nil)
