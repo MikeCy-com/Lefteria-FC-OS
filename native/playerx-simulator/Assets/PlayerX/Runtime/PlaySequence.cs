@@ -13,22 +13,43 @@ namespace PlayerX.Practice
         internal int Stage { get; private set; }
         internal int Index { get; private set; } = -1;
         internal int Last { get; private set; } = Warmup + Intervals;
-        internal bool Done => Stage == 5 && Index == Last;
+        internal bool Done => Stage == 10 && Index == Last;
         internal bool Timed => Stage == 0 && Index >= Warmup;
         internal bool Capture => Stage >= 2 || Index == Last;
         internal bool Eye => Stage == 1;
-        internal Lighting Light => Stage == 0 || Stage == 2 ? Lighting.Day :
+        internal bool IsKeeper => Stage == 5 || Stage == 10;
+        internal int Actor => IsKeeper ? Pitch.Count : Stage == 9 ? Pitch.Attackers : 0;
+        internal Lighting Light => Stage == 0 || Stage == 2 || (Stage >= 6 && Stage <= 9) ? Lighting.Day :
                                    Stage == 1 || Stage == 3 ? Lighting.Sunset : Lighting.Floodlights;
         internal string Name => Stage switch
         {
-            0 => "sprint", 1 => "first-person", 2 => "pass", 3 => "cross", 4 => "shot", _ => "save"
+            0 => "sprint", 1 => "first-person", 2 => "pass", 3 => "cross", 4 => "shot", 5 => "save",
+            6 => "dribble", 7 => "cut-left", 8 => "cut-right", 9 => "tackle", _ => "reflex"
         };
         internal Moment Action => Stage switch
         {
-            2 => Moment.Pass, 3 => Moment.Cross, 4 or 5 => Moment.Shot, _ => Moment.Running
+            2 => Moment.Pass, 3 => Moment.Cross, 4 or 5 or 10 => Moment.Shot, 9 => Moment.Intercepted,
+            _ => Moment.Running
         };
+        internal MatchMotion.Move Expected => Stage switch
+        {
+            5 => MatchMotion.Move.Dive, 6 => MatchMotion.Move.Dribble, 7 => MatchMotion.Move.Left,
+            8 => MatchMotion.Move.Right, 9 => MatchMotion.Move.Tackle, 10 => MatchMotion.Move.Block,
+            _ => MatchMotion.Move.None
+        };
+        internal string Source(FootballTakes takes, MatchMotion.Layer applied) =>
+            Eye ? "First-person camera" : applied.Credit ??
+            (IsKeeper ? "Procedural goalkeeper" : Stage == 9 ? "Defender locomotion" : takes.Source(Action));
         internal int Contact { get; private set; }
         internal Frame Display => Game.Blend < .5f ? Game.From : Game.To;
+
+        private void Window(int centre, int before, int after)
+        {
+            Contact = 3 * before;
+            Last = Contact + 3 * after;
+            Game.ToggleReplay();
+            for (int i = 0; i < centre - before; i++) Game.Advance(Pitch.Step * 2,default);
+        }
 
         private void Begin()
         {
@@ -36,22 +57,33 @@ namespace PlayerX.Practice
             Index = 0;
             Game = new Session();
             if (Eye) { Last = 20; return; }
+            if (Stage >= 6 && Stage <= 9)
+            {
+                int side = Stage == 8 ? 1 : -1;
+                bool cut = Stage == 7 || Stage == 8;
+                for (int k = 0; k < 24 && !Game.Live.Finished; k++)
+                    Game.Advance(Pitch.Step,new Controls(new Point(k < 12 ? 1 : 0,side),true,cut:cut && k == 12));
+                if (Stage == 9)
+                {
+                    if (Game.Live.Tackler != Actor) throw new InvalidOperationException("Missing standing tackle.");
+                    Window(Game.Live.Tick,4,6);
+                }
+                else Window(cut ? 17 : 9,5,5);
+                return;
+            }
             Kick kick = Stage == 2 ? Kick.Pass : Stage == 3 ? Kick.Cross : Kick.Shot;
             if (Stage == 4)
                 for (int i = 0; i < 4; i++) Game.Advance(Pitch.Step,new Controls(default,preparing:true));
-            Game.Advance(Pitch.Step, new Controls(default, action:kick, receiver:11, aim:Stage == 5 ? -1.75f : 2.25f));
+            Game.Advance(Pitch.Step, new Controls(default, action:kick, receiver:11,
+                         aim:Stage == 5 ? -1.75f : Stage == 10 ? 0 : 2.25f));
             if (Game.Live.Event != Action) throw new InvalidOperationException("Unexpected release.");
             Contact = 3 * Game.Live.Tick;
             Last = Contact + 18;
             for (int i = 0; i < 50 && Game.Live.Flying; i++) Game.Advance(Pitch.Step,default);
             if (Game.Live.Flying || Game.Live.Tick * 3 < Last) throw new InvalidOperationException("Short replay.");
-            Game.ToggleReplay();
-            if (Stage != 5) return;
+            if (!IsKeeper) { Game.ToggleReplay(); return; }
             if (Game.Live.Event != Moment.Saved) throw new InvalidOperationException("Expected a keeper catch.");
-            Contact = 18;
-            Last = Contact + 24;
-            for (int i = 0; i < Game.Live.Tick - 6; i++)
-                Game.Advance(Pitch.Step * 2,default);
+            Window(Game.Live.Tick,9,5);
         }
 
         internal void Step()
@@ -65,8 +97,8 @@ namespace PlayerX.Practice
                 Game.Advance(Pitch.Step*2/3,default); // half speed, 60 recorded instants per second
             if (Stage < 2 && Capture && Display.Event != Moment.Running)
                 throw new InvalidOperationException("Expected active movement.");
-            if (Stage >= 2 && Index == Contact && Display.Event != (Stage == 5 ? Moment.Saved : Action))
-                throw new InvalidOperationException("Unexpected replay contact.");
+            if (Stage >= 2 && Index == Contact && Display.Event != (IsKeeper ? Moment.Saved : Action))
+                throw new InvalidOperationException("Unexpected replay marker.");
         }
     }
 }

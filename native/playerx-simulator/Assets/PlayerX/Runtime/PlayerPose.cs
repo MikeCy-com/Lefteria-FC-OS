@@ -15,6 +15,7 @@ namespace PlayerX.Practice
 
         public readonly Rotation[] Local = new Rotation[15];
         internal FootballTakes Takes { get; set; }
+        internal MatchMotion.Layer MatchLayer { get; private set; }
         public float Yaw { get; private set; }
         public float Drop { get; private set; }
         public float Blink { get; private set; }
@@ -22,6 +23,8 @@ namespace PlayerX.Practice
         private static float Mix(float a, float b, float t) => a + (b - a) * t;
         private static float Sat(float value) => Math.Clamp(value, 0, 1);
         private static float Ease(float t) => t * t * (3 - 2 * t);
+        private static float Adapt(float current, float target, float weight, float limit) =>
+            current + weight * Math.Clamp(target-current, -limit, limit);
 
         // Two-segment solve. Positive pitch bends the shin behind the thigh.
         // Set the ankle target relative to the moving hip, keeping the sole
@@ -169,6 +172,9 @@ namespace PlayerX.Practice
             var contact = new BootContact(ball, facing.Unit, Mix(a.Height,b.Height,t), stature);
             float carrying = Mix(a.Controlled == slot && a.CanKick ? 1 : 0,
                                  b.Controlled == slot && b.CanKick ? 1 : 0, t);
+            MatchLayer = MatchMotion.Outfield(a,b,slot,t,phase,speed,progress,transfer,strike);
+            var measured = MatchLayer.Target;
+            float influence = MatchLayer.Weight * (1 - .6f*brace);
             float attention = Point.Dot(right, ball.Unit) * Sat(.58f + .78f * Point.Dot(facing, ball.Unit));
             float breath = MathF.Sin(.119f * tick + 1.67f * slot) * (1 - motion);
             float drop = Mix(.029f, Math.Clamp(Mix(.001f,.00059f,run) * gait.Drop + .018f * sprint, .01f, .125f), motion);
@@ -187,6 +193,11 @@ namespace PlayerX.Practice
             lean += 6 * load + 12 * stepOut + 10 * back + .91f * breath;
             turn += 12 * cut - 17 * stepOut * foot + 9 * sideways;
             roll += -11 * cut - 14 * sideways + 6 * stepOut * foot;
+            // Measured shoulder and hip opposition distinguishes a tight
+            // dribble from free running and a reach from a body collision.
+            lean = Adapt(lean, measured.Lean, .67f*influence, 17);
+            turn = Adapt(turn, measured.Twist, .58f*influence, 32);
+            roll = Adapt(roll, measured.Roll, .52f*influence, 19);
             float pelvis = 4 * MathF.Sin(phase) * motion * (1 - strike) - 5 * cut;
             Local[0] = new Rotation(.48f * lean, pelvis, .34f * roll);
             Local[14] = new Rotation(.52f * lean, turn - pelvis, .66f * roll);
@@ -257,6 +268,13 @@ namespace PlayerX.Practice
                 // a challenge the far foot supports the extended tackling leg.
                 float touch = Math.Max(0, cut * side) * (1 - support);
                 float free = transfer * (1 - flat);
+                var limb = measured.Side(side);
+                // Fit the unweighted leg, then run the ordinary ground and
+                // ball constraints. Leave the support and contact tracks fixed.
+                float swingWeight = influence * (1-flat) * (1-touch) * (1-stepOut) * (1-strike);
+                z = Adapt(z,limb.Forward*.001f,.35f*swingWeight,.145f);
+                height = Adapt(height,MathF.Max(0,limb.Lift*.001f),.30f*swingWeight,.085f);
+                across += swingWeight * Math.Clamp(.001f*limb.Open,-.021f,.021f);
                 across += free * Math.Clamp(.00028f * (weightShift.Across - side*132), -.046f, .046f);
                 height = Mix(height, MathF.Max(0,weightShift.Lift * .00075f), .46f * free);
                 toe = Mix(toe, weightShift.Toe, .46f * free);
@@ -302,8 +320,11 @@ namespace PlayerX.Practice
                 forward = Mix(forward, weightShift.Arm, .68f * transfer);
                 spread = Mix(spread, weightShift.Spread, .82f * transfer);
                 elbow = Mix(elbow, weightShift.Elbow * .81f, .68f * transfer);
-                forward = Mix(forward, reaching ? 27 : -35, stepOut) - side * 16 * cut;
+                forward = Mix(forward, reaching ? 27 : -35, stepOut);
                 float balance = 21 * plant + 13 * brace + 10 * MathF.Abs(bend);
+                // Preserve counterbalance on the outside arm even at full transfer.
+                forward = Adapt(forward, limb.Arm, .74f*influence, 46) - side * 16 * cut;
+                spread = Adapt(spread, limb.Spread, .68f*influence, 38);
                 Local[arm] = new Rotation(forward, -side * 8, side * (7 + 4 * sprint + balance) + .7f * spread);
                 Local[arm + 1] = new Rotation(elbow - 12 * brace);
                 Local[arm + 2] = new Rotation(7 - 12 * jog + .10f * forward,

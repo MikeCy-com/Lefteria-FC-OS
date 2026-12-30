@@ -67,6 +67,7 @@ internal static partial class Program
     {
         CheckMotionImports(args);
         CheckPlaySequence();
+        CheckMatchMotion();
         var s = new Session();
         Check(s.Live.Tick == 0 && Pitch.Number(s.Live.Controlled) == 9 && Pitch.Count == 7 &&
               s.Live.Position(0).X == 15.5f && s.Live.Position(0).Y == 10.5f, "4v3 starts with #9");

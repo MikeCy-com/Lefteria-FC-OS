@@ -32,6 +32,7 @@ namespace PlayerX.Practice
         public Vector3 Label(int slot) => lens.WorldToScreenPoint(positions[slot] + Vector3.up * 2.12f);
 
         internal FootballTakes Takes { get; }
+        internal MatchMotion.Layer Movement(int slot) => team.Movement(slot);
 
         public MatchView(Transform root, FootballTakes takes = null)
         {
@@ -109,7 +110,7 @@ namespace PlayerX.Practice
         private static Vector3 World(Point p) => new Vector3(p.X, 0, -p.Y);
 
         public void Draw(Session game, bool firstPerson, float yaw, bool closeReplay = false, int portrait = -1,
-                         DetailView framing = DetailView.Head)
+                         DetailView framing = DetailView.Head, bool keeperReview = false)
         {
             if (portrait >= 0 && (portrait > Pitch.Count || firstPerson || closeReplay))
                 throw new System.ArgumentException("Use a visible subject in a dedicated camera check.");
@@ -152,6 +153,16 @@ namespace PlayerX.Practice
             KeeperPosition = new Vector3(Keeper.Line, 0, -goalie.Centre);
             if (goalie.Held) Ball = World(goalie.Ball) + Vector3.up * goalie.Height;
             FrameCamera(firstPerson, yaw, tracking);
+#if UNITY_EDITOR
+            if (keeperReview && CloseReplay)
+            {
+                // Keep both posts in shot throughout takeoff and first contact.
+                Vector3 target = new Vector3(Keeper.Line, .98f, -Pitch.Width*.5f);
+                lens.transform.position = target + new Vector3(-5.6f, .8f, 0);
+                lens.fieldOfView = 40;
+                lens.transform.LookAt(target);
+            }
+#endif
             nearStand.enabled = portrait >= 0 || !lens.orthographic;
             Vector3 eye = lens.transform.position;
             bool Close(Vector3 point) => (firstPerson || tracking) && (point - eye).sqrMagnitude < 12f * 12f;

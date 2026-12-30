@@ -29,6 +29,10 @@ namespace PlayerX.Editor
 
         internal static void VerifyResources()
         {
+            var licence = Resources.Load<TextAsset>("SkillCorner-LICENSE");
+            if (!licence || !licence.text.Contains("Copyright (c) 2020 SkillCorner") ||
+                !licence.text.Contains("INCLUDING BUT NOT LIMITED TO"))
+                throw new BuildFailedException("Missing SkillCorner MIT notice.");
             foreach (var name in new[] { "PlayerXMatch", "PlayerXAthlete", "PlayerXContact" })
             {
                 var shader = Resources.Load<Shader>(name);

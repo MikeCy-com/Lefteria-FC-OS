@@ -35,7 +35,9 @@ footer,small{font-size:.875rem;color:#c0d0ce}output{font-variant-numeric:tabular
 <script>
 const report = /*REPORT*/null
 const el = id => document.getElementById(id)
-const labels = {'sprint':'Σπριντ','first-person':'Πρώτο πρόσωπο',pass:'Πάσα',cross:'Σέντρα',shot:'Σουτ',save:'Απόκρουση'}
+const labels = {sprint:'Σπριντ','first-person':'Πρώτο πρόσωπο',pass:'Πάσα',cross:'Σέντρα',shot:'Σουτ',save:'Πλάγια απόκρουση',
+  dribble:'Ντρίπλα','cut-left':'Στροφή αριστερά','cut-right':'Στροφή δεξιά',tackle:'Όρθιο τάκλιν',reflex:'Κεντρική απόκρουση'}
+const markers = {dribble:'Διασκελισμός','cut-left':'Αλλαγή κατεύθυνσης','cut-right':'Αλλαγή κατεύθυνσης',tackle:'Ανάκτηση'}
 let frames = [], index = 0, contact = -1, timer = null, cache = []
 function stop() {
   clearInterval(timer)
@@ -49,9 +51,9 @@ function show(value) {
   el('frame').src = item.file
   el('frame').alt = labels[item.stage] + ' · ' + (index+1)
   el('count').textContent = (index+1) + ' / ' + frames.length
-  const offset = contact < 0 ? '' : ' · ' + (index === contact ? 'Επαφή' : Math.round((index-contact)*1000/60) + ' ms')
+  const offset = contact < 0 ? '' : ' · ' + (index === contact ? el('hit').textContent : Math.round((index-contact)*1000/60) + ' ms')
   el('info').textContent = item.light + ' · ' + item.camera + ' · Unity ' + item.unityFrame + offset
-  el('source').textContent = item.source
+  el('source').textContent = item.source + (item.matchWeight > 0 ? ' · Συντελεστής ανάμειξης ' + item.matchWeight.toFixed(2) : '')
   el('back').disabled = index === 0
   el('next').disabled = index === frames.length-1
 }
@@ -64,6 +66,7 @@ function choose(key) {
   el('time').max = frames.length-1
   for (const id of ['time','speed','play']) el(id).disabled = frames.length === 1
   el('hit').disabled = contact < 0
+  el('hit').textContent = markers[key] || 'Επαφή'
   jump(Math.max(contact,0))
 }
 el('frame').onerror = () => {stop(); el('error').hidden = false}

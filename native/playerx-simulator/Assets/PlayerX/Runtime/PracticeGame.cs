@@ -98,7 +98,7 @@ namespace PlayerX.Practice
                     Review.Step();
                     var session = Review.Game;
                     view.Conditions = Review.Light;
-                    view.Draw(session, Review.Eye, session.CameraYaw, session.Watching);
+                    view.Draw(session, Review.Eye, session.CameraYaw, session.Watching, keeperReview:Review.IsKeeper);
                 }
                 catch { stopCheck(); throw; }
                 return;

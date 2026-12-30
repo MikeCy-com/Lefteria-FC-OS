@@ -279,6 +279,8 @@ namespace PlayerX.Practice
             return mesh;
         }
 
+        internal MatchMotion.Layer Movement(int slot) => athletes[slot].Pose.MatchLayer;
+
         public void Outfield(int slot, Vector3 position, Frame a, Frame b, float t, bool hidden, bool close)
         {
             var athlete = athletes[slot];

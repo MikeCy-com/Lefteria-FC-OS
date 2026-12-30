@@ -79,6 +79,7 @@ namespace PlayerX.Editor
                     Capture(view, report, archive);
                     VerifyShaders();
                     Write(archive, "report.json", System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(report, true)));
+                    WriteNotice(archive);
                 }
                 File.Move(temporary, zip);
             }
@@ -220,6 +221,9 @@ namespace PlayerX.Editor
             view.Conditions = Lighting.Floodlights;
             Render("20-floodlights",new Session(),eye:true);
         }
+
+        internal static void WriteNotice(ZipArchive zip) =>
+            Write(zip, "SkillCorner-LICENSE.txt", Resources.Load<TextAsset>("SkillCorner-LICENSE").bytes);
 
         internal static void Write(ZipArchive zip, string name, byte[] data)
         {

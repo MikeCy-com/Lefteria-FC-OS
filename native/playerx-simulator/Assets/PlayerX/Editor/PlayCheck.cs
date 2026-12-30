@@ -31,17 +31,19 @@ namespace PlayerX.Editor
         private sealed class Sample
         {
             public string file, stage, camera, light, moment, source;
-            public int unityFrame, tick, fromTick, toTick;
-            public float blend, pitchFraction, contrast;
+            public int unityFrame, tick, fromTick, toTick, actor;
+            public float blend, pitchFraction, contrast, matchWeight;
             public bool contact;
         }
 
         private readonly PlaySequence sequence = new PlaySequence();
-        private readonly List<byte[]> images = new List<byte[]>();
+        private ZipArchive archive;
+        private string destination, partial;
         private readonly Report report = new Report();
         private readonly double[] times = new double[PlaySequence.Intervals];
         private PracticeGame owner;
-        private int rendered = -1, lastFrame = -1, bytes;
+        private int rendered = -1, lastFrame = -1;
+        private bool observed;
         private double lastTime, deadline;
         private byte[] reference;
         private bool stopped;
@@ -105,8 +107,9 @@ namespace PlayerX.Editor
             Camera.onPostRender -= Painted;
             AssemblyReloadEvents.beforeAssemblyReload -= Abort;
             if (buffer) UnityEngine.Object.Destroy(buffer);
-            images.Clear();
             if (owner && owner.Review == sequence) owner.EndReview();
+            try { archive?.Dispose(); }
+            finally { if (partial != null) File.Delete(partial); }
             if (output == null) Debug.LogWarning("PlayerX Play check interrupted. No archive created.");
             else
             {
@@ -175,56 +178,63 @@ namespace PlayerX.Editor
 
             var game = sequence.Game;
             var current = sequence.Display;
-            var image = buffer.EncodeToJPG(94);
-            if (image == null || image.Length == 0 || (bytes += image.Length) > 256 * 1024 * 1024)
-                throw new InvalidDataException("Capture exceeded the memory budget. Try 1280 × 720.");
-            images.Add(image);
+            var applied = sequence.Eye ? default : owner.View.Movement(sequence.Actor);
+            if (sequence.Index == 0) observed = false;
+            if (sequence.Expected != MatchMotion.Move.None)
+            {
+                observed |= applied.Action == sequence.Expected && applied.Weight >= .5f;
+                if (!observed && sequence.Index == sequence.Last)
+                    throw new InvalidDataException("Missing match movement for " + sequence.Name);
+            }
+            if (archive == null) OpenArchive();
+            string file = sequence.Name + "-" + (report.samples.Count + 1).ToString("D3") + ".jpg";
+            PracticeCapture.Write(archive, file, buffer.EncodeToJPG(94));
             report.samples.Add(new Sample
             {
-                file = sequence.Name + "-" + images.Count.ToString("D3") + ".jpg",
-                stage = sequence.Name, camera = game.Watching ? "Replay" : sequence.Eye ? "First person" : "TV",
+                file = file, stage = sequence.Name,
+                camera = sequence.IsKeeper ? "Goalkeeper" : game.Watching ? "Replay" : sequence.Eye ? "First person" : "TV",
                 light = sequence.Light.ToString(), moment = current.Event.ToString(),
-                source = sequence.Stage == 5 ? "Procedural goalkeeper" : owner.View.Takes.Source(sequence.Action),
+                actor = sequence.Actor, source = sequence.Source(owner.View.Takes,applied), matchWeight = applied.Weight,
                 unityFrame = rendered, tick = current.Tick, fromTick = game.From.Tick, toTick = game.To.Tick,
                 blend = game.Blend, pitchFraction = scan.PitchFraction, contrast = scan.Contrast,
                 contact = game.Watching && sequence.Index == sequence.Contact
             });
         }
 
+        // Stream the JPEGs into a temporary archive after the timing sample.
+        // Only a complete review gets a .zip name.
+        private void OpenArchive()
+        {
+            string folder = Path.GetFullPath("Builds/PlayChecks");
+            Directory.CreateDirectory(folder);
+            destination = Path.Combine(folder, "PlayerX-Play-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") +
+                "-" + Guid.NewGuid().ToString("N").Substring(0,8) + ".zip");
+            var stream = new FileStream(destination + ".partial",FileMode.CreateNew,FileAccess.Write);
+            partial = destination + ".partial";
+            try { archive = new ZipArchive(stream,ZipArchiveMode.Create); }
+            catch { stream.Dispose(); throw; }
+        }
+
         private string Save()
         {
             PracticeCapture.VerifyShaders();
-            if (!Valid() || report.timingIntervals != times.Length || report.samples.Count != 123 ||
-                report.samples.FindAll(s => s.contact).Count != 4)
+            if (!Valid() || report.timingIntervals != times.Length || report.samples.Count != 290 ||
+                report.samples.FindAll(s => s.contact).Count != 9)
                 throw new InvalidDataException("Incomplete Play check.");
             Array.Sort(times);
             int centre = times.Length / 2;
             report.medianMs = (float)((times[centre-1] + times[centre]) * .5);
             report.p95Ms = (float)times[(int)Math.Ceiling(times.Length * .95) - 1];
-            string folder = Path.GetFullPath("Builds/PlayChecks");
-            Directory.CreateDirectory(folder);
-            string output = Path.Combine(folder, "PlayerX-Play-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") +
-                "-" + Guid.NewGuid().ToString("N").Substring(0,8) + ".zip");
-            string partial = output + ".partial";
-            try
-            {
-                string json = JsonUtility.ToJson(report, true);
-                string viewer = File.ReadAllText("Tools/PlayReview.html").Replace("/*REPORT*/null", json.Replace("<", "\\u003c"));
-                using (var stream = new FileStream(partial,FileMode.CreateNew,FileAccess.Write))
-                using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
-                {
-                    for (int i = 0; i < images.Count; i++)
-                        PracticeCapture.Write(zip, report.samples[i].file, images[i]);
-                    PracticeCapture.Write(zip, "report.json", Encoding.UTF8.GetBytes(json));
-                    PracticeCapture.Write(zip, "review.html", Encoding.UTF8.GetBytes(viewer));
-                }
-                File.Move(partial,output);
-                return output;
-            }
-            finally
-            {
-                if (File.Exists(partial)) File.Delete(partial);
-            }
+            string json = JsonUtility.ToJson(report, true);
+            string viewer = File.ReadAllText("Tools/PlayReview.html").Replace("/*REPORT*/null", json.Replace("<", "\\u003c"));
+            PracticeCapture.Write(archive, "report.json", Encoding.UTF8.GetBytes(json));
+            PracticeCapture.Write(archive, "review.html", Encoding.UTF8.GetBytes(viewer));
+            PracticeCapture.WriteNotice(archive);
+            archive.Dispose();
+            archive = null;
+            File.Move(partial,destination);
+            partial = null;
+            return destination;
         }
     }
 }
