@@ -5,6 +5,8 @@ import cy.lefteria.member.MemberNavigation.Route;
 import cy.lefteria.member.MemberNavigation.PracticeTarget;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.Switch;
+import android.content.res.ColorStateList;
 import android.widget.TextView;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -22,6 +24,7 @@ final class Learning {
     interface ReadingHost {
         void practice(MemberActivity ui,PracticeTarget target);
         void display(MemberActivity ui,LinearLayout content,Route route,String name);
+        void unit(MemberActivity ui,JSONObject page,boolean completed,Runnable complete,Runnable test,Runnable advance);
         void assessment(MemberActivity ui,JSONObject grade,JSONObject questions,JSONObject submission);
         void completed(MemberActivity ui,String title,String detail,boolean personal);
     }
@@ -282,9 +285,9 @@ final class Learning {
         if (completed) ui.schoolCompleted("Μπράβο!",(classroom==null ? "Ολοκλήρωσες την αξιολόγηση." :
                 "Ολοκλήρωσες το εβδομαδιαίο κουίζ.")+"\n"+hits+" / "+total+" σωστές απαντήσεις",classroom==null);
     }
-    private void schoolSwitch() {
+    private Button schoolSwitch() {
         boolean external="fan".equals(ui.role);
-        ui.button(external ? "Επόμενο μάθημα" : "Οι τάξεις μου",
+        return ui.button(external ? "Επόμενο μάθημα" : "Οι τάξεις μου",
                 ()->ui.schoolLink(external ? Route.LESSON : Route.CLASSES));
     }
     void journey() {
@@ -324,7 +327,7 @@ final class Learning {
             if ("ready".equals(state) || "assessed".equals(state)) ui.page(Route.JOURNEY.title);
             else {
                 ui.section(Route.JOURNEY.title,Route.JOURNEY);
-                schoolSwitch();
+                if (!"released".equals(state)) schoolSwitch();
             }
             switch (state) {
                 case "not_released", "no_approved_unit" -> {
@@ -335,7 +338,14 @@ final class Learning {
                 case "ready" -> questions(r,this::journey,answers -> delivery(object("operation","submit",
                     "assignment_id",require(r,"assignment_id"),"unit_version_id",require(r,"unit_version_id"),"answers",answers),r));
                 case "assessed" -> score(r,null,"submit".equals(value(body,"operation")));
-                case "released" -> unit(r);
+                case "released" -> {
+                    if (!ui.practiceAllowed() || !(ui.getApplication() instanceof ReadingHost host)) return;
+                    host.unit(ui,r,"complete".equals(value(body,"operation")),()->{
+                        ui.page("Ολοκλήρωση μαθήματος");
+                        ui.button("Έλεγχος κατάστασης",this::journey);
+                        delivery(operation("complete",r));
+                    },()->delivery(operation("assessment",r)),()->delivery(operation("advance",r)));
+                }
                 case "locked" -> ui.text("Η ενότητα δεν έχει ξεκλειδώσει ακόμη.");
                 case "no_approved_next_unit" -> ui.text("Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη.");
                 default -> ui.text("Η σχολή ελέγχει τη διαθεσιμότητα της ενότητάς σου.");
@@ -343,59 +353,39 @@ final class Learning {
             String operation=require(body,"operation");
             if ("set_reminders".equals(operation) && !body.opt("reminders_enabled").equals(r.opt("quiz_reminders_enabled")))
                 throw new SecurityException();
-            if (r.opt("quiz_reminders_enabled") instanceof Boolean enabled) {
-                ui.text("Υπενθύμιση για εκκρεμή αξιολόγηση μετά από 48 ώρες · "+(enabled?"Ενεργή":"Ανενεργή"));
-                ui.button(enabled?"Απενεργοποίηση υπενθύμισης":"Ενεργοποίηση υπενθύμισης",()->{
-                    ui.page("Ρύθμιση υπενθύμισης");
-                    ui.button("Έλεγχος κατάστασης",this::journey);
-                    delivery(object("operation","set_reminders","reminders_enabled",!enabled));
-                });
-            }
-            if (!"ready".equals(state) && !"assessed".equals(state)) ui.button("Ανανέωση",this::journey);
-            if ("complete".equals(operation) && "released".equals(state) && !r.isNull("lesson_completed_at")) {
-                OffsetDateTime.parse(require(r,"lesson_completed_at"));
-                ui.schoolCompleted("Μπράβο!","Ολοκλήρωσες το μάθημα «"+require(r.optJSONObject("lesson"),"title")+"».",true);
-            }
+            if (r.opt("quiz_reminders_enabled") instanceof Boolean enabled) reminder(enabled);
+            if ("released".equals(state)) ui.group(ui.button("Ανανέωση",this::journey),schoolSwitch());
+            else if (!"ready".equals(state) && !"assessed".equals(state)) ui.button("Ανανέωση",this::journey);
         });
     }
-    private void unit(JSONObject unit) {
-        JSONObject lesson = unit.optJSONObject("lesson"), clock = unit.optJSONObject("clock");
-        ui.accent("Ενότητα "+require(unit,"unit_number")+" · "+require(unit,"estimated_minutes")+" λεπτά");
-        ui.title(require(lesson,"title"));
-        if (unit.optBoolean("quiz_reminder")) ui.accent("Έχεις μια αξιολόγηση σε εκκρεμότητα.");
-        else if (unit.optBoolean("quiz_ready_notice")) ui.accent("Η αξιολόγησή σου είναι διαθέσιμη.");
-        else if (unit.optBoolean("lesson_ready_notice")) ui.accent("Το νέο σου μάθημα είναι διαθέσιμο.");
-        ui.text(require(unit,"objective"));
-        if (!unit.isNull("lesson_completed_at")) ui.accent("✓  Ολοκλήρωσες το μάθημα");
-        if (unit.isNull("lesson_completed_at"))
-        {
-            ui.text(require(lesson,"body"));
-            ui.primary("Ολοκλήρωση μαθήματος",() -> {
-                ui.page("Ολοκλήρωση μαθήματος");
-                ui.button("Έλεγχος κατάστασης",this::journey);
-                delivery(operation("complete",unit));
-            });
-        }
-        else if (unit.isNull("assessment")) {
-            if (clock.optBoolean("quiz_ready"))
-                ui.primary("Έναρξη αξιολόγησης",() -> delivery(operation("assessment",unit)));
-            else ui.text("Η αξιολόγηση ανοίγει στις "+date(require(clock,"quiz_at")));
-        } else {
-            JSONObject grade = unit.optJSONObject("assessment");
-            ui.accent(require(grade,"score")+" / "+require(grade,"total")+" σωστές απαντήσεις");
-            if (clock.optBoolean("next_ready")) ui.primary("Επόμενη ενότητα",() -> delivery(operation("advance",unit)));
-            else ui.text("Επόμενη ενότητα στις "+date(require(clock,"next_at")));
-        }
-        if (!unit.isNull("lesson_completed_at")) {
-            ui.button("Εξάσκηση ανά θέση",()->ui.schoolLink(Route.PRACTICE));
-            Button review=ui.button("Δες ξανά το μάθημα  +",()->{});
-            TextView detail=ui.label(require(lesson,"body"),16,PAPER,false);
-            detail.setVisibility(View.GONE);
-            review.setOnClickListener(v->{
-                boolean open=detail.getVisibility()==View.GONE;
-                detail.setVisibility(open ? View.VISIBLE : View.GONE);
-                review.setText(open ? "Κλείσιμο μαθήματος  −" : "Δες ξανά το μάθημα  +");
-            });
-        }
+    private void reminder(boolean enabled) {
+        LinearLayout row=ui.card();
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout description=new LinearLayout(ui);
+        description.setOrientation(LinearLayout.VERTICAL);
+        row.addView(description,new LinearLayout.LayoutParams(0,-2,1));
+        String title="Υπενθύμιση για το τεστ", detail="Μετά από 48 ώρες, αν εκκρεμεί.";
+        ui.label(description,title,15,PAPER,true).setPadding(0,0,0,ui.dp(3));
+        ui.label(description,detail,14,MUTED,false).setPadding(0,0,0,0);
+        description.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        Switch toggle=new Switch(ui);
+        toggle.setContentDescription(title+". "+detail);
+        toggle.setMinHeight(ui.dp(48));
+        toggle.setSwitchMinWidth(ui.dp(48));
+        toggle.setChecked(enabled);
+        toggle.setThumbTintList(ColorStateList.valueOf(enabled ? ACCENT : MUTED));
+        toggle.setTrackTintList(ColorStateList.valueOf(enabled ? 0xff406d26 : 0xff464a46));
+        row.addView(toggle);
+        // Keep the last confirmed value until the server returns the preference.
+        toggle.setOnClickListener(v->{
+            toggle.setChecked(enabled);
+            if (!ui.quizActive(v)) return;
+            ui.page("Ρύθμιση υπενθύμισης");
+            ui.button("Έλεγχος κατάστασης",this::journey);
+            delivery(object("operation","set_reminders","reminders_enabled",!enabled));
+        });
+        row.setOnClickListener(v->toggle.performClick());
+        row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 }

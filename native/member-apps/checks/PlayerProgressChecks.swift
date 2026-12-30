@@ -3,6 +3,45 @@ import Foundation
 @main
 struct PlayerProgressChecks {
     typealias Fields = PlayerProgress.Fields
+    static func journey() {
+        let now = ISO8601DateFormatter().date(from:"2026-01-01T10:00:00Z")!
+        var unit: Fields = ["assignment_id":"a","unit_version_id":"v","unit_number":3,"estimated_minutes":8,
+                            "objective":"Check your shoulder","lesson_completed_at":NSNull(),"assessment":NSNull(),
+                            "lesson":["title":String(repeating:"A",count:180),"body":String(repeating:"B",count:20000)],
+                            "status":"no_approved_unit"]
+        var clock: Fields = ["quiz_ready":true,"next_ready":true]
+        func plan(_ at: Date = now) -> PlayerProgress.Journey? {
+            unit["clock"] = clock
+            return PlayerProgress.journey(unit,now:at)
+        }
+        precondition(plan() == nil)
+        unit["status"] = "released"
+        precondition(plan()?.stage == .read)
+        unit["lesson_completed_at"] = "2025-12-29T12:00:00.123456+00:00"
+        precondition(plan()?.stage == .test)
+        clock["quiz_ready"] = "true"
+        precondition(plan() == nil)
+        clock["quiz_ready"] = false
+        precondition(plan() == nil)
+        clock["quiz_at"] = "2026-01-01T23:15:00.123456Z"
+        precondition(plan()?.stage == .waitTest && plan()?.schedule == "02/01/2026  ·  01:15")
+        let late = plan(now.addingTimeInterval(86400))
+        precondition(late?.waiting == true && late?.schedule.isEmpty == true)
+        unit["assessment"] = ["score":4,"total":3]
+        precondition(plan() == nil)
+        unit["assessment"] = ["score":0,"total":3]
+        precondition(plan()?.stage == .checkNext)
+        clock["next_ready"] = 1
+        precondition(plan() == nil)
+        clock["next_ready"] = false
+        clock["next_at"] = "2026-07-01T13:30:00Z"
+        precondition(plan()?.stage == .waitNext && plan()?.result.hasPrefix("0 / 3") == true &&
+                     plan()?.schedule == "01/07/2026  ·  16:30")
+        unit["lesson_completed_at"] = NSNull()
+        precondition(plan() == nil)
+        unit.removeValue(forKey:"assessment")
+        precondition(plan() == nil)
+    }
     static func assessment() {
         var questions = [Fields](), answers = [Fields](), feedback = [Fields]()
         for i in 1...4 {
@@ -43,6 +82,7 @@ struct PlayerProgressChecks {
         precondition(grade() == nil)
     }
     static func main() {
+        journey()
         assessment()
         let codes = ["first_lesson","first_assessment","learning_consistency","football_scholar",
                      "first_football_iq","football_iq_explorer","football_iq_scholar"]

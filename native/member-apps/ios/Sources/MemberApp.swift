@@ -1218,27 +1218,49 @@ private struct MemberView: View {
         case .unit:
             heading("Η διαδρομή μου")
             #if PLAYER_X
-            otherCourse
+            if page["status"] != "released" { otherCourse }
             #endif
             switch page["status"] {
             case "not_released","no_approved_unit":
                 note("Επίλεξε γλώσσα για την πρώτη διαθέσιμη ενότητα.")
                 action("Ελληνικά",true) { model.delivery("release",locale:"el") }
                 action("English") { model.delivery("release",locale:"en") }
-            case "released": unit
+            case "released":
+                #if PLAYER_X
+                if let plan = PlayerProgress.journey(page.values) {
+                    SchoolUnit(model:model,plan:plan).id(page["assignment_id"]+page["unit_version_id"])
+                } else { note("Δεν επιβεβαιώθηκε η πρόοδος. Πάτησε Ανανέωση για νέο έλεγχο.") }
+                #else
+                unit
+                #endif
             case "locked": note("Η ενότητα δεν έχει ξεκλειδώσει ακόμη.")
             case "no_approved_next_unit": note("Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη.")
             default: note("Η σχολή ελέγχει τη διαθεσιμότητα της ενότητάς σου.")
             }
             #if PLAYER_X
             if let enabled = PlayerProgress.boolean(page.values["quiz_reminders_enabled"]) {
-                note("Υπενθύμιση για εκκρεμή αξιολόγηση μετά από 48 ώρες · "+(enabled ? "Ενεργή" : "Ανενεργή"))
-                action(enabled ? "Απενεργοποίηση υπενθύμισης" : "Ενεργοποίηση υπενθύμισης") {
-                    model.setReminders(!enabled)
-                }
+                Toggle(isOn:Binding(get:{ enabled },set:{ model.setReminders($0) })) {
+                    VStack(alignment:.leading,spacing:4) {
+                        Text("Υπενθύμιση για το τεστ").font(.subheadline.bold())
+                        Text("Μετά από 48 ώρες, αν εκκρεμεί.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }.tint(accent).padding(14).background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:16))
             }
-            #endif
+            if page["status"] == "released" {
+                ViewThatFits(in:.horizontal) {
+                    HStack {
+                        action("Ανανέωση") { model.journey() }
+                        otherCourse
+                    }
+                    VStack {
+                        action("Ανανέωση") { model.journey() }
+                        otherCourse
+                    }
+                }
+            } else { action("Ανανέωση") { model.journey() } }
+            #else
             action("Ανανέωση") { model.journey() }
+            #endif
         case .questions:
             heading("Αξιολόγηση")
             questions(page)
@@ -1271,6 +1293,7 @@ private struct MemberView: View {
         #endif
         action("Επιστροφή στη σχολή") { model.home() }
     }
+    #if !PLAYER_X
     @ViewBuilder private var unit: some View {
         if let lesson = page.nested("lesson"), let clock = page.nested("clock") {
             Text("Ενότητα "+page["unit_number"]+" · "+page["estimated_minutes"]+" λεπτά").foregroundStyle(accent)
@@ -1290,14 +1313,9 @@ private struct MemberView: View {
             } else if clock.flag("quiz_ready") {
                 action("Έναρξη αξιολόγησης",true) { model.delivery("assessment") }
             } else { note("Η αξιολόγηση ανοίγει στις "+localTime(clock["quiz_at"])) }
-            #if PLAYER_X
-            if !page["lesson_completed_at"].isEmpty {
-                action("Εξάσκηση ανά θέση") { model.schoolLink(.practice) }
-                DisclosureGroup("Δες ξανά το μάθημα") { note(lesson["body"]) }
-            }
-            #endif
         }
     }
+    #endif
 }
 
 #if !PLAYER_X

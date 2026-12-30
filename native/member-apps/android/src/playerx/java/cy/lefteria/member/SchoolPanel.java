@@ -477,44 +477,153 @@ final class SchoolPanel {
     }
     private void banner(LinearLayout box,JSONObject unit) {
         box.removeAllViews();
-        String status=unit==null ? "" : value(unit,"status");
-        String kicker="ΣΧΟΛΗ",title="Η διαδρομή μου",detail="Προσωπικό πρόγραμμα",call="Άνοιγμα διαδρομής";
-        int step=-1;
-        if ("not_started".equals(status)) { title="Το πρώτο σου μάθημα";call="Δες τη σχολή"; }
-        if ("released".equals(status) && unit.optJSONObject("lesson")!=null && unit.optJSONObject("clock")!=null) {
-            JSONObject clock=unit.optJSONObject("clock");
-            String course=value(unit.optJSONObject("lesson"),"title");
-            if (!course.trim().isEmpty() && unit.optInt("unit_number")>0) {
-                kicker="ΕΝΟΤΗΤΑ  "+unit.optInt("unit_number");
-                title=course;
-                boolean read=!unit.isNull("lesson_completed_at"),graded=unit.optJSONObject("assessment")!=null;
-                step=graded ? 2 : read ? 1 : 0;
-                detail=graded ? "Η αξιολόγηση ολοκληρώθηκε" : !read ? "Μάθημα · "+unit.optInt("estimated_minutes")+" λεπτά" :
-                        clock.optBoolean("quiz_ready") ? "Η αξιολόγηση είναι έτοιμη" : "Το μάθημα ολοκληρώθηκε";
-                call=graded ? "Δες την πορεία σου" : !read ? "Διάβασε το μάθημα" :
-                        clock.optBoolean("quiz_ready") ? "Πήγαινε στο τεστ" : "Δες το πρόγραμμα";
+        Journey plan=unit==null ? null : journey(fields(unit),java.time.Instant.now());
+        if (plan!=null) {
+            journeyCard(box,plan,true);
+            return;
+        }
+        boolean first=unit!=null && "not_started".equals(value(unit,"status"));
+        LinearLayout art=hero(box,"forward","ΣΧΟΛΗ",first ? "Το πρώτο σου μάθημα" : "Η διαδρομή μου");
+        homeAction(art,first ? "Δες τη σχολή" : "Άνοιγμα διαδρομής",Route.JOURNEY);
+    }
+    private LinearLayout hero(LinearLayout parent,String player,String meta,String title) {
+        surface(parent,0xff121a15,BORDER,21);
+        LinearLayout art=add(parent,false,0);
+        playerCard(ui,art,player);
+        art.setPadding(dp(17),dp(17),dp(16),dp(17));
+        art.setMinimumHeight(dp(165));
+        art.setGravity(Gravity.CENTER_VERTICAL);
+        text(art,"//  "+meta,12,ACCENT,true);
+        TextView heading=text(art,title,27,PAPER,true);
+        heading.setPadding(0,dp(7),dp(title.length()>42 || narrow() ? 0 : 84),dp(7));
+        heading.setShadowLayer(dp(5),0,dp(2),Color.BLACK);
+        heading.setAccessibilityHeading(true);
+        return art;
+    }
+    private boolean narrow() {
+        var config=ui.getResources().getConfiguration();
+        return config.screenWidthDp<355 || config.fontScale>1.16f;
+    }
+    private void homeAction(LinearLayout box,String title,Route route) {
+        Button cta=ui.action(box,title+"   →",()->ui.schoolLink(route),true);
+        cta.getLayoutParams().width=ViewGroup.LayoutParams.WRAP_CONTENT;
+        cta.setTextSize(15);
+    }
+    private void journeyCard(LinearLayout parent,Journey plan,boolean home) {
+        LinearLayout art=hero(parent,plan.step()==0 ? "defender" : plan.step()==1 ? "forward" : "midfielder",
+                plan.heading(),plan.title());
+        if (plan.step()!=0) {
+            String result=plan.result().isEmpty() ? "✓  Ολοκλήρωσες το μάθημα" : "✓  "+plan.result();
+            text(art,result,14,ACCENT,true).setShadowLayer(dp(4),0,dp(1),Color.BLACK);
+        }
+        if (home) {
+            if (plan.step()!=0) timing(art,plan);
+            String action=switch (plan.stage()) {
+                case READ -> "Διάβασε το μάθημα";
+                case TEST -> "Πήγαινε στο τεστ";
+                case CHECK_NEXT -> "Άνοιξε τη διαδρομή";
+                default -> plan.schedule().isEmpty() ? "Έλεγχος διαθεσιμότητας" : "Πάμε για εξάσκηση";
+            };
+            boolean practice=plan.waiting() && !plan.schedule().isEmpty();
+            homeAction(art,action,practice ? Route.PRACTICE : Route.JOURNEY);
+            if (practice) {
+                Button link=ui.action(parent,"Η διαδρομή μου   ›",()->ui.schoolLink(Route.JOURNEY),false);
+                link.setTextSize(15);
+                link.setMinHeight(dp(48));
             }
         }
-        surface(box,0xff121a15,BORDER,21);
-        LinearLayout art=add(box,false,0);
-        playerCard(ui,art,step==0 ? "defender" : "forward");
-        art.setPadding(dp(17),dp(18),dp(16),dp(18));
-        art.setMinimumHeight(dp(213));
-        art.setGravity(Gravity.CENTER_VERTICAL);
-        text(art,"//  "+kicker,12,ACCENT,true);
-        TextView heading=text(art,title,28,PAPER,true);
-        heading.setPadding(0,dp(7),dp(88),dp(7));
-        heading.setShadowLayer(dp(5),0,dp(2),Color.BLACK);
-        text(art,detail,14,PAPER,false).setShadowLayer(dp(4),0,dp(1),Color.BLACK);
-        Button start=ui.action(art,call+"   →",()->ui.schoolLink(Route.JOURNEY),true);
-        start.getLayoutParams().width=ViewGroup.LayoutParams.WRAP_CONTENT;
-        start.setTextSize(15);
-        if (step>=0) {
-            LinearLayout steps=add(box,true,0);
-            steps.setPadding(dp(12),dp(9),dp(12),dp(9));
-            TextView t=text(steps,(step>0?"✓  ":"1   ")+"Μάθημα     →     "+(step>1?"✓  ":"2   ")+"Αξιολόγηση",14,ACCENT,true);
-            t.setGravity(Gravity.CENTER);
+        steps(parent,plan.step());
+    }
+    private void steps(LinearLayout parent,int current) {
+        boolean column=narrow();
+        LinearLayout row=add(parent,!column,0);
+        row.setPadding(dp(13),dp(10),dp(13),dp(10));
+        String[] labels={"Μάθημα","Τεστ","Συνέχεια"};
+        for (int i=0;i<3;i++) {
+            boolean done=i<current, active=i==current;
+            if (i>0 && !column) {
+                View line=new View(ui);
+                line.setBackgroundColor(i<=current ? 0xff70ad40 : 0xff39433b);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(2),1);
+                lp.setMargins(dp(6),0,dp(6),0);
+                row.addView(line,lp);
+            }
+            LinearLayout step=box(true);
+            row.addView(step,-2,-2);
+            step.setPadding(0,dp(2),0,dp(2));
+            TextView mark=text(step,done ? "✓" : String.valueOf(i+1),12,done ? Color.BLACK : active ? ACCENT : MUTED,true);
+            mark.setGravity(Gravity.CENTER);
+            mark.setPadding(0,0,0,0);
+            int size=dp(column ? 30 : 22);
+            mark.setMinWidth(size);
+            mark.setMinHeight(size);
+            surface(mark,done ? ACCENT : active ? 0xff22351a : PANEL,i<=current ? ACCENT : 0xff525d54,24);
+            TextView label=text(step,labels[i],13,active ? PAPER : MUTED,active);
+            label.setPadding(dp(5),0,0,0);
+            step.setContentDescription(labels[i]+(done ? " · ολοκληρώθηκε" : active ? " · τρέχον βήμα" : ""));
+            step.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         }
+    }
+    private void timing(LinearLayout parent,Journey plan) {
+        text(parent,plan.message(),15,PAPER,true).setShadowLayer(dp(4),0,dp(1),Color.BLACK);
+        if (!plan.schedule().isEmpty())
+            text(parent,plan.schedule()+"  (ώρα Κύπρου)",15,GOLD,true).setShadowLayer(dp(4),0,dp(1),Color.BLACK);
+    }
+    private LinearLayout note(LinearLayout parent) {
+        LinearLayout card=add(parent,false,12);
+        surface(card,PANEL,BORDER,17);
+        card.setPadding(dp(15),dp(12),dp(15),dp(12));
+        return card;
+    }
+    void unit(JSONObject page,boolean completed,Runnable complete,Runnable test,Runnable advance) {
+        Journey plan=journey(fields(page),java.time.Instant.now());
+        if (plan==null || completed && plan.stage()==Stage.READ) {
+            ui.text("Δεν επιβεβαιώθηκε η πρόοδος. Πάτησε Ανανέωση για νέο έλεγχο.");
+            return;
+        }
+        LinearLayout stack=box(false);
+        ui.illustration(stack);
+        journeyCard(add(stack,false,6),plan,false);
+        if (plan.step()==1 && Boolean.TRUE.equals(page.opt("quiz_reminder")))
+            text(stack,"Έχεις μια αξιολόγηση σε εκκρεμότητα.",15,ACCENT,true);
+        else if (plan.stage()==Stage.TEST && Boolean.TRUE.equals(page.opt("quiz_ready_notice")))
+            text(stack,"Η αξιολόγησή σου είναι διαθέσιμη.",15,ACCENT,true);
+        else if (plan.stage()==Stage.READ && Boolean.TRUE.equals(page.opt("lesson_ready_notice")))
+            text(stack,"Το νέο σου μάθημα είναι διαθέσιμο.",15,ACCENT,true);
+        if (plan.stage()==Stage.READ) {
+            lesson(stack,plan);
+            ui.action(stack,"Ολοκλήρωση μαθήματος",complete,true);
+            return;
+        }
+        LinearLayout card=note(stack);
+        timing(card,plan);
+        if (plan.waiting()) text(card,plan.schedule().isEmpty() ? "Πάτησε Ανανέωση για νέο έλεγχο." :
+                "Μέχρι τότε, δοκίμασε μια φάση στη θέση σου.",14,MUTED,false);
+        if (plan.stage()==Stage.TEST) ui.action(card,"Έναρξη αξιολόγησης",test,true);
+        if (plan.stage()==Stage.CHECK_NEXT) ui.action(card,"Έλεγχος επόμενης ενότητας",advance,true);
+        ui.action(card,"Εξάσκηση ανά θέση",()->ui.schoolLink(Route.PRACTICE),plan.waiting());
+        Button review=ui.action(stack,"Δες ξανά το μάθημα  +",()->{},false);
+        LinearLayout reread=add(stack,false,0);
+        reread.setVisibility(View.GONE);
+        review.setOnClickListener(v->{
+            if (!ui.quizActive(v)) return;
+            boolean open=reread.getVisibility()==View.GONE;
+            if (open && reread.getChildCount()==0) lesson(reread,plan);
+            reread.setVisibility(open ? View.VISIBLE : View.GONE);
+            review.setText(open ? "Κλείσιμο μαθήματος  −" : "Δες ξανά το μάθημα  +");
+        });
+        if (completed) completed("Μπράβο!","Ολοκλήρωσες το μάθημα «"+plan.title()+"».",true,false);
+    }
+    private void lesson(LinearLayout parent,Journey plan) {
+        LinearLayout panel=note(parent);
+        text(panel,"ΣΤΟΧΟΣ",12,ACCENT,true);
+        text(panel,plan.objective(),17,PAPER,true);
+        View rule=new View(ui);
+        rule.setBackgroundColor(BORDER);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));
+        lp.setMargins(0,dp(10),0,dp(10));
+        panel.addView(rule,lp);
+        text(panel,plan.body(),17,PAPER,false).setLineSpacing(0,1.25f);
     }
     private void awardPreview(LinearLayout parent,Award item) {
         Medal m=item.medal();
@@ -640,7 +749,7 @@ final class SchoolPanel {
             panel.animate().scaleX(1).scaleY(1).setDuration(240).start();
         }
     }
-    private void showWin(PlayerProgress data,List<Award> waiting,Runnable consume,boolean stayOnScore) {
+    private void showWin(PlayerProgress data,List<Award> waiting,Runnable consume,boolean stayOnPage) {
         Award item=waiting.get(0);
         Medal m=item.medal();
         LinearLayout panel=popup();
@@ -675,7 +784,7 @@ final class SchoolPanel {
             ui.post(QUEUE+"/acknowledge",object("code",m.code),r->{
                 try { data.pending(fields(r),m.code); }
                 catch (RuntimeException invalid) { ui.hint("Άνοιξε ξανά τη συλλογή για έλεγχο."); return; }
-                if (!stayOnScore) ui.schoolLink(Route.AWARDS);
+                if (!stayOnPage) ui.schoolLink(Route.AWARDS);
             });
         },"Αργότερα");
     }
@@ -688,9 +797,7 @@ final class SchoolPanel {
         center(panel,retry?"↺":"✓",43,retry?GOLD:ACCENT);
         center(panel,title,24,PAPER);
         center(panel,detail,16,MUTED);
-        if (assessment) show(panel,null,null,"Δες το αποτέλεσμα");
-        else show(panel,personal ? "Η συλλογή μου" : null,personal ? ()->ui.schoolLink(Route.AWARDS) : null,
-                personal ? "Δες το αποτέλεσμα" : "Συνέχεια");
+        show(panel,null,null,assessment ? "Δες το αποτέλεσμα" : personal ? "Πίσω στη διαδρομή" : "Συνέχεια");
         if (!personal) return;
         ui.schoolRead(false,SchoolRead.CELEBRATIONS,q->{
             if (!panel.isAttachedToWindow() || q==null || q.optJSONArray("pending")==null || q.optJSONArray("pending").length()==0) return;
@@ -698,7 +805,7 @@ final class SchoolPanel {
                 PlayerProgress data=read(r);
                 if (data==null || !panel.isAttachedToWindow() || !panel.isShown()) return;
                 List<Award> waiting=confirmed(data,q);
-                if (waiting!=null && !waiting.isEmpty()) showWin(data,waiting,()->{},assessment);
+                if (waiting!=null && !waiting.isEmpty()) showWin(data,waiting,()->{},true);
             });
         });
     }

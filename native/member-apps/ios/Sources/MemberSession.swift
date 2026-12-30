@@ -334,7 +334,7 @@ final class MemberSession: ObservableObject {
                 warning = "Άνοιξε ξανά τη συλλογή για έλεγχο."
                 return
             }
-            if assessment == nil { schoolLink(.awards) }
+            if assessment == nil && screen != .unit { schoolLink(.awards) }
         }
     }
     func setReminders(_ enabled: Bool) {
@@ -2212,6 +2212,12 @@ final class MemberSession: ObservableObject {
         }
         #if PLAYER_X
         guard canStudy, !busy else { return }
+        if ["complete","advance","assessment"].contains(operation) {
+            guard screen == .unit, schoolPopup == nil, let plan = PlayerProgress.journey(current.values),
+                  (operation == "complete" && plan.stage == .read) ||
+                  (operation == "assessment" && plan.stage == .test) ||
+                  (operation == "advance" && plan.stage == .checkNext) else { return }
+        }
         if operation == "complete" { show(.checkingUnit) }
         #endif
         send(MemberAPI.hub+"training-delivery","POST",data) { [self, data] r in
@@ -2232,13 +2238,15 @@ final class MemberSession: ObservableObject {
                 return
             }
             #endif
-            show(status == "ready" ? .questions : status == "assessed" ? .score : .unit,r)
             #if PLAYER_X
-            if operation == "complete", status == "released", !r["lesson_completed_at"].isEmpty,
-               let lesson = r.nested("lesson"), !lesson["title"].isEmpty {
-                finished("Μπράβο!","Ολοκλήρωσες το μάθημα «"+lesson["title"]+"».",personal:true)
+            if operation == "complete", status == "released" {
+                guard let plan = PlayerProgress.journey(r.values), plan.stage != .read else { throw ApiError.changed }
+                show(.unit,r)
+                finished("Μπράβο!","Ολοκλήρωσες το μάθημα «"+plan.title+"».",personal:true)
+                return
             }
             #endif
+            show(status == "ready" ? .questions : status == "assessed" ? .score : .unit,r)
         }
     }
     #if PLAYER_X

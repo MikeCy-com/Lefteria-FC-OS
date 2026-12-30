@@ -16,6 +16,47 @@ final class PlayerProgressChecks {
     static Map<String,Object> samples(List<?> rows) {
         return Map.of("window_days",30,"sample_limit",100,"status","available","samples",rows);
     }
+    static void journey() {
+        var now=java.time.Instant.parse("2026-01-01T10:00:00Z");
+        var unit=new HashMap<String,Object>();
+        unit.put("assignment_id","a"); unit.put("unit_version_id","v");
+        unit.put("unit_number",3); unit.put("estimated_minutes",8);
+        unit.put("objective","Check your shoulder");
+        unit.put("lesson",Map.of("title","A".repeat(180),"body","B".repeat(20000)));
+        unit.put("lesson_completed_at",null); unit.put("assessment",null);
+        var clock=new HashMap<String,Object>();
+        unit.put("clock",clock);
+        clock.put("quiz_ready",true); clock.put("next_ready",true);
+        unit.put("status","no_approved_unit");
+        check(PlayerProgress.journey(unit,now)==null);
+        unit.put("status","released");
+        check(PlayerProgress.journey(unit,now).stage()==PlayerProgress.Stage.READ);
+        unit.put("lesson_completed_at","2025-12-29T12:00:00.123456+00:00");
+        check(PlayerProgress.journey(unit,now).stage()==PlayerProgress.Stage.TEST);
+        clock.put("quiz_ready","true");
+        check(PlayerProgress.journey(unit,now)==null);
+        clock.put("quiz_ready",false);
+        check(PlayerProgress.journey(unit,now)==null);
+        clock.put("quiz_at","2026-01-01T23:15:00.123456Z");
+        var waiting=PlayerProgress.journey(unit,now);
+        check(waiting.stage()==PlayerProgress.Stage.WAIT_TEST && waiting.schedule().equals("02/01/2026  ·  01:15"));
+        var late=PlayerProgress.journey(unit,now.plusSeconds(86400));
+        check(late.waiting() && late.schedule().isEmpty());
+        unit.put("assessment",Map.of("score",4,"total",3));
+        check(PlayerProgress.journey(unit,now)==null);
+        unit.put("assessment",Map.of("score",0,"total",3));
+        check(PlayerProgress.journey(unit,now).stage()==PlayerProgress.Stage.CHECK_NEXT);
+        clock.put("next_ready",1);
+        check(PlayerProgress.journey(unit,now)==null);
+        clock.put("next_ready",false); clock.put("next_at","2026-07-01T13:30:00Z");
+        var next=PlayerProgress.journey(unit,now);
+        check(next.stage()==PlayerProgress.Stage.WAIT_NEXT && next.result().startsWith("0 / 3") &&
+                next.schedule().equals("01/07/2026  ·  16:30"));
+        unit.put("lesson_completed_at",null);
+        check(PlayerProgress.journey(unit,now)==null);
+        unit.remove("assessment");
+        check(PlayerProgress.journey(unit,now)==null);
+    }
     static void assessment() {
         var questions=new ArrayList<Map<String,Object>>();
         var answers=new ArrayList<Map<String,Object>>();
@@ -57,6 +98,7 @@ final class PlayerProgressChecks {
         invalid(()->PlayerProgress.assessment(page,source,submit));
     }
     public static void main(String[] args) {
+        journey();
         assessment();
         List<Map<String,Object>> rows=new ArrayList<>();
         int[] counts={1,1,4,4,1,2,2};

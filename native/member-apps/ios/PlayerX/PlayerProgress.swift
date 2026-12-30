@@ -8,6 +8,69 @@ struct PlayerProgress {
     static let historyPath = "/api/mobile/hub/football-iq/passing/history"
     typealias Fields = [String:Any]
 
+    // A date is a display hint. The school alone opens a test or allows an advance request.
+    enum Stage { case read, waitTest, test, waitNext, checkNext }
+    struct Journey {
+        let title, objective, body, heading: String
+        let stage: Stage
+        let result, schedule: String
+        var step: Int { stage == .read ? 0 : result.isEmpty ? 1 : 2 }
+        var waiting: Bool { stage == .waitTest || stage == .waitNext }
+        var message: String {
+            switch stage {
+            case .read: return "Στόχος μαθήματος"
+            case .test: return "Το τεστ είναι έτοιμο"
+            case .checkNext: return "Έλεγξε αν υπάρχει νέα ενότητα"
+            case .waitTest: return schedule.isEmpty ? "Το τεστ δεν έχει ανοίξει ακόμη" : "Το τεστ ανοίγει"
+            case .waitNext: return schedule.isEmpty ? "Περιμένεις την επόμενη ενότητα" : "Έλεγχος για νέα ενότητα από"
+            }
+        }
+    }
+    static func journey(_ unit: Fields, now: Date = Date()) -> Journey? {
+        func copy(_ row: Fields,_ key: String,_ limit: Int) -> String? {
+            guard let s = row[key] as? String, s.utf16.count <= limit,
+                  !s.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return nil }
+            return s
+        }
+        func time(_ value: Any?) -> Date? {
+            guard let s = value as? String, s.utf16.count <= 64 else { return nil }
+            let iso = ISO8601DateFormatter()
+            if s.contains(".") { iso.formatOptions.insert(.withFractionalSeconds) }
+            return iso.date(from:s)
+        }
+        guard unit["status"] as? String == "released", let lesson = unit["lesson"] as? Fields,
+              let clock = unit["clock"] as? Fields, let completed = unit["lesson_completed_at"],
+              let assessment = unit["assessment"], copy(unit,"assignment_id",128) != nil,
+              copy(unit,"unit_version_id",128) != nil, let index = number(unit["unit_number"]), (1...520).contains(index),
+              let minutes = number(unit["estimated_minutes"]), (1...30).contains(minutes),
+              let title = copy(lesson,"title",180), let objective = copy(unit,"objective",500),
+              let body = copy(lesson,"body",20000) else { return nil }
+        var stage = Stage.read, result = "", schedule = ""
+        if !(completed is NSNull) {
+            guard time(completed) != nil else { return nil }
+            let graded = !(assessment is NSNull)
+            if graded {
+                guard let grade = assessment as? Fields, let total = number(grade["total"]), (3...20).contains(total),
+                      let score = number(grade["score"]), (0...total).contains(score) else { return nil }
+                result = "\(score) / \(total) σωστές απαντήσεις"
+            }
+            guard let ready = boolean(clock[graded ? "next_ready" : "quiz_ready"]) else { return nil }
+            stage = graded ? (ready ? .checkNext : .waitNext) : (ready ? .test : .waitTest)
+            if !ready {
+                guard let opens = time(clock[graded ? "next_at" : "quiz_at"]) else { return nil }
+                if opens > now {
+                    let display = DateFormatter()
+                    display.locale = Locale(identifier:"en_US_POSIX")
+                    display.timeZone = TimeZone(identifier:"Asia/Nicosia")
+                    display.dateFormat = "dd/MM/yyyy  ·  HH:mm"
+                    schedule = display.string(from:opens)
+                }
+            }
+        } else if !(assessment is NSNull) { return nil }
+        return Journey(title:title,objective:objective,body:body,heading:"ΕΝΟΤΗΤΑ  \(index)   /   \(minutes)′",
+                       stage:stage,result:result,schedule:schedule)
+    }
+
     enum Shelf: String, CaseIterable {
         case all = "Όλα"
         case earned = "Δικά μου"

@@ -27,22 +27,161 @@ struct FieldArt: View {
     }
 }
 
+private struct JourneyHero: View {
+    @ObservedObject var model: MemberSession
+    let plan: PlayerProgress.Journey?
+    let first, home: Bool
+    @Environment(\.dynamicTypeSize) private var type
+    private var practice: Bool {
+        guard let plan else { return false }
+        return plan.waiting && !plan.schedule.isEmpty
+    }
+    private var action: String {
+        guard let plan else { return first ? "Δες τη σχολή" : "Άνοιγμα διαδρομής" }
+        switch plan.stage {
+        case .read: return "Διάβασε το μάθημα"
+        case .test: return "Πήγαινε στο τεστ"
+        case .checkNext: return "Άνοιξε τη διαδρομή"
+        default: return practice ? "Πάμε για εξάσκηση" : "Έλεγχος διαθεσιμότητας"
+        }
+    }
+    private var photo: String {
+        switch plan?.step {
+        case 0: return "defender"
+        case 2: return "midfielder"
+        default: return "forward"
+        }
+    }
+    private func step(_ i: Int, _ current: Int) -> some View {
+        let done = i < current, active = i == current
+        let label = ["Μάθημα","Τεστ","Συνέχεια"][i]
+        return HStack(spacing:5) {
+            Text(done ? "✓" : String(i+1)).font(.caption.bold()).padding(4).frame(minWidth:23,minHeight:23)
+                .foregroundStyle(done ? Color.black : active ? lime : Color.gray)
+                .background(done ? lime : Color.clear,in:Circle())
+                .overlay(Circle().stroke(i <= current ? lime : Color.gray))
+            Text(label).font(.footnote.weight(active ? .bold : .medium))
+                .foregroundStyle(Color.white.opacity(active ? 1 : 0.76))
+        }
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel(label+(done ? " · ολοκληρώθηκε" : active ? " · τρέχον βήμα" : ""))
+    }
+    private func steps(_ current: Int) -> some View {
+        ViewThatFits(in:.horizontal) {
+            HStack(spacing:6) {
+                ForEach(0..<3,id:\.self) { i in
+                    if i > 0 {
+                        Rectangle().fill(i <= current ? lime.opacity(0.65) : Color.gray.opacity(0.5))
+                            .frame(minWidth:10,idealWidth:14,maxWidth:.infinity).frame(height:2)
+                    }
+                    step(i,current).fixedSize()
+                }
+            }
+            VStack(alignment:.leading,spacing:5) {
+                ForEach(0..<3,id:\.self) { i in step(i,current) }
+            }
+        }.padding(13)
+    }
+    var body: some View {
+        VStack(alignment:.leading,spacing:0) {
+            VStack(alignment:.leading,spacing:9) {
+                Text("//  "+(plan?.heading ?? "ΣΧΟΛΗ")).font(.caption.bold()).foregroundStyle(lime)
+                let title = plan?.title ?? (first ? "Το πρώτο σου μάθημα" : "Η διαδρομή μου")
+                Text(title).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                    .padding(.trailing,type >= .xxLarge || title.count > 42 ? 0 : 55).shadow(radius:4)
+                if let plan, plan.step > 0 {
+                    Text(plan.result.isEmpty ? "✓  Ολοκλήρωσες το μάθημα" : "✓  "+plan.result)
+                        .font(.subheadline.bold()).foregroundStyle(lime).shadow(radius:4)
+                    if home { JourneyTiming(plan:plan) }
+                }
+                if home {
+                    Button(action+"   →") { model.schoolLink(practice ? .practice : .journey) }
+                        .buttonStyle(SchoolAction(primary:true))
+                }
+            }
+            .padding(17).frame(maxWidth:.infinity,minHeight:165,alignment:.leading)
+            .background {
+                FieldArt(name:photo).overlay(LinearGradient(colors:[.black.opacity(0.86),.black.opacity(0.12)],
+                                                           startPoint:.leading,endPoint:.trailing))
+            }.clipShape(RoundedRectangle(cornerRadius:18))
+            if home && practice {
+                Button("Η διαδρομή μου   ›") { model.schoolLink(.journey) }
+                    .buttonStyle(SchoolAction(primary:false)).padding(.top,8)
+            }
+            if let plan { steps(plan.step) }
+        }
+        .background(surface,in:RoundedRectangle(cornerRadius:21))
+        .overlay(RoundedRectangle(cornerRadius:21).stroke(Color.white.opacity(0.09)))
+    }
+}
+
+private struct JourneyTiming: View {
+    let plan: PlayerProgress.Journey
+    var body: some View {
+        Text(plan.message).font(.subheadline.bold()).shadow(radius:4)
+        if !plan.schedule.isEmpty {
+            Text(plan.schedule+"  (ώρα Κύπρου)").font(.subheadline.bold()).monospacedDigit()
+                .foregroundStyle(Color(red:1,green:0.83,blue:0.47)).shadow(radius:4)
+        }
+    }
+}
+
+struct SchoolUnit: View {
+    @ObservedObject var model: MemberSession
+    let plan: PlayerProgress.Journey
+    @State private var reread = false
+    private var lesson: some View {
+        VStack(alignment:.leading,spacing:10) {
+            Text("ΣΤΟΧΟΣ").font(.caption.bold()).foregroundStyle(lime)
+            Text(plan.objective).font(.headline)
+            Divider()
+            Text(plan.body).font(.body).lineSpacing(5).fixedSize(horizontal:false,vertical:true)
+        }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
+            .background(surface,in:RoundedRectangle(cornerRadius:17))
+    }
+    private var nextStep: some View {
+        VStack(alignment:.leading,spacing:10) {
+            JourneyTiming(plan:plan)
+            if plan.waiting {
+                Text(plan.schedule.isEmpty ? "Πάτησε Ανανέωση για νέο έλεγχο." :
+                        "Μέχρι τότε, δοκίμασε μια φάση στη θέση σου.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            if plan.stage == .test {
+                Button("Έναρξη αξιολόγησης") { model.delivery("assessment") }.buttonStyle(SchoolAction(primary:true))
+            } else if plan.stage == .checkNext {
+                Button("Έλεγχος επόμενης ενότητας") { model.delivery("advance") }.buttonStyle(SchoolAction(primary:true))
+            }
+            Button("Εξάσκηση ανά θέση") { model.schoolLink(.practice) }.buttonStyle(SchoolAction(primary:plan.waiting))
+        }.padding(15).background(surface,in:RoundedRectangle(cornerRadius:17))
+    }
+    var body: some View {
+        VStack(alignment:.leading,spacing:12) {
+            JourneyHero(model:model,plan:plan,first:false,home:false)
+            if plan.step == 1 && model.result.flag("quiz_reminder") {
+                Text("Έχεις μια αξιολόγηση σε εκκρεμότητα.").foregroundStyle(lime)
+            } else if plan.stage == .test && model.result.flag("quiz_ready_notice") {
+                Text("Η αξιολόγησή σου είναι διαθέσιμη.").foregroundStyle(lime)
+            } else if plan.stage == .read && model.result.flag("lesson_ready_notice") {
+                Text("Το νέο σου μάθημα είναι διαθέσιμο.").foregroundStyle(lime)
+            }
+            if plan.stage == .read {
+                lesson
+                Button("Ολοκλήρωση μαθήματος") { model.delivery("complete") }.buttonStyle(SchoolAction(primary:true))
+            } else {
+                nextStep
+                DisclosureGroup("Δες ξανά το μάθημα",isExpanded:$reread) {
+                    if reread { lesson }
+                }.padding(.vertical,10)
+            }
+        }
+    }
+}
+
 struct SchoolPanel: View {
     @ObservedObject var model: MemberSession
     @State private var shelf = PlayerProgress.Shelf.all
     @Environment(\.dynamicTypeSize) private var largeType
     private let gold = Color(red:1,green:0.83,blue:0.47)
-    private var next: (String,String) {
-        guard let page = model.learningPreview, page["status"] == "released",
-              let lesson = page.nested("lesson"), let clock = page.nested("clock")
-        else { return ("Η διαδρομή μου","Άνοιξε τη διαδρομή") }
-        let title = lesson["title"].isEmpty ? "Η ενότητά σου" : lesson["title"]
-        if page["lesson_completed_at"].isEmpty { return (title,"Συνέχισε το μάθημα") }
-        if page.nested("assessment") != nil {
-            return (title,clock.flag("next_ready") ? "Δες την επόμενη ενότητα" : "Δες το αποτέλεσμα")
-        }
-        return (title,clock.flag("quiz_ready") ? "Πήγαινε στο τεστ" : "Δες πότε ανοίγει το τεστ")
-    }
     var body: some View {
         switch model.screen {
         case .home, .subscription: home
@@ -70,17 +209,9 @@ struct SchoolPanel: View {
                 .replacingOccurrences(of:"(?<=[οηα])ς$",with:"",options:.regularExpression)
             (Text(first.isEmpty ? "Πάμε για μπάλα!" : "Πάμε, ")+Text(first.isEmpty ? "" : first+"!").foregroundColor(lime))
                 .font(.title.bold()).accessibilityAddTraits(.isHeader)
-            VStack(alignment:.leading,spacing:10) {
-                let unit = model.learningPreview?["unit_number"] ?? ""
-                Text(unit.isEmpty ? "//  ΣΧΟΛΗ" : "//  ΕΝΟΤΗΤΑ  "+unit).font(.caption.bold()).foregroundStyle(lime)
-                Text(next.0).font(.title.bold()).padding(.trailing,46).shadow(radius:4)
-                Button(next.1+"   →") { model.schoolLink(.journey) }.buttonStyle(SchoolAction(primary:true))
-            }
-            .padding(18).frame(maxWidth:.infinity,minHeight:211,alignment:.bottomLeading)
-            .background {
-                FieldArt(name:"forward").overlay(LinearGradient(colors:[.black.opacity(0.82),.clear],
-                                                                startPoint:.leading,endPoint:.trailing))
-            }.clipShape(RoundedRectangle(cornerRadius:21))
+            let preview = model.learningPreview
+            JourneyHero(model:model,plan:preview.flatMap { PlayerProgress.journey($0.values) },
+                        first:preview?["status"] == "not_started",home:true)
             if let data = model.collection, let award = data.goal ?? data.items.last {
                 Button { model.schoolLink(.awards) } label: { badge(award) }.buttonStyle(.plain)
             } else if model.awardsFinished {
@@ -477,15 +608,15 @@ struct SchoolCelebration: View {
                 Button(award.iq ? "Η πρόοδός μου" : "Η διαδρομή μου") {
                     model.closePopup(popup.id,confirm:true)
                 }.buttonStyle(SchoolAction(primary:true))
-            } else if popup.personal && popup.award == nil && model.assessment != nil {
-                Button("Δες το αποτέλεσμα") { model.closePopup(popup.id,confirm:false) }
+            } else if popup.personal && popup.award == nil {
+                Button(model.screen == .unit ? "Πίσω στη διαδρομή" : "Δες το αποτέλεσμα") { model.closePopup(popup.id,confirm:false) }
                     .buttonStyle(SchoolAction(primary:true))
             } else if popup.personal {
-                Button(popup.award == nil ? "Η συλλογή μου" : "Το είδα") {
+                Button("Το είδα") {
                     model.closePopup(popup.id,confirm:true)
                 }.buttonStyle(SchoolAction(primary:true))
             }
-            if popup.award != nil || model.assessment == nil {
+            if popup.award != nil || !popup.personal {
                 Button(popup.inspecting ? "Κλείσιμο" : popup.award == nil ? "Συνέχεια" : "Αργότερα") {
                     model.closePopup(popup.id,confirm:false)
                 }.buttonStyle(SchoolAction(primary:!popup.personal && !popup.inspecting))

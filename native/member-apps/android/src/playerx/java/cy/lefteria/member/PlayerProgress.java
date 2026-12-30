@@ -1,5 +1,7 @@
 package cy.lefteria.member;
 
+import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /** Strict, ephemeral projections of the learner's school records. No client awards. */
@@ -7,6 +9,58 @@ final class PlayerProgress {
     static final String PATH="/api/mobile/hub/training-achievements";
     static final String QUEUE=PATH+"/celebrations";
     static final String HISTORY="/api/mobile/hub/football-iq/passing/history";
+    // Only the school's readiness flags may change stage. Times are for the player to read.
+    enum Stage { READ, WAIT_TEST, TEST, WAIT_NEXT, CHECK_NEXT }
+    record Journey(String title,String objective,String body,String heading,Stage stage,String result,String schedule) {
+        int step() { return stage==Stage.READ ? 0 : result.isEmpty() ? 1 : 2; }
+        boolean waiting() { return stage==Stage.WAIT_TEST || stage==Stage.WAIT_NEXT; }
+        String message() {
+            return switch (stage) {
+                case READ -> "Στόχος μαθήματος";
+                case TEST -> "Το τεστ είναι έτοιμο";
+                case CHECK_NEXT -> "Έλεγξε αν υπάρχει νέα ενότητα";
+                case WAIT_TEST -> schedule.isEmpty() ? "Το τεστ δεν έχει ανοίξει ακόμη" : "Το τεστ ανοίγει";
+                case WAIT_NEXT -> schedule.isEmpty() ? "Περιμένεις την επόμενη ενότητα" : "Έλεγχος για νέα ενότητα από";
+            };
+        }
+    }
+    private static String copy(Map<?,?> row,String key,int limit) {
+        if (!(row.get(key) instanceof String s) || s.length()>limit || s.trim().isEmpty())
+            throw new IllegalArgumentException();
+        return s;
+    }
+    static Journey journey(Map<?,?> unit,Instant now) {
+        if (!"released".equals(unit.get("status")) || !(unit.get("lesson") instanceof Map<?,?> lesson) ||
+                !(unit.get("clock") instanceof Map<?,?> clock) || !unit.containsKey("lesson_completed_at") ||
+                !unit.containsKey("assessment")) return null;
+        try {
+            copy(unit,"assignment_id",128);
+            copy(unit,"unit_version_id",128);
+            int index=number(unit,"unit_number",1,520), minutes=number(unit,"estimated_minutes",1,30);
+            String heading="ΕΝΟΤΗΤΑ  "+index+"   /   "+minutes+"′";
+            Stage stage=Stage.READ;
+            String result="",schedule="";
+            if (unit.get("lesson_completed_at")!=null) {
+                OffsetDateTime.parse(copy(unit,"lesson_completed_at",64));
+                boolean graded=unit.get("assessment")!=null;
+                if (graded) {
+                    if (!(unit.get("assessment") instanceof Map<?,?> grade)) return null;
+                    int total=number(grade,"total",3,20);
+                    result=number(grade,"score",0,total)+" / "+total+" σωστές απαντήσεις";
+                }
+                if (!(clock.get(graded ? "next_ready" : "quiz_ready") instanceof Boolean ready)) return null;
+                stage=graded ? (ready ? Stage.CHECK_NEXT : Stage.WAIT_NEXT) : (ready ? Stage.TEST : Stage.WAIT_TEST);
+                if (!ready) {
+                    OffsetDateTime opens=OffsetDateTime.parse(copy(clock,graded ? "next_at" : "quiz_at",64));
+                    if (opens.toInstant().isAfter(now)) schedule=opens.atZoneSameInstant(ZoneId.of("Asia/Nicosia"))
+                            .format(DateTimeFormatter.ofPattern("dd/MM/yyyy  ·  HH:mm",Locale.ROOT));
+                }
+            } else if (unit.get("assessment")!=null) return null;
+            return new Journey(copy(lesson,"title",180),copy(unit,"objective",500),copy(lesson,"body",20000),
+                    heading,stage,result,schedule);
+        } catch (IllegalArgumentException | DateTimeException invalid) { return null; }
+    }
+
     enum Medal {
         LESSON("first_lesson",1,"Πρώτο μάθημα","Ολοκλήρωσε το πρώτο σου μάθημα."),
         TEST("first_assessment",1,"Πρώτη αξιολόγηση","Ολοκλήρωσε την πρώτη σου αξιολόγηση."),
