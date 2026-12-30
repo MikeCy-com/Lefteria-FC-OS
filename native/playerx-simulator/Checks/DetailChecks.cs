@@ -84,6 +84,39 @@ internal static partial class Program
             }
         }
         Check(pinned && moved.All(n => n > 0), "twelve active shapes preserve eyes, wrists, collar, waistband and studs");
+        // Test the actual subdivided mesh. Accumulate even opposing channels
+        // together to exercise a stricter case than the runtime weight limits.
+        var refined = data.DetailedFace(model.positionScale).DetailedBody(model.positionScale);
+        for (int profile = 0; profile < Build.Count; profile++)
+        {
+            var build = Build.At(profile);
+            bool stable = true;
+            int face = 0, cloth = 0;
+            for (int i = 0; i < refined.Surface.Length; i++)
+            {
+                byte surface = refined.Surface[i];
+                Anatomy.Shape(refined,model.positionScale,i,build,out var p,out var n);
+                Anatomy.Refine(surface,build,ref p,ref n);
+                Vector3 tilted = n;
+                for (int k = 0; k < AthleteDetail.HandStart; k++)
+                {
+                    var offset = AthleteDetail.Delta(k,surface,p,n,build);
+                    var bend = AthleteDetail.NormalDelta(k,surface,p,n);
+                    stable &= bend.Length() <= .31001f && offset.Length() <= .021f &&
+                              (offset != default || bend == default);
+                    if (bend.Length() > .025f)
+                    {
+                        if (surface == 0) face++;
+                        else if (surface >= 2 && surface <= 4) cloth++;
+                        else stable = false;
+                    }
+                    tilted += bend;
+                }
+                stable &= Vector3.Dot(n,tilted) > .48f && tilted.Length() < 2;
+            }
+            Check(stable && face > 50 && cloth > 200,
+                  $"build {profile} finite face and fabric normals with fixed seams and studs");
+        }
         var goal = new Session();
         KickAndWait(goal,Kick.Shot,aim:2.25f);
         Run(goal,15);

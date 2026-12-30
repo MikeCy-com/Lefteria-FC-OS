@@ -105,6 +105,24 @@ namespace PlayerX.Practice
             return BodyDelta(shape,surface,p);
         }
 
+        // Differentiate the displacement along a tangent frame, in metres.
+        // This is a mesh build cost only. Bound the bend per channel so that
+        // linear combinations of independently weighted shapes stay stable.
+        internal static Vector3 NormalDelta(int shape, byte surface, Vector3 p, Vector3 n)
+        {
+            if (shape >= HandStart || BodyDelta(shape,surface,p) == Vector3.Zero) return default;
+            const float h = .0008f;
+            Vector3 axis = MathF.Abs(n.Y) > .85f ? Vector3.UnitX : Vector3.UnitY;
+            Vector3 u = Vector3.Normalize(Vector3.Cross(axis,n));
+            Vector3 v = Vector3.Cross(n,u);
+            Vector3 Slope(Vector3 d) => d + (BodyDelta(shape,surface,p+h*d) -
+                                             BodyDelta(shape,surface,p-h*d))/(2*h);
+            Vector3 tilted = Vector3.Cross(Slope(u),Slope(v));
+            if (tilted.LengthSquared() < 1e-8f || Vector3.Dot(tilted,n) <= 0) return default;
+            Vector3 difference = Vector3.Normalize(tilted)-n;
+            return difference * (.31f/MathF.Max(.31f,difference.Length()));
+        }
+
         // Deltas act in bind space. The same geometry drives both shading
         // and the silhouette pass, including the number on the moving kit.
         private static Vector3 BodyDelta(int shape, byte surface, Vector3 p)
@@ -118,12 +136,15 @@ namespace PlayerX.Practice
                 if (shape == 0)
                 {
                     float jaw = Soft((1.576f-y)/.015f)*Bell(x/.069f)*front;
-                    return new Vector3(0,-.010f*jaw,-.004f*jaw);
+                    float lip = Bell((y-1.558f)/.012f)*Bell(x/.033f)*front;
+                    return new Vector3(0,-.011f*jaw,-.004f*jaw+.0022f*lip);
                 }
                 if (shape == 1)
                 {
                     float brow = Bell((y-1.653f)/.017f)*Bell((x-.021f)/.035f)*front;
-                    return new Vector3(-Math.Sign(p.X)*.0016f*brow,-.0045f*brow,.0022f*brow);
+                    float squint = Bell((y-1.615f)/.014f)*Bell((x-.036f)/.025f)*front;
+                    float furrow = Math.Clamp(p.X/.009f,-1,1)*brow;
+                    return new Vector3(-.0018f*furrow,-.0052f*brow+.0019f*squint,.0028f*brow+.0013f*squint);
                 }
                 float cheek = Bell((y-1.59f)/.043f)*Bell((x-.034f)/.034f)*front;
                 float corner = Bell((y-1.568f)/.017f)*Bell((x-.023f)/.016f)*front;
@@ -131,21 +152,35 @@ namespace PlayerX.Practice
             }
             if (surface < 2 || surface > 4 || y < .65f) return default;
             float wave = MathF.Sin(83*y + p.X*22 + p.Z*12);
-            float side = Math.Sign(p.X);
+            float side = Math.Clamp(p.X/.032f,-1,1);
             float face = Math.Clamp(p.Z/.06f,-1,1);
             float sign = shape == 4 || shape == 7 ? -1 : 1;
             if (surface == 2)
             {
                 // Pin collar, shoulder seams and the tucked waistband.
                 float free = Soft((y-.922f)/.073f)*Soft((1.375f-y)/.215f);
-                if (shape < 5) return new Vector3(.012f*sign,.005f*side*sign,.004f*sign*wave)*free;
-                if (shape == 5) return new Vector3(.003f*side,.006f,-.012f+.006f*face)*free;
-                return new Vector3(.003f*side*wave,.006f*wave,.008f*face*wave)*sign*free;
+                // Bias folds run from the loaded side seam to the opposite hip.
+                // Keep the centre continuous as the pull crosses the ribcage.
+                float flank = Math.Clamp(p.X/.128f,-1,1);
+                float waist = Bell((y-1.038f)/.13f);
+                if (shape < 5)
+                {
+                    float tension = MathF.Sin(78*y - sign*49*p.X + 11*p.Z);
+                    float ridge = (.004f + .004f*waist)*tension*(.8f+.2f*sign*flank);
+                    return new Vector3(.012f*sign + .55f*flank*ridge,.006f*flank*sign,face*ridge)*free;
+                }
+                if (shape == 5)
+                {
+                    float bunch = waist*MathF.Sin(116*y + 28*x + 5*p.X);
+                    return new Vector3(.004f*flank,.006f+.002f*bunch,-.010f+face*(.005f+.003f*bunch))*free;
+                }
+                return new Vector3(.005f*flank*wave,.006f*wave,.010f*face*wave)*sign*free;
             }
             // Let the sleeve cuffs and shorts hems trail their pinned seams.
             float cuff = surface == 3 ? Soft((1.35f-y)/.127f) : Soft((.865f-y)/.18f);
-            if (shape < 5) return new Vector3(.006f*sign,.003f*side*sign,0)*cuff;
-            if (shape == 5) return new Vector3(0,.004f,-.008f)*cuff;
+            float roll = MathF.Sin(101*y - 38*p.Z + 17*x);
+            if (shape < 5) return new Vector3(.007f*sign,.004f*side*sign,.003f*sign*roll)*cuff;
+            if (shape == 5) return new Vector3(.003f*side*roll,.004f,-.009f+.003f*roll)*cuff;
             return new Vector3(.004f*side*wave,.004f*wave,.006f*face*wave)*sign*cuff;
         }
     }

@@ -12,6 +12,7 @@ Shader "PlayerX/Athlete"
         _Blink ("Lid closure", Range(0,1)) = 0
         _HairColour ("Locks",Color) = (.12,.11,.09,1)
         _Expression ("Breath, focus, smile", Vector) = (0,0,0,0)
+        _HeadShade ("Head centre and radius", Vector) = (0,0,0,0)
         _Drape ("Cross, drag, ripple", Vector) = (0,0,0,0)
         _Jersey ("Jersey", Color) = (1,0.855,0.157,1)
         _Trim ("Trim", Color) = (0.078,0.098,0.137,1)
@@ -68,7 +69,7 @@ Shader "PlayerX/Athlete"
             #include "../Runtime/StadiumLight.cginc"
             #include "../Runtime/KitLight.cginc"
             sampler2D _Skin, _Hair, _Print, _Faces;
-            float4 _Features, _Finish;
+            float4 _Features, _Finish, _HeadShade;
             half _Blink;
             half4 _HairColour, _Expression, _Drape;
             fixed4 _Jersey, _Trim, _Boot;
@@ -145,6 +146,7 @@ Shader "PlayerX/Athlete"
                 hair.rgb *= _Finish.y;
                 float3 rgb = kitColour(slot, i.uv, i.surface.y, i.panel, i.normal, i.view,
                                        skin, hair, ink, shirt, trim, boot, _Keeper, _Drape.xyz, dye);
+                rgb *= selfShade(_WorldSpaceCameraPos.xyz-i.view,i.surface.y,slot,_HeadShade);
                 rgb = athleteLight(rgb,i.field,i.normal,i.view);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 rgb = GammaToLinearSpace(rgb);

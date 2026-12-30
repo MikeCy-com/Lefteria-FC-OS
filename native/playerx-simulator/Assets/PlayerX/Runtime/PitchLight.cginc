@@ -96,10 +96,25 @@ float3 ballColour(float3 panel, float3 radial, float3 eye, float3 objectPoint)
     float cut = smoothstep(.57,.59+width,panel.y)*(1.0-smoothstep(.81,.83+width,panel.y));
     float3 dark = lerp(ink,accent,cut*(.49+.51*detail));
     dark = lerp(dark,pearl,.9*rim);
+    // Tapered pinwheel graphics run across panels. Keep fine lacquer
+    // and binding fixed to the spinning cover in ball-local coordinates.
+    float brush = p.y + .56*p.z*p.x + .21*sin(4.0*p.x - .89*p.z);
+    float curve = abs(sin(4.77*brush + 1.64*p.z));
+    float pen = max(.004,fwidth(curve));
+    float wing = 1.0-smoothstep(.264,.264+pen,curve);
+    float linework = 1.0-smoothstep(.018,.018+pen,abs(curve-.364));
+    float slash = smoothstep(-.31,.27,sin(64.0*p.x-22.0*p.y+46.0*p.z));
+    float3 paint = lerp(float3(.035,.145,.427),accent,curve*2.2*(.68+.19*slash*detail));
+    white = lerp(white,paint,wing);
+    white = lerp(white,gold,linework*detail);
+    float border = 1.0-smoothstep(.012,.012+width,abs(panel.y-.882));
+    dark = lerp(dark,gold,border*detail);
     float3 pigment = lerp(white,dark,panel.x);
     float3 cell = p*249.0;
     float fine = 1.0-smoothstep(1.3,4.0,length(fwidth(cell)));
     float grain = (sin(cell.x)*sin(cell.y)+sin(cell.z)*cos(cell.y+cell.x))*.5*fine;
+    float pits = smoothstep(.13,.47,grain)*fine;
+    float bond = smoothstep(.87,.982,panel.y);
     float diffuse = saturate(dot(n,key));
     float spec = saturate(dot(n,normalize(key+eye)));
     float edge = 1.0-saturate(dot(n,eye));
@@ -107,7 +122,8 @@ float3 ballColour(float3 panel, float3 radial, float3 eye, float3 objectPoint)
     float3 grass = float3(.069,.127,.039) * saturate(-n.y);
     float3 lit = pigment*(sky + grass + float3(.658,.609,.514)*diffuse);
     lit += .155*pow(spec,29.0)+.193*pow(spec,109.0)+.095*edge*edge*edge;
-    return lit*(1.0+.103*grain-.71*seam);
+    lit += .09*detail*pow(spec,12.0)*(1.0-pits);
+    return lit*(1.0+.099*grain-.105*pits-.12*bond-.71*seam);
 }
 
 float3 venueColour(float3 world, float4 tint, float3 cameraPos, float3 centre, float3 objectPoint)

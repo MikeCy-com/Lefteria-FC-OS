@@ -19,9 +19,9 @@ namespace PlayerX.Practice
         }
 
         private static readonly Cut[] Cuts = {
-            new Cut(.76f,.047f,.016f,.003f,1.42f,0x30231f),
+            new Cut(1.05f,.058f,.012f,.004f,1.62f,0x261d1a),
             new Cut(.1f,.009f,.019f,.007f,1.76f,0x201a19),
-            new Cut(-.81f,.033f,.013f,.002f,1.46f,0x77543b),
+            new Cut(-1.16f,.046f,.011f,.003f,1.61f,0x63422c),
             new Cut(-.45f,.053f,.013f,.003f,1.49f,0x211916),
             new Cut(.08f,.013f,.008f,.0034f,1.41f,0x1d1716),
             new Cut(1.44f,.052f,.023f,.006f,1.55f,0x251d1c),
@@ -117,22 +117,31 @@ namespace PlayerX.Practice
                 // Finer secondary strands break up the silhouette. Compress
                 // the profile where the locks sweep into the temples.
                 float wisp = Random();
-                size *= wisp < .18f ? 1.08f : .91f;
+                // Lay neighbouring locks into the same sweep. Let only the
+                // thinnest flyaways lift out of the continuous outer contour.
+                float fly = wisp < .16f ? 1 : 0;
+                float arch = Math.Clamp((cut.Length-.014f)/.019f,0,1);
+                size *= .93f+.20f*fly;
+                float sweep = MathF.Sin(37*root.X + 26*root.Z);
+                float bend = arch*(.29f*sweep - .24f*ratio);
                 float width = (.0026f+.0021f*Random())*(wisp < .18f ? .46f : 1)*(1 - .44f*ratio)*(.16f + .84f*taper);
                 for (int step = 0; step < Rings; step++)
                 {
                     float t = step/(float)(Rings-1);
                     float wave = MathF.Sin(phase + 6.7f*t);
-                    float h = cut.Rise * MathF.Sin(t*2.91f) - .005f*(1-t);
-                    Vector3 middle = root + size * (tangent*(cut.Length*t) +
-                        normal*(h + cut.Curl*.48f*wave*t) + axis*(cut.Curl*wave*t));
-                    float r = width*(1 - .98f*t*t)*(.14f + .86f*MathF.Min(1,3.8f*t));
+                    float length = cut.Length*t;
+                    float h = cut.Rise * MathF.Sin(t*2.91f) - .004f*(1-t);
+                    // Follow the curvature of the scalp in the last third.
+                    h -= arch*(1-.41f*fly)*length*length*4.8f;
+                    Vector3 middle = root + size * (tangent*length +
+                        normal*(h + cut.Curl*.38f*wave*t) + axis*(cut.Curl*wave*t + bend*length*t));
+                    float r = width*(1 - .97f*t*t)*(.42f + .58f*MathF.Min(1,4*t));
                     for (int j = 0; j < Sides; j++)
                     {
                         float a = j*(2*MathF.PI/Sides) + .21f*wave;
                         float lateral = MathF.Sin(a), depth = MathF.Cos(a);
-                        Points[point] = middle + r*(axis*lateral + normal*(depth*.65f));
-                        Normals[point] = Vector3.Normalize(normal*(1+.37f*depth) + .81f*axis*lateral);
+                        Points[point] = middle + r*(axis*lateral + normal*(depth*(.53f-.2f*arch)));
+                        Normals[point] = Vector3.Normalize(normal*(1+.37f*depth) + .49f*axis*lateral);
                         Strand[point] = new Vector3(lateral*.5f+.5f,t,shade);
                         if (step > 0)
                         {

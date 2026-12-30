@@ -24,6 +24,7 @@ namespace PlayerX.Practice
             private static readonly int Blink = Shader.PropertyToID("_Blink");
             private static readonly int Expression = Shader.PropertyToID("_Expression");
             private static readonly int Drape = Shader.PropertyToID("_Drape");
+            private static readonly int HeadShade = Shader.PropertyToID("_HeadShade");
             private readonly MeshRenderer hair;
 
             public Athlete(Transform parent, FootballerData model, Shader shader, int slot, ViewAssets assets,
@@ -130,7 +131,11 @@ namespace PlayerX.Practice
                 {
                     Skin.sharedMesh = mesh;
                     Skin.bones = close ? Bones : distantBones;
-                    if (!close) Kit.SetVector(Drape,Vector4.zero);
+                    if (!close)
+                    {
+                        Kit.SetVector(Drape,Vector4.zero);
+                        Kit.SetVector(HeadShade,Vector4.zero);
+                    }
                     Skin.localBounds = new Bounds(Vector3.up * .94f, new Vector3(3.2f, 3.4f, 3.2f));
                 }
                 if (close)
@@ -154,6 +159,8 @@ namespace PlayerX.Practice
                                              * Quaternion.Euler(rotation.X, rotation.Y, 0);
                 }
                 if (!close) return;
+                Vector3 centre = Bones[1].TransformPoint(0,.102f,.035f);
+                Kit.SetVector(HeadShade,new Vector4(centre.x,centre.y,centre.z,.112f*scale));
                 for (int j = FingerRig.Start; j < Bones.Length; j++)
                 {
                     var a = FingerRig.Angles(j,detail);
@@ -263,17 +270,22 @@ namespace PlayerX.Practice
             if (close)
             {
                 var delta = new Vector3[vertices.Length];
+                var bends = new Vector3[vertices.Length];
                 for (int shape = 0; shape < AthleteDetail.Count; shape++)
                 {
                     for (int i = 0; i < vertices.Length; i++)
                     {
                         Vector3 p = vertices[i];
                         Vector3 n = normals[i];
-                        var d = AthleteDetail.Delta(shape,data.Surface[i],new System.Numerics.Vector3(p.x,p.y,p.z),
-                            new System.Numerics.Vector3(n.x,n.y,n.z),build);
+                        var bind = new System.Numerics.Vector3(p.x,p.y,p.z);
+                        var normal = new System.Numerics.Vector3(n.x,n.y,n.z);
+                        var d = AthleteDetail.Delta(shape,data.Surface[i],bind,normal,build);
                         delta[i] = new Vector3(d.X,d.Y,d.Z);
+                        if (shape >= AthleteDetail.HandStart) continue;
+                        var bend = d == default ? default : AthleteDetail.NormalDelta(shape,data.Surface[i],bind,normal);
+                        bends[i] = new Vector3(bend.X,bend.Y,bend.Z);
                     }
-                    mesh.AddBlendShapeFrame("PlayerX " + shape,100,delta,null,null);
+                    mesh.AddBlendShapeFrame("PlayerX " + shape,100,delta,shape < AthleteDetail.HandStart ? bends : null,null);
                 }
             }
             mesh.UploadMeshData(true);

@@ -103,7 +103,10 @@ namespace PlayerX.Practice
             {
                 float jaw = Band(y, 1.558f, .061f);
                 float cheek = Band(y, 1.615f, .046f);
-                float width = 1 + (build.Muscle - .975f) * jaw + (build.Chest - 1) * .66f * cheek;
+                // Taper into the chin, keeping the breadth at the jaw hinge.
+                float hinge = Smooth((x-.028f)/.042f);
+                float width = 1 + (build.Muscle - 1.078f + .043f*hinge)*jaw +
+                              (build.Chest - 1)*.52f*cheek;
                 float brow = .003f * Band(y, 1.656f, .015f) * Band(x, .031f, .033f);
                 float front = Smooth((p.Z - .086f) / .046f);
                 if (front > 0 && y > 1.518f && y < 1.67f && surface != 6)
@@ -136,7 +139,7 @@ namespace PlayerX.Practice
                     float crown = Smooth((y - 1.657f) / .085f);
                     float crest = Smooth((build.Chest - 1.03f) / .07f);
                     float wave = MathF.Sin(p.X * 157 + p.Z * 95) * MathF.Sin(p.Z * 188);
-                    p.Y += crown * (.003f + .017f * crest) * (1 + p.X * 4 + .21f * wave);
+                    p.Y += crown * (.004f + .010f * crest) * (1 + p.X * 4 + .21f * wave);
                     p.X *= 1 + .08f * crown;
                     p.Z += .007f * crown;
                 }
@@ -177,7 +180,7 @@ namespace PlayerX.Practice
                 // at the Achilles and retain the silhouette of the patella.
                 float calf = Band(y, .342f + (x - .101f) * .36f, .136f);
                 float quad = Band(y, .648f, .145f);
-                float muscle = .103f * calf + .085f * quad + .05f * Band(y, .507f, .049f);
+                float muscle = .057f * calf + .048f * quad + .023f * Band(y, .507f, .049f);
                 p.X += side * (x - .101f) * muscle;
                 p.Z += (p.Z + .024f) * muscle - .008f * calf + .006f * quad;
                 float outer = Smooth(.5f + (x-.101f)/.065f);
@@ -214,7 +217,7 @@ namespace PlayerX.Practice
                 float flexor = Band(y,1.176f,.073f)*front;
                 float triceps = Band(y,1.193f,.107f)*(1-front);
                 float radius = Band(y,1.027f,.134f);
-                float volume = .19f*flexor + .165f*triceps + .155f*radius;
+                float volume = .122f*flexor + .108f*triceps + .088f*radius;
                 p.X += side * (x - .216f - build.Shoulder) * volume;
                 float outside = Smooth(.5f + (x-.216f-build.Shoulder)/.061f);
                 p.X += side * (.005f*radius*outside - .003f*Band(y,.91f,.08f)*(1-outside));
@@ -244,7 +247,10 @@ namespace PlayerX.Practice
                 n.X += .17f * side * shoulder * n.Y;
                 float ribs = Band(y, 1.29f, .152f) * (1 - Smooth((x - .118f) / .057f));
                 float front = Smooth((p.Z - .041f) / .056f);
-                p.X *= 1 + .043f * ribs;
+                // Fill the narrow gap between the lower ribs and the waistband.
+                // Keep the side seams clear of the arms at full backswing.
+                float ease = Band(y,1.087f,.168f)*Smooth((x-.055f)/.09f);
+                p.X *= 1 + .027f * ribs + .069f * ease;
                 p.Z += front * (.01f * ribs * Band(x, .081f, .088f) - .009f * Band(y, 1.111f, .117f));
                 float deltoid = Band(x,.213f+build.Shoulder,.075f)*Band(y,1.353f,.108f);
                 float blade = Band(x,.105f,.080f)*Band(y,1.332f,.116f)*(1-front);
@@ -256,7 +262,7 @@ namespace PlayerX.Practice
                 float slope = Band(x,.161f,.100f)*Band(y,1.442f,.097f);
                 float taper = Band(y,1.153f,.16f)*Smooth((x-.075f)/.074f);
                 p.Y -= .009f*slope;
-                p.X -= side*(.008f*taper+.004f*deltoid);
+                p.X -= side*(.004f*taper+.005f*deltoid);
                 n.Y -= .11f*taper*(y-1.153f)/.16f;
                 Gather(ref p,ref n);
             }

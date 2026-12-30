@@ -339,9 +339,23 @@ namespace PlayerX.Practice
             float effort = drive * (lofted ? .81f : passing ? .51f : 1);
             float through = effort*Ease(Sat((age+.35f)/2.24f));
             float trail = effort*Ease(Sat((age-.45f)/2.45f));
-            float coil = 8*wind + 3*effort - 15*through;
-            float follow = 2*wind + (lofted ? -5 : 3)*effort + 5*through;
-            float counter = 3*wind + 6*effort - 4*through;
+            // The feet recover first. Carry the shoulder line over the supporting
+            // leg for another 200 ms, even once the kick sample has ended.
+            float Finish(Frame f)
+            {
+                if (!f.Flying || f.Controlled != slot || Takes?.For(f.Event) != null) return 0;
+                float power = f.Event == Moment.Shot ? 1 : f.Event == Moment.Cross ? .82f : .45f;
+                float elapsed = f.Tick - f.EventTick;
+                return power * Ease(Sat((elapsed-1)/3)) * Ease(Sat((10-elapsed)/5));
+            }
+            float carry = Mix(Finish(a),Finish(b),t);
+            // Leave the full-speed lab take untouched.
+            float driveRun = jog * (1-run)*(1-strike)*(1-stepOut)*(1-transfer)*(1-brakeLoad);
+            float pump = driveRun*MathF.Sin(phase-.36f);
+            float coil = 8*wind + 3*effort - 15*through - 14*carry - 4*pump;
+            float follow = 2*wind + (lofted ? -5 : 3)*effort + 5*through + 7*carry +
+                           (2+1.6f*MathF.Cos(2*phase-.48f))*driveRun;
+            float counter = 3*wind + 6*effort - 4*through - 6*carry + 2.8f*pump;
             // Keep the head above the ball through contact, then lift
             // the eyes along the exit while the trunk continues to turn.
             Local[14] = new Rotation(chest - .48f * lean + lower + follow, turn - pelvis + 6*leadTurn + coil,
@@ -596,6 +610,13 @@ namespace PlayerX.Practice
                 swivel += 5*wind + 9*effort - 11*trail;
                 abduction += MathF.Min(extension,MathF.Max(0,82-abduction));
                 flex += side < 0 ? 7*wind + 6*effort - 20*trail : -9*through;
+                // Drive the opposite elbow through the run. The trailing arm
+                // closes a fraction later as it comes back across the chest.
+                forward -= side*(11*carry + 5*pump);
+                flex -= (side < 0 ? 21 : 12)*carry;
+                flex = Adapt(flex,-73+side*9*pump,.46f*driveRun,34);
+                swivel -= 7*carry + 4*driveRun;
+                abduction += (side < 0 ? 4 : 9)*carry;
                 // During recovery a bent elbow can swing the palm through
                 // the shorts as the upper arm passes the hip. Leave room
                 // only on that part of the arc, with a soft shoulder limit.
