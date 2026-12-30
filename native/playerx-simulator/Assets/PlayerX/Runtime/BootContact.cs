@@ -69,7 +69,11 @@ namespace PlayerX.Practice
                 // Let an outward pass clear the forefoot before the
                 // heel rises. Trailing in depth avoids a lateral swap.
                 float sweepAcross = Smooth((across-.04f)/.21f)*(1-Smooth((across-.42f)/.46f))*action;
-                float behind = Smooth((z+.058f)/.18f);
+                // Once the cross clears the instep, let the supporting
+                // foot trail in depth before bringing it down.
+                bool supporting = side < 0;
+                float highBall = supporting ? Smooth((y-radius-.13f)/.10f) : 0;
+                float behind = Smooth((z+.058f+.11f*highBall)/.18f);
                 float lead = MathF.Max(forward,z+.232f);
                 float trail = MathF.Min(forward,z-.36f);
                 forward += (lead+(trail-lead)*behind-forward)*sweepAcross;
@@ -80,7 +84,9 @@ namespace PlayerX.Practice
                 lift += under*(MathF.Min(lift,MathF.Max(0,y-radius-.21f))-lift);
                 float stepOver = Smooth((across-.11f)/.18f)*(1-Smooth((across-.43f)/.28f));
                 stepOver *= Smooth((z+.30f)/.22f)*(1-Smooth((z-.26f)/.22f));
-                stepOver *= 1-Smooth((y-.295f)/.14f);
+                // The instep that delivered the ball follows through
+                // higher and later than the recovering plant.
+                stepOver *= 1-(supporting ? Smooth((y-.27f)/.12f) : Smooth((y-.295f)/.14f));
                 lift += stepOver*action*MathF.Max(0,above+.022f-lift);
                 lift = MathF.Max(lift,sole-.08f);
             }

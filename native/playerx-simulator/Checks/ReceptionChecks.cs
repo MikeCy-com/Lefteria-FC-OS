@@ -117,11 +117,14 @@ internal static partial class Program
             {
                 Run(game,1,new Controls(direction,next == Kick.None,action:tick == 0 ? next : Kick.None,
                                         cut:tick == 0 && cut,receiver:to));
-                for (int sub=1; sub<=12; sub++)
+                // A rising cross can clear a boot at two consecutive
+                // 240 Hz samples but clip the instep between them.
+                int parts = next == Kick.Cross && tick < 3 ? 60 : 12;
+                for (int sub=1; sub<=parts; sub++)
                 {
-                    float t = sub/12f;
+                    float t = sub/(float)parts;
                     other.Outfield(game.From,game.To,t,slot);
-                    Inspect(game.From,game.To,t,slot,tick == 0 && sub == 12 ? 1 : 0,false);
+                    Inspect(game.From,game.To,t,slot,tick == 0 && sub == parts ? 1 : 0,false);
                 }
             }
             if (!(nearest >= Pitch.Radius-.002f && floor >= -.001f &&
@@ -151,7 +154,7 @@ internal static partial class Program
                 if (x != 0 || y != 0) Exit(steps,lane,kick,number,Kick.None,0,new Point(x,y).Unit,false);
         }
         Check(standing == 102 && exits == 2210,
-              $"240 Hz first-touch exits, {standing} standing and {exits-standing} after a run, nearest {closest:F5} m");
+              $"240 Hz first-touch exits with 1200 Hz on rising crosses, {standing} standing and {exits-standing} after a run, nearest {closest:F5} m");
 
         // A ball-clearance check alone can miss an ankle jumping from
         // one valid side of the ball to the other. Resolve both sides
