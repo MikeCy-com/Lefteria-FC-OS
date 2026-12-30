@@ -84,7 +84,8 @@ final class MemberSession: ObservableObject {
     }
     enum AgendaLink { case today, pending, next }
     @Published private(set) var homeAgenda: HomeAgenda?
-    @Published private(set) var homeSelectionFailed = false
+    @Published private(set) var homeReadFailed = false
+    var homeSelectionFailed: Bool { homeReadFailed && familyChoice != nil }
     private(set) var eventAnchor: Int?
     @Published private(set) var dailySummary = ""
     @Published private(set) var homeUnread = 0
@@ -150,7 +151,7 @@ final class MemberSession: ObservableObject {
         homeUnread = 0
         dailySummary = ""
         homeAgenda = nil
-        homeSelectionFailed = false
+        homeReadFailed = false
         eventAnchor = nil
         report = nil
         postgame = nil
@@ -528,7 +529,7 @@ final class MemberSession: ObservableObject {
         badgeTask?.cancel()
         homeUnread = 0
         homeAgenda = nil
-        homeSelectionFailed = false
+        homeReadFailed = false
         dailySummary = "Έλεγχος προγράμματος…"
         let preference = role == "parent" ? familyChoice : nil
         let childID = preference?.id ?? ""
@@ -589,7 +590,7 @@ final class MemberSession: ObservableObject {
                 dailySummary = lines.joined(separator:"\n")
             } catch {
                 if current() && !Task.isCancelled {
-                    homeSelectionFailed = preference != nil
+                    homeReadFailed = true
                     dailySummary = "Δεν επιβεβαιώθηκε το πρόγραμμα. Δοκίμασε ξανά."
                 }
             }
@@ -890,8 +891,13 @@ final class MemberSession: ObservableObject {
         }
     }
 
+    func retryHomeAgenda() {
+        guard screen == .home, canNavigate, homeReadFailed else { return }
+        glance()
+    }
+
     func resetHomeChild() {
-        guard screen == .home, canNavigate, role == "parent", homeAgenda == nil else { return }
+        guard screen == .home, canNavigate, role == "parent", homeSelectionFailed else { return }
         familyChoice = nil
         glance()
     }

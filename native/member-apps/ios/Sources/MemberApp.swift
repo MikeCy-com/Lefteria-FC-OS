@@ -351,8 +351,11 @@ private struct MemberView: View {
                         if card.pending > 0 {
                             action("Χωρίς απάντηση · \(card.pending)",true) { model.openAgenda(.pending) }
                         }
-                    } else if model.homeSelectionFailed {
-                        action("Επιλογή από την αρχή",true) { model.resetHomeChild() }
+                    } else if model.homeReadFailed {
+                        action("Ανανέωση προγράμματος",true) { model.retryHomeAgenda() }
+                        if model.homeSelectionFailed {
+                            action("Επιλογή από την αρχή") { model.resetHomeChild() }
+                        } else { action("Πρόγραμμα ημέρας") { choose(.today) } }
                     } else { action("Πρόγραμμα ημέρας",true) { choose(.today) } }
                 }.task(id:model.homeAgenda?.expires) {
                     if let expires = model.homeAgenda?.expires { await model.expireAgenda(expires) }

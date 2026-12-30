@@ -1004,11 +1004,15 @@ public final class MemberActivity extends Activity {
                 };
                 chrome.root.postDelayed(expireAgenda,Math.max(1,expiry-System.currentTimeMillis()+1));
             } catch (RuntimeException invalid) {
-                summary.setText("Δεν επιβεβαιώθηκε το πρόγραμμα. Δοκίμασε ξανά.");
+                // Discard any partially rendered child controls. Only reset may change the choice.
+                slot.removeAllViews();
+                LinearLayout recovery=chrome.feature(slot,"Σήμερα",ClubAgenda.dateLabel(day.toString()));
+                label(recovery,"Δεν επιβεβαιώθηκε το πρόγραμμα. Δοκίμασε ξανά.",16,PAPER,false)
+                        .setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                action(recovery,"Ανανέωση προγράμματος",()->glance(slot),true);
                 if (expected!=null) {
-                    today.setVisibility(View.GONE);
-                    action(panel,"Επιλογή από την αρχή",()->{ familyChoice=null; glance(slot); },false);
-                }
+                    action(recovery,"Επιλογή από την αρχή",()->{ familyChoice=null; glance(slot); },false);
+                } else action(recovery,"Πρόγραμμα ημέρας",()->go(Route.TODAY),false);
             }
         };
         if (validated!=null) { render.accept(validated); return; }
