@@ -65,11 +65,16 @@ namespace PlayerX.Practice
             float grip = .27f + .55f*effort - .32f*feint - .23f*tackle - .17f*hit;
             float swing = .14f*effort*MathF.Sin(phase-.48f);
             float delayed = .11f*effort*MathF.Sin(phase-.88f);
-            Splay = keeper ? 0 : Sat(.23f + .65f*feint + .57f*tackle + .38f*hit - .19f*effort);
-            left = keeper ? 0 : Sat(grip + swing);
-            right = keeper ? 0 : Sat(grip - swing);
-            leftThumb = keeper ? 0 : Sat(.88f*grip + delayed);
-            rightThumb = keeper ? 0 : Sat(.88f*grip - delayed);
+            // Uncurl the outside hand at the plant. Keep the inside hand
+            // relaxed around the tucked elbow. Do not straighten every digit.
+            int turn = MatchMotion.BrakingWindow(a,b,slot,t,out _,out _,out float load);
+            float openLeft = turn > 0 ? load : 0;
+            float openRight = turn < 0 ? load : 0;
+            Splay = keeper ? 0 : Sat(.23f + .65f*feint + .57f*tackle + .38f*hit - .19f*effort + .41f*load);
+            left = keeper ? 0 : Sat(grip + swing - .29f*openLeft + .12f*openRight);
+            right = keeper ? 0 : Sat(grip - swing - .29f*openRight + .12f*openLeft);
+            leftThumb = keeper ? 0 : Sat(.88f*grip + delayed - .19f*openLeft);
+            rightThumb = keeper ? 0 : Sat(.88f*grip - delayed - .19f*openRight);
         }
 
         public float Weight(int i) => i switch

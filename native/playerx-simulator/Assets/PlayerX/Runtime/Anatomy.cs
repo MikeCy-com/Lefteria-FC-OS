@@ -181,6 +181,36 @@ namespace PlayerX.Practice
             n = Vector3.Normalize(n);
         }
 
+        // Both halves of the kit overlap at the waist. The source weights
+        // pull each half of the back of the shirt down a different thigh.
+        // Transfer this load to the pelvis on the same curve on both layers.
+        private static void FitWaist(FootballerData.Decoded data, int w, float y)
+        {
+            float support = Smooth((y-.813f)/.166f);
+            int pelvis = -1;
+            for (int k = w; k < w+4; k++)
+                if (data.Bones[k] == 0 && data.Weights[k] > 0) pelvis = k;
+            if (pelvis < 0) return;
+            for (int k = w; k < w+4; k++)
+            {
+                if (data.Bones[k] != 8 && data.Bones[k] != 11) continue;
+                byte shift = (byte)MathF.Round(support * data.Weights[k]);
+                data.Weights[k] -= shift;
+                data.Weights[pelvis] += shift;
+            }
+            SortWeights(data,w);
+        }
+
+        private static void SortWeights(FootballerData.Decoded data, int w)
+        {
+            for (int k = w+1; k < w+4; k++)
+            for (int m = k; m > w && data.Weights[m] > data.Weights[m-1]; m--)
+            {
+                (data.Weights[m],data.Weights[m-1]) = (data.Weights[m-1],data.Weights[m]);
+                (data.Bones[m],data.Bones[m-1]) = (data.Bones[m-1],data.Bones[m]);
+            }
+        }
+
         // The source has at most three active influences per vertex. Preserve
         // their exact integer sum and keep strongest-first for skinning LODs.
         public static void SplitSpine(FootballerData.Decoded data, int scale)
@@ -189,6 +219,8 @@ namespace PlayerX.Practice
             {
                 int w = 4 * i;
                 float y = data.Positions[3 * i + 1] / (float)scale;
+                if ((data.Surface[i] == 2 || data.Surface[i] == 4) && y > .813f && y < 1.12f)
+                    FitWaist(data,w,y);
                 float blend = Smooth((y - 1.03f) / .24f);
                 if (blend <= 0) continue;
                 for (int j = w; j < w + 4; j++)
@@ -202,15 +234,69 @@ namespace PlayerX.Practice
                         data.Weights[j] -= amount;
                         data.Bones[w + 3] = Spine;
                         data.Weights[w + 3] = amount;
-                        for (int k = w + 1; k < w + 4; k++)
-                        for (int m = k; m > w && data.Weights[m] > data.Weights[m - 1]; m--)
-                        {
-                            (data.Weights[m], data.Weights[m - 1]) = (data.Weights[m - 1], data.Weights[m]);
-                            (data.Bones[m], data.Bones[m - 1]) = (data.Bones[m - 1], data.Bones[m]);
-                        }
+                        SortWeights(data,w);
                     }
                     break;
                 }
+            }
+        }
+
+        // Rest-space silhouette shared by both meshes. Keep the studs, boot
+        // upper, lace geometry and ankle opening exactly on the contact rig.
+        private static void Contour(int surface, Build build, ref Vector3 p, ref Vector3 n)
+        {
+            float y = p.Y, x = MathF.Abs(p.X), side = Math.Sign(p.X);
+            if ((surface == 5 || surface == 0 || surface == 4) && y > .14f && y < .78f)
+            {
+                float lateral = x - .101f;
+                float front = Smooth((p.Z+.048f)/.088f);
+                float outside = Smooth(.5f+lateral/.09f);
+                // The two heads of the calf meet a narrow Achilles. Let the
+                // medial head settle lower and keep the shin ridge off-centre.
+                float achilles = Band(y,.197f,.057f)*(1-front);
+                float belly = Band(y,.329f+.039f*outside,.115f)*(1-front);
+                float tendon = Band(y,.449f,.05f)*Band(lateral,0,.033f)*front;
+                float patella = Band(y,.497f,.041f)*Band(lateral,0,.036f)*front;
+                float hollow = Band(y,.481f,.042f)*(1-front);
+                float thigh = Band(y,.639f,.138f);
+                float shape = Math.Clamp((build.Muscle-1)/.12f,0,1);
+                float width = -.15f*achilles + (.055f+.046f*shape)*belly
+                              - .064f*Band(y,.466f,.047f) + .046f*thigh;
+                p.X += side*lateral*width;
+                p.Z += .005f*achilles - .007f*belly + .003f*tendon + .005f*patella
+                     + .009f*hollow + .006f*thigh*(front-.54f);
+                n.X /= 1+width;
+                n.Y += .18f*patella*(y-.497f)/.041f + .18f*belly*(y-.329f-.039f*outside)/.115f
+                     - .23f*hollow*(y-.481f)/.042f;
+            }
+            else if (surface == 2 || surface == 3 || surface == 4)
+            {
+                // A loose jersey bridges the centre of the back. Ease it
+                // outward over the shoulder blades and in below the ribs.
+                float back = Smooth((.007f-p.Z)/.079f);
+                float hem = Band(y,.927f,.142f)*back;
+                float bridge = hem*Band(x,0,.079f);
+                float flank = Band(y,1.235f,.176f)*Band(x,.136f,.088f);
+                float waist = Band(y,1.099f,.129f);
+                float cap = Band(y,1.376f,.126f)*Band(x,.225f+build.Shoulder,.088f);
+                float chest = Band(y,1.325f,.097f)*Band(x,.081f,.097f);
+                p.X += side*(.011f*flank + .006f*cap) - p.X*.033f*waist;
+                p.Z += (1-2*back)*(.007f*flank + .007f*chest + .005f*cap)
+                     - .005f*waist - (surface == 2 ? .024f : .012f)*bridge;
+                // Relax the deep crease normals where the cloth spans it.
+                n.X = n.X*(1-.9f*bridge) + side*(.08f*flank+.07f*cap);
+                n.Z -= .29f*bridge;
+                n.Y += .12f*chest*(y-1.325f)/.097f + .1f*cap*(y-1.376f)/.126f;
+            }
+            else if (surface == 0 && y > .84f && y < 1.237f)
+            {
+                float elbow = Band(y,1.094f,.046f);
+                float forearm = Band(y,1.003f,.099f);
+                float front = Smooth((p.Z+.022f)/.051f);
+                float axis = x-.216f-build.Shoulder;
+                p.X += side*axis*(.064f*forearm-.049f*elbow);
+                p.Z += .004f*forearm*(2*front-1) - .006f*elbow;
+                n.Y += .14f*forearm*(y-1.003f)/.099f;
             }
         }
 
@@ -244,6 +330,7 @@ namespace PlayerX.Practice
             position = new Vector3(x + dx, y, z + dz);
             normal = new Vector3(data.Normals[v] / (1 + width + arms + legs), data.Normals[v + 1],
                                  data.Normals[v + 2] / (1 + depth));
+            Contour(data.Surface[i],build,ref position,ref normal);
             normal = normal.LengthSquared() > 0 ? Vector3.Normalize(normal) : Vector3.UnitY;
         }
     }

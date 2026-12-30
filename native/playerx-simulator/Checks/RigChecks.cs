@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text.Json;
 using PlayerX.Practice;
 using PlayerX.Simulation;
@@ -13,12 +14,98 @@ internal static partial class Program
         return JsonSerializer.Deserialize<FootballerData>(json, new JsonSerializerOptions { IncludeFields = true });
     }
 
+    // Validate the actual two meshes. The export reuses material IDs on
+    // disconnected parts and both resolutions must meet the same contract.
+    static void CheckKitFit(FootballerData model)
+    {
+        var mesh = new FootballerData.Decoded(model);
+        Anatomy.SplitSpine(mesh,model.positionScale);
+        int[] pieces = new int[10];
+        int hem = 0, maxLeg = 0;
+        bool rigid = true, fit = true;
+        for (int i=0; i<mesh.Surface.Length; i++)
+        {
+            int w = 4*i, v = 3*i, surface = mesh.Surface[i];
+            float y = mesh.Positions[v+1]/(float)model.positionScale;
+            if ((surface == 2 || surface == 4) && y >= .919f && y <= .975f)
+            {
+                int leg = 0;
+                for (int k=w; k<w+4; k++)
+                    if (mesh.Bones[k] == 8 || mesh.Bones[k] == 11) leg += mesh.Weights[k];
+                maxLeg = Math.Max(maxLeg,leg);
+                fit &= mesh.Bones[w] == 0;
+                hem++;
+            }
+            bool ankle = (mesh.Bones[w] == 10 || mesh.Bones[w] == 13) && mesh.Weights[w] == 255;
+            bool shoe = surface == 7 || ((surface == 4 || surface == 8) && y < .14f);
+            if (shoe != ankle) throw new Exception("Boot material crosses a moving seam");
+            if (!shoe) continue;
+            pieces[surface]++;
+            var original = new Vector3(mesh.Positions[v],mesh.Positions[v+1],mesh.Positions[v+2])/model.positionScale;
+            for (int j=0; j<Build.Count; j++)
+            {
+                var build = Build.At(j);
+                Anatomy.Shape(mesh,model.positionScale,i,build,out var p,out var n);
+                rigid &= p == original;
+                Anatomy.Refine(surface,build,ref p,ref n);
+                rigid &= p == original;
+            }
+        }
+        Check(hem>0 && fit && maxLeg<64,
+              $"{model.triangleCount} triangles, {hem} waist points share pelvis support, max thigh weight {maxLeg}/255");
+        Check(rigid && pieces[4]>0 && pieces[7]>0 && pieces[8]>0,
+              $"all builds preserve {pieces[4]} plate and stud, {pieces[7]} upper and {pieces[8]} lace vertices");
+    }
+
+    static void CheckTurnBalance()
+    {
+        foreach (int side in new[] {-1,1})
+        {
+            var game = new Session();
+            Run(game,12,new Controls(new Point(1,0),true));
+            var pose = new PlayerPose();
+            var prior = new PlayerPose.Rotation[8];
+            bool tracked = false, stable = true, balanced = false;
+            float peak = 0;
+            for (int tick=1; tick<=19; tick++)
+            {
+                Run(game,1,new Controls(new Point(-1,.55f*side),true));
+                for (int step=0; step<=12; step++)
+                {
+                    float t = step/12f;
+                    pose.Outfield(game.From,game.To,t,0);
+                    for (int j=2; j<=7; j++)
+                    {
+                        var r = pose.Local[j];
+                        float delta = Math.Max(Math.Abs(r.X-prior[j].X),
+                            Math.Max(Math.Abs(r.Y-prior[j].Y),Math.Abs(r.Z-prior[j].Z)));
+                        if (tracked) peak = Math.Max(peak,delta);
+                        if (step==0 && tracked) stable &= delta < .002f;
+                        stable &= Math.Abs(r.Y)<38 && Math.Abs(r.Z)<81;
+                        prior[j] = r;
+                    }
+                    tracked = true;
+                }
+                if (game.To.Pivot.Tick != game.To.Pivot.PlantTick) continue;
+                int outer = side>0 ? 2 : 5, inner = 7-outer;
+                var hands = new AthleteDetail(game.From,game.To,1,0);
+                int open = side>0 ? 8 : 9;
+                balanced = Math.Abs(pose.Local[outer].Z) > Math.Abs(pose.Local[inner].Z)+8 &&
+                           pose.Local[outer+1].X > pose.Local[inner+1].X &&
+                           hands.Weight(open)+.12f < hands.Weight(17-open);
+            }
+            Check(stable && balanced && peak<8,
+                  $"braking {side}, outside arm and hand open, continuous at ticks, largest 240 Hz arm step {peak:F3} degrees");
+        }
+    }
+
     static void VerifyRig()
     {
         var near = ReadMesh("player-mesh");
         var far = ReadMesh("player-mesh-low");
         foreach (var data in new[] { near, far })
         {
+            CheckKitFit(data);
             var model = new FootballerData.Decoded(data);
             Check(model.Triangles.Length == data.triangleCount * 3 && model.Surface.Distinct().Count() == 10,
                   "weighted kit, face and boots on " + data.triangleCount + " triangles");
@@ -32,6 +119,7 @@ internal static partial class Program
         catch (InvalidDataException) { rejected = true; }
         Check(rejected, "reject a cyclic skeleton");
 
+        CheckTurnBalance();
         var session = new Session();
         var pose = new PlayerPose();
         bool finite = true;

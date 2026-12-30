@@ -176,19 +176,27 @@ namespace PlayerX.Practice
         // plays for eleven ticks regardless of the initial running speed.
         internal static Layer Braking(Frame a, Frame b, int slot, float t, out float load)
         {
-            load = 0;
+            int side = BrakingWindow(a,b,slot,t,out float phase,out float weight,out load);
+            if (side == 0) return default;
+            return new Layer(side < 0 ? Move.PivotLeft : Move.PivotRight,
+                             Read(side < 0 ? PivotLeft : PivotRight,phase),weight);
+        }
+
+        // Fingers and shoulders follow one plant clock, including cancellation.
+        internal static int BrakingWindow(Frame a, Frame b, int slot, float t,
+                                          out float phase, out float weight, out float load)
+        {
+            phase = weight = load = 0;
             var turn = b.Pivot.Side != 0 ? b.Pivot : a.Pivot;
             if (turn.Side == 0 || turn.Slot != slot) return default;
             bool cancelled = b.Pivot.Side == 0;
             float age = cancelled ? a.Pivot.Tick : Mix(a.Pivot.Tick,b.Pivot.Tick,t);
-            float phase = age < turn.PlantTick ? .5f*age/turn.PlantTick :
+            phase = age < turn.PlantTick ? .5f*age/turn.PlantTick :
                           .5f+.5f*(age-turn.PlantTick)/BrakingTurn.Recovery;
-            float weight = Ease(phase*3)*Ease((1-phase)*3)*(cancelled ? 1-Ease(t) : 1);
+            weight = Ease(phase*3)*Ease((1-phase)*3)*(cancelled ? 1-Ease(t) : 1);
             if (weight <= 0) return default;
             load = weight*Ease(1-MathF.Abs(phase-.5f)*2);
-            bool left = turn.Side < 0;
-            return new Layer(left ? Move.PivotLeft : Move.PivotRight,
-                             Read(left ? PivotLeft : PivotRight,phase),weight);
+            return turn.Side;
         }
 
         internal static Layer FirstTouch(Reception take, float seconds, float weight)

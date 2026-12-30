@@ -319,11 +319,25 @@ namespace PlayerX.Practice
             float chest = Adapt(lean,release.Target.Lean,.61f*release.Weight,17);
             turn = Adapt(turn,release.Target.Twist,.67f*release.Weight,34) + 10*pressure;
             float tilt = Adapt(roll,release.Target.Roll,.56f*release.Weight,18);
-            Local[14] = new Rotation(chest - .48f * lean, turn - pelvis, tilt - .34f * roll + 6*pressure);
-            float glance = (1 - Sat((ball.Length - .55f) / 2.1f)) * (4 + 3 * motion) + 10 * receive;
+            // The outside shoulder checks the turn as the support leg loads.
+            // Rotate the ribs above the hip sockets. Keep the gaze steadier
+            // than the chest and leave the support solve untouched.
             float leadTurn = (pivotCue.Action == MatchMotion.Move.PivotLeft ? -1 : 1)*brakeLoad;
-            Local[1] = new Rotation(-lean * .79f + glance - .45f * breath,
-                -turn * .78f + 13 * bend + 36 * attention + 17 * leadTurn, -.73f * roll);
+            float lower = 4.5f*brakeLoad;
+            float bank = -4*leadTurn;
+            Local[14] = new Rotation(chest - .48f * lean + lower, turn - pelvis + 6*leadTurn,
+                                     tilt - .34f * roll + 6*pressure + bank);
+            float glance = (1 - Sat((ball.Length - .55f) / 2.1f)) * (4 + 3 * motion) + 10 * receive;
+            Local[1] = new Rotation(-lean * .79f + glance - .45f * breath - .82f*lower,
+                -turn * .78f + 13 * bend + 36 * attention + 11 * leadTurn, -.73f * roll - .8f*bank);
+
+            // Match spreads are signed in the hip frame. Their sum is the
+            // difference in outward reach. Blend continuous signals, never
+            // switch sides when the dominant action label changes.
+            float opposition = Mix((measured.Right.Spread + measured.Left.Spread)*influence,
+                release.Target.Right.Spread + release.Target.Left.Spread, release.Weight);
+            float reachBias = Math.Clamp(opposition/48f,-1,1);
+            float active = Mix(influence,1,release.Weight);
 
             for (int side = -1; side <= 1; side += 2)
             {
@@ -542,10 +556,25 @@ namespace PlayerX.Practice
                 forward = Adapt(forward,strikingArm.Arm,.66f*release.Weight,46) - 8*shield;
                 spread = Adapt(spread,strikingArm.Spread,.70f*release.Weight,48) + side*24*shield;
                 elbow -= 12*shield;
-                Local[arm] = new Rotation(forward, -side * 8, side * (7 + 4 * sprint + balance) + .7f * spread);
-                Local[arm + 1] = new Rotation(elbow - 12 * brace);
-                Local[arm + 2] = new Rotation(7 - 12 * jog + .10f * forward,
-                    side * (9 + 12 * jog), side * (4 * stepOut - 7 * strike));
+                // Let the braking arm open, then tuck the recovering arm.
+                // Elbow and wrist responses are procedural. The broadcast
+                // samples resolve the upper arm only. Zero weight preserves
+                // the base swing including independent imported deliveries.
+                float armReach = Sat(side*(.72f*reachBias-leadTurn));
+                float tuck = Sat(-side*(.64f*reachBias-.8f*leadTurn));
+                float sweep = Math.Clamp(-forward/42f,-1,1)*active;
+                float swivel = 16*armReach - 9*tuck - 5*sweep;
+                float opening = 14*armReach - 4*tuck;
+                float abduction = 7 + 4 * sprint + balance + side*.7f * spread;
+                abduction = Mix(abduction,Math.Clamp(abduction+opening,8,79),active);
+                float flex = elbow - 12 * brace;
+                flex = Adapt(flex,-24,.64f*armReach,42);
+                flex = Adapt(flex,-83,.51f*tuck,38);
+                Local[arm] = new Rotation(forward, side*(swivel-8), side*abduction);
+                Local[arm + 1] = new Rotation(flex,side*(7*armReach - 6*tuck),side*3*armReach);
+                Local[arm + 2] = new Rotation(7 - 12 * jog + .10f * forward + 6*tuck - 5*armReach,
+                    side * (9 + 12 * jog + 9*armReach - 4*sweep),
+                    side * (4 * stepOut - 7 * strike + 8*armReach - 5*tuck));
             }
         }
     }

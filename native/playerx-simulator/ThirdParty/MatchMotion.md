@@ -51,6 +51,11 @@ The public YouTube player exposed stills in its timeline and precise seeking str
 | [Manchester City technique session](https://www.youtube.com/watch?v=YxKV6Y7tcBA&t=161s), 2:41 and 3:11 | Ball beside the leading boot in an approach, then a different wide view of the penalty area. Inspect arm balance and ball visibility in both camera scales. |
 | [FC Barcelona training](https://www.youtube.com/watch?v=jzceJPtlDb8&t=74s), 1:14 | Forward inclination with the ball raised by the lower leg. Check head, chest and lower limb separately. |
 | [Liverpool FC training](https://www.youtube.com/watch?v=v36snA3Dsg8&t=160s), 2:40 and 5:07 | Rear and side goal views. The net obscures the exact hands. Use the fixed front view in F8 to inspect the gloves. |
+| [Manchester City match compilation](https://www.youtube.com/watch?v=dh4YbV8vVSM&t=4136s), 21:25 and 1:08:56 | Compare the upright rear walking silhouette with the lower stance near the box. In the latter preview the ball carrier leans over the ball with one arm back and the other bent forward. Check for independent elbows and no waistband split from behind. |
+
+A supplementary [BR Futsal slow-motion demonstration](https://www.youtube.com/watch?v=sj8uzGCAJU4&t=358s) shows the forward heel, the flat support and the raised trailing heel around 5:58–6:03 and 6:34 in the preview strip. Use this only to check separation of the upper and outsole through changing pitch. Indoor shoes do not establish outdoor stud dimensions.
+
+For the compiled samples, take the median of the absolute sum of left and right signed arm spreads in each window. The left and right braking windows give 8° and 6°, the low pass 8.5° and the lofted pass 35.5°. These describe individual sequences. PlayerX uses the signed difference in outward reach per sample and the recorded braking phase to vary shoulder rotation, elbow flexion and wrist angle. Finger opening follows the same phase. These responses are authored, with no measured wrist or finger tracks.
 
 ## Reduction and playback
 
