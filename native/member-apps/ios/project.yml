@@ -72,6 +72,8 @@ targets:
       - path: Sources
       - path: ../../../frontend/static/os/crest-512.png
         buildPhase: resources
+      - path: ../playerx-art/res/drawable-nodpi
+        buildPhase: resources
       - path: PlayerX.xcassets
         buildPhase: resources
       - path: PlayerX

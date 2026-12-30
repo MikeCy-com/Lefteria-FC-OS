@@ -79,7 +79,7 @@ public final class MemberActivity extends Activity {
     private long consentAt;
     private final Learning learning = new Learning(this);
     private final ClientActions client = new ClientActions(this);
-    private int dp(int px) { return Math.round(px * getResources().getDisplayMetrics().density); }
+    int dp(int px) { return Math.round(px * getResources().getDisplayMetrics().density); }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -220,12 +220,12 @@ public final class MemberActivity extends Activity {
             }));
     }
     // Dialogs own a separate window. Clear it before hiding or replacing the private page.
-    private void dismissClubDialog() {
+    void dismissClubDialog() {
         AlertDialog current = clubDialog;
         clubDialog = null;
         if (current != null) current.dismiss();
     }
-    private void showClubDialog(AlertDialog.Builder builder) {
+    void showClubDialog(AlertDialog.Builder builder) {
         if (!foreground || busy || recheck || bearer == null || isFinishing() || isDestroyed()) return;
         dismissClubDialog();
         AlertDialog dialog = builder.create();
@@ -237,6 +237,13 @@ public final class MemberActivity extends Activity {
         });
         clubDialog = dialog;
         dialog.show();
+    }
+    boolean dialogOpen() { return clubDialog!=null; }
+    void schoolDialog(AlertDialog.Builder builder) {
+        if (!SCHOOL) return;
+        showClubDialog(builder);
+        if (clubDialog!=null && clubDialog.getWindow()!=null)
+            clubDialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
     }
     private boolean onHome;
     void page(String title) { page(title,true); }
@@ -309,7 +316,7 @@ public final class MemberActivity extends Activity {
         message.setVisibility(value.isEmpty() ? View.GONE : View.VISIBLE);
         if (!value.isEmpty() && !(noticeList!=null && busy)) scroll.smoothScrollTo(0,0);
     }
-    private TextView label(String value, int size, int color, boolean bold) {
+    TextView label(String value, int size, int color, boolean bold) {
         return label(stack,value,size,color,bold);
     }
     TextView label(LinearLayout parent,String value,int size,int color,boolean bold) {
@@ -809,7 +816,7 @@ public final class MemberActivity extends Activity {
         showClubDialog(new AlertDialog.Builder(this).setView(menu));
     }
     // Unlike reselecting a tab, a task applies its own filter even in the current section.
-    private void openTask(MemberNavigation.Quick task) {
+    void openTask(MemberNavigation.Quick task) {
         if (!canNavigate() || !navigation().shortcuts.contains(task)) return;
         switch (task) {
             case PENDING -> calendar(ClubAgenda.current(Clock.systemUTC()),calendarChild(),0,Filter.PENDING);
@@ -839,8 +846,9 @@ public final class MemberActivity extends Activity {
         }
         safe(()->{
             // The server decides again when a subscriber enters a learning area from another tab.
-            if (SCHOOL && "fan".equals(role) && !onHome &&
-                    (destination==Route.JOURNEY || destination==Route.PRACTICE || destination==Route.LESSON || destination==Route.UPDATES)) {
+            if (SCHOOL && "fan".equals(role) &&
+                    (destination==Route.JOURNEY || destination==Route.PRACTICE || destination==Route.LESSON || destination==Route.UPDATES ||
+                     destination==Route.PROGRESS || destination==Route.AWARDS)) {
                 loadSubscription(destination);
                 return;
             }
@@ -860,6 +868,12 @@ public final class MemberActivity extends Activity {
             }
             case PARENTS, LESSON -> learning.article(ClassroomOwner.ACADEMY);
             case PLAYER_X -> open(Handoff.START,true);
+            case AWARDS, PROGRESS -> {
+                if (practiceAllowed() && getApplication() instanceof Learning.ReadingHost school) {
+                    section("",destination);
+                    school.display(this,stack,destination,name);
+                }
+            }
             case JOURNEY -> learning.journey();
             case PRACTICE -> practice(PracticeTarget.POSITIONS);
             case CLASSES -> learning.classes();
@@ -902,7 +916,7 @@ public final class MemberActivity extends Activity {
             loadSubscription(null);
             return;
         }
-        section(SCHOOL ? "Η σχολή μου" : name.isEmpty() ? "Αρχική" : name,Route.HOME);
+        section(SCHOOL ? "" : name.isEmpty() ? "Αρχική" : name,Route.HOME);
         if (SCHOOL) {
             schoolHome();
             return;
@@ -921,41 +935,76 @@ public final class MemberActivity extends Activity {
     void continueLearning(Route destination,PracticeTarget target) {
         if (destination==null || !foreground || !onHome || !(subscriptionActive || destination==Route.UPDATES)) return;
         if (destination==Route.PRACTICE) practice(target);
-        else go(destination);
+        else if (canNavigate() && navigation().menu.contains(destination)) openSection(destination);
     }
     private void practice(PracticeTarget target) {
         if (!canNavigate() || !practiceAllowed() || !(getApplication() instanceof Learning.ReadingHost school)) return;
         school.practice(this,target);
     }
-    private void resumePractice(Practice expected,PracticeTarget target) {
+    void resumePractice(Practice expected,PracticeTarget target) {
         if (!onHome || !canNavigate() || !expected.equals(lastPractice())) return;
         if ("fan".equals(role)) loadSubscription(Route.PRACTICE,target);
         else practice(target);
     }
     void schoolHome() {
-        Practice previous=lastPractice();
-        if (previous==null) {
-            LinearLayout panel=feature("fan".equals(role) ? "PlayerX" : "Δωρεάν πρόσβαση παίκτη",
-                    "Η διαδρομή μου");
-            action(panel,"Άνοιγμα διαδρομής",()->go(Route.JOURNEY),true);
-        } else {
-            LinearLayout panel=feature("Συνέχισε την εξάσκηση",previous.label());
-            action(panel,"Προτεινόμενη φάση",()->resumePractice(previous,PracticeTarget.NEXT),true);
-            action(panel,previous.listTitle(previous.position()),()->resumePractice(previous,PracticeTarget.TRACK),false);
-            shortcut(Route.JOURNEY);
-        }
-        if (!practiceAllowed()) return;
-        title("Εξάσκηση ανά θέση").setAccessibilityHeading(true);
-        List<Button> positions=new ArrayList<>();
-        for (MemberNavigation.Quick task:navigation().shortcuts) {
-            if (task.target!=null) positions.add(chrome.position(task,()->{
-                if (onHome && canNavigate()) safe(()->openTask(task));
-            }));
-        }
-        chrome.tiles(stack,positions.toArray(new Button[0]));
-        title("Μαθήματα");
-        chrome.tiles(stack,task(Route.PRACTICE,"Όλες οι φάσεις"),
-                "fan".equals(role) ? task(Route.LESSON,"Επόμενο μάθημα") : task(Route.CLASSES,"Οι τάξεις μου"));
+        if (practiceAllowed() && getApplication() instanceof Learning.ReadingHost school)
+            school.display(this,stack,Route.HOME,name);
+    }
+    void schoolLink(Route route) {
+        if (!practiceAllowed() || !navigation().menu.contains(route) || !foreground || busy || quiz ||
+                consent!=null || deferredLink!=null || choice!=null || dismissSchoolReview!=null) return;
+        if ("fan".equals(role) && route!=Route.HOME) loadSubscription(route);
+        else openSection(route);
+    }
+    void schoolCompleted(String title,String detail,boolean personal) {
+        if (foreground && !busy && practiceAllowed() && getApplication() instanceof Learning.ReadingHost school)
+            school.completed(this,title,detail,personal);
+    }
+    enum SchoolRead { LESSON, MEDALS, CELEBRATIONS, PASSING, PRACTICE }
+    // Nonblocking, read-only slots share the same cancellation and screen lifetime as the club previews.
+    void schoolRead(boolean second,SchoolRead kind,Consumer<JSONObject> display) {
+        if (!practiceAllowed() || isDestroyed() || isFinishing()) return;
+        TextView origin=message;
+        String token=bearer,actor=identity,owner=role;
+        int sent=revision;
+        Future<?> old=second ? badgeWork : summaryWork;
+        if (old!=null) old.cancel(true);
+        Future<?> next=summaryWorker.submit(()->{
+            JSONObject response=null;
+            int status=0;
+            try {
+                String medals=HUB+"training-achievements";
+                response=switch (kind) {
+                    case LESSON -> {
+                        JSONObject enrollment=MemberApi.send("GET",HUB+"training-enrollment",null,token);
+                        yield "enrolled".equals(value(enrollment,"status")) && !Thread.currentThread().isInterrupted()
+                                ? MemberApi.schoolPreview(token) : enrollment;
+                    }
+                    case MEDALS -> MemberApi.send("GET",medals,null,token);
+                    case CELEBRATIONS -> MemberApi.send("GET",medals+"/celebrations",null,token);
+                    case PASSING -> MemberApi.send("GET",HUB+"football-iq/passing/history",null,token);
+                    case PRACTICE -> MemberApi.send("GET",PX+"reading/guided",null,token);
+                };
+            } catch (Failure e) { status=e.status; }
+            catch (Exception unavailable) { /* An optional panel never fabricates a score. */ }
+            JSONObject result=response;
+            int error=status;
+            runOnUiThread(()->{
+                if (message!=origin || revision!=sent || !token.equals(bearer) || !actor.equals(identity) ||
+                        !owner.equals(role) || !practiceAllowed() || isDestroyed() || isFinishing() ||
+                        deferredLink!=null || consent!=null) return;
+                if (error==401) { clear(); hint("Η σύνδεση έληξε."); return; }
+                if (error==403 || error==409) {
+                    forgetChoices(); subscriptionActive=false;
+                    page("Έλεγχος πρόσβασης",false);
+                    button("Επανέλεγχος λογαριασμού",this::refresh);
+                    button("Αποσύνδεση",this::logout);
+                    return;
+                }
+                display.accept(result);
+            });
+        });
+        if (second) badgeWork=next; else summaryWork=next;
     }
     private Runnable classAction(Runnable run) {
         return () -> { if (section==Route.CLASSES && canNavigate()) safe(run); };

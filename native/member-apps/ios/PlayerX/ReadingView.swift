@@ -55,7 +55,12 @@ struct ReadingView: View {
             ForEach(guide.tracks,id:\.position) { track in
                 if let first = track.recommendation {
                     panel {
-                        Text(track.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        HStack(spacing:12) {
+                            Image("px_"+track.position+".jpg").resizable().scaledToFill()
+                                .frame(width:72,height:66,alignment:.top).clipShape(RoundedRectangle(cornerRadius:12))
+                                .accessibilityHidden(true)
+                            Text(track.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        }
                         Text(first.tip.priority.label).font(.subheadline.bold()).foregroundStyle(green)
                         Text(first.lesson.title)
                         ViewThatFits(in:.horizontal) {

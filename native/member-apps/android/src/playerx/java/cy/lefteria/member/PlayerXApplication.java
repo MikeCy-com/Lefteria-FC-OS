@@ -17,6 +17,14 @@ public final class PlayerXApplication extends Application
         new Reading(ui).open(target);
     }
 
+    @Override public void display(MemberActivity ui,android.widget.LinearLayout content,MemberNavigation.Route route,String name) {
+        new SchoolPanel(ui).display(content,route,name);
+    }
+
+    @Override public void completed(MemberActivity ui,String title,String detail,boolean personal) {
+        new SchoolPanel(ui).completed(title,detail,personal);
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         listening = true;

@@ -126,6 +126,15 @@ private struct MemberView: View {
                          if !message.isEmpty { reader.scrollTo("header",anchor:.top) }
                      }
                 }
+                #if PLAYER_X
+                .allowsHitTesting(model.schoolPopup == nil)
+                .accessibilityHidden(model.schoolPopup != nil)
+                #endif
+                #if PLAYER_X
+                if let popup = model.schoolPopup {
+                    SchoolCelebration(model:model,popup:popup).id(popup.id)
+                }
+                #endif
             }
         }
         #if PLAYER_X
@@ -243,6 +252,25 @@ private struct MemberView: View {
         case .subscription: subscription
         case .schoolNotices: schoolNotices
         #if PLAYER_X
+        case .awards,.progress: SchoolPanel(model:model)
+        case .checkingUnit:
+            if !model.busy {
+                action("Έλεγχος κατάστασης",true) { model.journey() }
+                otherCourse
+            }
+        case .learned,.checkingLesson:
+            if let owner = model.classroomOwner, !model.busy {
+                heading(owner.label)
+                if model.screen == .learned {
+                    Text("✓  Ολοκλήρωσες το μάθημα").foregroundStyle(accent)
+                    note(page["title"])
+                    action("Επόμενο μάθημα",true) { model.classContinuation(owner) }
+                    if !model.external {
+                        action("Εβδομαδιαίο κουίζ") { model.classContinuation(owner,weeklyQuiz:true) }
+                    }
+                } else { action("Έλεγχος κατάστασης",true) { model.classContinuation(owner) } }
+                action("Η διαδρομή μου") { model.schoolLink(.journey) }
+            }
         case .reading(let step): ReadingView(model:model,step:step)
         #endif
         case .lesson,.classroom,.weekly: classroom
@@ -455,7 +483,6 @@ private struct MemberView: View {
 
     @ViewBuilder private var home: some View {
         if Client.school {
-            heading("Η σχολή μου")
             schoolHome
         } else {
             if !model.name.isEmpty { heading(model.name) }
@@ -1105,45 +1132,21 @@ private struct MemberView: View {
                 .accessibilityAddTraits(chosen ? .isSelected : [])
         }
     }
-    private var journeyFeature: some View {
-        MemberFeature(overline:model.external ? "Ενεργή συνδρομή" : "Δωρεάν πρόσβαση παίκτη",
-                      title:"Η διαδρομή μου",tint:accent) {
-            action("Άνοιγμα διαδρομής",true) { choose(.journey) }
-        }
-    }
     @ViewBuilder private var schoolHome: some View {
         #if PLAYER_X
-        if let position = model.lastPosition {
-            MemberFeature(overline:"Συνέχισε την εξάσκηση",title:position.label,tint:accent) {
-                action("Προτεινόμενη φάση",true) { model.resumePractice(.next) }
-                action(model.practiceListTitle(position.rawValue)) { model.resumePractice(.track) }
-            }
-            shortcut(.journey)
-        } else { journeyFeature }
-        #else
-        journeyFeature
+        SchoolPanel(model:model)
         #endif
-        LazyVGrid(columns:homeColumns,spacing:10) {
-            homeTile(.practice)
-            homeTile(model.external ? .lesson : .classes)
-        }
-        if model.navigation.menu.contains(.practice) {
-            Text("Εξάσκηση ανά θέση").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns:homeColumns,spacing:10) {
-                ForEach(MemberNavigation.Position.allCases,id:\.self) { position in
-                    let task = MemberNavigation.Quick.position(position)
-                    if model.navigation.shortcuts.contains(task) {
-                        tile(task.title,task.symbol) {
-                            guard lifecycle == .active, let source = model.openMenu(), source.section == .home else { return }
-                            model.openTask(task,from:source)
-                        }
-                    }
-                }
-            }
+    }
+    #if PLAYER_X
+    private var otherCourse: some View {
+        action(model.external ? "Επόμενο μάθημα" : "Οι τάξεις μου") {
+            model.schoolLink(model.external ? .lesson : .classes)
         }
     }
+    #endif
     @ViewBuilder private var classes: some View {
         heading("Οι τάξεις μου")
+        action("Η διαδρομή μου") { choose(.journey) }
         ForEach(ClassroomOwner.allCases,id:\.self) { owner in
             VStack(alignment:.leading,spacing:10) {
                 Text(owner.label).font(.title3.bold()).foregroundStyle(accent).accessibilityAddTraits(.isHeader)
@@ -1230,6 +1233,9 @@ private struct MemberView: View {
                 note(item["body"])
                 action("Ολοκλήρωση μαθήματος",true) { model.complete(item) }
             } else { note("Δεν υπάρχει άλλο διαθέσιμο μάθημα.") }
+            #if PLAYER_X
+            action("Η διαδρομή μου") { model.schoolLink(.journey) }
+            #endif
         case .classroom:
             heading("Η τάξη μου")
             if let lessons = page.nested("lessons"), let quizzes = page.nested("quizzes") {
@@ -1333,10 +1339,16 @@ private struct MemberView: View {
         switch model.screen {
         case .enrollment:
             heading("Η διαδρομή μου")
+            #if PLAYER_X
+            otherCourse
+            #endif
             if page["status"] == "not_started" { action("Εγγραφή στη σχολή",true) { model.journey(true) } }
             else { note("Η σχολή ελέγχει την προηγούμενη πρόοδό σου.") }
         case .unit:
             heading("Η διαδρομή μου")
+            #if PLAYER_X
+            otherCourse
+            #endif
             switch page["status"] {
             case "not_released","no_approved_unit":
                 note("Επίλεξε γλώσσα για την πρώτη διαθέσιμη ενότητα.")
@@ -1347,6 +1359,14 @@ private struct MemberView: View {
             case "no_approved_next_unit": note("Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη.")
             default: note("Η σχολή ελέγχει τη διαθεσιμότητα της ενότητάς σου.")
             }
+            #if PLAYER_X
+            if let enabled = PlayerProgress.boolean(page.values["quiz_reminders_enabled"]) {
+                note("Υπενθύμιση για εκκρεμή αξιολόγηση μετά από 48 ώρες · "+(enabled ? "Ενεργή" : "Ανενεργή"))
+                action(enabled ? "Απενεργοποίηση υπενθύμισης" : "Ενεργοποίηση υπενθύμισης") {
+                    model.setReminders(!enabled)
+                }
+            }
+            #endif
             action("Ανανέωση") { model.journey() }
         case .questions:
             heading("Αξιολόγηση")
@@ -1359,7 +1379,11 @@ private struct MemberView: View {
                 Text("Ερώτηση "+item["sequence"]+(item.flag("correct") ? " · Σωστά" : " · Δες ξανά")).font(.headline)
                 note(item["explanation"])
             }
-            action("Επιστροφή στη σχολή",true) { model.home() }
+            #if PLAYER_X
+            if model.classroomOwner == nil { action("Η διαδρομή μου",true) { model.schoolLink(.journey) } }
+            else { action("Οι τάξεις μου",true) { model.schoolLink(.classes) } }
+            #endif
+            action("Επιστροφή στη σχολή") { model.home() }
         default: EmptyView()
         }
     }
@@ -1367,8 +1391,13 @@ private struct MemberView: View {
         if let lesson = page.nested("lesson"), let clock = page.nested("clock") {
             Text("Ενότητα "+page["unit_number"]+" · "+page["estimated_minutes"]+" λεπτά").foregroundStyle(accent)
             Text(lesson["title"]).font(.title2.bold())
-            note(page["objective"]); note(lesson["body"])
+            if page.flag("quiz_reminder") { note("Έχεις μια αξιολόγηση σε εκκρεμότητα.") }
+            else if page.flag("quiz_ready_notice") { note("Η αξιολόγησή σου είναι διαθέσιμη.") }
+            else if page.flag("lesson_ready_notice") { note("Το νέο σου μάθημα είναι διαθέσιμο.") }
+            note(page["objective"])
+            if !page["lesson_completed_at"].isEmpty { Text("✓  Ολοκλήρωσες το μάθημα").foregroundStyle(accent) }
             if page["lesson_completed_at"].isEmpty {
+                note(lesson["body"])
                 action("Ολοκλήρωση μαθήματος",true) { model.delivery("complete") }
             } else if let grade = page.nested("assessment") {
                 Text(grade["score"]+" / "+grade["total"]+" σωστές απαντήσεις").foregroundStyle(accent)
@@ -1377,6 +1406,12 @@ private struct MemberView: View {
             } else if clock.flag("quiz_ready") {
                 action("Έναρξη αξιολόγησης",true) { model.delivery("assessment") }
             } else { note("Η αξιολόγηση ανοίγει στις "+localTime(clock["quiz_at"])) }
+            #if PLAYER_X
+            if !page["lesson_completed_at"].isEmpty {
+                action("Εξάσκηση ανά θέση") { model.schoolLink(.practice) }
+                DisclosureGroup("Δες ξανά το μάθημα") { note(lesson["body"]) }
+            }
+            #endif
         }
     }
 }

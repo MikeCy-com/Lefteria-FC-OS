@@ -10,6 +10,7 @@ final class MemberSession: ObservableObject {
         case calendar, announcements, subscription, lesson, classroom, weekly, enrollment, unit, questions, score
         #if PLAYER_X
         case reading(ReadingPage)
+        case progress, awards, learned, checkingUnit, checkingLesson
         #endif
     }
     static let clubRoles = ["player":"Παίκτης", "parent":"Γονέας", "coach":"Προπονητής", "management":"Διοίκηση"]
@@ -171,6 +172,138 @@ final class MemberSession: ObservableObject {
     }
     #endif
 
+    #if PLAYER_X
+    @Published private(set) var learningPreview: Record?
+    @Published private(set) var collection: PlayerProgress?
+    @Published private(set) var history: [PlayerProgress.Sample]?
+    @Published private(set) var trainingStats: (tried: Int, good: Int, count: Int)?
+    @Published private(set) var awardsFinished = false
+    @Published private(set) var historyFinished = false
+    @Published private(set) var guideFinished = false
+    @Published private(set) var schoolPopup: PlayerProgress.Popup?
+    private var schoolJobs: [Task<Void,Never>] = []
+
+    private func clearSchool() {
+        schoolJobs.forEach { $0.cancel() }
+        schoolJobs.removeAll()
+        learningPreview = nil
+        collection = nil
+        history = nil
+        trainingStats = nil
+        awardsFinished = false
+        historyFinished = false
+        guideFinished = false
+        schoolPopup = nil
+    }
+    private var canStudy: Bool {
+        hasHeader && queued == nil && navigation.menu.contains(.awards)
+    }
+
+    /// The glance and the optional cards cannot overwrite a different account, screen or request.
+    private func preview(_ path: String, then: @escaping (Record?) -> Void) {
+        guard canStudy, let token else { return }
+        let owner = identity, currentRole = role, version = menuPage, request = revision
+        schoolJobs.append(Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            @MainActor func current() -> Bool {
+                !Task.isCancelled && self.canStudy && self.token == token && self.identity == owner &&
+                self.role == currentRole && self.menuPage == version && self.revision == request
+            }
+            do {
+                var response = try await self.transport.send(path,"GET",nil,token)
+                guard current() else { return }
+                if path == MemberAPI.hub+"training-enrollment", response["status"] == "enrolled" {
+                    response = try await self.transport.schoolPreview(token)
+                }
+                if current() { then(response) }
+            } catch {
+                guard current() else { return }
+                switch error as? ApiError {
+                case .expired: self.clear()
+                case .denied, .changed: self.show(.blocked)
+                default: then(nil)
+                }
+            }
+        })
+    }
+    private func homePreview() {
+        guard section == .home, canStudy else { return }
+        preview(MemberAPI.hub+"training-enrollment") { [weak self] in self?.learningPreview = $0 }
+        loadCollection()
+    }
+    private func loadCollection(after completion: UUID? = nil) {
+        preview(PlayerProgress.path) { [weak self] record in
+            guard let self else { return }
+            self.awardsFinished = true
+            guard let record, let verified = PlayerProgress(record.values) else { return }
+            self.collection = verified
+            guard verified.earned > 0, self.screen == .awards || completion != nil else { return }
+            self.preview(PlayerProgress.queue) { [weak self] page in
+                guard let self, let page, let medal = verified.pending(page.values)?.first,
+                      self.schoolPopup?.id == completion else { return }
+                self.schoolPopup = .init("Συγχαρητήρια!","\(verified.earned) / 7 βραβεία στη συλλογή σου",
+                                         award:medal,personal:true)
+            }
+        }
+    }
+    func schoolLink(_ destination: MemberNavigation.Route) {
+        guard canStudy, !busy, quiz == nil, navigation.menu.contains(destination),
+              [.progress,.awards,.classes,.lesson,.journey,.practice].contains(destination) else { return }
+        if external { subscription(continuing:destination); return }
+        if destination == .awards || destination == .progress { openProgress(destination); return }
+        if screen != .home { show(.home) }
+        navigate(destination)
+    }
+    private func openProgress(_ destination: MemberNavigation.Route) {
+        guard canStudy, !busy else { return }
+        if destination == .awards { show(.awards); loadCollection(); return }
+        show(.progress)
+        preview(MemberAPI.playerx+"reading/guided") { [weak self] record in
+            guard let self else { return }
+            self.guideFinished = true
+            guard let record, let guide = try? ReadingGuide(record.values) else { return }
+            let items = guide.lessons
+            self.trainingStats = (items.filter { $0.lastCorrect != nil }.count,
+                                  items.filter { $0.lastCorrect == true }.count, items.count)
+        }
+        preview(PlayerProgress.historyPath) { [weak self] record in
+            self?.history = record.flatMap { PlayerProgress.history($0.values) }
+            self?.historyFinished = true
+        }
+    }
+    private func finished(_ title: String, _ detail: String, personal: Bool = false, retry: Bool = false) {
+        guard canStudy, !busy else { return }
+        let result = PlayerProgress.Popup(title,detail,personal:personal,retry:retry)
+        schoolPopup = result
+        if personal { loadCollection(after:result.id) }
+    }
+    func closePopup(_ id: UUID,confirm: Bool) {
+        guard let value = schoolPopup, value.id == id, canStudy, !busy else { return }
+        schoolPopup = nil
+        guard confirm else { return }
+        guard let award = value.award, award.earned, let collection else {
+            if value.personal { schoolLink(.awards) }
+            return
+        }
+        let page = menuPage
+        send(PlayerProgress.queue+"/acknowledge","POST",["code":award.id]) { [self] r in
+            guard canStudy, page == menuPage,
+                  collection.pending(r.values,acknowledged:award.id) != nil else { throw ApiError.changed }
+            schoolLink(.awards)
+        }
+    }
+    func setReminders(_ enabled: Bool) {
+        guard screen == .unit, canStudy, !busy, PlayerProgress.boolean(result.values["quiz_reminders_enabled"]) == !enabled else { return }
+        show(.checkingUnit)
+        send(MemberAPI.hub+"training-delivery","POST",["operation":"set_reminders","reminders_enabled":enabled]) { [self] r in
+            guard canStudy, screen == .checkingUnit,
+                  PlayerProgress.boolean(r.values["quiz_reminders_enabled"]) == enabled else { throw ApiError.changed }
+            show(.unit,r)
+        }
+    }
+    #endif
+
+
     private func show(_ view: Screen, _ page: Record = Record([:])) {
         menuPage += 1
         inboxOffset = 0
@@ -178,6 +311,7 @@ final class MemberSession: ObservableObject {
         if view == .subscription { subscriptionActive = external && page["status"] == "active" }
         if view == .blocked || view == .signIn || (view == .subscription && !subscriptionActive) { forgetChoices() }
         #if PLAYER_X
+        clearSchool()
         practiceRetry = nil
         if case .reading(.video) = screen { film.close() }
         #endif
@@ -429,7 +563,14 @@ final class MemberSession: ObservableObject {
     func home() {
         consent = nil
         if external { subscription() }
-        else { show(.home); if !Client.school { glance() } }
+        else {
+            show(.home)
+            #if PLAYER_X
+            homePreview()
+            #else
+            glance()
+            #endif
+        }
     }
 
     enum PracticeTarget: Equatable { case track, next, position(MemberNavigation.Position) }
@@ -442,13 +583,14 @@ final class MemberSession: ObservableObject {
             guard actor == identity, external, signedIn, !revisit, screen == .checking else { return }
             show(.subscription,r)
             #if PLAYER_X
+            if practice == nil && destination == nil && subscriptionActive { homePreview() }
             if let practice, subscriptionActive {
                 if case .position(let position) = practice { readGuide(position.rawValue,startNext:false) }
                 else if let lastPosition { readGuide(lastPosition.rawValue,startNext:practice == .next) }
                 return
             }
             #endif
-            if let destination, subscriptionActive || destination == .updates { navigate(destination) }
+            if let destination, subscriptionActive || destination == .updates { navigate(destination,verified:true) }
         }
     }
 
@@ -482,6 +624,8 @@ final class MemberSession: ObservableObject {
             if external { return .lesson }
             return role == "parent" ? .parents : nil
         #if PLAYER_X
+        case .progress: return .progress
+        case .awards: return .awards
         case .reading(.waiting),.reading(.list): return .practice
         #endif
         default: return nil
@@ -524,10 +668,10 @@ final class MemberSession: ObservableObject {
             #endif
         }
     }
-    func navigate(_ destination: MemberNavigation.Route) {
+    func navigate(_ destination: MemberNavigation.Route,verified: Bool = false) {
         guard canNavigate, navigation.menu.contains(destination), section != destination else { return }
         // No client-side subscription cache can authorize a different learning task.
-        if external && screen != .subscription && [.journey,.practice,.lesson,.updates].contains(destination) {
+        if external && !verified && [.journey,.practice,.lesson,.updates,.awards,.progress].contains(destination) {
             subscription(continuing:destination)
             return
         }
@@ -556,6 +700,12 @@ final class MemberSession: ObservableObject {
         case .practice:
             #if PLAYER_X
             readingList()
+            #else
+            return
+            #endif
+        case .progress,.awards:
+            #if PLAYER_X
+            openProgress(destination)
             #else
             return
             #endif
@@ -1392,6 +1542,7 @@ final class MemberSession: ObservableObject {
             guard readingAllowed, screen == .reading(.waiting) else { return }
             let result = try step.lesson.feedback(response.values)
             show(.reading(.feedback(step,choice,result)))
+            finished(result.correct ? "Ωραία επιλογή!" : "Δες ξανά τη φάση",result.explanation,retry:!result.correct)
         }
     }
     #endif
@@ -1423,13 +1574,32 @@ final class MemberSession: ObservableObject {
               let current = result.nested("next"), current["id"] == item["id"],
               current["revision_id"] == item["revision_id"] else { return }
         let path = external ? MemberAPI.playerx+"lessons/complete" : MemberAPI.hub+"learning/complete"+owner.query
+        #if PLAYER_X
+        guard canStudy, !busy else { return }
+        show(.checkingLesson,Record(["organization_id":owner.rawValue]))
+        #endif
         send(path,"POST",["content_id":item["id"],"revision_id":item["revision_id"]]) { [self] r in
             guard classroomOwner == owner, r["organization_id"] == owner.rawValue, r["audience"] == audience,
                   r["completed_id"] == item["id"], r["completed_revision_id"] == item["revision_id"]
             else { throw ApiError.changed }
+            #if PLAYER_X
+            guard canStudy, screen == .checkingLesson else { return }
+            show(.learned,Record(["organization_id":owner.rawValue,"title":item["title"]]))
+            finished("Μπράβο!","Ολοκλήρωσες το μάθημα «"+item["title"]+"».")
+            #else
             article(owner)
+            #endif
         }
     }
+    #if PLAYER_X
+    func classContinuation(_ owner: ClassroomOwner, weeklyQuiz: Bool = false) {
+        guard canStudy, !busy, [.learned,.checkingLesson].contains(screen), classroomOwner == owner else { return }
+        if external { schoolLink(.lesson); return }
+        guard owner.allowsClassroom(role) else { return }
+        show(.home)
+        if weeklyQuiz { weekly(owner) } else { article(owner) }
+    }
+    #endif
     func classroom(_ owner: ClassroomOwner) {
         guard screen == .home, owner.allowsClassroom(role) else { return }
         send(MemberAPI.hub+"player-classrooms"+owner.query) { [self] r in
@@ -1449,6 +1619,10 @@ final class MemberSession: ObservableObject {
         }
     }
     func journey(_ enroll: Bool = false) {
+        #if PLAYER_X
+        guard canStudy, !busy else { return }
+        if !enroll { show(.checkingUnit) }
+        #endif
         send(MemberAPI.hub+"training-enrollment"+(enroll ? "/start" : ""),enroll ? "POST":"GET") { [self] r in
             if enroll { journey() }
             else if r["status"] == "enrolled" { delivery("read") }
@@ -1468,6 +1642,10 @@ final class MemberSession: ObservableObject {
             data["assignment_id"] = current["assignment_id"]
             data["unit_version_id"] = current["unit_version_id"]
         }
+        #if PLAYER_X
+        guard canStudy, !busy else { return }
+        if operation == "complete" { show(.checkingUnit) }
+        #endif
         send(MemberAPI.hub+"training-delivery","POST",data) { [self] r in
             guard !revisit, signedIn, Client.school else { return }
             let status = r["status"]
@@ -1476,8 +1654,25 @@ final class MemberSession: ObservableObject {
                       r["unit_version_id"] == current["unit_version_id"] else { throw ApiError.changed }
             }
             show(status == "ready" ? .questions : status == "assessed" ? .score : .unit,r)
+            #if PLAYER_X
+            if operation == "complete", status == "released", !r["lesson_completed_at"].isEmpty,
+               let lesson = r.nested("lesson"), !lesson["title"].isEmpty {
+                finished("Μπράβο!","Ολοκλήρωσες το μάθημα «"+lesson["title"]+"».",personal:true)
+            } else if operation == "submit", status == "assessed" {
+                try finishAssessment(r,personal:true)
+            }
+            #endif
         }
     }
+    #if PLAYER_X
+    private func finishAssessment(_ page: Record, personal: Bool) throws {
+        guard let hits = Int(page["score"]), let count = Int(page["total"]),
+              count > 0, (0...count).contains(hits) else { throw ApiError.changed }
+        let message = personal ? "Ολοκλήρωσες την αξιολόγηση." : "Ολοκλήρωσες το εβδομαδιαίο κουίζ."
+        finished("Μπράβο!",message+"\n"+String(hits)+" / "+String(count)+" σωστές απαντήσεις",personal:personal)
+    }
+    #endif
+
     private var currentQuiz: (QuizSource, Record)? {
         guard Client.school, signedIn, !revisit else { return nil }
         if screen == .weekly, let owner = classroomOwner, owner.allowsClassroom(role),
@@ -1539,6 +1734,9 @@ final class MemberSession: ObservableObject {
                 guard r["organization_id"] == owner.rawValue, r["quiz_id"] == quizID, r.flag("submitted")
                 else { throw ApiError.changed }
                 show(.score,r)
+                #if PLAYER_X
+                try finishAssessment(r,personal:false)
+                #endif
             }
         }
     }

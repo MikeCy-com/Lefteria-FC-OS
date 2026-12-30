@@ -7,7 +7,17 @@ Two installable apps share native source and the OS API. The Android flavors ren
 | ΛΕΥΤΕΡΙΑ FC OS | clubOS | ClubOS | cy.lefteria.os |
 | PlayerX | playerx | PlayerX | cy.lefteria.playerx |
 
+## PlayerX player flow
+
+The player and active subscriber dock opens Αρχική, Σχολή, Γήπεδο, Πρόοδος and Βραβεία. The header opens the account. The task menu retains search, classroom or subscriber lesson, and eligible school notices. The home card reads enrollment and the assigned unit without sending the lesson notice header. Opening the unit uses the school notice contract. The school controls the deadline, reminder setting, results and advancement.
+
+A completed personal lesson or submitted test can reveal a pending award from the current collection. Class completions, weekly quizzes and practice use their own results and feedback. Acknowledgment needs an explicit action and a matching response. After an interrupted write, read the current state before taking another action. No score, celebration queue or subscription decision is stored on the device.
+
+To verify a release, sign in with a club player, active subscriber and inactive subscriber. Try both classrooms, turn reminders off and back on, edit a test answer, submit once, defer a pending medal and confirm it from the album. Check a lost response, sign-out during a delayed read, and subscription expiry when switching tabs. Confirm that voice controls, larger text, back navigation and media selection work on signed iOS and Android devices.
+
 ## PlayerX artwork
+
+The V2 position photos and seven award illustrations live in `playerx-art/res/drawable-nodpi`. The two PlayerX targets share these files. The icon license is in `playerx-art/Lucide-LICENSE.txt`. ClubOS does not package this directory.
 
 The approved sources are `frontend/static/playerx/icon.webp` and `frontend/static/playerx/wordmark.webp` at the repository root. PlayerX uses the square icon for its launcher, the landscape wordmark across sign-in, loading and learning, and green `#3ffc10` on black. The sign-in and registration forms credit ΛΕΥΤΕΡΙΑ FC ACADEMY. The club app keeps its crest and gold palette.
 
@@ -33,7 +43,7 @@ The menu places frequently used tasks above the sections. Search locally with te
 | Club OS, coach | Πρόγραμμα ημέρας | Team calendar, match attendance and Παρουσίες |
 | Club OS, player | Πρόγραμμα ημέρας | Personal calendar, PlayerX handoff and Νέα |
 | Club OS, management | Choose or filter organization when available | Calendar, Σήμερα, Νέα and notifications after scope resolution |
-| PlayerX, club player | Η διαδρομή μου | Εξάσκηση and Τάξεις with separate Ακαδημία and Πρώτη ομάδα actions |
+| PlayerX, club player | Next personal task and award | Four positions, progress, collection, and separate Ακαδημία and Πρώτη ομάδα classes |
 | PlayerX, external learner | Current subscription | Practice, journey and the next lesson for active subscriptions. Account notices require a valid school code. |
 
 Detail views keep a contextual Back action. Check menu dismissal, nested announcements, quizzes with unsent answers, account changes, document export, a subscription change during navigation, large type and rotation on both platforms. Opening a route must never enroll a learner, complete a lesson or mark an alert as seen. Run `sh native/member-apps/checks/run.sh` from the repository root for the portable role and route checks.
@@ -50,7 +60,7 @@ Check the following on both platforms before release.
 
 ## Native screens and Back navigation
 
-This inventory follows the dispatchers in Android's `MemberActivity` and `Learning` and in Apple's `MemberSession`, `MemberApp` and `ReadingView`. In each client the portable tests check 96 combinations of product, role, agenda availability, subscription and school code. They cover the 15 menu routes and eight shortcuts, including label search, disabled routes, duplicate actions and tab membership. Test layout, screen readers and physical gestures on devices separately.
+This inventory follows the dispatchers in Android's `MemberActivity` and `Learning` and in Apple's `MemberSession`, `MemberApp` and `ReadingView`. In each client the portable tests check 96 combinations of product, role, agenda availability, subscription and school code. They cover the 17 menu routes and eight shortcuts, including label search, disabled routes, duplicate actions and tab membership. Test layout, screen readers and physical gestures on devices separately.
 
 | Starting point | Available screens and checks | Return or recovery |
 | --- | --- | --- |
@@ -60,6 +70,8 @@ This inventory follows the dispatchers in Android's `MemberActivity` and `Learni
 | Club notices and parent account | Announcements, alerts, unread items, dues, receipts and document export honor the current scope. Parents can also open their Academy lessons. | Close a detail or export before switching tasks. Recheck the selected child on each finance read. |
 | PlayerX access and classes | Check the external subscription, school updates, or the club player's selected classroom, lessons and weekly assessment. | A changed subscription or organization requires a new read. Keep weekly work separate from the personal course. |
 | PlayerX journey | Enrollment, assigned unit, timed assessment, questions, review and score | Edit before submitting. Read the current status if a response is missing. Leaving the session clears temporary choices. |
+| PlayerX progress | Guided decision counts and 30-day verified passing samples are independent. | Refresh failed cards. Show percentages only for sufficient evidence within a single scenario version. |
+| PlayerX awards | The player's seven goals, completion dialogs and pending celebrations. | Back or Αργότερα keeps pending medals. Only Το είδα acknowledges the displayed award. |
 | PlayerX practice | Guide refresh, positions, filtered track, tutor, local video, observation, decision and feedback | Return to the current track or positions. Revalidate the guide after the picker or an access change. |
 
 ## Home and calendar

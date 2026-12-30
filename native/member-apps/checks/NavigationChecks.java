@@ -102,6 +102,12 @@ public final class NavigationChecks {
             check(new HashSet<>(n.tabs).size()==n.tabs.size() && new HashSet<>(n.menu).size()==n.menu.size());
             check(new HashSet<>(n.shortcuts).size()==n.shortcuts.size());
             if (valid && !school && !ready) check(n.menu.equals(Arrays.asList(HOME,ACCOUNT)));
+            boolean studies=school && ("player".equals(role) || "fan".equals(role) && active);
+            check(n.menu.contains(AWARDS)==studies && n.menu.contains(PROGRESS)==studies);
+            if (studies) {
+                check(n.tabs.equals(Arrays.asList(HOME,JOURNEY,PRACTICE,PROGRESS,AWARDS)));
+                check(n.selectedTab("player".equals(role) ? CLASSES : LESSON)==JOURNEY);
+            }
             for (var route:n.menu) check(route.matches(route.title) && route.matches(route.label));
             for (var task:n.shortcuts) check(n.menu.contains(task.route) && task.matches(task.title));
             for (var tab:n.tabs) check(n.selectedTab(tab)==tab);
@@ -150,7 +156,7 @@ public final class NavigationChecks {
         check(MemberNavigation.forMember(true,"parent",true,true,true).menu.isEmpty());
         check(MemberNavigation.forMember(false,"",true,true,true).tabs.isEmpty());
         check(MemberNavigation.forMember(true,"player",false,false,true).menu.equals(
-                Arrays.asList(HOME,JOURNEY,PRACTICE,CLASSES,ACCOUNT)));
+                Arrays.asList(HOME,JOURNEY,PRACTICE,PROGRESS,AWARDS,CLASSES,ACCOUNT)));
         check(MemberNavigation.forMember(false,"management",false,false,false).shortcuts.isEmpty());
         check(MemberNavigation.forMember(false,"fan",true,true,true).shortcuts.isEmpty());
         check(MemberNavigation.forMember(true,"parent",true,true,true).shortcuts.isEmpty());

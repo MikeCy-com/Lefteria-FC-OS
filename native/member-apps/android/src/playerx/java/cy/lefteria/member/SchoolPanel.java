@@ -1,0 +1,452 @@
+package cy.lefteria.member;
+
+import android.animation.ValueAnimator;
+import android.app.AlertDialog;
+import android.content.res.ColorStateList;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.view.*;
+import android.widget.*;
+import java.util.List;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
+import org.json.JSONObject;
+import static cy.lefteria.member.MemberActivity.*;
+import static cy.lefteria.member.MemberNavigation.*;
+import static cy.lefteria.member.MemberApi.*;
+import static cy.lefteria.member.PlayerProgress.*;
+
+/** PlayerX-only views, scoped to one screen. No static learner state or persisted results. */
+final class SchoolPanel {
+    private static final int GOLD=0xffffd477, PANEL=0xff151916, BORDER=0xff2b342e;
+    private final MemberActivity ui;
+    SchoolPanel(MemberActivity ui) { this.ui=ui; }
+
+    private int dp(int value) { return ui.dp(value); }
+    private LinearLayout box(boolean horizontal) {
+        LinearLayout view=new LinearLayout(ui);
+        view.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        view.setGravity(horizontal ? Gravity.CENTER_VERTICAL : Gravity.START);
+        view.setBaselineAligned(false);
+        return view;
+    }
+    private LinearLayout add(LinearLayout parent,boolean horizontal,int top) {
+        LinearLayout item=box(horizontal);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(top);
+        parent.addView(item,lp);
+        return item;
+    }
+    private TextView text(LinearLayout box,String s,int size,int color,boolean bold) {
+        TextView t=ui.label(box,s,size,color,bold);
+        t.setPadding(0,dp(3),0,dp(3));
+        t.setLineSpacing(0,1.04f);
+        return t;
+    }
+    private void surface(View view,int fill,int stroke,int radius) {
+        GradientDrawable bg=new GradientDrawable();
+        bg.setColor(fill);
+        bg.setCornerRadius(dp(radius));
+        bg.setStroke(dp(1),stroke);
+        view.setBackground(bg);
+        view.setClipToOutline(true);
+    }
+    private void clickable(View view,String label,Runnable task) {
+        view.setMinimumHeight(dp(48));
+        view.setContentDescription(label);
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        view.setFocusable(true);
+        view.setForeground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),null,null));
+        view.setOnClickListener(v->{
+            if (v.isAttachedToWindow() && v.isShown() && ui.practiceAllowed()) task.run();
+        });
+    }
+    private static int player(String id) {
+        return switch (id) {
+            case "goalkeeper" -> R.drawable.px_goalkeeper;
+            case "defender" -> R.drawable.px_defender;
+            case "midfielder" -> R.drawable.px_midfielder;
+            default -> R.drawable.px_forward;
+        };
+    }
+    private static Drawable photo(MemberActivity ui,String id,boolean small) {
+        Bitmap source=BitmapFactory.decodeResource(ui.getResources(),player(id));
+        BitmapDrawable person=new BitmapDrawable(ui.getResources(),source);
+        person.setGravity(Gravity.FILL);
+        GradientDrawable shade=new GradientDrawable(small ? GradientDrawable.Orientation.BOTTOM_TOP :
+                GradientDrawable.Orientation.LEFT_RIGHT,small ? new int[]{0xf4070b08,0x44061108,0x00061006} :
+                new int[]{0xfb09160f,0x980a130c,0x050c120d});
+        return new LayerDrawable(new Drawable[]{person,shade}) {
+            @Override public void draw(Canvas canvas) {
+                int save=canvas.save();
+                float radius=ui.dp(small ? 15 : 18);
+                Path mask=new Path();
+                mask.addRoundRect(new RectF(getBounds()),radius,radius,Path.Direction.CW);
+                canvas.clipPath(mask);
+                super.draw(canvas);
+                canvas.restoreToCount(save);
+            }
+            @Override public int getMinimumHeight() { return 0; }
+            @Override public int getMinimumWidth() { return 0; }
+            @Override protected void onBoundsChange(Rect bounds) {
+                super.onBoundsChange(bounds);
+                int w=bounds.width(),h=bounds.height();
+                if (w<1 || h<1) return;
+                float scale=Math.max(w/(float)source.getWidth(),h/(float)source.getHeight());
+                int pw=Math.round(source.getWidth()*scale),ph=Math.round(source.getHeight()*scale);
+                int left=Math.round((w-pw)*.68f);
+                person.setBounds(left,0,left+pw,ph);
+                shade.setBounds(0,0,w,h);
+            }
+        };
+    }
+    static void playerCard(MemberActivity ui,LinearLayout card,String id) {
+        playerCard(ui,card,id,false);
+    }
+    private static void playerCard(MemberActivity ui,LinearLayout card,String id,boolean small) {
+        card.setBackground(photo(ui,id,small));
+        card.setOutlineProvider(new ViewOutlineProvider(){
+            @Override public void getOutline(View view,Outline outline) {
+                outline.setRoundRect(0,0,view.getWidth(),view.getHeight(),ui.dp(18));
+            }
+        });
+        card.setClipToOutline(true);
+    }
+    private void meter(LinearLayout parent,int n,int target,int color,String description) {
+        ProgressBar bar=new ProgressBar(ui,null,android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(target);bar.setProgress(n);
+        bar.setProgressTintList(ColorStateList.valueOf(color));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xff3a443e));
+        bar.setContentDescription(description);
+        parent.addView(bar,-1,dp(12));
+    }
+    private void medal(LinearLayout parent,Medal m,boolean dim,int size) {
+        ImageView image=new ImageView(ui);
+        image.setImageResource(switch(m) {
+            case LESSON -> R.drawable.px_first_lesson;
+            case TEST -> R.drawable.px_first_assessment;
+            case STEADY -> R.drawable.px_learning_consistency;
+            case SCHOLAR -> R.drawable.px_football_scholar;
+            case IQ -> R.drawable.px_first_football_iq;
+            case EXPLORER -> R.drawable.px_football_iq_explorer;
+            case MASTER -> R.drawable.px_football_iq_scholar;
+        });
+        if (dim) {
+            ColorMatrix gray=new ColorMatrix();
+            gray.setSaturation(0);
+            image.setColorFilter(new ColorMatrixColorFilter(gray));
+            image.setAlpha(.55f);
+        }
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        parent.addView(image,dp(size),dp(size));
+    }
+    void display(LinearLayout stack,Route route,String name) {
+        if (route==Route.HOME) { home(stack,name); return; }
+        text(stack,route.title,27,PAPER,true).setAccessibilityHeading(true);
+        if (route==Route.PROGRESS) { progress(stack); return; }
+        LinearLayout slot=add(stack,false,8);
+        text(slot,"Φορτώνουμε τη συλλογή σου…",15,MUTED,false);
+        ui.schoolRead(false,SchoolRead.MEDALS,r->{
+            slot.removeAllViews();
+            PlayerProgress data=read(r);
+            if (data==null) { unavailable(slot,"Η συλλογή δεν είναι διαθέσιμη.",route); return; }
+            text(slot,data.earned()+" / 7  κερδισμένα βραβεία",16,GOLD,true);
+            LinearLayout shelf=null;
+            for (Award a:data.items) {
+                if (a.medal()==Medal.LESSON || a.medal()==Medal.IQ) {
+                    LinearLayout heading=add(slot,false,14);
+                    text(heading,a.medal()==Medal.IQ ? "Football IQ" : "Μαθήματα",18,PAPER,true)
+                            .setAccessibilityHeading(true);
+                    shelf=add(slot,false,6);
+                    surface(shelf,PANEL,BORDER,17);
+                }
+                awardRow(shelf,a,false);
+            }
+            ui.button("Ανανέωση συλλογής",()->ui.schoolLink(route));
+            if (data.earned()>0) ui.schoolRead(true,SchoolRead.CELEBRATIONS,q->{
+                Award next=first(data,q);
+                if (next!=null && !ui.dialogOpen()) showWin(data,next);
+            });
+        });
+    }
+    private void unavailable(LinearLayout slot,String title,Route route) {
+        text(slot,title,16,MUTED,false);
+        ui.action(slot,"Νέα προσπάθεια",()->ui.schoolLink(route),false);
+    }
+    private static PlayerProgress read(JSONObject response) {
+        try { return response==null ? null : new PlayerProgress(fields(response)); }
+        catch (IllegalArgumentException invalid) { return null; }
+    }
+    private static Award first(PlayerProgress data,JSONObject response) {
+        try { return response==null ? null : data.pending(fields(response),null); }
+        catch (IllegalArgumentException invalid) { return null; }
+    }
+    private void home(LinearLayout stack,String name) {
+        String first=name.trim().split("\\s+")[0].replaceFirst("(?<=[οηα])ς$","");
+        String hello=first.isEmpty() ? "Πάμε για μπάλα!" : "Πάμε, "+first+"!";
+        SpannableString greeting=new SpannableString(hello);
+        if (!first.isEmpty()) greeting.setSpan(new ForegroundColorSpan(ACCENT),6,hello.length(),0);
+        TextView welcome=text(stack,hello,26,PAPER,true);
+        welcome.setText(greeting);
+        welcome.setAccessibilityHeading(true);
+        LinearLayout task=add(stack,false,13);
+        banner(task,null);
+        ui.schoolRead(false,SchoolRead.LESSON,page->banner(task,page));
+        LinearLayout target=add(stack,false,14);
+        text(target,"Αναζήτηση επόμενου στόχου…",14,MUTED,false);
+        ui.schoolRead(true,SchoolRead.MEDALS,r->{
+            target.removeAllViews();
+            PlayerProgress data=read(r);
+            if (data==null) {
+                text(target,"Τα βραβεία δεν είναι διαθέσιμα αυτή τη στιγμή.",14,MUTED,false);
+                return;
+            }
+            Award goal=data.goal();
+            awardRow(target,goal==null ? data.items.get(6) : goal,true);
+        });
+        Practice previous=ui.lastPractice();
+        if (previous!=null) {
+            LinearLayout resume=add(stack,false,15);
+            text(resume,"Συνέχισε ως "+previous.label().toLowerCase(java.util.Locale.forLanguageTag("el")),18,PAPER,true);
+            ui.action(resume,"Προτεινόμενη φάση",()->ui.resumePractice(previous,PracticeTarget.NEXT),true);
+            ui.action(resume,previous.listTitle(previous.position()),()->ui.resumePractice(previous,PracticeTarget.TRACK),false);
+        }
+        LinearLayout positions=add(stack,false,15);
+        text(positions,"Εξάσκηση ανά θέση",19,PAPER,true).setAccessibilityHeading(true);
+        int cols=ui.getResources().getConfiguration().fontScale>1.3f ||
+                ui.getResources().getConfiguration().screenWidthDp<350 ? 1 : 2;
+        LinearLayout row=null;
+        int col=0;
+        for (Quick item:new Quick[]{Quick.GOALKEEPER,Quick.DEFENDER,Quick.MIDFIELDER,Quick.FORWARD}) {
+            if (col==0) row=add(positions,true,9);
+            LinearLayout tile=box(false);
+            tile.setGravity(Gravity.BOTTOM);
+            tile.setPadding(dp(9),dp(10),dp(9),dp(8));
+            playerCard(ui,tile,item.target.position,true);
+            TextView label=text(tile,item.title,14,PAPER,true);
+            label.setShadowLayer(dp(4),0,dp(1),Color.BLACK);
+            clickable(tile,item.title,()->ui.openTask(item));
+            tile.setMinimumHeight(dp(cols==1 ? 93 : 119));
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
+            if (col>0) p.leftMargin=dp(10);
+            row.addView(tile,p);
+            col=(col+1)%cols;
+        }
+        LinearLayout more=add(stack,false,12);
+        boolean club="player".equals(ui.role);
+        ui.action(more,club ? "Τάξεις και εβδομαδιαίο κουίζ" : "Επόμενο μάθημα",
+                ()->ui.schoolLink(club ? Route.CLASSES : Route.LESSON),false);
+        ui.action(more,"Καθοδήγηση και βίντεο ανά θέση",()->ui.schoolLink(Route.PRACTICE),false);
+    }
+    private void banner(LinearLayout box,JSONObject unit) {
+        box.removeAllViews();
+        String status=unit==null ? "" : value(unit,"status");
+        String kicker="ΣΧΟΛΗ",title="Η διαδρομή μου",detail="Προσωπικό πρόγραμμα",call="Άνοιγμα διαδρομής";
+        int step=-1;
+        if ("not_started".equals(status)) { title="Το πρώτο σου μάθημα";call="Δες τη σχολή"; }
+        if ("released".equals(status) && unit.optJSONObject("lesson")!=null && unit.optJSONObject("clock")!=null) {
+            JSONObject clock=unit.optJSONObject("clock");
+            String course=value(unit.optJSONObject("lesson"),"title");
+            if (!course.trim().isEmpty() && unit.optInt("unit_number")>0) {
+                kicker="ΕΝΟΤΗΤΑ  "+unit.optInt("unit_number");
+                title=course;
+                boolean read=!unit.isNull("lesson_completed_at"),graded=unit.optJSONObject("assessment")!=null;
+                step=graded ? 2 : read ? 1 : 0;
+                detail=graded ? "Η αξιολόγηση ολοκληρώθηκε" : !read ? "Μάθημα · "+unit.optInt("estimated_minutes")+" λεπτά" :
+                        clock.optBoolean("quiz_ready") ? "Η αξιολόγηση είναι έτοιμη" : "Το μάθημα ολοκληρώθηκε";
+                call=graded ? "Δες την πορεία σου" : !read ? "Διάβασε το μάθημα" :
+                        clock.optBoolean("quiz_ready") ? "Πήγαινε στο τεστ" : "Δες το πρόγραμμα";
+            }
+        }
+        surface(box,0xff121a15,BORDER,21);
+        LinearLayout art=add(box,false,0);
+        playerCard(ui,art,step==0 ? "defender" : "forward");
+        art.setPadding(dp(17),dp(18),dp(16),dp(18));
+        art.setMinimumHeight(dp(213));
+        art.setGravity(Gravity.CENTER_VERTICAL);
+        text(art,"//  "+kicker,12,ACCENT,true);
+        TextView heading=text(art,title,28,PAPER,true);
+        heading.setPadding(0,dp(7),dp(88),dp(7));
+        heading.setShadowLayer(dp(5),0,dp(2),Color.BLACK);
+        text(art,detail,14,PAPER,false).setShadowLayer(dp(4),0,dp(1),Color.BLACK);
+        Button start=ui.action(art,call+"   →",()->ui.schoolLink(Route.JOURNEY),true);
+        start.getLayoutParams().width=ViewGroup.LayoutParams.WRAP_CONTENT;
+        start.setTextSize(15);
+        if (step>=0) {
+            LinearLayout steps=add(box,true,0);
+            steps.setPadding(dp(12),dp(9),dp(12),dp(9));
+            TextView t=text(steps,(step>0?"✓  ":"1   ")+"Μάθημα     →     "+(step>1?"✓  ":"2   ")+"Αξιολόγηση",14,ACCENT,true);
+            t.setGravity(Gravity.CENTER);
+        }
+    }
+    private void awardRow(LinearLayout parent,Award item,boolean teaser) {
+        Medal m=item.medal();
+        LinearLayout row=add(parent,true,0);
+        row.setPadding(dp(11),dp(7),dp(11),dp(7));
+        if (teaser) surface(row,0xff201f17,0xff443a22,18);
+        medal(row,m,!teaser && !item.earned(),teaser ? 75 : 55);
+        LinearLayout info=box(false);
+        info.setPadding(dp(12),0,dp(4),0);
+        row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        if (teaser) text(info,item.earned() ? "ΟΛΑ ΤΑ ΒΡΑΒΕΙΑ" : "ΕΠΟΜΕΝΟ ΒΡΑΒΕΙΟ",11,GOLD,true);
+        text(info,m.title,teaser?17:15,PAPER,true);
+        String label=item.earned() ? "✓  Το κέρδισες" : item.progress()+" / "+m.target;
+        if (item.earned()) text(info,teaser ? "7 / 7  ·  Πλήρης συλλογή" : label,13,ACCENT,false);
+        else {
+            LinearLayout line=add(info,true,1);
+            LinearLayout bar=box(false);
+            line.addView(bar,new LinearLayout.LayoutParams(0,-2,1));
+            meter(bar,item.progress(),m.target,teaser ? GOLD : ACCENT,label);
+            TextView amount=text(line,"   "+label,13,teaser ? GOLD : MUTED,true);
+            amount.getLayoutParams().width=-2;
+        }
+        TextView end=text(row,"›",22,MUTED,false);
+        end.getLayoutParams().width=-2;
+        clickable(row,m.title+" · "+label,()->{
+            LinearLayout panel=popup();
+            medal(panel,m,false,133);
+            center(panel,item.earned()?"ΤΟ ΚΕΡΔΙΣΕΣ":"ΣΕ ΕΞΕΛΙΞΗ",13,GOLD);
+            center(panel,m.title,23,PAPER);
+            center(panel,m.goal,16,MUTED);
+            meter(panel,item.progress(),m.target,GOLD,label);
+            center(panel,label,15,PAPER);
+            Route link=teaser ? Route.AWARDS : m.ordinal()<4 ? Route.JOURNEY : Route.PROGRESS;
+            show(panel,teaser ? "Η συλλογή μου" : link==Route.JOURNEY ? "Η διαδρομή μου" : "Η πρόοδός μου",
+                    ()->ui.schoolLink(link),"Κλείσιμο");
+        });
+    }
+    private void progress(LinearLayout parent) {
+        LinearLayout practice=add(parent,false,12);
+        surface(practice,PANEL,BORDER,18);
+        practice.setPadding(dp(15),dp(12),dp(15),dp(14));
+        text(practice,"Εξάσκηση στο γήπεδο",18,PAPER,true);
+        LinearLayout stats=add(practice,false,6);
+        text(stats,"Φόρτωση φάσεων…",14,MUTED,false);
+        ui.schoolRead(false,SchoolRead.PRACTICE,r->{
+            stats.removeAllViews();
+            try {
+                ReadingGuide guide=new ReadingGuide(r);
+                int n=guide.lessons.size(),tried=0,good=0;
+                for (ReadingLesson l:guide.lessons) {
+                    if (l.lastCorrect!=null) tried++;
+                    if (Boolean.TRUE.equals(l.lastCorrect)) good++;
+                }
+                if (n==0) { text(stats,"Δεν υπάρχουν ακόμη διαθέσιμες φάσεις.",15,MUTED,false); return; }
+                String caption=tried+" / "+n+" φάσεις";
+                text(stats,caption,20,ACCENT,true);
+                meter(stats,tried,n,ACCENT,caption);
+                text(stats,good+" σωστές επιλογές  ·  "+(tried-good)+" για επανάληψη",14,MUTED,false);
+                ui.action(stats,"Διάλεξε θέση",()->ui.schoolLink(Route.PRACTICE),false);
+            } catch (RuntimeException invalid) { unavailable(stats,"Δεν φορτώθηκαν οι φάσεις.",Route.PROGRESS); }
+        });
+        LinearLayout title=add(parent,false,19);
+        text(title,"Football IQ",22,PAPER,true);
+        text(title,"Τελευταίες 30 ημέρες  ·  Έως 100 προσπάθειες",13,MUTED,false);
+        LinearLayout statsIQ=add(parent,false,8);
+        text(statsIQ,"Φόρτωση προσπαθειών…",14,MUTED,false);
+        ui.schoolRead(true,SchoolRead.PASSING,r->{
+            statsIQ.removeAllViews();
+            List<Sample> samples;
+            try { samples=history(fields(r)); }
+            catch (RuntimeException invalid) { unavailable(statsIQ,"Το ιστορικό δεν είναι διαθέσιμο.",Route.PROGRESS); return; }
+            if (samples.isEmpty()) text(statsIQ,"Δεν υπάρχουν καταγεγραμμένες προσπάθειες σε αυτό το διάστημα.",16,MUTED,false);
+            int i=0;
+            for (Sample s:samples) {
+                LinearLayout tile=add(statsIQ,false,9);
+                surface(tile,PANEL,BORDER,17);
+                tile.setPadding(dp(15),dp(12),dp(15),dp(14));
+                text(tile,"Έκδοση άσκησης "+(++i)+"  ·  Προσπάθειες "+s.runs(),14,MUTED,true);
+                text(tile,s.received()+" / "+s.opportunities()+" επιτυχημένες πάσες",18,PAPER,true);
+                if (s.decision()==null) text(tile,"Για ποσοστά χρειάζονται 2 προσπάθειες και 5 ευκαιρίες στην ίδια έκδοση.",14,MUTED,false);
+                else {
+                    percentage(tile,"Απόφαση",s.decision(),ACCENT);
+                    percentage(tile,"Εκτέλεση",s.execution(),0xffd5f8ca);
+                }
+            }
+            ui.action(statsIQ,"Ανανέωση",()->ui.schoolLink(Route.PROGRESS),false);
+        });
+    }
+    private void percentage(LinearLayout parent,String name,int value,int tint) {
+        String label=name+"   "+value+"%";
+        text(parent,label,15,PAPER,true);
+        meter(parent,value,100,tint,label);
+    }
+    private LinearLayout popup() {
+        LinearLayout panel=box(false);
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        panel.setPadding(dp(17),dp(20),dp(17),dp(13));
+        surface(panel,0xff141914,0xff534a32,22);
+        return panel;
+    }
+    private void center(LinearLayout panel,String label,int size,int color) {
+        TextView t=text(panel,label,size,color,color!=MUTED);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0,dp(6),0,dp(6));
+    }
+    private void show(LinearLayout panel,String action,Runnable task,String dismiss) {
+        ScrollView scroll=new ScrollView(ui);
+        scroll.addView(panel,-1,-2);
+        if (task!=null) ui.action(panel,action,()->{ ui.dismissClubDialog(); task.run(); },true);
+        ui.action(panel,dismiss,ui::dismissClubDialog,task==null);
+        ui.schoolDialog(new AlertDialog.Builder(ui).setView(scroll));
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            panel.setScaleX(.94f);panel.setScaleY(.94f);
+            panel.animate().scaleX(1).scaleY(1).setDuration(240).start();
+        }
+    }
+    private void showWin(PlayerProgress data,Award item) {
+        Medal m=item.medal();
+        LinearLayout panel=popup();
+        center(panel,"✦   ΝΕΟ ΒΡΑΒΕΙΟ   ✦",13,GOLD);
+        LinearLayout shine=add(panel,false,0);
+        shine.setGravity(Gravity.CENTER_HORIZONTAL);
+        shine.setBackground(new GradientDrawable() {
+            @Override public void draw(Canvas canvas) {
+                float x=getBounds().exactCenterX(), y=getBounds().exactCenterY();
+                if (y<=0) return;
+                Paint light=new Paint(Paint.ANTI_ALIAS_FLAG);
+                light.setShader(new RadialGradient(x,y,y,0x88ffb91e,0x00ffca31,Shader.TileMode.CLAMP));
+                canvas.drawCircle(x,y,y,light);
+                light.setShader(null);
+                for (int i=0;i<24;i++) {
+                    double angle=i*Math.PI/12;
+                    float a=(float)Math.cos(angle), b=(float)Math.sin(angle), r=(.78f+i%4*.06f)*y;
+                    light.setColor(i%4==0 ? ACCENT : GOLD);
+                    canvas.drawCircle(x+r*a*1.35f,y+r*b,dp(1+i%2),light);
+                }
+            }
+        });
+        medal(shine,m,false,150);
+        center(panel,"Συγχαρητήρια!",25,PAPER);
+        center(panel,m.title,20,GOLD);
+        center(panel,"Ολοκλήρωσες τον στόχο σου.",15,PAPER);
+        center(panel,data.earned()+" / 7 βραβεία στη συλλογή σου",15,MUTED);
+        show(panel,"Το είδα",()->{
+            ui.post(QUEUE+"/acknowledge",object("code",m.code),r->{
+                try { data.pending(fields(r),m.code); }
+                catch (RuntimeException invalid) { ui.hint("Άνοιξε ξανά τη συλλογή για έλεγχο."); return; }
+                ui.schoolLink(Route.AWARDS);
+            });
+        },"Αργότερα");
+    }
+    void completed(String title,String detail,boolean personal) {
+        LinearLayout panel=popup();
+        boolean retry=title.startsWith("Δες");
+        center(panel,retry?"↺":"✓",43,retry?GOLD:ACCENT);
+        center(panel,title,24,PAPER);
+        center(panel,detail,16,MUTED);
+        show(panel,personal ? "Η συλλογή μου" : null,personal ? ()->ui.schoolLink(Route.AWARDS) : null,
+                personal ? "Δες το αποτέλεσμα" : "Συνέχεια");
+        if (!personal) return;
+        ui.schoolRead(false,SchoolRead.CELEBRATIONS,q->{
+            if (!panel.isAttachedToWindow() || q==null || q.optJSONArray("pending")==null || q.optJSONArray("pending").length()==0) return;
+            ui.schoolRead(true,SchoolRead.MEDALS,r->{
+                PlayerProgress data=read(r);
+                if (data==null || !panel.isAttachedToWindow() || !panel.isShown()) return;
+                Award a=first(data,q);
+                if (a!=null) showWin(data,a);
+            });
+        });
+    }
+}
+

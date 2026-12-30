@@ -62,18 +62,25 @@ final class MemberApi {
     }
 
     static JSONObject send(String method, String path, JSONObject body, String bearer) throws Exception {
-        byte[] response=exchange(method,path,body,bearer,"application/json");
+        byte[] response=exchange(method,path,body,bearer,"application/json",false);
+        return new JSONObject(new String(response, StandardCharsets.UTF_8));
+    }
+
+    /** A home glance must not consume lesson, assessment or day-six notices. */
+    static JSONObject schoolPreview(String bearer) throws Exception {
+        if (!BuildConfig.PLAYER_X || bearer==null) throw new SecurityException();
+        byte[] response=exchange("POST",HUB+"training-delivery",object("operation","read"),bearer,"application/json",true);
         return new JSONObject(new String(response, StandardCharsets.UTF_8));
     }
 
     static byte[] receipt(ClubFinance.Fee paid,String bearer) throws Exception {
         if (BuildConfig.PLAYER_X || bearer==null) throw new SecurityException();
-        byte[] pdf=exchange("GET",paid.receipt(),null,bearer,"application/pdf");
+        byte[] pdf=exchange("GET",paid.receipt(),null,bearer,"application/pdf",false);
         if (!ClubFinance.pdf(pdf)) throw new IOException();
         return pdf;
     }
 
-    private static byte[] exchange(String method, String path, JSONObject body, String bearer,String media) throws Exception {
+    private static byte[] exchange(String method, String path, JSONObject body, String bearer,String media,boolean preview) throws Exception {
         if (!path.startsWith("/api/") || path.contains("..") || path.contains("#")) throw new SecurityException();
         URI uri = URI.create(BuildConfig.CLUB + path);
         if (!("https://" + uri.getRawAuthority()).equals(BuildConfig.CLUB) ||
@@ -89,7 +96,7 @@ final class MemberApi {
             http.setRequestProperty("Cache-Control", "no-store");
             if (bearer != null) http.setRequestProperty("Authorization", "Bearer " + bearer);
             if (body != null) {
-                if (path.equals(HUB + "training-delivery")) {
+                if (!preview && path.equals(HUB + "training-delivery")) {
                     http.setRequestProperty("X-Lefteria-Lesson-Notice", "3");
                     if ("submit".equals(body.optString("operation")))
                         http.setRequestProperty("X-Lefteria-Assessment-Feedback", "1");

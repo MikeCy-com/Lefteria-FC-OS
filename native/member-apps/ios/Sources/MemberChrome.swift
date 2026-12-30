@@ -36,7 +36,7 @@ struct MemberHeader: View {
                 #endif
                 if identity != .below {
                     VStack(alignment:.leading,spacing:2) {
-                        if identity == .full { Text(name).font(.headline) }
+                        if !Client.school && identity == .full { Text(name).font(.headline) }
                         Text(identity == .full ? caption : caption.replacingOccurrences(of:" ",with:"\n"))
                             .font(.footnote.weight(.semibold)).foregroundStyle(tint)
                     }.fixedSize()
@@ -56,6 +56,9 @@ struct MemberHeader: View {
                                 .accessibilityHidden(true).allowsHitTesting(false)
                         }
                     }
+                }
+                if current == .home && model.navigation.tabs.contains(.awards) {
+                    tool(MemberNavigation.Route.account.title,"person.crop.circle") { choose(.account) }
                 }
                 if current != .home { tool("Μενού εφαρμογής","line.3.horizontal",menu) }
             }

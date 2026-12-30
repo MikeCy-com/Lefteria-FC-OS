@@ -24,7 +24,7 @@ struct NavigationChecks {
     }
     static func dockCaptions() {
         typealias Route = MemberNavigation.Route
-        let compact: [Route:String] = [.calendar:"Πλάνο",.finance:"Ποσά",.journey:"Πορεία",
+        let compact: [Route:String] = [.calendar:"Πλάνο",.finance:"Ποσά",.journey:"Σχολή",
                                       .practice:"Φάσεις",.account:"Εγώ"]
         for route in Route.allCases {
             precondition(route.dockLabel(.full) == route.label)
@@ -64,6 +64,12 @@ struct NavigationChecks {
                             precondition(Set(n.tabs).count == n.tabs.count && Set(n.menu).count == n.menu.count)
                             precondition(Set(n.shortcuts).count == n.shortcuts.count)
                             if valid && !school && !ready { precondition(n.menu == [.home,.account]) }
+                            let studies = school && (role == "player" || role == "fan" && active)
+                            precondition(n.menu.contains(.awards) == studies && n.menu.contains(.progress) == studies)
+                            if studies {
+                                precondition(n.tabs == [.home,.journey,.practice,.progress,.awards])
+                                precondition(n.selectedTab(role == "player" ? .classes : .lesson) == .journey)
+                            }
                             precondition(n.menu.allSatisfy { $0.matches($0.title) && $0.matches($0.label) })
                             precondition(n.shortcuts.allSatisfy { n.menu.contains($0.route) && $0.matches($0.title) })
                             precondition(n.tabs.allSatisfy { n.selectedTab($0) == $0 })
@@ -146,7 +152,7 @@ struct NavigationChecks {
         precondition(MemberNavigation(school:true,role:"parent",agendaReady:true,active:true,hasCode:true).menu.isEmpty)
         precondition(MemberNavigation(school:false,role:"",agendaReady:true,active:true,hasCode:true).tabs.isEmpty)
         precondition(MemberNavigation(school:true,role:"player",agendaReady:false,active:false,hasCode:true).menu ==
-            [.home,.journey,.practice,.classes,.account])
+            [.home,.journey,.practice,.progress,.awards,.classes,.account])
         precondition(MemberNavigation(school:false,role:"management",agendaReady:false,active:false,hasCode:false).shortcuts.isEmpty)
         precondition(MemberNavigation(school:false,role:"fan",agendaReady:true,active:true,hasCode:true).shortcuts.isEmpty)
         precondition(MemberNavigation(school:true,role:"parent",agendaReady:true,active:true,hasCode:true).shortcuts.isEmpty)

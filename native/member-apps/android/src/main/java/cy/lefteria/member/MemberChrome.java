@@ -60,7 +60,9 @@ final class MemberChrome {
             case REPORT -> R.drawable.member_report;
             case PARENTS, LESSON -> R.drawable.member_book;
             case PLAYER_X -> R.drawable.member_playerx;
-            case JOURNEY -> R.drawable.member_journey;
+            case JOURNEY -> R.drawable.member_book;
+            case PROGRESS -> R.drawable.member_report;
+            case AWARDS -> R.drawable.member_awards;
             case PRACTICE -> R.drawable.member_practice;
             case CLASSES -> R.drawable.member_classes;
             case ACCOUNT -> R.drawable.member_account;
@@ -188,7 +190,7 @@ final class MemberChrome {
             @Override protected void onMeasure(int widthSpec,int heightSpec) {
                 int width=MeasureSpec.getSize(widthSpec)-getPaddingLeft()-getPaddingRight();
                 var mode=MemberNavigation.identity(width,nameWidth,captionWidth,wordWidth);
-                title.setVisibility(mode==MemberNavigation.Identity.FULL ? VISIBLE : GONE);
+                title.setVisibility(!SCHOOL && mode==MemberNavigation.Identity.FULL ? VISIBLE : GONE);
                 detail.setVisibility(mode==MemberNavigation.Identity.BELOW ? GONE : VISIBLE);
                 below.setVisibility(mode==MemberNavigation.Identity.BELOW ? VISIBLE : GONE);
                 super.onMeasure(widthSpec,heightSpec);
@@ -204,6 +206,8 @@ final class MemberChrome {
         if (current!=null && nav.menu.contains(bell) && current!=bell) {
             bar.addView(bell(bell,go),dp(48),dp(48));
         }
+        if (SCHOOL && home && nav.tabs.contains(Route.AWARDS))
+            bar.addView(tool(R.drawable.member_account,Route.ACCOUNT.title,()->go.accept(Route.ACCOUNT)),dp(48),dp(48));
         if (current!=null && !home)
             bar.addView(tool(R.drawable.member_menu,"Μενού εφαρμογής",menu),dp(48),dp(48));
         header.addView(bar,-1,-2);

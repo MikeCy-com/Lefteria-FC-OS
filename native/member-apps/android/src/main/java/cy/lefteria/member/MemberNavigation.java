@@ -85,8 +85,9 @@ final class MemberNavigation {
         HOME("Αρχική"), TODAY("Σήμερα"), CALENDAR("Πρόγραμμα"), NEWS("Νέα","Ανακοινώσεις"),
         ALERTS("Ειδοποιήσεις"), FINANCE("Χρεώσεις","Οικονομικά"),
         REPORT("Παρουσίες","Παρουσίες προπόνησης"), PARENTS("Μαθήματα","Μαθήματα για γονείς"),
-        PLAYER_X("PlayerX","Άνοιγμα PlayerX"), JOURNEY("Διαδρομή","Η διαδρομή μου"),
-        PRACTICE("Εξάσκηση","Διάβασε το παιχνίδι"), CLASSES("Τάξεις","Οι τάξεις μου"),
+        PLAYER_X("PlayerX","Άνοιγμα PlayerX"), JOURNEY("Σχολή","Η διαδρομή μου"),
+        PROGRESS("Πρόοδος","Η πρόοδός μου"), AWARDS("Βραβεία","Τα βραβεία μου"),
+        PRACTICE("Γήπεδο","Διάβασε το παιχνίδι"), CLASSES("Τάξεις","Οι τάξεις μου"),
         LESSON("Μάθημα","Επόμενο μάθημα"), UPDATES("Νέα","Ενημερώσεις συνδρομής"),
         ACCOUNT("Προφίλ","Ο λογαριασμός μου");
 
@@ -99,7 +100,7 @@ final class MemberNavigation {
                 case CALENDAR -> "Πλάνο";
                 case FINANCE -> "Ποσά";
                 case ACCOUNT -> "Εγώ";
-                case JOURNEY -> "Πορεία";
+                case JOURNEY -> "Σχολή";
                 case PRACTICE -> "Φάσεις";
                 default -> label;
             };
@@ -116,8 +117,10 @@ final class MemberNavigation {
                 case REPORT -> "attendance report";
                 case PARENTS -> "parents lessons";
                 case PLAYER_X -> "σχολή player x";
-                case JOURNEY -> "journey progress πρόοδος";
-                case PRACTICE -> "practice training ασκήσεις θέσεις";
+                case JOURNEY -> "journey πορεία διαδρομή μάθημα υπενθύμιση τεστ";
+                case PROGRESS -> "progress football iq πάσες αποφάσεις ιστορικό";
+                case AWARDS -> "awards trophies επιτεύγματα στόχοι μετάλλια";
+                case PRACTICE -> "practice training ασκήσεις θέσεις εξάσκηση οδηγός βίντεο τακτική";
                 case CLASSES -> "classes quiz τάξη κουίζ";
                 case LESSON -> "lesson";
                 case UPDATES -> "subscription updates";
@@ -164,6 +167,7 @@ final class MemberNavigation {
     /** Menu-only sections have no selected tab. Today belongs to the schedule unless it has its own tab. */
     Route selectedTab(Route current) {
         if (tabs.contains(current)) return current;
+        if ((current==Route.CLASSES || current==Route.LESSON) && menu.contains(current)) return Route.JOURNEY;
         return current==Route.TODAY && tabs.contains(Route.CALENDAR) ? Route.CALENDAR : null;
     }
 
@@ -247,8 +251,7 @@ final class MemberNavigation {
         tabs.add(Route.HOME);
         if (school) {
             if ("player".equals(role) || active) {
-                Collections.addAll(tabs,Route.JOURNEY,Route.PRACTICE,
-                        "player".equals(role) ? Route.CLASSES : Route.LESSON);
+                Collections.addAll(tabs,Route.JOURNEY,Route.PRACTICE,Route.PROGRESS,Route.AWARDS);
             } else if (hasCode) tabs.add(Route.UPDATES);
         } else if (agendaReady) {
             tabs.add(Route.CALENDAR);
@@ -267,7 +270,8 @@ final class MemberNavigation {
             if ("parent".equals(role)) menu.add(Route.PARENTS);
         }
         if (school && "fan".equals(role) && hasCode && !menu.contains(Route.UPDATES)) menu.add(Route.UPDATES);
-        tabs.add(Route.ACCOUNT);
+        if (tabs.contains(Route.JOURNEY)) menu.add("player".equals(role) ? Route.CLASSES : Route.LESSON);
+        else tabs.add(Route.ACCOUNT);
         menu.add(Route.ACCOUNT);
         return new MemberNavigation(tabs,menu,role);
     }

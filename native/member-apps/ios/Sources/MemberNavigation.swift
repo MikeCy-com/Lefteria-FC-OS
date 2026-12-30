@@ -74,7 +74,7 @@ struct MemberNavigation {
 
     enum Route: CaseIterable, Hashable {
         case home, today, calendar, news, alerts, finance, report, parents, playerX
-        case journey, practice, classes, lesson, updates, account
+        case journey, practice, classes, lesson, updates, account, progress, awards
 
         var label: String {
             switch self {
@@ -87,8 +87,10 @@ struct MemberNavigation {
             case .report: return "Παρουσίες"
             case .parents: return "Μαθήματα"
             case .playerX: return "PlayerX"
-            case .journey: return "Διαδρομή"
-            case .practice: return "Εξάσκηση"
+            case .journey: return "Σχολή"
+            case .progress: return "Πρόοδος"
+            case .awards: return "Βραβεία"
+            case .practice: return "Γήπεδο"
             case .classes: return "Τάξεις"
             case .lesson: return "Μάθημα"
             case .account: return "Προφίλ"
@@ -99,7 +101,7 @@ struct MemberNavigation {
             switch self {
             case .calendar: return "Πλάνο"
             case .finance: return "Ποσά"
-            case .journey: return "Πορεία"
+            case .journey: return "Σχολή"
             case .practice: return "Φάσεις"
             case .account where style == .compact || style == .shortest: return "Εγώ"
             case .home where style == .shortest: return "Αρχή"
@@ -114,6 +116,8 @@ struct MemberNavigation {
             case .report: return "Παρουσίες προπόνησης"
             case .parents: return "Μαθήματα για γονείς"
             case .playerX: return "Άνοιγμα PlayerX"
+            case .progress: return "Η πρόοδός μου"
+            case .awards: return "Τα βραβεία μου"
             case .journey: return "Η διαδρομή μου"
             case .practice: return "Διάβασε το παιχνίδι"
             case .classes: return "Οι τάξεις μου"
@@ -134,7 +138,9 @@ struct MemberNavigation {
             case .report: return "chart.bar"
             case .parents, .lesson: return "book"
             case .playerX: return "arrow.up.forward.app"
-            case .journey: return "point.topleft.down.to.point.bottomright.curvepath"
+            case .journey: return "book"
+            case .progress: return "chart.bar"
+            case .awards: return "trophy"
             case .practice: return "soccerball"
             case .classes: return "graduationcap"
             case .account: return "person.crop.circle"
@@ -151,8 +157,10 @@ struct MemberNavigation {
             case .report: return "attendance report"
             case .parents: return "parents lessons"
             case .playerX: return "σχολή player x"
-            case .journey: return "journey progress πρόοδος"
-            case .practice: return "practice training ασκήσεις θέσεις"
+            case .journey: return "journey πορεία διαδρομή μάθημα υπενθύμιση τεστ"
+            case .progress: return "progress football iq πάσες αποφάσεις ιστορικό"
+            case .awards: return "awards trophies επιτεύγματα στόχοι μετάλλια"
+            case .practice: return "practice training ασκήσεις θέσεις εξάσκηση οδηγός βίντεο τακτική"
             case .classes: return "classes quiz τάξη κουίζ"
             case .lesson: return "lesson"
             case .updates: return "subscription updates"
@@ -221,6 +229,7 @@ struct MemberNavigation {
 
     func selectedTab(_ current: Route) -> Route? {
         if tabs.contains(current) { return current }
+        if [.classes, .lesson].contains(current), menu.contains(current) { return .journey }
         return current == .today && tabs.contains(.calendar) ? .calendar : nil
     }
 
@@ -246,7 +255,7 @@ struct MemberNavigation {
         tabs = [.home]
         if school {
             if role == "player" || active {
-                tabs += [.journey,.practice,role == "player" ? .classes : .lesson]
+                tabs += [.journey,.practice,.progress,.awards]
             } else if hasCode { tabs.append(.updates) }
         } else if agendaReady {
             let task: Route
@@ -265,7 +274,8 @@ struct MemberNavigation {
             if role == "parent" { menu.append(.parents) }
         }
         if school && role == "fan" && hasCode && !menu.contains(.updates) { menu.append(.updates) }
-        tabs.append(.account)
+        if tabs.contains(.journey) { menu.append(role == "player" ? .classes : .lesson) }
+        else { tabs.append(.account) }
         menu.append(.account)
         if menu.contains(.calendar) && ["parent","player"].contains(role) { shortcuts.append(.pending) }
         if menu.contains(.alerts) { shortcuts.append(.unread) }

@@ -74,6 +74,7 @@ final class Reading {
                     Step first=path.recommendation();
                     if (first==null) continue;
                     LinearLayout card=ui.card();
+                    SchoolPanel.playerCard(ui,card,path.position());
                     ui.label(card,path.title(),19,PAPER,true).setAccessibilityHeading(true);
                     ui.label(card,first.stage(),15,ACCENT,true);
                     ui.label(card,first.lesson().title,17,PAPER,false);
@@ -317,6 +318,7 @@ final class Reading {
             ui.text(answer.reflection());
             ui.accent(answer.review());
             ui.primary("Ενημέρωση διαδρομής",() -> load(step.position()));
+            ui.schoolCompleted(answer.correct() ? "Ωραία επιλογή!" : "Δες ξανά τη φάση",answer.explanation(),false);
         });
     }
 }

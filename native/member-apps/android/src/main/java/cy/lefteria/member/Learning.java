@@ -19,7 +19,11 @@ import static cy.lefteria.member.MemberActivity.PAPER;
 
 /** Writes always use the current server's own content, revision and assignment identifiers. */
 final class Learning {
-    interface ReadingHost { void practice(MemberActivity ui,PracticeTarget target); }
+    interface ReadingHost {
+        void practice(MemberActivity ui,PracticeTarget target);
+        void display(MemberActivity ui,LinearLayout content,Route route,String name);
+        void completed(MemberActivity ui,String title,String detail,boolean personal);
+    }
     private final MemberActivity ui;
     Learning(MemberActivity app) { ui = app; }
     private static String date(String iso) {
@@ -43,7 +47,7 @@ final class Learning {
             if (!r.isNull("expires_at")) ui.text("Λήξη · "+date(require(r,"expires_at")));
             if (r.optInt("monthly_price_cents") > 0 && "EUR".equals(value(r,"currency")))
                 ui.text(String.format(Locale.forLanguageTag("el-CY"),"%.2f € / μήνα",r.optInt("monthly_price_cents")/100.0));
-            if ("active".equals(state)) ui.schoolHome();
+            if ("active".equals(state)) { if (destination==null) ui.schoolHome(); }
             else ui.text("Για ενεργοποίηση ή ανανέωση επικοινώνησε με τη σχολή.");
             ui.schoolNoticesEntry();
             ui.button("Ανανέωση κατάστασης",ui::home);
@@ -53,6 +57,7 @@ final class Learning {
     void classes() {
         if (!MemberActivity.SCHOOL || !"player".equals(ui.role)) return;
         ui.section(Route.CLASSES.title,Route.CLASSES);
+        ui.button("Η διαδρομή μου",()->ui.schoolLink(Route.JOURNEY));
         for (ClassroomOwner owner : ClassroomOwner.values())
             ui.classActions(owner,() -> classroom(owner),() -> article(owner),() -> weekly(owner));
     }
@@ -72,6 +77,7 @@ final class Learning {
                 ui.page("Το μάθημά μου");
                 ui.returnTo(this::classes);
             }
+            if (external) ui.button("Η διαδρομή μου",()->ui.schoolLink(Route.JOURNEY));
             if ("player".equals(actor)) ui.accent(owner.label);
             JSONObject item = page.optJSONObject("next");
             if (item == null) { ui.text("Δεν υπάρχει άλλο διαθέσιμο μάθημα."); return; }
@@ -83,12 +89,26 @@ final class Learning {
             JSONObject payload = object("content_id",id,"revision_id",revision);
             ui.primary("Ολοκλήρωση μαθήματος",() -> {
                 if (!actor.equals(ui.role)) throw new SecurityException();
+                if (MemberActivity.SCHOOL) {
+                    ui.page("Ολοκλήρωση μαθήματος");
+                    ui.button("Έλεγχος κατάστασης",()->article(owner));
+                }
                 ui.post(complete,payload,r -> {
                     owner.verify(value(r,"organization_id"));
                     if (!actor.equals(ui.role) || !audience.equals(value(r,"audience")) ||
                         !id.equals(value(r,"completed_id")) || !revision.equals(value(r,"completed_revision_id")))
                         throw new SecurityException();
-                    article(owner);
+                    if (!MemberActivity.SCHOOL) { article(owner); return; }
+                    ui.page("Το μάθημά μου");
+                    ui.title(require(item,"title"));
+                    ui.accent("Το μάθημα ολοκληρώθηκε.");
+                    ui.primary("Επόμενο μάθημα",()->article(owner));
+                    if (!external) {
+                        ui.returnTo(this::classes);
+                        ui.button("Εβδομαδιαίο κουίζ",()->weekly(owner));
+                    }
+                    ui.button("Αρχική",ui::home);
+                    ui.schoolCompleted("Μπράβο!","Ολοκλήρωσες το μάθημα «"+require(item,"title")+"».",false);
                 });
             });
         });
@@ -134,7 +154,7 @@ final class Learning {
                 owner.verify(value(result,"organization_id"));
                 if (!owner.allowsClassroom(MemberActivity.SCHOOL,ui.role) || !id.equals(value(result,"quiz_id")) ||
                         !result.optBoolean("submitted")) throw new SecurityException();
-                score(result,owner.label);
+                score(result,owner.label,true);
             }));
         });
     }
@@ -242,7 +262,9 @@ final class Learning {
         }
         new Steps().draw();
     }
-    private void score(JSONObject result, String classroom) {
+    private void score(JSONObject result, String classroom,boolean completed) {
+        if (!(result.opt("score") instanceof Integer hits) || !(result.opt("total") instanceof Integer total)
+                || total<1 || hits<0 || hits>total) throw new SecurityException();
         ui.page("Αποτέλεσμα");
         if (classroom != null) ui.accent(classroom);
         ui.accent(require(result,"score")+" / "+require(result,"total")+" σωστές απαντήσεις");
@@ -252,11 +274,25 @@ final class Learning {
             ui.title("Ερώτηση "+(i+1)+(item.optBoolean("correct") ? " · Σωστά" : " · Δες ξανά"));
             ui.text(value(item,"explanation"));
         }
-        ui.primary("Επιστροφή στη σχολή",ui::home);
+        ui.primary(classroom==null ? "Η διαδρομή μου" : "Οι τάξεις μου",
+                ()->ui.schoolLink(classroom==null ? Route.JOURNEY : Route.CLASSES));
+        ui.button("Αρχική",ui::home);
+        if (completed) ui.schoolCompleted("Μπράβο!",(classroom==null ? "Ολοκλήρωσες την αξιολόγηση." :
+                "Ολοκλήρωσες το εβδομαδιαίο κουίζ.")+"\n"+hits+" / "+total+" σωστές απαντήσεις",classroom==null);
+    }
+    private void schoolSwitch() {
+        boolean external="fan".equals(ui.role);
+        ui.button(external ? "Επόμενο μάθημα" : "Οι τάξεις μου",
+                ()->ui.schoolLink(external ? Route.LESSON : Route.CLASSES));
     }
     void journey() {
+        if (!ui.practiceAllowed()) return;
+        ui.section(Route.JOURNEY.title,Route.JOURNEY);
+        schoolSwitch();
+        ui.button("Ανανέωση",this::journey);
         ui.get(HUB+"training-enrollment",r -> {
             ui.section(Route.JOURNEY.title,Route.JOURNEY);
+            schoolSwitch();
             switch (require(r,"status")) {
                 case "not_started" -> ui.primary("Εγγραφή στη σχολή",() ->
                         ui.post(HUB+"training-enrollment/start",null,x -> journey()));
@@ -277,7 +313,10 @@ final class Learning {
                     !require(body,"unit_version_id").equals(require(r,"unit_version_id"))) throw new SecurityException();
             }
             if ("ready".equals(state) || "assessed".equals(state)) ui.page(Route.JOURNEY.title);
-            else ui.section(Route.JOURNEY.title,Route.JOURNEY);
+            else {
+                ui.section(Route.JOURNEY.title,Route.JOURNEY);
+                schoolSwitch();
+            }
             switch (state) {
                 case "not_released", "no_approved_unit" -> {
                     ui.text("Επίλεξε γλώσσα για την πρώτη διαθέσιμη ενότητα.");
@@ -286,22 +325,48 @@ final class Learning {
                 }
                 case "ready" -> questions(r,this::journey,answers -> delivery(object("operation","submit",
                     "assignment_id",require(r,"assignment_id"),"unit_version_id",require(r,"unit_version_id"),"answers",answers)));
-                case "assessed" -> score(r,null);
+                case "assessed" -> score(r,null,"submit".equals(value(body,"operation")));
                 case "released" -> unit(r);
                 case "locked" -> ui.text("Η ενότητα δεν έχει ξεκλειδώσει ακόμη.");
                 case "no_approved_next_unit" -> ui.text("Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη.");
                 default -> ui.text("Η σχολή ελέγχει τη διαθεσιμότητα της ενότητάς σου.");
             }
-            if (!"ready".equals(state)) ui.button("Ανανέωση",this::journey);
+            String operation=require(body,"operation");
+            if ("set_reminders".equals(operation) && !body.opt("reminders_enabled").equals(r.opt("quiz_reminders_enabled")))
+                throw new SecurityException();
+            if (r.opt("quiz_reminders_enabled") instanceof Boolean enabled) {
+                ui.text("Υπενθύμιση για εκκρεμή αξιολόγηση μετά από 48 ώρες · "+(enabled?"Ενεργή":"Ανενεργή"));
+                ui.button(enabled?"Απενεργοποίηση υπενθύμισης":"Ενεργοποίηση υπενθύμισης",()->{
+                    ui.page("Ρύθμιση υπενθύμισης");
+                    ui.button("Έλεγχος κατάστασης",this::journey);
+                    delivery(object("operation","set_reminders","reminders_enabled",!enabled));
+                });
+            }
+            if (!"ready".equals(state) && !"assessed".equals(state)) ui.button("Ανανέωση",this::journey);
+            if ("complete".equals(operation) && "released".equals(state) && !r.isNull("lesson_completed_at")) {
+                OffsetDateTime.parse(require(r,"lesson_completed_at"));
+                ui.schoolCompleted("Μπράβο!","Ολοκλήρωσες το μάθημα «"+require(r.optJSONObject("lesson"),"title")+"».",true);
+            }
         });
     }
     private void unit(JSONObject unit) {
         JSONObject lesson = unit.optJSONObject("lesson"), clock = unit.optJSONObject("clock");
         ui.accent("Ενότητα "+require(unit,"unit_number")+" · "+require(unit,"estimated_minutes")+" λεπτά");
         ui.title(require(lesson,"title"));
-        ui.text(require(unit,"objective")); ui.text(require(lesson,"body"));
+        if (unit.optBoolean("quiz_reminder")) ui.accent("Έχεις μια αξιολόγηση σε εκκρεμότητα.");
+        else if (unit.optBoolean("quiz_ready_notice")) ui.accent("Η αξιολόγησή σου είναι διαθέσιμη.");
+        else if (unit.optBoolean("lesson_ready_notice")) ui.accent("Το νέο σου μάθημα είναι διαθέσιμο.");
+        ui.text(require(unit,"objective"));
+        if (!unit.isNull("lesson_completed_at")) ui.accent("✓  Ολοκλήρωσες το μάθημα");
         if (unit.isNull("lesson_completed_at"))
-            ui.primary("Ολοκλήρωση μαθήματος",() -> delivery(operation("complete",unit)));
+        {
+            ui.text(require(lesson,"body"));
+            ui.primary("Ολοκλήρωση μαθήματος",() -> {
+                ui.page("Ολοκλήρωση μαθήματος");
+                ui.button("Έλεγχος κατάστασης",this::journey);
+                delivery(operation("complete",unit));
+            });
+        }
         else if (unit.isNull("assessment")) {
             if (clock.optBoolean("quiz_ready"))
                 ui.primary("Έναρξη αξιολόγησης",() -> delivery(operation("assessment",unit)));
@@ -311,6 +376,17 @@ final class Learning {
             ui.accent(require(grade,"score")+" / "+require(grade,"total")+" σωστές απαντήσεις");
             if (clock.optBoolean("next_ready")) ui.primary("Επόμενη ενότητα",() -> delivery(operation("advance",unit)));
             else ui.text("Επόμενη ενότητα στις "+date(require(clock,"next_at")));
+        }
+        if (!unit.isNull("lesson_completed_at")) {
+            ui.button("Εξάσκηση ανά θέση",()->ui.schoolLink(Route.PRACTICE));
+            Button review=ui.button("Δες ξανά το μάθημα  +",()->{});
+            TextView detail=ui.label(require(lesson,"body"),16,PAPER,false);
+            detail.setVisibility(View.GONE);
+            review.setOnClickListener(v->{
+                boolean open=detail.getVisibility()==View.GONE;
+                detail.setVisibility(open ? View.VISIBLE : View.GONE);
+                review.setText(open ? "Κλείσιμο μαθήματος  −" : "Δες ξανά το μάθημα  +");
+            });
         }
     }
 }
