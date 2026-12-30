@@ -50,7 +50,11 @@ namespace PlayerX.Practice
             float fold = Band(x,.016f+(1.597f-y)*.34f,.006f)*Band(y,1.582f,.020f);
             float lip = Band(x,0,.027f)*(Band(y,1.575f,.006f)+Band(y,1.563f,.006f));
             float chin = Band(x,0,.031f)*Band(y,1.542f,.019f);
-            return (.0031f + .0013f*shape)*bridge + (.0037f-.001f*shape)*nose + .0017f*nostril
+            // Taper the lower lid into the cheek and retain the shallow
+            // channel between the nostrils and the upper lip.
+            float lowerLid = Band(x,.033f,.021f)*Band(y,1.628f-.1f*x,.0055f);
+            float philtrum = Band(y,1.584f,.008f)*(Band(x,.004f,.003f)-.8f*Band(x,0,.003f));
+            return .00082f*lowerLid + .00063f*philtrum + (.0031f + .0013f*shape)*bridge + (.0037f-.001f*shape)*nose + .0017f*nostril
                  - .0014f*socket + .0011f*lid + .0027f*cheek - .0011f*fold + .0014f*lip
                  + (.003f + .0015f*shape)*chin;
         }
@@ -71,7 +75,9 @@ namespace PlayerX.Practice
             float tuck = Band(side,pleat,.021f)-.63f*Band(side,pleat+.024f,.02f);
             float sleeve = Band(side,.231f,.068f)*Band(y,1.313f,.084f);
             return .0065f*fold*slack + .0053f*pull*flank + .0047f*tuck*Band(y,1.13f,.181f)
-                + .0038f*sleeve*MathF.Sin(101*y + 38*z - side*43);
+                + .0038f*sleeve*MathF.Sin(101*y + 38*z - side*43)
+                + .0021f*sleeve*MathF.Sin(173*y - 23*z + side*29)
+                + .0027f*flank*Band(y,1.246f,.146f)*MathF.Sin(139*y-81*side+17*z);
         }
 
         private static void Gather(ref Vector3 p,ref Vector3 n)
@@ -148,6 +154,13 @@ namespace PlayerX.Practice
                 float fingers = Smooth((.776f - y) / .083f) * Smooth((x - .154f) / .033f);
                 float bend = fingers * .18f;
                 float dorsal = build.Scale == Build.For(Pitch.Count).Scale ? 0 : Smooth((side*n.X-.18f)/.72f);
+                // Two extensor tendons converge toward the back of the wrist.
+                float tendons = dorsal*Band(y,.755f,.027f);
+                float alongIndex = p.Z-.01f+.23f*(y-.725f);
+                float alongMiddle = p.Z+.015f-.12f*(y-.725f);
+                float index = Band(alongIndex,0,.006f), middle = Band(alongMiddle,0,.007f);
+                p.X += side*.0014f*tendons*(index+middle);
+                n.Z += .12f*tendons*(index*alongIndex/.006f + middle*alongMiddle/.007f);
                 float ridge = Band(y,.727f,.016f) * dorsal;
                 p.X += side*(.0028f*ridge - .0018f*dorsal*Band(y,.683f,.011f));
                 n.Y += .18f*ridge*(y-.727f)/.016f;
@@ -185,6 +198,14 @@ namespace PlayerX.Practice
                 p.Z += .006f*hollow-.004f*bevel-.0038f*tendon;
                 p.X -= side*(x-.101f)*(.084f*hollow+.056f*bevel);
                 n.Y += .18f*hollow*(y-.495f)/.032f - .13f*bevel*(y-.537f)/.045f;
+                // The inner part of the quadriceps ends above the patella.
+                // Keep the outside tendon slimmer as it passes the knee.
+                float drop = Band(y,.558f,.058f)*Band(x,.073f,.032f)*front;
+                float strap = Band(y,.503f,.079f)*Band(x,.148f,.021f);
+                p.Z += .0038f*drop;
+                p.X += side*(.0021f*strap-.0016f*drop);
+                n.X += .13f*side*drop*(x-.073f)/.032f;
+                n.Y += .12f*drop*(y-.558f)/.058f+.065f*strap*(y-.503f)/.079f;
                 n.Y *= 1 + muscle;
             }
             else if (surface == 0 && y > .83f && y < 1.25f)
@@ -209,6 +230,11 @@ namespace PlayerX.Practice
                 p.X += side*(.004f*ridge*outside-.0024f*wrist*outside);
                 n.Y -= .18f*crook*(y-1.088f)/.037f*(2*front-1);
                 n.Z += .14f*ridge*outside;
+                float point = Band(y,1.073f,.029f)*(1-front);
+                float styloid = Band(y,.862f,.022f)*outside*Band(p.Z,-.006f,.022f);
+                p.Z -= .0038f*point;
+                p.X += side*.0024f*styloid;
+                n.Y += .19f*point*(y-1.073f)/.029f + .16f*styloid*(y-.862f)/.022f;
                 n.Y *= 1 + volume;
             }
             else if (surface == 2 || surface == 3)

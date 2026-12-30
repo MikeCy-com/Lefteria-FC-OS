@@ -68,16 +68,94 @@ internal static partial class Program
         }
     }
 
+    // Count connected components in the finished mesh, independently
+    // of the boot generator's stations, strip layout or row constants.
+    static void CheckLacing(FootballerData.Decoded data,int start,int scale)
+    {
+        int n=data.Surface.Length;
+        var parent=Enumerable.Range(0,n).ToArray();
+        int Root(int i)
+        {
+            while (i!=parent[i])
+            {
+                parent[i]=parent[parent[i]];
+                i=parent[i];
+            }
+            return i;
+        }
+        bool Rim(int i) => data.UV[2*i+1]>0;
+        bool Cord(int i) => data.UV[2*i]==0;
+        for (int i=0; i<data.Triangles.Length; i+=3)
+        for (int k=0; k<3; k++)
+        {
+            int a=data.Triangles[i+k], b=data.Triangles[i+(k+1)%3];
+            if (a<start || b<start) continue;
+            if (Rim(a) && Rim(b) || Cord(a) && Cord(b)) parent[Root(a)]=Root(b);
+        }
+        foreach (int ankle in new[] {10,13})
+        {
+            var foot=Enumerable.Range(start,n-start).Where(i => data.Bones[i*4]==ankle).ToArray();
+            float axis=ankle==10 ? -.101f : .101f;
+            var runs=foot.Where(Cord).GroupBy(Root).ToArray();
+            Check(runs.Length==23 && runs.All(g => g.Min(i => data.Point(i).X)<(axis-.014f)*scale &&
+                  g.Max(i => data.Point(i).X)>(axis+.014f)*scale) &&
+                  foot.Any(i => data.UV[2*i]>0) && foot.Any(i => data.UV[2*i+1]<0) &&
+                  foot.All(i => data.Point(i).Y<.14f*scale),
+                  $"ankle {ankle} has 23 spans, a separate tongue and a collar within the boot material");
+            float gap=float.MaxValue;
+            foreach (int side in new[] {-1,1})
+            {
+                var rows=foot.Where(i => Rim(i) && side*(data.Point(i).X-axis*scale)>0)
+                    .GroupBy(Root).OrderBy(g => g.Min(i => data.Point(i).Z)).ToArray();
+                if (rows.Length!=12) throw new Exception($"Missing eyelets on ankle {ankle}, side {side}");
+                float end=float.NegativeInfinity;
+                foreach (var group in rows)
+                {
+                    var p=group.Select(i => data.Point(i)/scale).ToArray();
+                    float lo=p.Min(v => v.Z), hi=p.Max(v => v.Z);
+                    float cx=.5f*(p.Min(v => v.X)+p.Max(v => v.X)), cz=.5f*(lo+hi);
+                    float opening=p.Min(v => new Vector2(v.X-cx,v.Z-cz).Length());
+                    if (p.Length<36 || hi-lo<.005f || opening<.0014f || opening>.00185f)
+                        throw new Exception("Collapsed boot eyelet");
+                    gap=Math.Min(gap,lo-end);
+                    end=hi;
+                }
+            }
+            Check(gap>.00045f,$"ankle {ankle} has 24 separate eyelets with minimum gap {gap*1000:F2} mm");
+        }
+    }
+
     static void CheckCloseGeometry(FootballerData model,FootballerData.Decoded face,FootballerData.Decoded data)
     {
         int n = data.Surface.Length;
         int detail = Array.FindIndex(data.Surface,face.Surface.Length,s => s==8);
         int upper = data.Surface.Skip(face.Surface.Length).Count(s => s==7);
-        Check(upper>100 && n < 65535 && detail-face.Surface.Length > 5000 && n-detail > 4000 &&
+        Check(data.Triangles.Length==80800*3 && upper>=404 && n<65535 &&
+              detail-face.Surface.Length-upper>=2*6389 && n-detail>=2*4580 &&
               data.Triangles.All(i => i>=0 && i<n) && face.Positions.SequenceEqual(data.Positions.Take(face.Positions.Length)),
               $"close mesh {n} vertices, {data.Triangles.Length/3} triangles, {detail-face.Surface.Length-upper} new body, {upper} rounded upper and {n-detail} trim points");
+        var far=new FootballerData.Decoded(ReadMesh("player-mesh-low"));
+        Check(far.Surface.Length==3509 && far.Triangles.Length==5002*3 &&
+              Enumerable.Range(0,n).Where(i => data.Surface[i]==7).All(i => data.UV[2*i]<0) &&
+              Enumerable.Range(0,far.Surface.Length).Where(i => far.Surface[i]==7).All(i => far.UV[2*i]>=0),
+              "close boot hides projected laces, distance mesh keeps 5002 triangles and projected laces");
+        CheckLacing(data,detail,model.positionScale);
+        const int firstExtra = 18652;
+        var used=new bool[n];
+        var edges=new System.Collections.Generic.HashSet<(int,int)>();
+        for (int t=0; t<data.Triangles.Length; t+=3)
+        for (int j=0; j<3; j++)
+        {
+            int a=data.Triangles[t+j], b=data.Triangles[t+(j+1)%3];
+            used[a]=true;
+            if (Math.Max(a,b)<firstExtra || Math.Max(a,b)>=detail) continue;
+            if (!edges.Add((a,b))) throw new Exception("Duplicate directed split edge");
+        }
+        Check(edges.Count>0 && edges.All(e => edges.Contains((e.Item2,e.Item1))),
+              "every new body edge has an opposite half-edge");
         for (int i=face.Surface.Length; i<n; i++)
         {
+            if (!used[i]) throw new Exception("Unreferenced detail vertex");
             int sum = 0;
             for (int k=4*i; k<4*i+4; k++)
             {
@@ -118,20 +196,23 @@ internal static partial class Program
                 int a=data.Triangles[t], b=data.Triangles[t+1], c=data.Triangles[t+2];
                 if (data.Surface[a]!=data.Surface[b] || data.Surface[b]!=data.Surface[c])
                     throw new Exception("Crossed material boundary");
-                if (Math.Max(a,Math.Max(b,c))<face.Surface.Length) continue;
                 var area = Vector3.Cross(p[b]-p[a],p[c]-p[a]);
                 if (!(area.LengthSquared()>1e-16f)) throw new Exception($"Collapsed detail triangle {t/3}");
+                // The first pass preserves the 18,652 body points of the
+                // previous close mesh. Check winding on every new face.
+                if (Math.Max(a,Math.Max(b,c))>=firstExtra && Vector3.Dot(area,normal[a]+normal[b]+normal[c])<=0)
+                    throw new Exception($"Inverted added face on build {k} at {t/3} surface {data.Surface[a]}");
                 if (a<detail) continue;
-                if (b<detail || c<detail || Vector3.Dot(area,normal[a]+normal[b]+normal[c])<=0 ||
+                if (b<detail || c<detail ||
                     data.Bones[4*a]!=data.Bones[4*b] || data.Bones[4*a]!=data.Bones[4*c])
                     throw new Exception($"Inverted or unbound trim at {t/3}");
                 maxEdge = Math.Max(maxEdge,build.Scale*Math.Max(Vector3.Distance(p[a],p[b]),
                     Math.Max(Vector3.Distance(p[a],p[c]),Vector3.Distance(p[b],p[c]))));
                 if (k==0) faces++;
             }
-            Check(limbs>500 && cloth>500,$"build {k} shaped limb and jersey vertices {limbs}/{cloth}, rigid sole, studs and upper");
+            Check(limbs>500 && cloth>500,$"build {k} has 80800 non-degenerate triangles, shaped limb and jersey vertices {limbs}/{cloth}, rigid sole, studs and upper");
         }
-        Check(faces>8000 && maxEdge<=MaxTrimEdge,
+        Check(faces>=2*8592 && maxEdge<=MaxTrimEdge,
               $"{faces} raised boot triangles, max edge {1000*maxEdge:F3} mm, required vertex clearance {TrimClearance:F6} m");
     }
 }

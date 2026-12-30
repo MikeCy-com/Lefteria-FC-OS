@@ -53,7 +53,8 @@ namespace PlayerX.Practice
                 return items;
             }
 
-            private Decoded(Decoded src, List<(int a,int b)> extra, int[] triangles, int scale, BootLaces laces)
+            private Decoded(Decoded src, List<(int a,int b)> extra, int[] triangles, int scale,
+                            bool rigidFace, BootLaces laces)
             {
                 int n = src.Surface.Length+extra.Count+(laces?.Vertices.Count ?? 0);
                 if (n>65535) throw new InvalidDataException("Detailed player exceeds mesh index budget");
@@ -83,7 +84,7 @@ namespace PlayerX.Practice
                     Mid(Normals,3);
                     Mid(UV,2);
                     Surface[vertex] = Surface[a];
-                    if (laces == null) // Rigid face.
+                    if (rigidFace)
                     {
                         Bones[vertex*4] = 1;
                         Weights[vertex*4] = 255;
@@ -105,8 +106,16 @@ namespace PlayerX.Practice
                     Write(Positions,vertex,v.Point,scale);
                     Write(Normals,vertex,v.Normal,32767);
                     Surface[vertex] = 8;
-                    UV[vertex*2] = v.Trim ? short.MinValue : (short)0;
-                    UV[vertex*2+1] = v.Cuff ? short.MinValue : (short)0;
+                    UV[vertex*2] = v.Finish switch {
+                        BootLaces.Part.Cord => (short)0,
+                        BootLaces.Part.Tongue => short.MaxValue,
+                        _ => short.MinValue
+                    };
+                    UV[vertex*2+1] = v.Finish switch {
+                        BootLaces.Part.Collar => short.MinValue,
+                        BootLaces.Part.Eyelet => short.MaxValue,
+                        _ => (short)0
+                    };
                     Bones[vertex*4] = v.Point.X < 0 ? (byte)10 : (byte)13;
                     Weights[vertex*4] = 255;
                     vertex++;
@@ -178,7 +187,7 @@ namespace PlayerX.Practice
             {
                 bool Eligible(int i) => Surface[i] == 0 && Bones[i*4] == 1 && Weights[i*4] == 255 &&
                     Positions[i*3+1] > 1.525f*scale && Positions[i*3+1] < 1.70f*scale && Positions[i*3+2] > .072f*scale;
-                return Subdivide(scale,.007f,Eligible,null);
+                return Subdivide(scale,(a,b) => Eligible(a) && Eligible(b) && LongEdge(a,b,.007f*scale),rigidFace:true);
             }
 
             internal Decoded DetailedBody(int scale)
@@ -194,21 +203,99 @@ namespace PlayerX.Practice
                     return y > .15f*scale && y < 1.458f*scale &&
                         (surface == 0 || surface >= 2 && surface <= 5);
                 }
-                return Subdivide(scale,.017f,Eligible,new BootLaces(this,scale));
+                // Keep the first pass stable, especially at the heel and toe.
+                var body = Subdivide(scale,(a,b) => Eligible(a) && Eligible(b) && LongEdge(a,b,.017f*scale),
+                                     prepareBody:true);
+                return body.CloseSurface(scale,new BootLaces(this,scale));
             }
 
-            private Decoded Subdivide(int scale,float threshold,Func<int,bool> eligible,BootLaces laces)
+            private bool LongEdge(int a,int b,float threshold) =>
+                Vector3.DistanceSquared(Point(a),Point(b)) > threshold*threshold;
+
+            private const int CloseTriangles = 80800;
+
+            // An interior edge adds one midpoint and exactly two triangles.
+            // Keep open boundaries, UV islands, the sole and the lace bed intact.
+            private Decoded CloseSurface(int scale,BootLaces laces)
             {
-                var ids = new Dictionary<(int,int),int>();
-                var extra = new List<(int,int)>();
-                var output = new List<int>(Triangles.Length+8400);
+                int remaining = CloseTriangles-(Triangles.Length+laces.Triangles.Count)/3;
+                var uses = new Dictionary<(int,int),int>(Triangles.Length/2);
+                for (int i=0; i<Triangles.Length; i+=3)
+                {
+                    int a=Triangles[i], b=Triangles[i+1], c=Triangles[i+2];
+                    if (!Eligible(a) || !Eligible(b) || !Eligible(c)) continue;
+                    // Protect narrow faces and hard creases. A projected
+                    // midpoint can fold a thin triangle back on itself.
+                    var u=Point(b)-Point(a);
+                    var v=Point(c)-Point(a);
+                    var area=Vector3.Cross(u,v);
+                    float longest=Math.Max(u.LengthSquared(),Math.Max(v.LengthSquared(),(u-v).LengthSquared()));
+                    const float minAspect = .19f;
+                    if (area.LengthSquared()<minAspect*minAspect*longest*longest) continue;
+                    var direction=Vector3.Normalize(area);
+                    bool Aligned(int k) => Vector3.Dot(direction,
+                        new Vector3(Normals[3*k],Normals[3*k+1],Normals[3*k+2])) > 15000;
+                    if (!Aligned(a) || !Aligned(b) || !Aligned(c)) continue;
+                    Count(a,b); Count(b,c); Count(c,a);
+                }
+
+                void Count(int a,int b)
+                {
+                    if (a>b) (a,b)=(b,a);
+                    uses.TryGetValue((a,b),out int n);
+                    uses[(a,b)]=n+1;
+                }
+
+                bool Eligible(int i)
+                {
+                    int s=Surface[i], y=Positions[3*i+1], z=Positions[3*i+2];
+                    if (s==7) return y>.024f*scale && (z>=.124f*scale || z<=-.054f*scale);
+                    if ((s==2 || s==4) && Math.Abs((int)Positions[3*i])<.018f*scale && y<.975f*scale)
+                        return false;
+                    return s<=5 && y>.16f*scale;
+                }
+
+                // Use shorter target lengths on the hands and face. Sort by
+                // integer keys so tied left/right edges are stable on all CPUs.
+                var priority = new List<(long score,int a,int b)>(uses.Count);
+                foreach (var pair in uses)
+                {
+                    if (pair.Value!=2) continue;
+                    var (a,b)=pair.Key;
+                    int surface=Surface[a];
+                    int weight = surface switch {
+                        1 => 10, // fingers
+                        0 when Positions[3*a+1]>1.46f*scale => 7, // face
+                        7 => 3, // boot shell
+                        0 => 2, // exposed limbs
+                        _ => 1
+                    };
+                    long x=Positions[3*a]-Positions[3*b], y=Positions[3*a+1]-Positions[3*b+1],
+                         z=Positions[3*a+2]-Positions[3*b+2];
+                    long length=x*x+y*y+z*z;
+                    if (length>16) priority.Add((-weight*length,a,b));
+                }
+                if (remaining<0 || remaining%2!=0 || remaining/2>priority.Count)
+                    throw new InvalidDataException("Player close detail budget");
+                priority.Sort();
+                // Reuse the edge table at load time across all four builds.
+                uses.Clear();
+                for (int i=0; i<remaining/2; i++) uses.Add((priority[i].a,priority[i].b),0);
+                return Subdivide(scale,(a,b) => uses.ContainsKey((a,b)),laces:laces);
+            }
+
+            private Decoded Subdivide(int scale,Func<int,int,bool> split,bool rigidFace=false,
+                                      bool prepareBody=false,BootLaces laces=null)
+            {
+                int capacity = laces!=null ? (CloseTriangles-(Triangles.Length+laces.Triangles.Count)/3)/2 : 0;
+                var ids = new Dictionary<(int,int),int>(capacity);
+                var extra = new List<(int,int)>(capacity);
+                var output = new List<int>(laces!=null ? CloseTriangles*3 : Triangles.Length+8400);
                 int Split(int a,int b)
                 {
-                    if (!eligible(a) || !eligible(b)) return -1;
-                    float x=Positions[a*3]-Positions[b*3], y=Positions[a*3+1]-Positions[b*3+1],
-                          z=Positions[a*3+2]-Positions[b*3+2];
-                    if (x*x+y*y+z*z <= threshold*scale*(threshold*scale)) return -1;
-                    var key = (Math.Min(a,b),Math.Max(a,b));
+                    if (a>b) (a,b)=(b,a);
+                    if (!split(a,b)) return -1;
+                    var key = (a,b);
                     if (ids.TryGetValue(key,out int index)) return index;
                     index = Surface.Length + extra.Count;
                     ids.Add(key,index);
@@ -221,7 +308,13 @@ namespace PlayerX.Practice
                     int a=Triangles[i], b=Triangles[i+1], c=Triangles[i+2];
                     // Replace the five buried bars, retaining the original
                     // vertex indices for the hair roots and bind rig.
-                    if (laces != null && Surface[a] == 8 && Positions[3*a+1] < .14f*scale) continue;
+                    if (prepareBody)
+                    {
+                        if (Surface[a]==8 && Positions[3*a+1]<.14f*scale) continue;
+                        // The eyes and studs have duplicate pole positions.
+                        // Spend their zero-area faces on visible curvature.
+                        if (Point(a)==Point(b) || Point(b)==Point(c) || Point(c)==Point(a)) continue;
+                    }
                     int ab=Split(a,b), bc=Split(b,c), ca=Split(c,a);
                     if (ab<0 && bc<0 && ca<0) { Add(a,b,c); continue; }
                     if (ab>=0 && bc>=0 && ca>=0)
@@ -241,7 +334,7 @@ namespace PlayerX.Practice
                 }
                 if (laces != null)
                     foreach (int i in laces.Triangles) output.Add(Surface.Length+extra.Count+i);
-                return new Decoded(this,extra,output.ToArray(),scale,laces);
+                return new Decoded(this,extra,output.ToArray(),scale,rigidFace,laces);
             }
 
             public Decoded(FootballerData data)

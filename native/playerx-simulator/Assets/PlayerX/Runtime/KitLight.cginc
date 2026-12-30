@@ -226,11 +226,31 @@ float3 footballBoot(float slot, float2 marker, float2 panel, float height, float
         pigment = lerp(cord*(.93+.065*fine*braid),lerp(graphite,accent,.37),rim);
         shine = .054+.23*rim;
         power = 18.0+25.0*rim;
-        if (marker.y < 0.0)
+        // The raised tongue, recessed grommets and collar use the
+        // existing trim slot. Keep negative V exclusive to the cuff.
+        if (marker.x > 1.5)
+        {
+            float knit = sin(1800.0*z)*sin(1430.0*x);
+            pigment = lerp(graphite,accent,.19+.035*fine*knit);
+            shine = .044;
+            power = 12.0;
+        }
+        else if (marker.y > 0.0 && marker.x < 0.0)
+        {
+            float bevel = smoothstep(.1,1.9,marker.y);
+            pigment = lerp(graphite,accent,.15+.66*bevel);
+            shine = .15+.23*bevel;
+            power = 47.0;
+        }
+        else if (marker.y < 0.0)
         {
             float binding = smoothstep(.117,.127,height);
-            float stitch = sin(1430.0*height+39.0*z)*fine;
-            pigment = lerp(graphite,accent,.085+.25*binding)*(.95+.092*stitch);
+            float tab = 1.0-smoothstep(.007,.010,wide);
+            float rear = 1.0-smoothstep(-.059,-.042,z);
+            float seam = abs(abs(height-.112-.007*rear)-.0021);
+            float thread = (1.0-smoothstep(.00035,.00091+px,seam))*fine;
+            float stitch = smoothstep(-.33,.33,sin(1360.0*(wide+z)));
+            pigment = lerp(graphite,accent,.085+.25*binding+.19*tab*rear+.31*thread*stitch);
             shine = .064;
             power = 21.0;
         }
@@ -244,8 +264,9 @@ float3 footballBoot(float slot, float2 marker, float2 panel, float height, float
         float collar = smoothstep(.089,.108,height+.28*z)*(1.0-smoothstep(.003,.035,z));
         float plate = 1.0-smoothstep(.021,.026,height+.012*z);
         float top = smoothstep(.081,.095,height + .35*z);
+        float tongueEnd = marker.x < 0.0 ? smoothstep(.121,.129,z) : smoothstep(.096,.117,z);
         float tongue = (1.0-smoothstep(.021,.029,wide+.047*z))*top*
-                       smoothstep(-.012,.011,z)*(1.0-smoothstep(.096,.117,z));
+                       smoothstep(-.012,.011,z)*(1.0-tongueEnd);
         float toeEdge = z-.157 + .49*wide;
         float toe = smoothstep(-.003,.003,toeEdge);
         float side = smoothstep(.024,.043,wide);
@@ -281,8 +302,16 @@ float3 footballBoot(float slot, float2 marker, float2 panel, float height, float
         // actual straps and rims have their own normals and silhouettes.
         float instep = (1.0-projected)*tongue*smoothstep(.021,.043,z);
         pigment = lerp(pigment,cord,lace)*(1.0-.37*welt)*(1.0-.21*instep);
+        // Paired lines and offset toe seams appear on the close upper.
         float stitch = abs(sweep+.015);
         float dash = smoothstep(-.4,.4,sin(780.0*z));
+        if (projected < .5)
+        {
+            stitch = min(stitch,abs(sweep+.0108));
+            float capStitch = abs(abs(toeEdge+.006)-.002);
+            float thread = (1.0-smoothstep(.00029,.00081+px,capStitch))*fine;
+            pigment = lerp(pigment,graphite,.35*thread*top*smoothstep(-.33,.33,sin(1420.0*wide)));
+        }
         pigment = lerp(pigment,accent,.48*dash*fine*quarter*
                        (1.0-smoothstep(.00037,.00094+px,stitch)));
         shine = .155+.104*heel-.086*max(collar,tongue);
