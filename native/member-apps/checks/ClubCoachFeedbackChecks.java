@@ -121,6 +121,15 @@ final class ClubCoachFeedbackChecks {
             reject(()->createAction().take(ACTOR,role,List.of(PLAYER)));
             reject(()->signed().send(true).take(ACTOR,role,List.of(PLAYER)));
         }
+        check(ambiguous(List.of(PLAYER,OTHER)).isEmpty());
+        for (String label:List.of(PLAYER.name(),"ΔΟΚΙΜΗ   ΑΛΦΑ")) {
+            var roster=List.of(PLAYER,OTHER,new Target(ACADEMY,"p_2",label));
+            check(ambiguous(roster).contains(PLAYER.labelKey()) && !ambiguous(roster).contains(OTHER.labelKey()));
+            reject(()->createAction().take(ACTOR,ROLE,roster));
+            reject(()->draft().approve(FINAL,true).take(ACTOR,ROLE,roster));
+            reject(()->signed().send(true).take(ACTOR,ROLE,roster));
+            reject(()->new Report(ACTOR,PLAYER,FINAL).publish(true).take(ACTOR,ROLE,roster));
+        }
         reject(()->createAction().take("other",ROLE,List.of(PLAYER)));
         reject(()->createAction().take(ACTOR,ROLE,List.of(OTHER)));
         reject(()->draft().approve(FINAL,true).take(ACTOR,ROLE,List.of()));

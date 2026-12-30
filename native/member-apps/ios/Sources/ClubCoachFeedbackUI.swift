@@ -130,21 +130,31 @@ private struct CoachTargets: View {
             CoachPills(choices:["","lefteria_fc_academy","lefteria_fc"],selected:owner) { owner = $0 }
             if let targets {
                 let rows = matches
+                let blocked = Feedback.ambiguous(targets)
                 if rows.isEmpty {
                     Text(targets.isEmpty ? "Δεν υπάρχουν παίκτες στις τρέχουσες αναθέσεις σου." :
                             "Δεν βρέθηκε παίκτης με αυτά τα κριτήρια.").foregroundStyle(muted)
                 }
                 LazyVStack(spacing:0) {
                     ForEach(rows) { player in
-                        Button {
-                            guard !model.busy, model.coachActor == actor, self.targets?.contains(player) == true else { return }
-                            selected = player
-                        } label: {
-                            HStack {
+                        if blocked.contains(player.id) {
+                            VStack(alignment:.leading,spacing:4) {
                                 PlayerLabel(target:player)
-                                Image(systemName:"chevron.right").foregroundStyle(muted).font(.footnote)
-                            }.contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                                Text("Συνωνυμία. Ζήτησε από τη Διοίκηση να ξεχωρίσει τα ονόματα.")
+                                    .font(.footnote).foregroundStyle(muted)
+                            }.padding(.bottom,10)
+                        } else {
+                            Button {
+                                guard !model.busy, model.coachActor == actor, let current = self.targets,
+                                      current.contains(player), !Feedback.ambiguous(current).contains(player.id) else { return }
+                                selected = player
+                            } label: {
+                                HStack {
+                                    PlayerLabel(target:player)
+                                    Image(systemName:"chevron.right").foregroundStyle(muted).font(.footnote)
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
                         Divider()
                     }
                 }

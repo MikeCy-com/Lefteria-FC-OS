@@ -485,6 +485,14 @@ final class MemberSession: ObservableObject {
                     warning = "Η αναφορά δεν είναι διαθέσιμη για αυτόν τον αγώνα ή τον ρόλο σου."
                     return
                 }
+                if signedIn, method == "POST", screen == .report, path == reportGame?.path,
+                   role == "management", reason != .expired, reason != .denied {
+                    staffReview = nil
+                    warning = reason == .changed ?
+                        "Τα στοιχεία άλλαξαν. Ανανέωσε τις αναφορές και έλεγξε ξανά το σκορ." :
+                        "Δεν επιβεβαιώθηκε το αποτέλεσμα. Ανανέωσε τις αναφορές."
+                    return
+                }
                 if reason == .expired { clear() }
                 else if signedIn && path == "/api/mobile/management/workspace" {
                     organization = nil
@@ -1377,6 +1385,10 @@ final class MemberSession: ObservableObject {
               reportGames?.contains(selected) == true else { return }
         staffReview = nil
         reportGame = selected
+        readReport(selected) { [self] review in staffReview = review }
+    }
+
+    private func readReport(_ selected: ClubReports.Game,then: @escaping (ClubReports.Review) -> Void) {
         readGames { [self] fresh,next in
             gamesNext = next
             reportGames = fresh
@@ -1387,11 +1399,46 @@ final class MemberSession: ObservableObject {
             }
             clubRequest(selected.path) { [self] data in
                 guard reportGame == selected else { return }
-                staffReview = try ClubReports.read(data,game:selected)
+                try then(ClubReports.read(data,game:selected))
             }
         }
     }
 
+    #if !PLAYER_X
+    var reportActor: String? {
+        guard screen == .report, gamesMode, signedIn, !revisit, queued == nil, !identity.isEmpty,
+              role == "management", agendaReady, let game = reportGame,
+              organization?.allows(game.owner) == true, organizationFilter == nil || organizationFilter == game.owner
+        else { return nil }
+        return identity
+    }
+
+    /// Keep a potentially stale decision off screen during revalidation and after any lost reply.
+    func decideReport(_ decision: ClubReports.Decision) {
+        guard canNavigate, let actor = reportActor, let game = reportGame, staffReview != nil,
+              decision.begin(as:actor,filter:organizationFilter,game:game) else { return }
+        staffReview = nil
+        readReport(game) { [self] fresh in
+            guard actor == reportActor, canNavigate else { return }
+            let body: Payload
+            do {
+                body = try decision.claim(as:reportActor,filter:organizationFilter,fresh:fresh)
+            } catch {
+                warning = "Η αναφορά άλλαξε. Ανανέωσε τη λίστα και έλεγξε ξανά τα στοιχεία."
+                return
+            }
+            clubRequest(game.path,"POST",body) { [self] reply in
+                guard actor == reportActor, reportGame == game else { return }
+                let receipt = try ClubReports.read(reply,game:game)
+                guard decision.accept(as:reportActor,filter:organizationFilter,receipt:receipt) else {
+                    throw ApiError.transport
+                }
+                staffReview = receipt
+                warning = decision.approve ? "Η αναφορά εγκρίθηκε." : "Η αναφορά απορρίφθηκε."
+            }
+        }
+    }
+    #endif
 
     private func ownsGoals(_ target: ClubDay.GoalTarget) -> Bool {
         guard !Client.school, agendaReady, signedIn, !revisit, queued == nil,

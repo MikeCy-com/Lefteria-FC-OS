@@ -95,23 +95,48 @@ enum ClubReports {
         return n
     }
 
-    struct Line: Identifiable {
+    struct Line: Identifiable,Equatable {
         let id: UUID
-        let name,status: String
+        let player,name,status: String
         let minutes,goals,assists: Int
         let proposed,reason: String
+        let hasScore,hasReason: Bool
         var pending: Bool { status == "pending" }
         var label: String { pending ? "Σε αναμονή" : status == "approved" ? "Εγκρίθηκε" : "Απορρίφθηκε" }
-    }
-    struct Review {
-        let approved: String
-        let lines: [Line]
-        var pending: Int { lines.filter(\.pending).count }
+
+        func sameReport(_ other: Line) -> Bool {
+            id == other.id && player == other.player && name == other.name &&
+            minutes == other.minutes && goals == other.goals && assists == other.assists &&
+            proposed == other.proposed && hasScore && other.hasScore
+        }
     }
 
+    struct Review {
+        let snapshot = UUID()
+        let game: Game
+        let host: String?
+        let approved: String
+        let hasApprovedScore: Bool
+        let lines: [Line]
+        let ambiguous,approvedPlayers: Set<String>
+        var pending: Int { lines.filter(\.pending).count }
+
+        func canReview(_ line: Line) -> Bool {
+            host != nil && hasApprovedScore && line.pending && line.hasScore && line.hasReason &&
+            line.reason.isEmpty && !ambiguous.contains(line.player)
+        }
+
+        func canApprove(_ line: Line) -> Bool {
+            canReview(line) && !approvedPlayers.contains(line.player) &&
+            (line.proposed.isEmpty || approved.isEmpty || approved == line.proposed)
+        }
+    }
+
+    // Missing score fields on older servers permit reading only. A pair of
+    // explicit nulls means no proposed score. An actual 0–0 is a result.
     private static func score(_ row: Payload) throws -> String {
         let home = row["home_score"], away = row["away_score"]
-        if (home == nil || home is NSNull) && (away == nil || away is NSNull) { return "" }
+        if (home == nil && away == nil) || (home is NSNull && away is NSNull) { return "" }
         guard let h = ClubDay.count(home), let a = ClubDay.count(away), h <= 99, a <= 99
         else { throw ApiError.transport }
         return "\(h) – \(a)"
@@ -120,28 +145,123 @@ enum ClubReports {
     static func read(_ data: Record,game: Game) throws -> Review {
         guard data["match_id"] == game.id, data["organization_id"] == game.owner,
               let rows = data.values["reports"] as? [Payload], rows.count <= 5000 else { throw ApiError.changed }
+        var host: String?
+        if let raw = data.values["host_id"], !(raw is NSNull) {
+            let key = try text(raw,128)
+            guard key == key.trimmingCharacters(in:.whitespacesAndNewlines) else { throw ApiError.transport }
+            host = key
+        }
         var approved = ""
         if let raw = data.values["approved_score"], !(raw is NSNull) {
             guard let pair = raw as? Payload else { throw ApiError.transport }
             approved = try score(pair)
             guard !approved.isEmpty else { throw ApiError.transport }
         }
-        var seen = Set<UUID>()
+        var seen = Set<UUID>(), names = [String:String]()
+        var ambiguous = Set<String>(), approvedPlayers = Set<String>()
+        let greek = Locale(identifier:"el_GR")
         let lines = try rows.map { row -> Line in
             let id = try uuid(row["id"]), status = try text(row["status"],10)
-            _ = try text(row["player_id"],128)
+            let player = try text(row["player_id"],128), name = try text(row["name"],200)
             guard seen.insert(id).inserted, ["pending","approved","rejected"].contains(status),
+                  player == player.trimmingCharacters(in:.whitespacesAndNewlines),
                   let minutes = ClubDay.count(row["minutes_played"]), minutes <= 180,
                   let goals = ClubDay.count(row["goals"]), goals <= 50,
                   let assists = ClubDay.count(row["assists"]), assists <= 50,
                   minutes > 0 || goals+assists == 0 else { throw ApiError.transport }
+            let key = name.folding(options:[.caseInsensitive,.diacriticInsensitive],locale:greek)
+                .replacingOccurrences(of:"ς",with:"σ")
+                .split(whereSeparator:\.isWhitespace).joined(separator:" ")
+            if let other = names[key], other != player {
+                ambiguous.insert(other)
+                ambiguous.insert(player)
+            }
+            names[key] = player
+            if status == "approved", !approvedPlayers.insert(player).inserted { throw ApiError.transport }
             var reason = ""
-            if status == "rejected", let why = row["review_reason"], !(why is NSNull), why as? String != "" {
+            if let why = row["review_reason"], !(why is NSNull), why as? String != "" {
                 reason = try text(why,500)
             }
-            return Line(id:id,name:try text(row["name"],200),status:status,minutes:minutes,
-                        goals:goals,assists:assists,proposed:try score(row),reason:reason)
+            return Line(id:id,player:player,name:name,status:status,minutes:minutes,
+                        goals:goals,assists:assists,proposed:try score(row),reason:reason,
+                        hasScore:row["home_score"] != nil,hasReason:row["review_reason"] is String)
         }
-        return Review(approved:approved,lines:lines)
+        return Review(game:game,host:host,approved:approved,hasApprovedScore:data.values["approved_score"] != nil,
+                      lines:lines,ambiguous:ambiguous,approvedPlayers:approvedPlayers)
+    }
+
+    /// The API accepts a report ID without a revision. Keep exactly what the
+    /// manager confirmed, check it again on a fresh page and consume it once.
+    final class Decision: Identifiable {
+        let id = UUID()
+        let game: Game
+        let line: Line
+        let host,approved,reason: String
+        let approve: Bool
+        private let actor: String
+        private let filter: String?
+        private enum Phase { case ready,checking,submitted,closed }
+        private var phase = Phase.ready
+
+        static func rejectionReason(_ raw: String) -> String? {
+            guard raw.rangeOfCharacter(from:.controlCharacters.union(.newlines)) == nil else { return nil }
+            let value = raw.trimmingCharacters(in:.whitespaces)
+            return (1...500).contains(value.utf16.count) ? value : nil
+        }
+
+        init?(actor: String?,filter: String?,review: Review,line: Line,approve: Bool,reason: String) {
+            guard let actor, (1...128).contains(actor.utf16.count),
+                  actor == actor.trimmingCharacters(in:.whitespacesAndNewlines),
+                  actor.rangeOfCharacter(from:.controlCharacters.union(.newlines)) == nil,
+                  filter == nil || filter == review.game.owner, let host = review.host,
+                  review.lines.contains(line), approve ? review.canApprove(line) : review.canReview(line)
+            else { return nil }
+            if approve {
+                guard reason.isEmpty else { return nil }
+                self.reason = ""
+            } else {
+                guard let value = Self.rejectionReason(reason) else { return nil }
+                self.reason = value
+            }
+            self.actor = actor
+            self.filter = filter
+            self.host = host
+            self.game = review.game
+            self.line = line
+            self.approved = review.approved
+            self.approve = approve
+        }
+
+        func begin(as actor: String?,filter: String?,game: Game) -> Bool {
+            guard phase == .ready, actor == self.actor, filter == self.filter, game == self.game else {
+                phase = .closed
+                return false
+            }
+            phase = .checking
+            return true
+        }
+
+        func claim(as actor: String?,filter: String?,fresh: Review) throws -> Payload {
+            guard phase == .checking, actor == self.actor, filter == self.filter,
+                  fresh.game == game, fresh.host == host, fresh.approved == approved,
+                  fresh.lines.contains(line), approve ? fresh.canApprove(line) : fresh.canReview(line)
+            else {
+                phase = .closed
+                throw ApiError.changed
+            }
+            phase = .submitted
+            return ["report_id":line.id.uuidString.lowercased(),"action":approve ? "approve" : "reject","reason":reason]
+        }
+
+        func accept(as actor: String?,filter: String?,receipt: Review) -> Bool {
+            defer { phase = .closed }
+            let expected = approve && !line.proposed.isEmpty ? line.proposed : approved
+            guard phase == .submitted, actor == self.actor, filter == self.filter,
+                  receipt.game == game, receipt.host == host, receipt.hasApprovedScore, receipt.approved == expected,
+                  let updated = receipt.lines.first(where:{ $0.id == line.id }), line.sameReport(updated),
+                  updated.status == (approve ? "approved" : "rejected"), updated.hasReason, updated.reason == reason
+            else { return false }
+            return true
+        }
     }
 }

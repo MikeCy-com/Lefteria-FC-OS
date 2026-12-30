@@ -1,7 +1,10 @@
 package cy.lefteria.member;
 
+import android.app.AlertDialog;
+import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.view.*;
+import android.view.inputmethod.EditorInfo;
 import android.widget.*;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
@@ -20,7 +23,7 @@ final class ClubReportUI {
                 month.isAfter(ClubAgenda.current(Clock.systemUTC()))) return;
         ui.section("",office ? Route.OVERSIGHT : Route.REPORT);
         if (back!=null) ui.returnTo(back);
-        ClubDirectory.heading(ui,office?"Αναφορές αγώνων":games?"Αναφορές":"Παρουσίες προπόνησης");
+        ClubDirectory.heading(ui,office?"Αναφορές και εγκρίσεις":games?"Αναφορές":"Παρουσίες προπόνησης");
         if (!office) ClubDirectory.tabs(ui,"Αγώνες","Προπονήσεις",!games,
                 ()->{ if (!games) open(ui,month,true,0,back); },
                 ()->{ if (games) open(ui,month,false,0,back); });
@@ -42,7 +45,7 @@ final class ClubReportUI {
                 for (var game:list) {
                     String detail=ClubAgenda.label(game.owner())+" · "+ClubAgenda.dateLabel(game.day().toString());
                     ClubDirectory.row(ui,rows,game.title(),detail,R.drawable.crest,
-                            ()->review(ui,month,offset,game,refresh));
+                            ()->new ReportPage(ui,month,offset,game,refresh).load());
                 }
                 if (offset>0) ui.button("Προηγούμενη σελίδα",()->open(ui,month,true,offset-200,back));
                 if (next!=null) ui.button("Επόμενη σελίδα",()->open(ui,month,true,next,back));
@@ -54,7 +57,7 @@ final class ClubReportUI {
                     int rate=(int)Math.round(100.0*data.present/((long)data.present+data.absent));
                     LinearLayout summary=ui.feature("ΣΥΜΜΕΤΟΧΗ ΑΚΑΔΗΜΙΑΣ",rate+"%");
                     ui.progress(summary,rate,100,data.rate());
-                    metrics(ui,summary,new String[]{"Προπονήσεις","Παρουσίες","Απουσίες"},
+                    metrics(ui,summary,false,new String[]{"Προπονήσεις","Παρουσίες","Απουσίες"},
                             data.sessions,data.present,data.absent);
                 } else ui.title(data.rate());
                 ui.text("Υπολογίζονται μόνο οι προπονήσεις της Ακαδημίας με καταχωρισμένες παρουσίες.");
@@ -63,76 +66,192 @@ final class ClubReportUI {
         }
     }
 
-    private static void metrics(MemberActivity ui,LinearLayout parent,String[] labels,int... values) {
+    private static GradientDrawable surface(MemberActivity ui,int color,int radius) {
+        GradientDrawable panel=new GradientDrawable();
+        panel.setColor(color);
+        panel.setCornerRadius(ui.dp(radius));
+        return panel;
+    }
+
+    private static void metrics(MemberActivity ui,LinearLayout parent,boolean individual,String[] labels,int... values) {
         boolean stacked=ui.getResources().getConfiguration().screenWidthDp<370 ||
                 ui.getResources().getConfiguration().fontScale>1.08f;
         LinearLayout row=new LinearLayout(ui);
         row.setOrientation(stacked?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        if (individual) {
+            row.setBackground(surface(ui,0xff181818,18));
+            int gap=ui.dp(12);
+            row.setPadding(gap,gap,gap,gap);
+        }
         parent.addView(row,-1,-2);
         for (int i=0;i<values.length;i++) {
+            int tint=individual && i==0 ? ACCENT : PAPER;
             if (stacked) {
-                ui.label(row,labels[i]+" · "+values[i],16,PAPER,true);
+                ui.label(row,labels[i]+" · "+values[i],16,tint,true);
             } else {
+                if (individual && i>0) {
+                    View divider=new View(ui);
+                    divider.setBackgroundColor(0xff333333);
+                    row.addView(divider,ui.dp(1),-1);
+                }
                 LinearLayout item=ClubDirectory.column(ui);
                 item.setScreenReaderFocusable(true);
-                ui.label(item,Integer.toString(values[i]),25,PAPER,true).setGravity(Gravity.CENTER);
+                ui.label(item,Integer.toString(values[i]),individual?30:25,tint,true).setGravity(Gravity.CENTER);
                 ui.label(item,labels[i],13,MUTED,false).setGravity(Gravity.CENTER);
                 row.addView(item,new LinearLayout.LayoutParams(0,-2,1));
             }
         }
     }
 
-    private static void review(MemberActivity ui,YearMonth month,int offset,ClubReports.Game game,Runnable back) {
-        ui.section("","coach".equals(ui.role) ? Route.REPORT : Route.OVERSIGHT);
-        ui.returnTo(back);
-        ClubDirectory.heading(ui,"Ατομικές αναφορές");
-        ui.title(game.title());
-        ui.text(ClubAgenda.label(game.owner())+" · "+ClubAgenda.dateLabel(game.day().toString()));
-        Runnable refresh=()->review(ui,month,offset,game,back);
-        Button retry=ui.button("Ανανέωση",refresh);
-        ui.readMatchReport(month,offset,game,data->{
-            retry.setVisibility(View.GONE);
+    private record ReportPage(MemberActivity ui,YearMonth month,int offset,ClubReports.Game game,Runnable back) {
+        private String match() {
+            return game.title()+" · "+ClubAgenda.label(game.owner())+" · "+DATE.format(game.day());
+        }
+        private void header() {
+            ui.section("","coach".equals(ui.role) ? Route.REPORT : Route.OVERSIGHT);
+            ui.returnTo(back);
+            ui.label(match(),15,MUTED,true);
+            ClubDirectory.heading(ui,"Ατομικές αναφορές");
+        }
+        void load() {
+            header();
+            Button retry=ui.button("Ανανέωση",this::load);
+            ui.readMatchReport(month,offset,game,data->{
+                if (retry.isAttachedToWindow()) show(data,ui.reportActor()!=null && data.pending()>0);
+            });
+        }
+        private void show(ClubReports.Review data,boolean pending) {
+            header();
             if (!data.approved().isEmpty()) ui.accent("Επιβεβαιωμένο σκορ · "+data.approved());
             if (data.lines().isEmpty()) ui.text("Δεν έχουν υποβληθεί αναφορές.");
             else {
+                ClubDirectory.tabs(ui,"Όλες "+data.lines().size(),"Σε εκκρεμότητα "+data.pending(),pending,
+                        ()->{ if (pending) show(data,false); },()->{ if (!pending) show(data,true); });
                 LinearLayout target=ClubDirectory.column(ui);
-                class Filter {
-                    boolean pending;
-                    int limit;
-                    final Button all=ui.button("Όλες · "+data.lines().size(),()->render(false,20));
-                    final Button waiting=ui.button("Σε αναμονή · "+data.pending(),()->render(true,20));
-                    void render(boolean only,int count) {
-                        pending=only;
-                        limit=count;
-                        ui.styleChoice(all,!pending);
-                        ui.styleChoice(waiting,pending);
-                        all.setSelected(!pending);
-                        waiting.setSelected(pending);
-                        target.removeAllViews();
-                        int shown=0;
-                        for (var line:data.lines()) {
-                            if (pending && !line.pending()) continue;
-                            if (++shown>limit) break;
-                            ui.label(target,line.name(),23,PAPER,true).setAccessibilityHeading(true);
-                            ui.label(target,line.label(),14,line.pending()?ACCENT:MUTED,false);
-                            metrics(ui,target,new String[]{"Λεπτά","Γκολ","Ασίστ"},line.minutes(),line.goals(),line.assists());
-                            if (!line.proposed().isEmpty()) ui.label(target,"Δηλωμένο σκορ · "+line.proposed(),15,MUTED,false);
-                            if (!line.reason().isEmpty()) ui.label(target,"Αιτιολογία · "+line.reason(),15,MUTED,false);
-                            View divider=new View(ui);
-                            divider.setBackgroundColor(0xff303030);
-                            target.addView(divider,-1,ui.dp(1));
-                        }
-                        if (shown>limit) ui.action(target,"Περισσότερες",()->render(pending,limit+20),false);
-                        if (shown==0) ui.label(target,"Καμία αναφορά σε αναμονή.",16,MUTED,false);
-                    }
-                }
-                Filter filter=new Filter();
-                ui.group(filter.all,filter.waiting);
                 ui.illustration(target);
-                filter.render(false,20);
+                addRows(data,pending,target,0);
             }
-            ui.button("Ανανέωση",refresh);
-        });
+            ui.button("Ανανέωση",this::load);
+        }
+
+        private void addRows(ClubReports.Review data,boolean pending,LinearLayout target,int start) {
+            int shown=0;
+            for (int i=start;i<data.lines().size();i++) {
+                var line=data.lines().get(i);
+                if (pending && !line.pending()) continue;
+                if (shown++==20) {
+                    int next=i;
+                    LinearLayout slot=ClubDirectory.column(ui);
+                    target.addView(slot,-1,-2);
+                    ui.action(slot,"Περισσότερες",()->{
+                        target.removeView(slot);
+                        addRows(data,pending,target,next);
+                    },false);
+                    return;
+                }
+                LinearLayout row=ClubDirectory.column(ui);
+                row.setPadding(0,0,0,ui.dp(16));
+                target.addView(row,-1,-2);
+                ClubDirectory.row(ui,row,line.name(),line.label(),R.drawable.member_shirt,null)
+                        .setAccessibilityHeading(true);
+                metrics(ui,row,true,new String[]{"Λεπτά","Γκολ","Ασίστ"},line.minutes(),line.goals(),line.assists());
+                if (!line.proposed().isEmpty())
+                    ui.label(row,"Δηλωμένο σκορ     "+line.proposed(),17,PAPER,true).setPadding(0,ui.dp(16),0,ui.dp(12));
+                if ("rejected".equals(line.status()) && !line.reason().isEmpty())
+                    ui.label(row,"Αιτιολογία · "+line.reason(),15,MUTED,false);
+                if (line.pending() && ui.reportActor()!=null) controls(row,data,line);
+                View divider=new View(ui);
+                divider.setBackgroundColor(0xff303030);
+                target.addView(divider,-1,ui.dp(1));
+            }
+            if (shown==0) ui.label(target,"Καμία αναφορά σε εκκρεμότητα.",16,MUTED,false);
+        }
+
+        private void controls(LinearLayout row,ClubReports.Review data,ClubReports.Line line) {
+            String actor=ui.reportActor(),filter=ui.reportFilter();
+            if (!data.canReview(line)) {
+                ui.label(row,data.ambiguous().contains(line.player()) ?
+                        "Υπάρχουν παίκτες με το ίδιο όνομα. Η αναφορά είναι μόνο για ανάγνωση." :
+                        "Λείπουν στοιχεία για ασφαλή έλεγχο. Ανανέωσε τις αναφορές.",15,MUTED,false);
+                return;
+            }
+            if (!data.canApprove(line)) ui.label(row,data.approvedPlayers().contains(line.player()) ?
+                    "Έχει ήδη εγκριθεί άλλη αναφορά για τον παίκτη." :
+                    "Το δηλωμένο σκορ διαφέρει από το επιβεβαιωμένο.",15,ACCENT,false);
+            EditText field=new EditText(ui);
+            field.setId(View.generateViewId());
+            ui.label(row,"Αιτιολογία απόρριψης",16,PAPER,true).setLabelFor(field.getId());
+            field.setHint("Απαιτείται μόνο για απόρριψη");
+            field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|
+                    InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            field.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|EditorInfo.IME_ACTION_DONE);
+            field.setSaveEnabled(false);
+            field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            field.setTypeface(ui.clubFont("club_body"));
+            field.setTextSize(16);
+            field.setTextColor(PAPER);
+            field.setHintTextColor(MUTED);
+            field.setMinHeight(ui.dp(100));
+            field.setMaxLines(5);
+            field.setGravity(Gravity.TOP|Gravity.START);
+            field.setBackground(surface(ui,0xff191919,14));
+            field.setPadding(ui.dp(14),ui.dp(12),ui.dp(14),ui.dp(12));
+            row.addView(field,-1,-2);
+            Button reject=ui.action(row,"Απόρριψη",()->confirm(data,line,field,actor,filter,false),false);
+            reject.setContentDescription("Απόρριψη αναφοράς · "+line.name());
+            if (data.canApprove(line)) {
+                Button approve=ui.action(row,"✓  Έγκριση",()->confirm(data,line,field,actor,filter,true),true);
+                approve.setContentDescription("Έγκριση αναφοράς · "+line.name());
+                ui.group(row,reject,approve);
+            }
+        }
+
+        private void confirm(ClubReports.Review data,ClubReports.Line line,EditText field,
+                             String actor,String filter,boolean approve) {
+            if (ui.dialogOpen() || actor==null || !actor.equals(ui.reportActor()) ||
+                    !Objects.equals(filter,ui.reportFilter())) return;
+            String typed=field.getText().toString();
+            if (approve && !typed.isEmpty()) {
+                field.setError("Για έγκριση, σβήσε πρώτα την αιτιολογία απόρριψης.");
+                field.requestFocus();
+                return;
+            }
+            ClubReports.Decision decision;
+            try {
+                decision=new ClubReports.Decision(actor,filter,data,line,approve?"approve":"reject",typed);
+            } catch (SecurityException invalid) {
+                if (approve) ui.hint("Ανανέωσε τις αναφορές για να συνεχίσεις.");
+                else {
+                    field.setError("Γράψε αιτιολογία σε μία γραμμή, έως 500 χαρακτήρες.");
+                    field.requestFocus();
+                }
+                return;
+            }
+            String details=match()+"\n\n"+line.name()+"\nΛεπτά "+line.minutes()+" · Γκολ "+line.goals()+
+                    " · Ασίστ "+line.assists()+"\n\n"+
+                    (line.proposed().isEmpty() ? "Χωρίς δηλωμένο σκορ." : "Δηλωμένο σκορ · "+line.proposed())+
+                    (data.approved().isEmpty() ? "" : "\nΕπιβεβαιωμένο σκορ · "+data.approved())+"\n"+
+                    (approve && !line.proposed().isEmpty() ?
+                            "Η έγκριση επιβεβαιώνει το σκορ για τον αγώνα χωρίς δημόσια ανάρτηση." :
+                            "Το σκορ του αγώνα δεν αλλάζει.");
+            if (!approve) details+="\n\nΑιτιολογία απόρριψης\n"+decision.reason;
+            String action=approve?"Έγκριση":"Απόρριψη";
+            ui.showClubDialog(new AlertDialog.Builder(ui).setTitle(action+" αναφοράς;").setMessage(details)
+                    .setNegativeButton("Ακύρωση",null).setPositiveButton(action,(dialog,index)->{
+                        if (!ui.dialogOpen() || !((AlertDialog)dialog).isShowing() || !field.isAttachedToWindow() ||
+                                !field.isShown() || !actor.equals(ui.reportActor()) || !Objects.equals(filter,ui.reportFilter())
+                                || !typed.equals(field.getText().toString())) return;
+                        // Retire the entire form before any network call. An uncertain result offers only a fresh read.
+                        header();
+                        Button reload=ui.button("Ανανέωση αναφορών",this::load);
+                        ui.decideReport(month,offset,game,decision,receipt->{
+                            if (!reload.isAttachedToWindow() || !actor.equals(ui.reportActor()) ||
+                                    !Objects.equals(filter,ui.reportFilter())) return;
+                            show(receipt,false);
+                            ui.hint(approve?"Η αναφορά εγκρίθηκε.":"Η αναφορά απορρίφθηκε.");
+                        });
+                    }));
+        }
     }
 
     static void notes(MemberActivity ui,List<ClubReports.Note> notes,boolean family,int offset,IntConsumer change) {

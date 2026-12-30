@@ -60,6 +60,11 @@ enum ClubCoachFeedback {
         let owner,player,name: String
         var id: String { owner+"/"+player }
         var ownerName: String { ClubAgenda.owners[owner] ?? "" }
+        fileprivate var labelKey: String {
+            let plain = name.folding(options:[.diacriticInsensitive,.caseInsensitive],locale:Locale(identifier:"el_GR"))
+                .replacingOccurrences(of:"ς",with:"σ")
+            return owner+"/"+plain.split(whereSeparator:\.isWhitespace).joined(separator:" ")
+        }
         var goalsPath: String { players+player+"/development-goals?organization_id="+owner }
         var familyPath: String { players+player+"/family-reports" }
 
@@ -73,6 +78,16 @@ enum ClubCoachFeedback {
             player = id
             self.name = name
         }
+    }
+
+    // Names and organizations are the only visible identifiers. Compare all
+    // assignments before search, and recheck them before every write.
+    static func ambiguous(_ roster: [Target]) -> Set<String> {
+        var blocked = Set<String>()
+        for group in Dictionary(grouping:roster,by:\.labelKey).values where group.count > 1 {
+            blocked.formUnion(group.map(\.id))
+        }
+        return blocked
     }
 
     static func targets(_ data: Record) throws -> [Target] {
@@ -211,7 +226,9 @@ enum ClubCoachFeedback {
         mutating func claim(_ key: UUID,roster: Record,as current: String?) throws -> Write {
             guard let pending, pending.id == key, !checked else { throw ApiError.transport }
             checked = true
-            guard current == actor, allowed(pending.path,write:true), try targets(roster).contains(target)
+            let fresh = try targets(roster)
+            guard current == actor, allowed(pending.path,write:true), fresh.contains(target),
+                  !ambiguous(fresh).contains(target.id)
             else { throw ApiError.transport }
             submitted = true
             return pending

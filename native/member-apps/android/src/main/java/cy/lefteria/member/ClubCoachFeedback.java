@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -46,6 +47,9 @@ final class ClubCoachFeedback {
             if (!ClubAgenda.known(owner) || id==null || !id.matches(PLAYER) || !valid(name,1,200))
                 throw new SecurityException();
         }
+        String labelKey() {
+            return owner+"/"+ClubAnnouncements.folded(name).replaceAll("[\\p{Z}\\s]+"," ");
+        }
         String goalsPath() { return BASE+"players/"+id+"/development-goals?organization_id="+owner; }
         boolean matches(String filter,String query) {
             if (filter!=null && !owner.equals(filter)) return false;
@@ -57,6 +61,18 @@ final class ClubCoachFeedback {
             if (!owner.equals(page.get("organization_id")) || !id.equals(page.get("player_id")))
                 throw new SecurityException();
         }
+    }
+
+    // The directory has no squad number or portrait to tell same-named teammates apart.
+    // Always check the full assignment list, before applying search or pagination.
+    static Set<String> ambiguous(List<Target> roster) {
+        var seen=new HashSet<String>();
+        var multiple=new HashSet<String>();
+        for (var player:roster) {
+            String key=player.labelKey();
+            if (!seen.add(key)) multiple.add(key);
+        }
+        return multiple;
     }
 
     static List<Target> targets(Map<String,Object> page) {
@@ -134,7 +150,8 @@ final class ClubCoachFeedback {
         Map<String,Object> take(String current,String role,List<Target> fresh) {
             if (used) throw new SecurityException();
             used=true;
-            if (!actor.equals(current) || !"coach".equals(role) || !fresh.contains(selected)) throw new SecurityException();
+            if (!actor.equals(current) || !"coach".equals(role) || !fresh.contains(selected) ||
+                    ambiguous(fresh).contains(selected.labelKey())) throw new SecurityException();
             waiting=true;
             return command;
         }

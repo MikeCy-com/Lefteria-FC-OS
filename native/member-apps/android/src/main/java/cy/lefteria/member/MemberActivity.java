@@ -494,6 +494,11 @@ public final class MemberActivity extends Activity {
                         && path.endsWith("/matchday/staff") && !recheck && Objects.equals(token,bearer)) {
                     // A completed match can lack final attendance. Do not retry or fall back to another role.
                     hint("Η αναφορά δεν είναι διαθέσιμη για αυτόν τον αγώνα ή τον ρόλο σου.");
+                } else if (result==null && error!=403 && "POST".equals(method) && section==Route.OVERSIGHT
+                        && path.startsWith("/api/mobile/calendar/match/") && path.endsWith("/matchday/staff")
+                        && !recheck && Objects.equals(token,bearer)) {
+                    hint(error==409 ? "Τα στοιχεία άλλαξαν. Ανανέωσε τις αναφορές και έλεγξε ξανά το σκορ." :
+                            "Δεν επιβεβαιώθηκε το αποτέλεσμα. Ανανέωσε τις αναφορές.");
                 } else if (result != null) safe(() -> show.accept(result));
                 else {
                     if (token != null && (error == 403 || error == 409)) {
@@ -1612,6 +1617,46 @@ public final class MemberActivity extends Activity {
         });
     }
 
+    String reportActor() {
+        return !SCHOOL && section==Route.OVERSIGHT && "management".equals(role) && canNavigate() &&
+                agendaReady() && management!=null && management!=ClubAgenda.Workspace.CHOOSE ? identity : null;
+    }
+    String reportFilter() { return organizationFilter; }
+
+    /** The only write here is an individual decision. A fresh calendar and staff read precede it. */
+    void decideReport(YearMonth month,int offset,ClubReports.Game game,ClubReports.Decision decision,
+                      Consumer<ClubReports.Review> success) {
+        String actor=reportActor();
+        if (actor==null || !management.allows(game.owner()) ||
+                organizationFilter!=null && !organizationFilter.equals(game.owner()) ||
+                !decision.begin(actor,organizationFilter,game)) return;
+        readMatchReport(month,offset,game,fresh->{
+            if (!actor.equals(reportActor())) return;
+            JSONObject command;
+            try {
+                command=new JSONObject(decision.claim(reportActor(),organizationFilter,fresh));
+            } catch (RuntimeException changed) {
+                hint("Η αναφορά άλλαξε. Ανανέωσε τη λίστα και έλεγξε ξανά τα στοιχεία.");
+                return;
+            }
+            clubRequest(game.path(),command,reply->{
+                if (!actor.equals(reportActor())) return;
+                ClubReports.Review receipt;
+                try {
+                    receipt=ClubReports.read(game,fields(reply));
+                    if (!decision.accept(reportActor(),organizationFilter,receipt)) {
+                        hint("Δεν επιβεβαιώθηκε το αποτέλεσμα. Ανανέωσε τις αναφορές.");
+                        return;
+                    }
+                } catch (RuntimeException unknown) {
+                    hint("Δεν επιβεβαιώθηκε το αποτέλεσμα. Ανανέωσε τις αναφορές.");
+                    return;
+                }
+                success.accept(receipt);
+            });
+        });
+    }
+
     String coachActor() {
         return section==Route.PLAYERS && "coach".equals(role) && agendaReady() &&
                 bearer!=null && !identity.isEmpty() && !recheck ? identity : null;
@@ -2651,7 +2696,7 @@ public final class MemberActivity extends Activity {
     private enum Office {
         DASHBOARD("Πλήρης διαχείριση",""), PEOPLE("Παίκτες και χρήστες","users"),
         FINANCE("Χρεώσεις","finance"), GROUPS("Τμήματα","groups"), ATTENDANCE("Παρουσίες","attendance"),
-        MATCHES("Διαχείριση αγώνων · Εγκρίσεις","matches"), STAFF("Προσωπικό","staff"), DOCUMENTS("Έγγραφα","documents"),
+        MATCHES("Διαχείριση αγώνων","matches"), STAFF("Προσωπικό","staff"), DOCUMENTS("Έγγραφα","documents"),
         EVALUATIONS("Αξιολογήσεις","evaluations"), ACADEMY("Γραφείο Ακαδημίας","academy-office"),
         REPORTS("Αναφορές οικογενειών","family-reports");
         final String label,path;
@@ -2685,7 +2730,7 @@ public final class MemberActivity extends Activity {
         if (route==Route.OVERSIGHT) {
             String scope=organizationFilter==null ? management.owner : organizationFilter;
             accent(scope==null ? "Όλος ο σύλλογος" : ClubAgenda.label(scope));
-            button("Αναφορές αγώνων",()->ClubReportUI.open(this,month,true,0,()->roleHub(Route.OVERSIGHT)));
+            button("Αναφορές και εγκρίσεις",()->ClubReportUI.open(this,month,true,0,()->roleHub(Route.OVERSIGHT)));
             LinearLayout links=disclosure("Γραφείο συλλόγου");
             label(links,"Ξεχωριστή σύνδεση διαχειριστή στον ιστό",15,MUTED,false);
             for (Office item:Office.values()) {

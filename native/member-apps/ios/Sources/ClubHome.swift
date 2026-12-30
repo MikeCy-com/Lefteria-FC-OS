@@ -446,7 +446,7 @@ struct ClubHome: View {
                 }
             }
             if management {
-                row("Αναφορές αγώνων","chart.bar",detail:"Ατομικές αναφορές και επιβεβαιωμένα σκορ") {
+                row("Αναφορές και εγκρίσεις","chart.bar",detail:"Ατομικές αναφορές και επιβεβαιωμένα σκορ") {
                     model.loadReports(ClubAgenda.current(),games:true)
                 }
             }
@@ -478,7 +478,7 @@ struct ClubHome: View {
         row("Πλήρης διαχείριση","square.grid.2x2",detail:"Όλες οι διαθέσιμες ενότητες") { admin = "" }
         row("Παίκτες και χρήστες","person.2") { admin = "users" }
         row("Παρουσίες","checklist") { admin = "attendance" }
-        row("Διαχείριση αγώνων","sportscourt",detail:"Εγκρίσεις στο γραφείο συλλόγου") { admin = "matches" }
+        row("Διαχείριση αγώνων","sportscourt",detail:"Γραφείο συλλόγου στον ιστό") { admin = "matches" }
         row("Προσωπικό","person.3") { admin = "staff" }
         row("Έγγραφα","doc") { admin = "documents" }
         row("Αξιολογήσεις","chart.bar") { admin = "evaluations" }

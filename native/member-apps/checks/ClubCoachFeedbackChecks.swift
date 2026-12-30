@@ -14,6 +14,7 @@ struct ClubCoachFeedbackChecks {
     static let signed = "Κοίταξε τον διαθέσιμο χώρο πριν υποδεχτείς την μπάλα."
     static let member: Payload = ["organization_id":academy,"id":player,"name":"Δοκιμή"]
     static let roster = Record(["items":[member]])
+    static let collision = Record(["items":[member,changed(member,["id":"second","name":"ΔΟΚΙΜΗ"])]])
     static let draftReply: Payload = ["id":draft,"organization_id":academy,"player_id":player,
                                       "status":"draft","version":1,"language":"el","requires_coach_approval":true]
     static let approved: Payload = ["id":draft,"organization_id":academy,"player_id":player,
@@ -57,6 +58,9 @@ struct ClubCoachFeedbackChecks {
     static func directory(_ target: Coach.Target) throws {
         let team = changed(member,["organization_id":first])
         let both = try Coach.targets(Record(["items":[member,team]]))
+        precondition(Coach.ambiguous(both).isEmpty)
+        let twins = try Coach.targets(collision)
+        precondition(Coach.ambiguous(twins).count == 2)
         precondition(both.count == 2 && both[0].id != both[1].id && both[0] == target)
         for change: Payload in [["organization_id":"other"],["id":"group/id"],["id":" "],["name":"\n"],["phone":"invalid"]] {
             rejects { try Coach.targets(Record(["items":[changed(member,change)]])) }
@@ -115,7 +119,7 @@ struct ClubCoachFeedbackChecks {
         flow.language = "el"
         precondition(flow.begin(as:"other") == nil && flow.begin(as:nil) == nil)
 
-        for data in [Record(["items":[Payload]()]),Record(["items":[changed(member,["organization_id":first])]]),
+        for data in [collision,Record(["items":[Payload]()]),Record(["items":[changed(member,["organization_id":first])]]),
                      Record(["items":[changed(member,["name":"Άλλος παίκτης"])]])] {
             var stale = flow
             let key = stale.begin(as:actor)!
@@ -148,6 +152,12 @@ struct ClubCoachFeedbackChecks {
         flow.approve = true
         try lock(flow,reply:approved,bad:[["organization_id":first],["player_id":"x"],["version":3],
             ["id":another],["delivered":true],["authorized_by_coach":false],["status":"sent"]])
+        if flow.target.owner == academy {
+            var changedRoster = flow
+            let check = changedRoster.begin(as:actor)!
+            rejects { try changedRoster.claim(check,roster:collision,as:actor) }
+            precondition(!changedRoster.submitted)
+        }
         let approve = flow.begin(as:actor)!
         let action = try flow.claim(approve,roster:roster,as:actor)
         precondition(action.path == Coach.drafts+"/"+draft+"/approve")
@@ -158,6 +168,12 @@ struct ClubCoachFeedbackChecks {
         flow.deliver = true
         try lock(flow,reply:sent,bad:[["id":another],["organization_id":first],["version":2],["status":"draft"],
             ["inbox_available":false],["read":true],["player_id":"wrong"]])
+        if flow.target.owner == academy {
+            var changedRoster = flow
+            let check = changedRoster.begin(as:actor)!
+            rejects { try changedRoster.claim(check,roster:collision,as:actor) }
+            precondition(!changedRoster.submitted)
+        }
         let release = flow.begin(as:actor)!
         let send = try flow.claim(release,roster:roster,as:actor)
         precondition(send.path == Coach.drafts+"/"+draft+"/send")
@@ -189,6 +205,12 @@ struct ClubCoachFeedbackChecks {
         let receipt: Payload = ["id":another,"organization_id":target.owner,"player_id":player]
         if target.owner == academy {
             try lock(flow,reply:receipt,bad:[["organization_id":first],["player_id":"other"],["id":"invalid"]])
+        }
+        if flow.target.owner == academy {
+            var changedRoster = flow
+            let check = changedRoster.begin(as:actor)!
+            rejects { try changedRoster.claim(check,roster:collision,as:actor) }
+            precondition(!changedRoster.submitted)
         }
         let send = flow.begin(as:actor)!
         let currentRoster = Record(["items":[changed(member,["organization_id":target.owner])]])

@@ -101,6 +101,7 @@ final class ClubCoachFeedbackUI {
         LinearLayout rows=ClubDirectory.column(ui);
         rows.setPadding(0,ui.dp(12),0,0);
         ui.illustration(rows);
+        var blocked=ambiguous(players);
         String[] owners={null,ClubAgenda.ACADEMY,ClubAgenda.TEAM};
         Button[] choices=new Button[owners.length];
         Runnable display=()->{
@@ -116,6 +117,11 @@ final class ClubCoachFeedbackUI {
             rows.removeAllViews();
             for (int i=start;i<Math.min(start+PAGE,matches.size());i++) {
                 Target player=matches.get(i);
+                if (blocked.contains(player.labelKey())) {
+                    ui.label(rows,player.name()+" · "+ClubAgenda.label(player.owner()),17,PAPER,true);
+                    ui.label(rows,"Συνωνυμία. Ζήτησε από τη Διοίκηση να ξεχωρίσει τα ονόματα.",15,MUTED,false);
+                    continue;
+                }
                 ClubDirectory.row(ui,rows,player.name(),ClubAgenda.label(player.owner()),
                         R.drawable.member_shirt,()->profile(player));
             }

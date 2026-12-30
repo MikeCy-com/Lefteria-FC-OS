@@ -100,21 +100,38 @@ final class ClubReports {
         return n;
     }
     private static String score(Map<?,?> pair) {
+        if (pair.containsKey("home_score")!=pair.containsKey("away_score")) throw new SecurityException();
         if (pair.get("home_score")==null && pair.get("away_score")==null) return "";
         int home=ClubDay.count(pair.get("home_score")),away=ClubDay.count(pair.get("away_score"));
         if (home>99 || away>99) throw new SecurityException();
         return home+" – "+away;
     }
-    record Line(UUID id,String name,String status,int minutes,int goals,int assists,String proposed,String reason) {
+    record Line(UUID id,String player,String name,String status,int minutes,int goals,int assists,
+                String proposed,String reason,boolean scoreKnown,boolean reasonKnown) {
         boolean pending() { return "pending".equals(status); }
-        String label() { return pending()?"Σε αναμονή":"approved".equals(status)?"Εγκρίθηκε":"Απορρίφθηκε"; }
+        String label() { return pending()?"Για έλεγχο":"approved".equals(status)?"Εγκρίθηκε":"Απορρίφθηκε"; }
+        Line decided(boolean approve,String reason) {
+            return new Line(id,player,name,approve?"approved":"rejected",minutes,goals,assists,proposed,reason,true,true);
+        }
     }
-    record Review(String approved,List<Line> lines) {
+    record Review(Game game,String host,String approved,List<Line> lines,boolean scoreKnown,
+                  Set<String> ambiguous,Set<String> approvedPlayers) {
         int pending() { return (int)lines.stream().filter(Line::pending).count(); }
+        boolean canReview(Line line) {
+            return host!=null && scoreKnown && line.scoreKnown && line.pending() && line.reasonKnown && line.reason.isEmpty()
+                    && !ambiguous.contains(line.player);
+        }
+        boolean canApprove(Line line) {
+            return canReview(line) && !approvedPlayers.contains(line.player)
+                    && (approved.isEmpty() || line.proposed.isEmpty() || approved.equals(line.proposed));
+        }
     }
     static Review read(Game game,Map<String,Object> data) {
-        if (!game.id.equals(data.get("match_id")) || !game.owner.equals(data.get("organization_id")))
+        if (!ClubAgenda.known(game.owner) || !game.id.equals(data.get("match_id")) ||
+                !game.owner.equals(data.get("organization_id")))
             throw new SecurityException();
+        String host=data.get("host_id")==null ? null : text(data.get("host_id"),128);
+        if (host!=null && !ClubCoachFeedback.valid(host,1,128)) throw new SecurityException();
         String confirmed="";
         if (data.get("approved_score")!=null) {
             if (!(data.get("approved_score") instanceof Map<?,?> pair) || (confirmed=score(pair)).isEmpty())
@@ -122,17 +139,100 @@ final class ClubReports {
         }
         var result=new ArrayList<Line>();
         var seen=new HashSet<UUID>();
+        var playersByName=new HashMap<String,String>();
+        var ambiguous=new HashSet<String>();
+        var approvedPlayers=new HashSet<String>();
         for (var row:ClubDay.rows(data,"reports",5000)) {
             UUID id=uuid(row.get("id"));
             String state=text(row.get("status"),10);
-            text(row.get("player_id"),128);
+            String player=text(row.get("player_id"),128),name=text(row.get("name"),200);
             int minutes=number(row,"minutes_played",180),goals=number(row,"goals",50),assists=number(row,"assists",50);
             if (!seen.add(id) || !Arrays.asList("pending","approved","rejected").contains(state)
-                    || minutes==0 && goals+assists>0) throw new SecurityException();
-            String reason="rejected".equals(state) && row.get("review_reason")!=null && !"".equals(row.get("review_reason"))
+                    || !ClubCoachFeedback.valid(player,1,128) || minutes==0 && goals+assists>0)
+                throw new SecurityException();
+            if ("approved".equals(state)) approvedPlayers.add(player);
+            // Staff reports carry no shirt number or date of birth. A name collision is read-only.
+            String folded=ClubAnnouncements.folded(name.replaceAll("\\p{Z}+"," "));
+            String other=playersByName.putIfAbsent(folded,player);
+            if (other!=null && !other.equals(player)) {
+                ambiguous.add(other);
+                ambiguous.add(player);
+            }
+            String reason=row.get("review_reason")!=null && !"".equals(row.get("review_reason"))
                     ?text(row.get("review_reason"),500):"";
-            result.add(new Line(id,text(row.get("name"),200),state,minutes,goals,assists,score(row),reason));
+            result.add(new Line(id,player,name,state,minutes,goals,assists,score(row),reason,
+                    row.containsKey("home_score") && row.containsKey("away_score"),row.get("review_reason")!=null));
         }
-        return new Review(confirmed,Collections.unmodifiableList(result));
+        return new Review(game,host,confirmed,Collections.unmodifiableList(result),data.containsKey("approved_score"),
+                Collections.unmodifiableSet(ambiguous),Collections.unmodifiableSet(approvedPlayers));
+    }
+
+    /** A single confirmed management action. The API has neither a version nor an idempotency key. */
+    static final class Decision {
+        private enum State { READY, CHECKING, SENT, CLOSED }
+        private State state=State.READY;
+        private final String actor,filter,action;
+        final String reason;
+        private final Review shown;
+        private final Line selected;
+
+        Decision(String actor,String filter,Review review,Line line,String action,String reason) {
+            if (!ClubCoachFeedback.valid(actor,1,128) || review==null || line==null ||
+                    filter!=null && !filter.equals(review.game.owner) || !review.lines.contains(line) ||
+                    !("approve".equals(action) ? review.canApprove(line) : "reject".equals(action) && review.canReview(line)))
+                throw new SecurityException();
+            this.actor=actor;
+            this.filter=filter;
+            shown=review;
+            selected=line;
+            this.action=action;
+            this.reason=checkedReason(action,reason);
+        }
+
+        static String checkedReason(String action,String raw) {
+            if ("approve".equals(action) && "".equals(raw)) return "";
+            if (!"reject".equals(action) || raw==null || raw.codePoints().anyMatch(c->
+                    Character.isISOControl(c) || Character.getType(c)==Character.FORMAT || c==0x2028 || c==0x2029))
+                throw new SecurityException();
+            int start=0,end=raw.length();
+            while (start<end && Character.isSpaceChar(raw.charAt(start))) start++;
+            while (end>start && Character.isSpaceChar(raw.charAt(end-1))) end--;
+            String reason=raw.substring(start,end);
+            if (!ClubCoachFeedback.valid(reason,1,500)) throw new SecurityException();
+            return reason;
+        }
+
+        private boolean current(String actor,String filter) {
+            return this.actor.equals(actor) && Objects.equals(this.filter,filter);
+        }
+        private boolean sameReportPage(Review page) {
+            return page!=null && shown.game.equals(page.game) && shown.host.equals(page.host) && page.scoreKnown;
+        }
+        synchronized boolean begin(String actor,String filter,Game game) {
+            state=state==State.READY && current(actor,filter) && shown.game.equals(game) ? State.CHECKING : State.CLOSED;
+            return state==State.CHECKING;
+        }
+        synchronized Map<String,Object> claim(String actor,String filter,Review fresh) {
+            boolean checking=state==State.CHECKING;
+            state=State.CLOSED;
+            if (!checking || !current(actor,filter) || !sameReportPage(fresh) || !shown.approved.equals(fresh.approved) ||
+                    !fresh.lines.contains(selected) || !fresh.canReview(selected) ||
+                    "approve".equals(action) && !fresh.canApprove(selected)) throw new SecurityException();
+            Map<String,Object> command=new LinkedHashMap<>();
+            command.put("report_id",selected.id.toString());
+            command.put("action",action);
+            command.put("reason",reason);
+            state=State.SENT;
+            return Collections.unmodifiableMap(command);
+        }
+        synchronized boolean accept(String actor,String filter,Review receipt) {
+            boolean sent=state==State.SENT;
+            state=State.CLOSED;
+            boolean approve="approve".equals(action);
+            String expected=approve && !selected.proposed.isEmpty() ? selected.proposed : shown.approved;
+            return sent && current(actor,filter) && sameReportPage(receipt) && expected.equals(receipt.approved)
+                    && receipt.lines.contains(selected.decided(approve,reason)) && (!approve || receipt.lines.stream()
+                    .filter(row->selected.player.equals(row.player) && "approved".equals(row.status)).count()==1);
+        }
     }
 }

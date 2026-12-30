@@ -34,6 +34,7 @@ private struct ReportTabs: View {
 private struct ReportMetrics: View {
     let labels: [String]
     let values: [Int]
+    var emphasizeMinutes = false
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -43,9 +44,11 @@ private struct ReportMetrics: View {
             ForEach(labels.indices,id:\.self) { i in
                 if size.isAccessibilitySize {
                     Text(labels[i]+" · "+String(values[i])).font(reportLabel(16))
+                        .foregroundStyle(emphasizeMinutes && i == 0 ? reportGold : Color.primary)
                 } else {
                     VStack(spacing:3) {
                         Text(String(values[i])).font(reportDisplay(28)).monospacedDigit()
+                            .foregroundStyle(emphasizeMinutes && i == 0 ? reportGold : Color.primary)
                         Text(labels[i]).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }.frame(maxWidth:.infinity).accessibilityElement(children:.combine)
                 }
@@ -76,7 +79,7 @@ struct ClubReportScreen: View {
 
     private var heading: some View {
         VStack(alignment:.leading,spacing:16) {
-            Text(office ? "Αναφορές αγώνων" : games ? "Αναφορές" : "Παρουσίες προπόνησης")
+            Text(office ? "Αναφορές και εγκρίσεις" : games ? "Αναφορές" : "Παρουσίες προπόνησης")
                 .font(reportDisplay(36)).accessibilityAddTraits(.isHeader)
             if office {
                 let owner = model.organizationFilter ?? model.organization?.owner
@@ -151,7 +154,9 @@ struct ClubReportScreen: View {
                 Text(verbatim:game.title).font(reportLabel(19))
                 Text((ClubAgenda.owners[game.owner] ?? "")+" · "+ClubAgenda.label(game.day,day:true))
                     .foregroundStyle(.secondary)
-                if let review = model.staffReview { ReportLines(review:review).id(game.id) }
+                if let review = model.staffReview, review.game == game {
+                    ReportLines(model:model,review:review).id(review.snapshot)
+                }
                 Button("Ανανέωση") { model.inspectGame(game) }.buttonStyle(MemberButton(primary:false))
             } else {
                 heading
@@ -168,9 +173,17 @@ struct ClubReportScreen: View {
     }
 }
 
+@MainActor
 private struct ReportLines: View {
+    @ObservedObject var model: MemberSession
     let review: ClubReports.Review
-    @State private var waiting = false
+    @State private var waiting: Bool
+
+    init(model: MemberSession,review: ClubReports.Review) {
+        self.model = model
+        self.review = review
+        _waiting = State(initialValue:model.role == "management" && review.pending > 0)
+    }
 
     var body: some View {
         if !review.approved.isEmpty {
@@ -179,24 +192,158 @@ private struct ReportLines: View {
         if review.lines.isEmpty {
             Text("Δεν έχουν υποβληθεί αναφορές.").foregroundStyle(.secondary)
         } else {
-            ReportTabs(labels:["Όλες · \(review.lines.count)","Σε αναμονή · \(review.pending)"],selected:waiting ? 1 : 0) {
+            ReportTabs(labels:["Όλες · \(review.lines.count)","Σε εκκρεμότητα · \(review.pending)"],selected:waiting ? 1 : 0) {
                 waiting = $0 == 1
             }
             let rows = waiting ? review.lines.filter(\.pending) : review.lines
-            if rows.isEmpty { Text("Καμία αναφορά σε αναμονή.").foregroundStyle(.secondary) }
+            if rows.isEmpty { Text("Καμία αναφορά σε εκκρεμότητα.").foregroundStyle(.secondary) }
             LazyVStack(alignment:.leading,spacing:16) {
                 ForEach(rows) { line in
-                    VStack(alignment:.leading,spacing:12) {
-                        Label(line.name,systemImage:"tshirt.fill").font(reportLabel(18)).accessibilityAddTraits(.isHeader)
-                        Text(line.label).font(reportLabel(14)).foregroundStyle(line.pending ? reportGold : Color.secondary)
-                        ReportMetrics(labels:["Λεπτά","Γκολ","Ασίστ"],values:[line.minutes,line.goals,line.assists])
-                        if !line.proposed.isEmpty { Text("Δηλωμένο σκορ · "+line.proposed).foregroundStyle(.secondary) }
-                        if !line.reason.isEmpty { Text("Αιτιολογία · "+line.reason).foregroundStyle(.secondary) }
+                    VStack(alignment:.leading,spacing:14) {
+                        ReportDetail(game:review.game,line:line)
+                        if line.status == "rejected", !line.reason.isEmpty {
+                            Text("Αιτιολογία · "+line.reason).foregroundStyle(.secondary)
+                        }
+                        if line.pending, model.role == "management", model.reportActor != nil {
+                            Divider()
+                            if review.canReview(line) {
+                                ReportActions(model:model,review:review,line:line)
+                            } else {
+                                Text(review.ambiguous.contains(line.player)
+                                     ? "Υπάρχουν παίκτες με το ίδιο όνομα. Η αναφορά είναι μόνο για ανάγνωση."
+                                     : "Λείπουν στοιχεία για την επιβεβαίωση. Ανανέωσε τις αναφορές.")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(16)
                      .background(reportPanel,in:RoundedRectangle(cornerRadius:18))
                 }
             }
         }
+    }
+}
+
+private struct ReportDetail: View {
+    let game: ClubReports.Game
+    let line: ClubReports.Line
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:8))
+                                              : AnyLayout(HStackLayout(spacing:8))
+        let color = line.pending ? reportGold : Color.secondary
+        layout {
+            Label(line.name,systemImage:"tshirt.fill").font(reportLabel(18))
+                .frame(maxWidth:.infinity,alignment:.leading).accessibilityAddTraits(.isHeader)
+            Text(line.label).font(reportLabel(14)).foregroundStyle(color)
+                .padding(.horizontal,10).padding(.vertical,6).background(color.opacity(0.12),in:Capsule())
+        }
+        ReportMetrics(labels:["Λεπτά","Γκολ","Ασίστ"],values:[line.minutes,line.goals,line.assists],emphasizeMinutes:true)
+            .padding(.vertical,10).background(Color.black.opacity(0.3),in:RoundedRectangle(cornerRadius:14))
+        if !line.proposed.isEmpty {
+            layout {
+                HStack(spacing:10) {
+                    Image(systemName:"soccerball").accessibilityHidden(true)
+                    VStack(alignment:.leading,spacing:3) {
+                        Text("Δηλωμένο σκορ").font(reportLabel(16))
+                        Text(verbatim:game.title).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading)
+                Text(line.proposed).font(reportDisplay(28)).monospacedDigit().fixedSize()
+            }.accessibilityElement(children:.combine)
+        }
+    }
+}
+
+@MainActor
+private struct ReportActions: View {
+    @ObservedObject var model: MemberSession
+    let review: ClubReports.Review
+    let line: ClubReports.Line
+    @State private var reason = ""
+    @State private var decision: ClubReports.Decision?
+    @Environment(\.dynamicTypeSize) private var size
+
+    private func preview(_ approve: Bool) {
+        guard model.staffReview?.snapshot == review.snapshot, !model.busy else { return }
+        decision = ClubReports.Decision(actor:model.reportActor,filter:model.organizationFilter,
+                                       review:review,line:line,approve:approve,reason:reason)
+    }
+
+    var body: some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing:10)) : AnyLayout(HStackLayout(spacing:10))
+        let canReject = ClubReports.Decision.rejectionReason(reason) != nil
+        let canApprove = review.canApprove(line) && reason.isEmpty
+        Text("Αιτιολογία απόρριψης").font(reportLabel(16))
+        TextField("Απαιτείται μόνο για απόρριψη",text:$reason,axis:.vertical)
+            .lineLimit(3...6).font(.subheadline).padding(12)
+            .background(Color.black.opacity(0.35),in:RoundedRectangle(cornerRadius:12))
+            .accessibilityLabel("Αιτιολογία απόρριψης για "+line.name)
+        if !reason.isEmpty && !canReject {
+            Text("Γράψε αιτιολογία έως 500 χαρακτήρες σε μία γραμμή.")
+                .font(.footnote).foregroundStyle(reportGold)
+        }
+        if !review.canApprove(line) {
+            Text(review.approvedPlayers.contains(line.player)
+                 ? "Έχει ήδη εγκριθεί αναφορά για τον παίκτη."
+                 : "Το δηλωμένο σκορ διαφέρει από το επιβεβαιωμένο.")
+                .font(.footnote).foregroundStyle(.secondary)
+        } else if !reason.isEmpty {
+            Text("Για έγκριση, άφησε την αιτιολογία κενή.").font(.footnote).foregroundStyle(.secondary)
+        }
+        layout {
+            Button("Απόρριψη") { preview(false) }
+                .buttonStyle(MemberButton(primary:false)).disabled(!canReject).opacity(canReject ? 1 : 0.55)
+                .accessibilityHint("Έλεγχος πριν από την απόρριψη για "+line.name)
+            Button { preview(true) } label: { Label("Έγκριση",systemImage:"checkmark") }
+                .buttonStyle(MemberButton(primary:true)).disabled(!canApprove).opacity(canApprove ? 1 : 0.55)
+                .accessibilityHint("Έλεγχος πριν από την έγκριση για "+line.name)
+        }.sheet(item:$decision) { current in
+            ReportConfirmation(decision:current) { submit in
+                decision = nil
+                if submit, model.staffReview?.snapshot == review.snapshot, !model.busy {
+                    model.decideReport(current)
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+private struct ReportConfirmation: View {
+    let decision: ClubReports.Decision
+    let finish: (Bool) -> Void
+
+    var body: some View {
+        let game = decision.game, line = decision.line
+        ScrollView {
+            VStack(alignment:.leading,spacing:18) {
+                Text(decision.approve ? "Έγκριση αναφοράς" : "Απόρριψη αναφοράς")
+                    .font(reportDisplay(34)).accessibilityAddTraits(.isHeader)
+                Text(verbatim:game.title).font(reportLabel(19))
+                Text((ClubAgenda.owners[game.owner] ?? "")+" · "+ClubAgenda.label(game.day,day:true))
+                    .foregroundStyle(.secondary)
+                VStack(alignment:.leading,spacing:14) {
+                    ReportDetail(game:game,line:line)
+                    if line.proposed.isEmpty { Text("Χωρίς δηλωμένο σκορ").foregroundStyle(.secondary) }
+                }.padding(16).background(reportPanel,in:RoundedRectangle(cornerRadius:18))
+                if !decision.approved.isEmpty {
+                    Text("Επιβεβαιωμένο σκορ · "+decision.approved).font(reportLabel(17))
+                }
+                if decision.approve && !line.proposed.isEmpty {
+                    Text("Με την έγκριση επιβεβαιώνεις το σκορ \(line.proposed) για εσωτερική χρήση στον σύλλογο. Το αποτέλεσμα δεν δημοσιεύεται.")
+                } else {
+                    Text("Το εσωτερικό αποτέλεσμα του αγώνα δεν αλλάζει.")
+                }
+                if !decision.approve {
+                    Text("Αιτιολογία απόρριψης").font(reportLabel(17))
+                    Text(verbatim:decision.reason).fixedSize(horizontal:false,vertical:true)
+                }
+                Button(decision.approve ? "Επιβεβαίωση έγκρισης" : "Επιβεβαίωση απόρριψης") { finish(true) }
+                    .buttonStyle(MemberButton(primary:true))
+                Button("Ακύρωση") { finish(false) }.buttonStyle(MemberButton(primary:false))
+            }.padding(20)
+        }.preferredColorScheme(.dark).presentationDragIndicator(.visible)
     }
 }
 
