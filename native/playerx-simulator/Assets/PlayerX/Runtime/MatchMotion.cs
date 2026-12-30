@@ -7,13 +7,13 @@ namespace PlayerX.Practice
     // tracks cannot steer players, trigger tackles or change a save outcome.
     internal static partial class MatchMotion
     {
-        internal enum Move { None, Dribble, Left, Right, Tackle, Block, Dive }
+        internal enum Move { None, Dribble, Left, Right, Tackle, Block, Dive, Walk, Pass, Cross, Shot }
 
         internal readonly struct Limb
         {
             internal readonly float Arm, Spread, Thigh, Open, Forward, Lift;
 
-            internal Limb(float arm, float spread, float thigh, float open, float forward = 0, float lift = 0)
+            internal Limb(float arm, float spread, float thigh = 0, float open = 0, float forward = 0, float lift = 0)
             {
                 Arm = arm;
                 Spread = spread;
@@ -68,6 +68,10 @@ namespace PlayerX.Practice
             internal string Credit => Action switch
             {
                 Move.Dribble => "SkillCorner 1925299 / carry",
+                Move.Walk => "SkillCorner 1925299 / close control",
+                Move.Pass => "SkillCorner 1925299 / low pass",
+                Move.Cross => "SkillCorner 1996435 / lofted pass",
+                Move.Shot => "SkillCorner 1996435 / shot",
                 Move.Left => "SkillCorner 1925299 / left cut",
                 Move.Right => "SkillCorner 1925299 / right cut",
                 Move.Tackle => "SkillCorner 1925299 / standing regain",
@@ -116,16 +120,53 @@ namespace PlayerX.Practice
             }
 
             float Carrying(Frame f) => f.Controlled == slot && f.Event == Moment.Running ? 1 : 0;
-            float dribble = Mix(Carrying(a),Carrying(b),t)*Ease((speed-.65f)/2.4f)*(1-strike);
+            float dribble = Mix(Carrying(a),Carrying(b),t)*Ease((speed-.3f)/1.28f)*(1-strike);
             if (dribble <= 0 && transfer <= 0) return default;
-            var cycle = Read(Carry,phase/(2*MathF.PI),true);
-            if (transfer <= 0) return new Layer(Move.Dribble,cycle,dribble);
+            float run = Ease((speed-1.6f)/2.8f);
+            var gait = run < .5f ? Move.Walk : Move.Dribble;
+            float clock = phase/(2*MathF.PI);
+            var cycle = run == 1 ? Read(Carry,clock,true) : Read(CloseControl,clock,true);
+            if (run > 0 && run < 1) cycle = Sample.Blend(cycle,Read(Carry,clock,true),run);
+            if (transfer <= 0) return new Layer(gait,cycle,dribble);
             bool left = (to.CutTick != 0 ? to.Side : from.Side) < 0;
             var cut = Read(left ? CutLeft : CutRight,progress);
             float weight = transfer + dribble*(1-transfer);
             float fraction = transfer / weight;
-            var primary = fraction < .5f ? Move.Dribble : left ? Move.Left : Move.Right;
+            var primary = fraction < .5f ? gait : left ? Move.Left : Move.Right;
             return new Layer(primary,Sample.Blend(cycle,cut,fraction),weight);
+        }
+
+        internal static Layer Release(Moment action, float seconds, float weight, FootballTakes takes)
+        {
+            // These are upper-body cues only. Frame five is the observed
+            // boot approach. Keep the existing strike and private overrides.
+            if (weight <= 0 || takes?.For(action) != null) return default;
+            float phase = (5 + seconds*25) / 11;
+            weight *= Ease((.24f-seconds)/.12f);
+            if (weight <= 0) return default;
+            return action switch
+            {
+                Moment.Pass => new Layer(Move.Pass,Read(ShortPass,phase),weight),
+                Moment.Cross => new Layer(Move.Cross,Read(Loft,phase),weight),
+                Moment.Shot => new Layer(Move.Shot,Read(Finish,phase),weight),
+                _ => default
+            };
+        }
+
+        internal static float Pressure(Frame frame, int slot)
+        {
+            if (slot != frame.Controlled || frame.Event != Moment.Running) return 0;
+            Point facing = frame.Heading(slot);
+            Point right = new Point(-facing.Y,facing.X);
+            float side = 0;
+            for (int i=Pitch.Attackers; i<Pitch.Count; i++)
+            {
+                Point offset = frame.Position(i)-frame.Position(slot);
+                float distance = offset.Length;
+                if (distance < .01f || distance >= 1.65f) continue;
+                side += Point.Dot(offset,right)/distance * Ease((1.65f-distance)/.95f);
+            }
+            return Math.Clamp(side,-1,1);
         }
 
         internal static Layer KeeperAction(Frame a, Frame b, float t)

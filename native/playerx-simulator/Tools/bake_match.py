@@ -28,7 +28,12 @@ WINDOWS = {
     "Regain": ("1925299", "9_440", 74637, 74651),
     "Reflex": ("1996435", "8_257", 25150, 25162),
     "PushOff": ("1996435", "8_461", 56242, 56254),
+    "CloseControl": ("1925299", "8_326", 44418, 44439),
+    "ShortPass": ("1925299", "8_390", 56953, 56964),
+    "Loft": ("1996435", "8_207", 21158, 21169),
+    "Finish": ("1996435", "8_914", 126901, 126912),
 }
+DELIVERIES = ("ShortPass", "Loft", "Finish")
 
 
 def require(ok, message):
@@ -71,7 +76,15 @@ def actor(name, event, events, windows, roster):
                     and str(p["team_id"]) != event["team_id"]]
         require(len(opposing) == 1, "Ambiguous keeper")
         return opposing[0]["id"]
-    if name == "Regain":
+    if name in DELIVERIES:
+        require(event["event_type"] == "player_possession" and abs(a+5-last) <= 3,
+                "Unaligned release event")
+        if name == "Finish":
+            require(event["end_type"] == "shot", "Expected a shot")
+        else:
+            require(event["end_type"] == "pass" and event["pass_outcome"] == "successful"
+                    and event["high_pass"] == str(name == "Loft"), "Wrong pass type")
+    elif name == "Regain":
         lost, won = events["8_525"], events["8_526"]
         require(event["event_type"] == "on_ball_engagement" and event["end_type"] == "direct_regain"
                 and event["player_in_possession_id"] == lost["player_id"] and lost["end_type"] == "possession_loss"
@@ -88,6 +101,7 @@ def actor(name, event, events, windows, roster):
 
 def extract(name, rows, player):
     keeper = name in ("Reflex", "PushOff")
+    delivery = name in DELIVERIES
     athletes = [next(a for a in r["player_data"] if a["player_id"] == player) for r in rows]
     require(all(a["is_detected"] and a["joints"] for a in athletes), "Occluded player")
     tracking = np.array([[a["x"], a["y"]] for a in athletes])
@@ -103,6 +117,20 @@ def extract(name, rows, player):
     hips, neck = joint("midHip"), joint("neck")
     left, right = joint("lHip"), joint("rHip")
     require(np.max(np.linalg.norm(hips[:, :2]-tracking, axis=1)) <= .32, "Tracking and skeleton disagree")
+    if delivery:
+        # A nearby toe on the event alone is insufficient. Verify separation
+        # from the striking boot and outward travel in the following frames.
+        markers = [a["joints"]["rBigToe"] for a in athletes]
+        ball = np.array([[r["ball_data"]["x"], r["ball_data"]["y"]] for r in rows])
+        gap = np.linalg.norm(np.array([m["xyz"][:2] for m in markers])-ball, axis=1)
+        require(all(r["ball_data"]["is_detected"] for r in rows)
+                and 0 <= markers[5]["p90_mae_cm"] <= 20 and gap[5] < .15 and gap[8] > .4
+                and np.linalg.norm(ball[8]-ball[5]) > .8, "Unconfirmed right-foot release")
+        if name == "Loft":
+            require(rows[-1]["ball_data"]["z"] > 1, "Missing rising trajectory")
+    if name == "CloseControl":
+        speed = np.linalg.norm(tracking[-1]-tracking[0])*25/(len(rows)-1)
+        require(1.3 < speed < 1.9, "Wrong slow carry speed")
     if name in ("CutLeft", "CutRight"):
         mid = len(rows)//2
         u, v = tracking[mid]-tracking[0], tracking[-1]-tracking[mid]
@@ -141,12 +169,15 @@ def extract(name, rows, player):
     x, y, z = local(neck-hips)
     sx, _, sz = local(joint("rShoulder")-joint("lShoulder"))
     cols = [degrees(z, y), degrees(-sz, sx), degrees(-x, y)]
-    if not keeper:
+    if not keeper and not delivery:
         boots = [joint(s+"Ankle") for s in ("l", "r")]
         low = np.minimum(boots[0][:, 2], boots[1][:, 2])
     for index, (s, hip) in enumerate((("l", left), ("r", right))):
         x, y, z = local(joint(s+"Elbow")-joint(s+"Shoulder"))
         cols.extend((degrees(-z, np.hypot(x, y)), degrees(x, -y)))
+        if delivery:
+            # Keep the calibrated CMU leg trajectories and boot constraints.
+            continue
         x, y, z = local(joint(s+"Knee")-hip)
         cols.extend((degrees(z, np.hypot(x, y)), degrees(x, -y)))
         if not keeper:
@@ -156,10 +187,10 @@ def extract(name, rows, player):
     require(np.all((0 <= quality) & (quality <= 20)) and quality.mean() < 12, "Uncertain pose channel")
     data = np.column_stack(cols)
     require(np.isfinite(data).all(), "Invalid motion data")
-    # The left ankle leads at 43204, as in the game's stride clock.
-    loop = name == "Carry"
+    # Align the left ankle lead in each stride to the game's gait clock.
+    loop = name in ("Carry", "CloseControl")
     if loop:
-        data = np.roll(data[:-1], -8, axis=0)
+        data = np.roll(data[:-1], -int(np.argmax(data[:-1, 7])), axis=0)
     padded = np.pad(data, ((1, 1), (0, 0)), mode="wrap" if loop else "edge")
     data = (padded[:-2] + 2*padded[1:-1] + padded[2:]) * .25
     print(name, len(data), "samples, maximum joint p90", quality.max(), "cm, mean", round(quality.mean(), 2))
@@ -174,8 +205,8 @@ def bake(folder):
     roster = json.loads((folder/"1996435_match.json").read_bytes())["players"]
     lines = ["// Generated by Tools/bake_match.py. SkillCorner broadcast estimates, 25 Hz.",
              "// See ThirdParty/MatchMotion.md and Resources/SkillCorner-LICENSE.txt.",
-             "// Trunk lean, twist, roll. Each limb stores arm and thigh angles in degrees,",
-             "// then optional ankle reach and relative lift in millimetres. No root path.",
+             "// Trunk lean, twist, roll. Each limb stores arm and optional thigh angles",
+             "// in degrees, then optional ankle reach and lift in millimetres. No root path.",
              "namespace PlayerX.Practice", "{", "    internal static partial class MatchMotion", "    {"]
     for game in sorted({v[0] for v in WINDOWS.values()}):
         frames = read_frames(folder, game)

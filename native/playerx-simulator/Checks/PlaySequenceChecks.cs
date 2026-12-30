@@ -7,9 +7,11 @@ internal static partial class Program
     private static void CheckPlaySequence()
     {
         var s = new PlaySequence();
-        var counts = new int[11];
+        var counts = new int[12];
         var pose = new PlayerPose();
         var takes = new FootballTakes(null,null,null);
+        var custom = new PlayerPose();
+        bool releases = true;
         int observed = 0;
         bool attribution = true, directions = true;
         int time = 0, contacts = 0, step = 0;
@@ -29,7 +31,7 @@ internal static partial class Program
                 var motion = pose.MatchLayer;
                 bool measured = s.Source(takes,motion).StartsWith("SkillCorner ",StringComparison.Ordinal);
                 attribution &= measured == (motion.Weight > 0);
-                if (motion.Action == s.Expected && motion.Action != MatchMotion.Move.None && motion.Weight >= .5f)
+                if (motion.Action == s.Expected(takes) && motion.Action != MatchMotion.Move.None && motion.Weight >= .5f)
                     observed |= 1 << s.Stage;
                 double position = s.Game.From.Tick + (s.Game.To.Tick - s.Game.From.Tick) * (double)s.Game.Blend;
                 if (counts[s.Stage] != 0) advancing &= Math.Abs(position - previous - 1d/3) < .0001;
@@ -44,14 +46,32 @@ internal static partial class Program
                                       s.Display.DuelAt(s.Actor).Side == (s.Stage == 7 ? -1 : 1);
                     if (s.Stage == 9) directions &= s.Display.Tackler == s.Actor;
                     if (s.IsKeeper) attribution &= !measured && s.Source(takes,motion) == "Procedural goalkeeper";
+                    if (s.Stage >= 2 && s.Stage <= 4)
+                    {
+                        // Feed the same base samples through the private path.
+                        // Only the stock path should add the match shoulders.
+                        var samples = new CapturedMotion.Pose[21];
+                        for (int i=0; i<samples.Length; i++)
+                            samples[i] = CapturedMotion.Strike((i-8)/40f,s.Action);
+                        var clip = new FootballTakes.Take("test override",samples);
+                        custom.Takes = new FootballTakes(clip,clip,clip);
+                        custom.Outfield(game.From,game.To,game.Blend,s.Actor);
+                        releases &= motion.Action == s.Expected(takes) && motion.Weight > .99f &&
+                                    s.Source(takes,motion).Contains(takes.Source(s.Action)) &&
+                                    custom.MatchLayer.Weight == 0 && s.Expected(custom.Takes) == MatchMotion.Move.None &&
+                                    s.Source(custom.Takes,custom.MatchLayer) == clip.Source &&
+                                    Math.Abs(custom.Local[14].Y-pose.Local[14].Y) > .1f;
+                        for (int i=8; i<14; ++i) releases &= custom.Local[i].Equals(pose.Local[i]);
+                    }
                 }
             }
             counts[s.Stage]++;
         }
-        Check(s.Done && string.Join(",",counts) == "1,1,22,22,34,43,31,31,31,31,43", "Play check covers eleven views with 290 captures");
-        Check(advancing && contacts == 9 && timing, "replays advance at 60 samples per second through nine marked actions");
-        Check(observed == (63 << 5) && directions, "both saves, ball carry, both transfers and the actual tackler receive their match movement");
+        Check(s.Done && string.Join(",",counts) == "1,1,22,22,34,43,31,31,31,31,43,55", "Play check covers twelve views with 345 captures");
+        Check(advancing && contacts == 10 && timing, "replays advance at 60 samples per second through ten marked actions");
+        Check(observed == (1023 << 2) && directions, "all ten match sequences reach the correct actors including the tackler");
         Check(attribution, "review sources follow the applied pose and stop crediting match channels at keeper contact");
+        Check(releases, "match arms and trunk respect private overrides and preserve all six leg rotations at release");
         Check(cameras && time == 61, "60 timing intervals separate from replay captures");
     }
 }

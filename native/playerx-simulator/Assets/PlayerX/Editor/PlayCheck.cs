@@ -106,10 +106,16 @@ namespace PlayerX.Editor
             EditorApplication.update -= Watch;
             Camera.onPostRender -= Painted;
             AssemblyReloadEvents.beforeAssemblyReload -= Abort;
-            if (buffer) UnityEngine.Object.Destroy(buffer);
-            if (owner && owner.Review == sequence) owner.EndReview();
-            try { archive?.Dispose(); }
-            finally { if (partial != null) File.Delete(partial); }
+            try
+            {
+                if (buffer) UnityEngine.Object.Destroy(buffer);
+                if (owner && owner.Review == sequence) owner.EndReview();
+            }
+            finally
+            {
+                try { archive?.Dispose(); }
+                finally { if (partial != null) File.Delete(partial); }
+            }
             if (output == null) Debug.LogWarning("PlayerX Play check interrupted. No archive created.");
             else
             {
@@ -180,9 +186,10 @@ namespace PlayerX.Editor
             var current = sequence.Display;
             var applied = sequence.Eye ? default : owner.View.Movement(sequence.Actor);
             if (sequence.Index == 0) observed = false;
-            if (sequence.Expected != MatchMotion.Move.None)
+            var expected = sequence.Expected(owner.View.Takes);
+            if (expected != MatchMotion.Move.None)
             {
-                observed |= applied.Action == sequence.Expected && applied.Weight >= .5f;
+                observed |= applied.Action == expected && applied.Weight >= .5f;
                 if (!observed && sequence.Index == sequence.Last)
                     throw new InvalidDataException("Missing match movement for " + sequence.Name);
             }
@@ -218,8 +225,8 @@ namespace PlayerX.Editor
         private string Save()
         {
             PracticeCapture.VerifyShaders();
-            if (!Valid() || report.timingIntervals != times.Length || report.samples.Count != 290 ||
-                report.samples.FindAll(s => s.contact).Count != 9)
+            if (!Valid() || report.timingIntervals != times.Length || report.samples.Count != 345 ||
+                report.samples.FindAll(s => s.contact).Count != 10)
                 throw new InvalidDataException("Incomplete Play check.");
             Array.Sort(times);
             int centre = times.Length / 2;

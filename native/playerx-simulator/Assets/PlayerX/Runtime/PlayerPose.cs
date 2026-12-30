@@ -175,6 +175,10 @@ namespace PlayerX.Practice
             MatchLayer = MatchMotion.Outfield(a,b,slot,t,phase,speed,progress,transfer,strike);
             var measured = MatchLayer.Target;
             float influence = MatchLayer.Weight * (1 - .6f*brace);
+            float pressure = Mix(MatchMotion.Pressure(a,slot),MatchMotion.Pressure(b,slot),t) * (1-strike);
+            var release = releasing ? MatchMotion.Release(delivery.Event,time,
+                strike*(age < 0 ? Ease(t) : 1),Takes) : default;
+            if (release.Weight > MatchLayer.Weight) MatchLayer = release;
             float attention = Point.Dot(right, ball.Unit) * Sat(.58f + .78f * Point.Dot(facing, ball.Unit));
             float breath = MathF.Sin(.119f * tick + 1.67f * slot) * (1 - motion);
             float drop = Mix(.029f, Math.Clamp(Mix(.001f,.00059f,run) * gait.Drop + .018f * sprint, .01f, .125f), motion);
@@ -200,7 +204,12 @@ namespace PlayerX.Practice
             roll = Adapt(roll, measured.Roll, .52f*influence, 19);
             float pelvis = 4 * MathF.Sin(phase) * motion * (1 - strike) - 5 * cut;
             Local[0] = new Rotation(.48f * lean, pelvis, .34f * roll);
-            Local[14] = new Rotation(.52f * lean, turn - pelvis, .66f * roll);
+            // Open the near shoulder to shield the ball. Keep pelvis, support
+            // and toe clearance independent of pressure and delivery cues.
+            float chest = Adapt(lean,release.Target.Lean,.61f*release.Weight,17);
+            turn = Adapt(turn,release.Target.Twist,.67f*release.Weight,34) + 10*pressure;
+            float tilt = Adapt(roll,release.Target.Roll,.56f*release.Weight,18);
+            Local[14] = new Rotation(chest - .48f * lean, turn - pelvis, tilt - .34f * roll + 6*pressure);
             float glance = (1 - Sat((ball.Length - .55f) / 2.1f)) * (4 + 3 * motion) + 10 * receive;
             Local[1] = new Rotation(-lean * .79f + glance - .45f * breath,
                 -turn * .78f + 13 * bend + 36 * attention, -.73f * roll);
@@ -325,6 +334,11 @@ namespace PlayerX.Practice
                 // Preserve counterbalance on the outside arm even at full transfer.
                 forward = Adapt(forward, limb.Arm, .74f*influence, 46) - side * 16 * cut;
                 spread = Adapt(spread, limb.Spread, .68f*influence, 38);
+                var strikingArm = release.Target.Side(side);
+                float shield = MathF.Max(0,side*pressure);
+                forward = Adapt(forward,strikingArm.Arm,.66f*release.Weight,46) - 8*shield;
+                spread = Adapt(spread,strikingArm.Spread,.70f*release.Weight,48) + side*24*shield;
+                elbow -= 12*shield;
                 Local[arm] = new Rotation(forward, -side * 8, side * (7 + 4 * sprint + balance) + .7f * spread);
                 Local[arm + 1] = new Rotation(elbow - 12 * brace);
                 Local[arm + 2] = new Rotation(7 - 12 * jog + .10f * forward,

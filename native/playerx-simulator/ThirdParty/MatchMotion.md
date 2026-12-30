@@ -1,6 +1,6 @@
 # Football motion from professional matches
 
-The practice avatars use six short movement sequences from SkillCorner Open Data. Credit goes to [SkillCorner](https://skillcorner.com) and its [Body Pose project with PySport](https://huggingface.co/datasets/SkillCorner/opendata-bodypose). These are markerless 3D estimates from broadcast footage of the Australian A-League Men in 2024–25. The provider reports a per-joint error estimate. There is no studio capture, glove tracking or ground-truth contact time in these clips.
+The practice avatars use ten short movement sequences from SkillCorner Open Data. Credit goes to [SkillCorner](https://skillcorner.com) and its [Body Pose project with PySport](https://huggingface.co/datasets/SkillCorner/opendata-bodypose). These are markerless 3D estimates from broadcast footage of the Australian A-League Men in 2024–25. The provider reports a per-joint error estimate. There is no studio capture, glove tracking or ground-truth contact time in these clips.
 
 ## Rights and distribution
 
@@ -20,18 +20,36 @@ Match 1925299 was Brisbane Roar v Perth Glory on 21 December 2024. Match 1996435
 | Standing recovery | 1925299 | 9_440 | 74637–74651 | 15 | 17.09 |
 | Close save preparation | 1996435 | 8_257 | 25150–25162 | 13 | 19.98 |
 | Lateral push-off | 1996435 | 8_461 | 56242–56254 | 13 | 19.71 |
+| Slow on-ball control | 1925299 | 8_326 | 44418–44439 | 21 | 14.55 |
+| Pass, upper body | 1925299 | 8_390 | 56953–56964 | 12 | 10.32 |
+| Lofted pass, upper body | 1996435 | 8_207 | 21158–21169 | 12 | 15.04 |
+| Shot, upper body | 1996435 | 8_914 | 126901–126912 | 12 | 14.20 |
 
 - **Dribble and cuts.** Possession must stay with the same ball carrier for each window. The carry includes a detected ball approximately 7 cm from the projected right toe. Each turn changes the direction of travel by more than 35° with the expected sign. The estimates support a running dribble and two changes of direction. No separate trick or step-over is claimed.
 - **Tackle.** The engagement ends in a direct regain. The possession loss in 8_525 and the opposing recovery in 8_526 agree with the tackler and timing. His left toe projects within 19 cm of the ball near the transfer. This supplies a standing challenge with a mirrored right-foot version. The proximity checks are planar sanity checks. PlayerX resolves contact using the simulation's swept boot. There is no sliding tackle.
 - **Saves.** Match the opposing goalkeeper using the roster and check the approaching ball. [Sydney FC's account](https://sydneyfc.com/news/red-hot-sky-blues-beat-adelaide-4-1/) confirms the 17th-minute close save and the first attempt of the 38th-minute double save. A shot label alone cannot establish a save. Only the stance and initial drive are retained. The second keeper window has more than 65 cm of hip displacement to the keeper's right. Later joint estimates during the fall are unreliable. The game mirrors the drive, controls the flight and solves both gloves, deflection, landing and recovery.
+- **Walking with the ball.** The short carry covers roughly 1.58 m/s. Its left ankle lead is aligned to the same phase as the running carry. The game blends between both cycles with speed and continues to use the original walk and run off the ball.
+- **Passing and shooting.** Both passes are tagged successful. The high pass supplies an upper-body reference for the cross. The feed labels it a lofted pass, so a specific crossing technique cannot be inferred. The three release windows place a detected ball within 15 cm of the projected right toe at index 5. The gap exceeds 40 cm three samples later. This is an estimated alignment. At 25 Hz the samples span 200 ms before and 240 ms after that marker. Only the trunk and upper arms contribute, with the original calibrated CMU legs. A private action overrides the match cue for that action.
+
+## Visual review notes
+
+The public YouTube player exposed stills in its timeline and precise seeking strip. Normal playback stalled. The observations below concern posture and framing only. The video clocks refer to the edits, independently of the event IDs and match clocks above. PlayerX contains no downloaded footage, extracted video poses or likenesses. Timing comes from the licensed movement data and the simulation.
+
+| Official video and preview time | Visible reference and application |
+| --- | --- |
+| [Sydney FC v Adelaide United](https://www.youtube.com/watch?v=Yuh93KD__uQ&t=53s), 0:53 and 2:22 | The near shoulder separates the defender from the ball. The keeper has a wide base with both gloves low. Test shielding from either side and preserve a separate frontal view of the keeper. The later strip shows several players crowded around the goal. |
+| [Brisbane Roar v Perth Glory](https://www.youtube.com/watch?v=CrtL6y2PSNI&t=99s), 0:43 and 1:39 | Wide penalty-area coverage and a closer contested raised boot. Keep leg clearance and possession authoritative when the upper body changes. |
+| [Manchester City technique session](https://www.youtube.com/watch?v=YxKV6Y7tcBA&t=161s), 2:41 and 3:11 | Ball beside the leading boot in an approach, then a different wide view of the penalty area. Inspect arm balance and ball visibility in both camera scales. |
+| [FC Barcelona training](https://www.youtube.com/watch?v=jzceJPtlDb8&t=74s), 1:14 | Forward inclination with the ball raised by the lower leg. Check head, chest and lower limb separately. |
+| [Liverpool FC training](https://www.youtube.com/watch?v=v36snA3Dsg8&t=160s), 2:40 and 5:07 | Rear and side goal views. The net obscures the exact hands. Use the fixed front view in F8 to inspect the gloves. |
 
 ## Reduction and playback
 
 [The converter](../Tools/bake_match.py) checks five source hashes and the copyright notice, streams selected frames, requires visible skeletons, and rejects a tracking to hip discrepancy over 32 cm. Each included joint must have a reported p90 error of at most 20 cm. The mean of the per-joint estimates across each clip must be below 12 cm. Those thresholds are selection criteria, not measured animation accuracy.
 
-The horizontal hip axis defines left and right. Its perpendicular is forward. Compute trunk angles, shoulder rotation, upper arm and thigh directions in this basis. For outfield legs, measure ankle reach from the hip and lift relative to the lower ankle. Absolute source z is unreliable. Remove the duplicate phase endpoint of the stride and align its left lead to the gait clock. Smooth three adjacent samples with weights ¼, ½, ¼ and round to whole degrees and millimetres. The [89 samples](../Assets/PlayerX/Runtime/MatchMotion.Samples.cs) are compiled into the game, with no external service or importer on the device.
+The horizontal hip axis defines left and right. Its perpendicular is forward. Compute trunk angles, shoulder rotation, upper arm and thigh directions in this basis. For outfield legs, measure ankle reach from the hip and lift relative to the lower ankle. Absolute source z is unreliable. Omit the final phase endpoint of each stride and align its left lead to the gait clock. Smooth three adjacent samples with weights ¼, ½, ¼ and round to whole degrees and millimetres. The [146 samples](../Assets/PlayerX/Runtime/MatchMotion.Samples.cs) are compiled into the game, with no external service or importer on the device.
 
-[MatchMotion](../Assets/PlayerX/Runtime/MatchMotion.cs) interpolates these samples at the recorded gait or action phase. A cut blends out of the carry. A defender's challenge follows the simulation reach. The keeper starts after the existing four-tick delay and fades out by contact. Support, ball clearance and palm constraints stay authoritative. F8 records the primary applied source and the weight of the entire match layer before individual joint limits. The weight describes blending, not accuracy.
+[MatchMotion](../Assets/PlayerX/Runtime/MatchMotion.cs) interpolates these samples at the recorded gait or action phase. A cut blends out of the carry. A defender's challenge follows the simulation reach. The keeper starts after the existing four-tick delay and fades out by contact. Support, ball clearance and palm constraints stay authoritative. F8 records the primary applied movement and its blend weight before joint-specific adjustments. It is not an accuracy metric.
 
 ## Reproduce the samples
 

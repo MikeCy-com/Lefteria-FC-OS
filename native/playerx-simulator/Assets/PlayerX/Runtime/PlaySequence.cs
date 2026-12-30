@@ -13,33 +13,42 @@ namespace PlayerX.Practice
         internal int Stage { get; private set; }
         internal int Index { get; private set; } = -1;
         internal int Last { get; private set; } = Warmup + Intervals;
-        internal bool Done => Stage == 10 && Index == Last;
+        internal bool Done => Stage == 11 && Index == Last;
         internal bool Timed => Stage == 0 && Index >= Warmup;
         internal bool Capture => Stage >= 2 || Index == Last;
         internal bool Eye => Stage == 1;
         internal bool IsKeeper => Stage == 5 || Stage == 10;
         internal int Actor => IsKeeper ? Pitch.Count : Stage == 9 ? Pitch.Attackers : 0;
-        internal Lighting Light => Stage == 0 || Stage == 2 || (Stage >= 6 && Stage <= 9) ? Lighting.Day :
+        internal Lighting Light => Stage == 0 || Stage == 2 || (Stage >= 6 && Stage <= 9) || Stage == 11 ? Lighting.Day :
                                    Stage == 1 || Stage == 3 ? Lighting.Sunset : Lighting.Floodlights;
         internal string Name => Stage switch
         {
             0 => "sprint", 1 => "first-person", 2 => "pass", 3 => "cross", 4 => "shot", 5 => "save",
-            6 => "dribble", 7 => "cut-left", 8 => "cut-right", 9 => "tackle", _ => "reflex"
+            6 => "dribble", 7 => "cut-left", 8 => "cut-right", 9 => "tackle", 10 => "reflex", _ => "walk"
         };
         internal Moment Action => Stage switch
         {
             2 => Moment.Pass, 3 => Moment.Cross, 4 or 5 or 10 => Moment.Shot, 9 => Moment.Intercepted,
             _ => Moment.Running
         };
-        internal MatchMotion.Move Expected => Stage switch
+        internal MatchMotion.Move Expected(FootballTakes takes) => Stage switch
         {
+            2 when takes.For(Action) == null => MatchMotion.Move.Pass,
+            3 when takes.For(Action) == null => MatchMotion.Move.Cross,
+            4 when takes.For(Action) == null => MatchMotion.Move.Shot,
             5 => MatchMotion.Move.Dive, 6 => MatchMotion.Move.Dribble, 7 => MatchMotion.Move.Left,
             8 => MatchMotion.Move.Right, 9 => MatchMotion.Move.Tackle, 10 => MatchMotion.Move.Block,
+            11 => MatchMotion.Move.Walk,
             _ => MatchMotion.Move.None
         };
-        internal string Source(FootballTakes takes, MatchMotion.Layer applied) =>
-            Eye ? "First-person camera" : applied.Credit ??
-            (IsKeeper ? "Procedural goalkeeper" : Stage == 9 ? "Defender locomotion" : takes.Source(Action));
+        internal string Source(FootballTakes takes, MatchMotion.Layer applied)
+        {
+            if (Eye) return "First-person camera";
+            if (IsKeeper) return applied.Credit ?? "Procedural goalkeeper";
+            if (Stage == 9) return applied.Credit ?? "Defender locomotion";
+            if (Stage >= 2 && Stage <= 4 && applied.Weight > 0) return applied.Credit + " + " + takes.Source(Action);
+            return applied.Credit ?? takes.Source(Action);
+        }
         internal int Contact { get; private set; }
         internal Frame Display => Game.Blend < .5f ? Game.From : Game.To;
 
@@ -57,6 +66,12 @@ namespace PlayerX.Practice
             Index = 0;
             Game = new Session();
             if (Eye) { Last = 20; return; }
+            if (Stage == 11)
+            {
+                for (int k = 0; k < 24; k++) Game.Advance(Pitch.Step,new Controls(new Point(.36f,0)));
+                Window(13,9,9);
+                return;
+            }
             if (Stage >= 6 && Stage <= 9)
             {
                 int side = Stage == 8 ? 1 : -1;

@@ -23,6 +23,39 @@ internal static partial class Program
         pose.Outfield(run,run,0,0);
         Check(Math.Abs(pose.MatchLayer.Target.Left.Forward-carry.Target.Left.Forward) < .1 &&
               Math.Abs(pose.Local[2].X-arm) < .05, "carry loop joins the same ankle and upper arm pose");
+        var close = new Frame { Event=Moment.Running, Controlled=0 };
+        close.Headings[0] = new Point(1,0);
+        foreach (float speed in new[] {1.58f,5.5f})
+        {
+            close.Velocities[0] = new Point(speed,0);
+            close.Duels[0] = default;
+            close.Positions[Pitch.Attackers] = new Point(0,3);
+            pose.Outfield(close,close,0,0);
+            var baseline = pose.Local[14];
+            var support = pose.Local[8];
+            var gait = speed < 2 ? MatchMotion.Move.Walk : MatchMotion.Move.Dribble;
+            Check(pose.MatchLayer.Action == gait && pose.MatchLayer.Weight > .99f,
+                  $"on-ball speed {speed} selects the {gait} stride");
+            foreach (int side in new[] { -1, 1 })
+            {
+                close.Duels[0] = default;
+                close.Positions[Pitch.Attackers] = new Point(0,side*.8f);
+                pose.Outfield(close,close,0,0);
+                Check(side*(pose.Local[14].Z-baseline.Z) > 4 && pose.Local[8].Equals(support),
+                      $"shield toward {side} at {speed} keeps the planted leg unchanged");
+                close.Duels[0] = new Duel { CutTick=5, Side=side };
+                pose.Outfield(close,close,0,0);
+                Check(pose.MatchLayer.Action == (side < 0 ? MatchMotion.Move.Left : MatchMotion.Move.Right),
+                      $"change direction {side} from {gait}");
+            }
+        }
+        close.Duels[0] = default;
+        close.Velocities[0] = new Point(2.9999f,0);
+        pose.Outfield(close,close,0,0);
+        float boundary = pose.Local[2].X;
+        close.Velocities[0] = new Point(3.0001f,0);
+        pose.Outfield(close,close,0,0);
+        Check(Math.Abs(pose.Local[2].X-boundary) < .02, "no arm snap when the dominant carry source switches");
         run.Backswing = 1;
         pose.Outfield(run,run,0,0);
         Check(pose.MatchLayer.Weight == 0, "charged strike keeps full priority over an on-ball stride");
@@ -86,6 +119,27 @@ internal static partial class Program
         pose.Outfield(run,run,.25f,0);
         Check(seek == pose.Local[2].X && pose.MatchLayer.Action == MatchMotion.Move.Right,
               "out-of-order match and keeper seeks do not leak pose state");
+
+        foreach (float aim in new[] {-1.75f,1.75f})
+        {
+            var save = new Session();
+            save.Advance(Pitch.Step,new Controls(default,action:Kick.Shot,aim:aim));
+            for (int i=0; i<40 && save.Live.Flying; i++) save.Advance(Pitch.Step,default);
+            save.ToggleReplay();
+            float lastLeft = 0, lastRight = 0, peak = 0, minimum = 180;
+            for (int i=0; i<=12*(save.Live.Tick+5); ++i)
+            {
+                pose.InGoal(KeeperPose.Sample(save.From,save.To,save.Blend));
+                float l = pose.Local[9].X, r = pose.Local[12].X;
+                minimum = Math.Min(minimum,Math.Min(l,r));
+                if (i > 0) peak = Math.Max(peak,Math.Max(Math.Abs(l-lastLeft),Math.Abs(r-lastRight)));
+                lastLeft = l;
+                lastRight = r;
+                save.Advance(Pitch.Step/6,default); // half speed, 240 samples per simulated second
+            }
+            Check(save.Live.Event == Moment.Saved && minimum > 10 && peak < 7,
+                  $"dive {aim}, no knee lock through contact, largest 240 Hz change {peak:F2} degrees");
+        }
 
         void SampleLayers()
         {

@@ -36,8 +36,8 @@ footer,small{font-size:.875rem;color:#c0d0ce}output{font-variant-numeric:tabular
 const report = /*REPORT*/null
 const el = id => document.getElementById(id)
 const labels = {sprint:'Σπριντ','first-person':'Πρώτο πρόσωπο',pass:'Πάσα',cross:'Σέντρα',shot:'Σουτ',save:'Πλάγια απόκρουση',
-  dribble:'Ντρίπλα','cut-left':'Στροφή αριστερά','cut-right':'Στροφή δεξιά',tackle:'Όρθιο τάκλιν',reflex:'Κεντρική απόκρουση'}
-const markers = {dribble:'Διασκελισμός','cut-left':'Αλλαγή κατεύθυνσης','cut-right':'Αλλαγή κατεύθυνσης',tackle:'Ανάκτηση'}
+  walk:'Περπάτημα με μπάλα',dribble:'Ντρίπλα','cut-left':'Στροφή αριστερά','cut-right':'Στροφή δεξιά',tackle:'Όρθιο τάκλιν',reflex:'Κεντρική απόκρουση'}
+const markers = {walk:'Διασκελισμός',dribble:'Διασκελισμός','cut-left':'Αλλαγή κατεύθυνσης','cut-right':'Αλλαγή κατεύθυνσης',tackle:'Ανάκτηση'}
 let frames = [], index = 0, contact = -1, timer = null, cache = []
 function stop() {
   clearInterval(timer)
