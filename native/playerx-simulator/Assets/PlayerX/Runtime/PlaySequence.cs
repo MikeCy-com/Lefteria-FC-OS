@@ -13,12 +13,14 @@ namespace PlayerX.Practice
         internal int Stage { get; private set; }
         internal int Index { get; private set; } = -1;
         internal int Last { get; private set; } = Warmup + Intervals;
-        internal bool Done => Stage == 14 && Index == Last;
+        internal const int SceneCount = 17, ReplayCount = SceneCount - 2, ImageCount = 572;
+        internal bool Done => Stage == SceneCount-1 && Index == Last;
         internal bool Timed => Stage == 0 && Index >= Warmup;
         internal bool Capture => Stage >= 2 || Index == Last;
         internal bool Eye => Stage == 1;
         internal bool IsKeeper => Stage == 5 || Stage == 10;
-        internal bool IsReception => Stage >= 12;
+        internal bool IsReception => Stage >= 12 && Stage <= 14;
+        internal bool IsPivot => Stage == 15 || Stage == 16;
         // Field coordinates. Look across the passing lane, clear of the
         // defender closing down the right wing during the follow-through.
         internal static Point ReceiverOffset(int slot) => new Point(1.42f,slot == 1 ? 3.65f : -3.65f);
@@ -31,6 +33,7 @@ namespace PlayerX.Practice
             0 => "sprint", 1 => "first-person", 2 => "pass", 3 => "cross", 4 => "shot", 5 => "save",
             6 => "dribble", 7 => "cut-left", 8 => "cut-right", 9 => "tackle", 10 => "reflex", 11 => "walk",
             12 => "receive-left", 13 => "receive-right", 14 => "receive-loft",
+            15 => "pivot-left", 16 => "pivot-right",
             _ => throw new InvalidOperationException("Unknown play check stage.")
         };
         internal Moment Action => Stage switch
@@ -48,6 +51,7 @@ namespace PlayerX.Practice
             8 => MatchMotion.Move.Right, 9 => MatchMotion.Move.Tackle, 10 => MatchMotion.Move.Block,
             11 => MatchMotion.Move.Walk,
             12 => MatchMotion.Move.ReceiveLeft, 13 => MatchMotion.Move.ReceiveRight, 14 => MatchMotion.Move.ReceiveLoft,
+            15 => MatchMotion.Move.PivotLeft, 16 => MatchMotion.Move.PivotRight,
             _ => MatchMotion.Move.None
         };
         internal string Source(FootballTakes takes, MatchMotion.Layer applied)
@@ -76,6 +80,18 @@ namespace PlayerX.Practice
             Index = 0;
             Game = new Session();
             if (Eye) { Last = 20; return; }
+            if (IsPivot)
+            {
+                for (int i=0; i<12; ++i) Game.Advance(Pitch.Step,new Controls(new Point(1,0),true));
+                int entry = Game.Live.Tick;
+                var reverse = new Controls(new Point(-1,Stage == 15 ? -.55f : .55f),true);
+                Game.Advance(Pitch.Step,reverse);
+                int plant = Game.Live.Pivot.PlantTick;
+                if (plant != 8) throw new InvalidOperationException("Expected a sprint into the turn.");
+                for (int i=1; i<plant+BrakingTurn.Recovery; ++i) Game.Advance(Pitch.Step,reverse);
+                Window(entry+plant,plant,BrakingTurn.Recovery);
+                return;
+            }
             if (IsReception)
             {
                 int number = Stage == 12 ? 11 : 7;

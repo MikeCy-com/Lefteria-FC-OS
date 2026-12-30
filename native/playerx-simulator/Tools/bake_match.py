@@ -35,6 +35,8 @@ WINDOWS = {
     "ReceiveLeft": ("1996435", "8_305", 31398, 31410),
     "ReceiveRight": ("1996435", "8_648", 87401, 87413),
     "ReceiveLoft": ("1925299", "8_88", 11313, 11325),
+    "PivotLeft": ("1996435", "8_245", 24105, 24133),
+    "PivotRight": ("1925299", "8_957", 139566, 139594),
 }
 DELIVERIES = ("ShortPass", "Loft", "Finish")
 RECEPTIONS = {"ReceiveLeft": ("8_304", "lBigToe"), "ReceiveRight": ("8_647", "rBigToe"),
@@ -169,6 +171,18 @@ def extract(name, rows, player):
         u, v = tracking[mid]-tracking[0], tracking[-1]-tracking[mid]
         angle = np.degrees(np.arctan2(u[0]*v[1]-u[1]*v[0], u@v))
         require(angle * (1 if name == "CutLeft" else -1) > 35, "Insufficient change of direction")
+    if name in ("PivotLeft", "PivotRight"):
+        # Track the bearing over 240 ms either side of the braking phase.
+        # Near zero speed the direction of a single frame is unreliable.
+        require(len(rows) == 29, "Incomplete braking turn")
+        u, v = tracking[6]-tracking[0], tracking[-1]-tracking[-7]
+        angle = np.degrees(np.arctan2(u[0]*v[1]-u[1]*v[0], u@v))
+        entry, low, exit_speed = (np.linalg.norm(d)*25/6 for d in (u,tracking[17]-tracking[11],v))
+        ball = np.array([[r["ball_data"]["x"], r["ball_data"]["y"]] for r in rows])
+        require(angle * (1 if name == "PivotLeft" else -1) > 120 and
+                entry > 1.6 and exit_speed > 1.4 and low < .65*min(entry,exit_speed) and
+                all(r["ball_data"]["is_detected"] and 0 <= r["ball_data"]["z"] < .46 for r in rows) and
+                np.max(np.linalg.norm(ball-tracking,axis=1)) < 1.9, "Unclear brake and reversal")
     if name in ("Carry", "Regain"):
         ball = np.array([[r["ball_data"]["x"], r["ball_data"]["y"]] for r in rows])
         # Only a coarse visual sanity check. Neither the toe nor the ball

@@ -17,6 +17,9 @@ namespace PlayerX.Simulation
             Array.Clear(f.Kits, 0, f.Kits.Length);
             f.Landing = default;
             f.Reception = default;
+            f.ExitFacing = default;
+            f.ExitSlot = -1;
+            f.Pivot = default;
             f.ReleaseFacing = default;
             f.KeeperVelocity = 0;
             f.Tackler = -1;

@@ -30,6 +30,26 @@ namespace PlayerX.Simulation
             Plant = seconds < 0 ? brake*brake*(3-2*brake) : Weight;
         }
 
+        // The receiving pose ends at 250 ms, but its bearing may still be
+        // almost opposite to the running heading. Carry only the remaining
+        // rotation across the handoff. Never steer the ball or extend contact.
+        internal static Point Exit(Frame previous, Frame current)
+        {
+            // A tackle cancels control immediately. Only the former
+            // carrier's body can still be unwinding through the follow-through.
+            bool tackled = current.Event == Moment.Intercepted && current.Tackler >= 0;
+            if (!tackled && (previous.Controlled != current.Controlled ||
+                (current.Event != Moment.Received && current.Event != Moment.Running) ||
+                current.Reception.Confirmed)) return default;
+            Point from = previous.Reception.Confirmed ? previous.Reception.Facing : previous.ExitFacing;
+            if (from.Length < .5f) return default;
+            int slot = previous.Reception.Confirmed ? previous.Reception.Slot : previous.ExitSlot;
+            Point goal = current.Heading(slot);
+            const float rate = .54f;
+            if (Point.Dot(from,goal) >= MathF.Cos(rate)) return default;
+            return Duels.Turn(from,goal,rate).Unit;
+        }
+
         internal static Reception Observe(Frame last, Frame f, int receiver, int duration,
                                           Point destination, Point receiveAt)
         {

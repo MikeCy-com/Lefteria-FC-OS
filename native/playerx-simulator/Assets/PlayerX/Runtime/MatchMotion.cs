@@ -8,7 +8,7 @@ namespace PlayerX.Practice
     internal static partial class MatchMotion
     {
         internal enum Move { None, Dribble, Left, Right, Tackle, Block, Dive, Walk, Pass, Cross, Shot,
-                             ReceiveLeft, ReceiveRight, ReceiveLoft }
+                             ReceiveLeft, ReceiveRight, ReceiveLoft, PivotLeft, PivotRight }
 
         internal readonly struct Limb
         {
@@ -78,16 +78,15 @@ namespace PlayerX.Practice
                 Weight = weight;
             }
 
-            // A cut can start on the very next tick. Both targets are
-            // already reflected and the reception weight is already
-            // attenuated by the cut. Only the displayed credit switches.
-            internal static Layer BlendReception(Layer movement, Layer reception)
+            // Both poses are already reflected and weighted. A change
+            // of dominant source must not cause a pose discontinuity.
+            internal static Layer BlendWeighted(Layer movement, Layer cue)
             {
-                if (movement.Weight <= 0) return reception;
-                if (reception.Weight <= 0) return movement;
-                float sum = movement.Weight + reception.Weight;
-                var target = Sample.Blend(movement.Target,reception.Target,reception.Weight/sum);
-                var primary = reception.Weight > movement.Weight ? reception : movement;
+                if (movement.Weight <= 0) return cue;
+                if (cue.Weight <= 0) return movement;
+                float sum = movement.Weight + cue.Weight;
+                var target = Sample.Blend(movement.Target,cue.Target,cue.Weight/sum);
+                var primary = cue.Weight > movement.Weight ? cue : movement;
                 return new Layer(primary,target,MathF.Min(sum,1));
             }
 
@@ -103,6 +102,8 @@ namespace PlayerX.Practice
                 Move.ReceiveLoft => Preparing ? "SkillCorner 1925299 / loft approach" : "SkillCorner 1925299 / loft control",
                 Move.Left => "SkillCorner 1925299 / left cut",
                 Move.Right => "SkillCorner 1925299 / right cut",
+                Move.PivotLeft => "SkillCorner 1996435 / left braking turn",
+                Move.PivotRight => "SkillCorner 1925299 / right braking turn",
                 Move.Tackle => "SkillCorner 1925299 / standing regain",
                 Move.Block => "SkillCorner 1996435 / reflex preparation",
                 Move.Dive => "SkillCorner 1996435 / dive push-off",
@@ -163,6 +164,26 @@ namespace PlayerX.Practice
             float fraction = transfer / weight;
             var primary = fraction < .5f ? gait : left ? Move.Left : Move.Right;
             return new Layer(primary,Sample.Blend(cycle,cut,fraction),weight);
+        }
+
+        // The reference braking window is centred on sample fourteen.
+        // Fit the incoming half to the observed deceleration. The exit
+        // plays for eleven ticks regardless of the initial running speed.
+        internal static Layer Braking(Frame a, Frame b, int slot, float t, out float load)
+        {
+            load = 0;
+            var turn = b.Pivot.Side != 0 ? b.Pivot : a.Pivot;
+            if (turn.Side == 0 || turn.Slot != slot) return default;
+            bool cancelled = b.Pivot.Side == 0;
+            float age = cancelled ? a.Pivot.Tick : Mix(a.Pivot.Tick,b.Pivot.Tick,t);
+            float phase = age < turn.PlantTick ? .5f*age/turn.PlantTick :
+                          .5f+.5f*(age-turn.PlantTick)/BrakingTurn.Recovery;
+            float weight = Ease(phase*3)*Ease((1-phase)*3)*(cancelled ? 1-Ease(t) : 1);
+            if (weight <= 0) return default;
+            load = weight*Ease(1-MathF.Abs(phase-.5f)*2);
+            bool left = turn.Side < 0;
+            return new Layer(left ? Move.PivotLeft : Move.PivotRight,
+                             Read(left ? PivotLeft : PivotRight,phase),weight);
         }
 
         internal static Layer FirstTouch(Reception take, float seconds, float weight)

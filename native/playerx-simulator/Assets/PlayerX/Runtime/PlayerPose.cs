@@ -80,6 +80,7 @@ namespace PlayerX.Practice
         private static Point DeliveryFacing(Frame frame, int slot)
         {
             if (frame.Controlled == slot && frame.FirstTimeRelease) return frame.ReleaseFacing;
+            if (frame.ExitSlot == slot && frame.ExitFacing.Length > .5f) return frame.ExitFacing;
             if (frame.Controlled == slot && frame.Tick == frame.EventTick &&
                 (frame.Event == Moment.Pass || frame.Event == Moment.Cross))
             {
@@ -191,6 +192,14 @@ namespace PlayerX.Practice
             float scale = stride / Mix(Mix(1.31f, 2.25f, jog), 2.882f, run);
             Point right = new Point(-facing.Y, facing.X).Unit;
             Point travel = (a.Velocity(slot) * (1 - t) + b.Velocity(slot) * t).Unit;
+            // While unwinding, the runner may still be facing across or
+            // away from the sprint. Shorten this first stride so the boot
+            // does not sweep a full running arc through the other leg.
+            float Unwind(Frame frame) => frame.ExitSlot == slot && frame.ExitFacing.Length > .5f
+                ? Ease(Sat((1-Point.Dot(frame.ExitFacing,frame.Heading(slot)))*1.5f)) : 0;
+            float unwind = Mix(Unwind(a),Unwind(b),Ease(t));
+            scale *= 1-.64f*unwind;
+            stride *= 1-.52f*unwind;
             Point ball = (a.Ball - a.Position(slot)) * (1 - t) + (b.Ball - b.Position(slot)) * t;
             var contact = new BootContact(ball, facing.Unit, Mix(a.Height,b.Height,t), stature);
             float carrying = Mix(a.Controlled == slot && a.CanKick ? 1 : 0,
@@ -198,6 +207,12 @@ namespace PlayerX.Practice
             float firstTurn = Mix(a.Controlled == slot && a.Event == Moment.Received ? 1 : 0,
                                   b.Controlled == slot && b.Event == Moment.Received ? 1 : 0,t);
             MatchLayer = MatchMotion.Outfield(a,b,slot,t,phase,speed,progress,transfer,strike);
+            var pivotCue = MatchMotion.Braking(a,b,slot,t,out float brakeLoad);
+            if (pivotCue.Weight > 0)
+            {
+                var gaitCue = new MatchMotion.Layer(MatchLayer.Action,MatchLayer.Target,MatchLayer.Weight*(1-pivotCue.Weight));
+                MatchLayer = MatchMotion.Layer.BlendWeighted(gaitCue,pivotCue);
+            }
             Reception before = a.Reception, after = b.Reception;
             bool had = before.Slot == slot && before.Foot != 0;
             bool has = after.Slot == slot && after.Foot != 0;
@@ -212,7 +227,7 @@ namespace PlayerX.Practice
             {
                 float measuredWeight = Mix(had ? before.Weight : 0,has ? after.Weight : 0,t) * available;
                 if (measuredWeight > 0)
-                    MatchLayer = MatchMotion.Layer.BlendReception(MatchLayer,MatchMotion.FirstTouch(take,seconds,measuredWeight));
+                    MatchLayer = MatchMotion.Layer.BlendWeighted(MatchLayer,MatchMotion.FirstTouch(take,seconds,measuredWeight));
                 // Shape the stance around the projected first touch, not
                 // around the moving ball several metres before arrival.
                 Point target = take.Target - (a.Position(slot)*(1-t) + b.Position(slot)*t);
@@ -245,6 +260,9 @@ namespace PlayerX.Practice
             Drop = Mix(drop, Math.Clamp(shot.Drop * .00048f, .045f, .135f), strike) + .038f * receive;
             Drop = Mix(Drop + .052f * load + .03f * brace, .205f, stepOut);
             Drop = Mix(Drop, .083f + .015f*receive, settle);
+            // Flex the knees under the hips while the outside boot
+            // supports the change of direction, then rise into the exit.
+            Drop += .038f*brakeLoad + .024f*unwind;
             float holdBack = immediate && passing ? Ease(Sat(age+1))*(1-Ease(Sat((age-1.6f)/1.8f))) : 0;
             Drop = Mix(Drop,MathF.Max(.096f,Drop),holdBack);
 
@@ -273,8 +291,9 @@ namespace PlayerX.Practice
             float tilt = Adapt(roll,release.Target.Roll,.56f*release.Weight,18);
             Local[14] = new Rotation(chest - .48f * lean, turn - pelvis, tilt - .34f * roll + 6*pressure);
             float glance = (1 - Sat((ball.Length - .55f) / 2.1f)) * (4 + 3 * motion) + 10 * receive;
+            float leadTurn = (pivotCue.Action == MatchMotion.Move.PivotLeft ? -1 : 1)*brakeLoad;
             Local[1] = new Rotation(-lean * .79f + glance - .45f * breath,
-                -turn * .78f + 13 * bend + 36 * attention, -.73f * roll);
+                -turn * .78f + 13 * bend + 36 * attention + 17 * leadTurn, -.73f * roll);
 
             for (int side = -1; side <= 1; side += 2)
             {
@@ -390,7 +409,13 @@ namespace PlayerX.Practice
                 float control = trap ? Ease(Sat(settle*2)) : 0;
                 float held = carrying > 0 && control < 1 ? Mix(z,contact.Limit(ankle,z,height,sin,cos,turning),carrying) : z;
                 z = control > 0 ? Mix(held,contact.Cushion(ankle,z,height,sin,cos),control) : held;
-                if (dispossessed) z = contact.Limit(ankle,z,height,sin,cos);
+                if (dispossessed)
+                {
+                    // Finish the interrupted stride as the ball passes
+                    // behind the toe, instead of releasing at 20 cm.
+                    float near = a.Event == Moment.Intercepted ? 1 : Ease(t);
+                    z = Mix(z,contact.Cushion(ankle,z,height,sin,cos),near);
+                }
                 if (firstTurn > 0 && !releasing && transfer > 0)
                     contact.ClearTurn(side,ref offset,cutting*firstTurn);
                 if (releasing && side > 0)

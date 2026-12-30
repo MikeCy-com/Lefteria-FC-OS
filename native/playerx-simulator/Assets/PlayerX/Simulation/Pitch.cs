@@ -77,6 +77,9 @@ namespace PlayerX.Simulation
         public KitMotion KitAt(int slot) => Kits[slot];
         public KeeperLanding Landing { get; internal set; }
         public Reception Reception { get; internal set; }
+        public BrakingTurn Pivot { get; internal set; }
+        public int ExitSlot { get; internal set; }
+        public Point ExitFacing { get; internal set; }
         public Point ReleaseFacing { get; internal set; }
         public bool FirstTimeRelease => ReleaseFacing.X != 0 || ReleaseFacing.Y != 0;
         public float KeeperVelocity { get; internal set; }

@@ -190,6 +190,8 @@ namespace PlayerX.Editor
             if (expected != MatchMotion.Move.None)
             {
                 observed |= applied.Action == expected && applied.Weight >= .5f &&
+                            (!sequence.IsPivot || (sequence.Index == sequence.Contact &&
+                             current.Pivot.Tick == current.Pivot.PlantTick && current.Pivot.Slot == sequence.Actor)) &&
                             (!sequence.IsReception || (sequence.Index == sequence.Contact && !applied.Preparing &&
                              current.Reception.Confirmed && current.Controlled == sequence.Actor));
                 if (!observed && sequence.Index == sequence.Last)
@@ -229,8 +231,8 @@ namespace PlayerX.Editor
         private string Save()
         {
             PracticeCapture.VerifyShaders();
-            if (!Valid() || report.timingIntervals != times.Length || report.samples.Count != 456 ||
-                report.samples.FindAll(s => s.contact).Count != 13)
+            if (!Valid() || report.timingIntervals != times.Length || report.samples.Count != PlaySequence.ImageCount ||
+                report.samples.FindAll(s => s.contact).Count != PlaySequence.ReplayCount)
                 throw new InvalidDataException("Incomplete Play check.");
             Array.Sort(times);
             int centre = times.Length / 2;

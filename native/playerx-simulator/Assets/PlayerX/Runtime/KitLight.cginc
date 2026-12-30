@@ -53,7 +53,32 @@ float3 skinLight(float3 colour, float3 n, float3 eye, float ao, float oil, float
     return (colour * (sky+bounce+direct+indirect) + shine) * ao;
 }
 
-float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 viewDir,
+// The atlas follows the iris, the eyelid stays fixed on the face. Build
+// a shallow cornea in the local eye plane for the two stadium reflections.
+// The detailed head already supplies the coordinates, no extra sampler.
+float3 corneaLight(float2 location, float2 gaze, float3 n, float3 eye, float3 fill,
+                   float blink, float closed, float focus, float resolved)
+{
+    float across = abs(location.x)-1.0;
+    float opening = saturate(1.0-5.0*across*across);
+    float aperture = .061*opening*(1.0-.17*focus);
+    float visible = (1.0-smoothstep(aperture,aperture+.014,abs(location.y))) *
+                    opening * (1.0-closed) * (1.0-smoothstep(.64,.97,blink)) * resolved;
+    if (visible <= .001) return float3(0,0,0);
+    float3 right = float3(-n.z,0,n.x);
+    right *= rsqrt(max(.001,dot(right,right)));
+    float3 up = cross(right,n);
+    float2 dome = float2((gaze.x-sign(location.x))*2.45,-gaze.y*5.6);
+    float3 surface = normalize(n + right*dome.x + up*dome.y);
+    float3 reflected = reflect(-eye,surface);
+    float direct = pow(saturate(dot(reflected,_MatchKey.xyz)),54.0);
+    float stand = pow(saturate(dot(reflected,fill)),29.0);
+    float film = smoothstep(.016,.052,location.y)*(.24+.76*saturate(dot(n,eye)));
+    return visible*(direct*float3(.37,.354,.31) + stand*float3(.085,.103,.13)
+                    + film*float3(.026,.039,.049));
+}
+
+float3 portraitColour(float2 location, float2 gaze, float coverage, float3 normalDir, float3 viewDir,
                       float3 skin, float3 detail, float blink, float3 expression)
 {
     float3 n = normalize(normalDir);
@@ -90,13 +115,25 @@ float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 
     float nose = (1.0-smoothstep(.12,.48,span)) * (1.0-smoothstep(.26,.64,abs(location.y-.32)));
     float cheek = 1.0-smoothstep(.12,.55,length(float2(span-1.11,1.7*(location.y-.39))));
     float wet = saturate(.22+.56*forehead+.75*nose+.37*cheek+.11*expression.x) * (1.0-cavity);
+    // Let the ridge of the brow shade the recessed socket under high
+    // light. Fade this and the moisture line as the face gets smaller.
+    float resolved = (1.0-smoothstep(.045,.17,fwidth(location.x)+fwidth(location.y))) * blend;
+    float hollow = (1.0-smoothstep(.24,.62,socket)) *
+                   (1.0-smoothstep(.042,.18,abs(location.y+.015)));
+    float lowerLip = (1.0-smoothstep(.014,.059,abs(lipY-gap-.045))) * mouth;
+    wet = saturate(wet + resolved*(.39*lowerLip*(1.0-cavity)-.18*hollow));
     // Skin grain is stationary in the atlas. Suppress it before a fragment
     // spans a pore so it cannot sparkle when the camera recedes.
     float2 grainUV = location*float2(94.0,198.0);
     float fine = saturate(1.0-length(fwidth(grainUV))*.57);
     float grain = sin(grainUV.x+2.7*sin(grainUV.y)) * sin(grainUV.y+.65*grainUV.x);
     pigment *= 1.0 + .029 * grain * fine * blend;
+    // Vary the reflected light with the same filtered grain as the
+    // pigment. Keep the lip opening and the wet eye surface smooth.
+    float relief = fine*blend*(1.0-lid)*(1.0-cavity);
+    n = normalize(n + relief*.038*float3(grain,sin(grainUV.y-grainUV.x),0));
     float occlusion = (.72+.28*neck) * (1.0-.27*hairline) * (1.0-.069*brow);
+    occlusion *= 1.0 - resolved*hollow*(.04+.095*saturate(key.y)+.035*expression.y);
     float ears = smoothstep(1.91,2.13,span)*(1.0-smoothstep(.4,.96,abs(location.y-.13)));
     // Broad reflection from the opposite stand. This keeps the brow,
     // bridge and cheek legible when the sun sits behind the player.
@@ -105,10 +142,8 @@ float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 
     float reflection = saturate(dot(n,normalize(fill+eye)));
     float sheen = pow(reflection,16.0)*wet;
     float3 reflected = pigment * (.109*bounced) + float3(.054,.061,.071)*sheen;
-    float glint = max(pow(saturate(dot(n,normalize(key+eye))),74.0),
-                      .55*pow(reflection,54.0)) * lid * (1.0-closed);
     return skinLight(pigment,n,eye,occlusion,wet,ears) + reflected*occlusion*blend
-           + float3(.18,.19,.20)*glint;
+           + corneaLight(location,gaze,n,eye,fill,blink,closed,expression.y,resolved);
 }
 
 // Close hands store the facing of the back of the hand and the transverse

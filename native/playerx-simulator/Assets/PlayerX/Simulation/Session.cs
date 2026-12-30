@@ -89,9 +89,13 @@ namespace PlayerX.Simulation
             return false;
         }
 
-        private static void RecordPresentation(Frame previous, Frame current)
+        private static void RecordPresentation(Frame previous, Frame current, Controls input = default)
         {
             KitMotion.Record(previous,current);
+            current.Pivot = BrakingTurn.Observe(previous,current,input);
+            current.ExitFacing = Reception.Exit(previous,current);
+            current.ExitSlot = current.ExitFacing.Length < .5f ? -1 :
+                               previous.Reception.Confirmed ? previous.Reception.Slot : previous.ExitSlot;
             current.KeeperVelocity = (current.Keeper.Y - previous.Keeper.Y) / Pitch.Step;
             bool released = current.Tick == current.EventTick &&
                             (current.Event == Moment.Parried || current.Event == Moment.Goal);
@@ -136,7 +140,7 @@ namespace PlayerX.Simulation
                 int next = (head + 1) % Capacity;
                 var input = pending.Action != Kick.None || pending.Cut ? pending : new Controls(command.Move, command.Sprint, preparing: command.Preparing);
                 practice.Step(Live, history[next], input);
-                RecordPresentation(Live,history[next]);
+                RecordPresentation(Live,history[next],input);
                 pending = default;
                 head = next;
                 count = Math.Min(count + 1, Capacity);

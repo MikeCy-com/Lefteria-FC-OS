@@ -7,7 +7,7 @@ internal static partial class Program
     private static void CheckPlaySequence()
     {
         var s = new PlaySequence();
-        var counts = new int[15];
+        var counts = new int[PlaySequence.SceneCount];
         var pose = new PlayerPose();
         var takes = new FootballTakes(null,null,null);
         var custom = new PlayerPose();
@@ -19,11 +19,13 @@ internal static partial class Program
         float clear = 10;
         double previous = -1;
         bool advancing = true, cameras = true, timing = true;
-        while (!s.Done && ++step < 600)
+        int captures = 0;
+        while (!s.Done && ++step < PlaySequence.ImageCount + 128)
         {
             s.Step();
             if (s.Timed) time++;
             if (!s.Capture) continue;
+            captures++;
             cameras &= s.Eye == (s.Stage == 1) && s.Game.Watching == (s.Stage >= 2);
             if (s.Game.Watching)
             {
@@ -68,6 +70,10 @@ internal static partial class Program
                         directions &= s.Display.DuelAt(s.Actor).CutTick == 5 &&
                                       s.Display.DuelAt(s.Actor).Side == (s.Stage == 7 ? -1 : 1);
                     if (s.Stage == 9) directions &= s.Display.Tackler == s.Actor;
+                    if (s.IsPivot)
+                        directions &= s.Display.Pivot.Tick == 8 && s.Display.Pivot.PlantTick == 8 &&
+                                      s.Display.Pivot.Side == (s.Stage == 15 ? -1 : 1) &&
+                                      motion.Action == s.Expected(takes) && motion.Weight > .99f;
                     if (s.IsReception)
                         directions &= s.Actor == s.Display.Controlled && s.Display.Reception.Confirmed &&
                                       s.Display.Reception.Foot == (s.Stage == 12 ? -1 : 1) &&
@@ -94,10 +100,11 @@ internal static partial class Program
             }
             counts[s.Stage]++;
         }
-        Check(s.Done && string.Join(",",counts) == "1,1,22,22,34,43,31,31,31,31,43,55,37,37,37", "Play check covers fifteen views with 456 captures");
-        Check(advancing && contacts == 13 && timing, "replays advance at 60 samples per second through thirteen marked actions");
+        Check(s.Done && string.Join(",",counts) == "1,1,22,22,34,43,31,31,31,31,43,55,37,37,37,58,58" &&
+              captures == PlaySequence.ImageCount, "Play check covers seventeen views with 572 captures");
+        Check(advancing && contacts == 15 && timing && contacts == PlaySequence.ReplayCount, "replays advance at 60 samples per second through fifteen marked actions");
         Check(receiverFrames == 111 && clear > 1,$"receiver and ball sightlines clear other outfield roots by {clear:F3} m");
-        Check(observed == (8191 << 2) && directions, "all thirteen sequences reach the correct actors and mark confirmed first touches");
+        Check(observed == (32767 << 2) && directions, "all fifteen sequences reach the correct actors and mark controls and braking turns");
         Check(attribution, "review sources follow the applied pose and stop crediting match channels at keeper contact");
         Check(releases, "match arms and trunk respect private overrides and preserve all six leg rotations at release");
         Check(cameras && time == 61, "60 timing intervals separate from replay captures");

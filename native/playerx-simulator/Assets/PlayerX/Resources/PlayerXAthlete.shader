@@ -120,7 +120,7 @@ Shader "PlayerX/Athlete"
                     detail.rgb = LinearToGammaSpace(detail.rgb);
                     skin.rgb = LinearToGammaSpace(skin.rgb);
                     #endif
-                    float3 face = portraitColour(i.panel, i.surface.y, i.normal, i.view,
+                    float3 face = portraitColour(i.panel, gaze, i.surface.y, i.normal, i.view,
                                                  skin.rgb * _Finish.x, detail.rgb, _Blink, _Expression.xyz);
                     face = athleteLight(face,i.field,i.normal,i.view);
                     #ifndef UNITY_COLORSPACE_GAMMA
