@@ -7,9 +7,24 @@ struct ReadingGuide: Equatable {
         let position: String
         let tip: Tip
     }
+    enum Filter: String, CaseIterable {
+        case all = "Όλες"
+        case core = "Βασικές"
+        case review = "Ξανά"
+
+        func includes(_ step: Step) -> Bool {
+            switch self {
+            case .all: return true
+            case .core: return step.tip.core
+            case .review: return step.tip.priority == .due || step.tip.priority == .retry
+            }
+        }
+    }
+
     struct Track: Equatable {
         let position, title, focus: String
         let steps: [Step]
+        var recommendation: Step? { steps.first }
     }
     struct Tip: Decodable, Equatable {
         enum Priority: String, Decodable {

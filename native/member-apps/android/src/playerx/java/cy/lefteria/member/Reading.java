@@ -3,6 +3,10 @@ package cy.lefteria.member;
 import cy.lefteria.member.ReadingGuide.Step;
 import cy.lefteria.member.ReadingGuide.Track;
 import org.json.JSONArray;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import static cy.lefteria.member.MemberActivity.*;
+import cy.lefteria.member.ReadingGuide.Filter;
 import static cy.lefteria.member.MemberApi.PX;
 
 /** Practice only. No local grading, cached learner records, or background submission. */
@@ -18,7 +22,7 @@ final class Reading {
     }
 
     private void verify() {
-        if (!MemberActivity.SCHOOL || !actor.equals(ui.role) ||
+        if (!ui.practiceAllowed() || !actor.equals(ui.role) ||
                 !("player".equals(actor) || "fan".equals(actor))) throw new SecurityException();
     }
 
@@ -36,51 +40,96 @@ final class Reading {
             if (guide.lessons.isEmpty()) {
                 ui.text("Η σχολή δεν έχει ανοίξει ακόμη κάποια αγωνιστική φάση.");
             } else {
-                ui.text("Επίλεξε θέση. Η διαδρομή αλλάζει με τις επιλογές σου και τις επαναλήψεις που έφτασε η ώρα να κάνεις.");
-                int strengths=0, practice=0;
+                int correct=0, practice=0;
                 for (ReadingLesson lesson:guide.lessons) {
-                    if (Boolean.TRUE.equals(lesson.lastCorrect)) strengths++;
+                    if (Boolean.TRUE.equals(lesson.lastCorrect)) correct++;
                     if (Boolean.FALSE.equals(lesson.lastCorrect)) practice++;
                 }
-                if (strengths + practice > 0) {
-                    ui.accent("Οι τελευταίες επιλογές μου");
-                    ui.text("Σωστές · " + strengths + "   Για εξάσκηση · " + practice);
-                }
+                int tried=correct+practice;
+                String progress="Φάσεις που δοκίμασες · "+tried+" από "+guide.lessons.size();
+                ui.accent(progress);
+                ui.progress(tried,guide.lessons.size(),progress);
+                if (tried>0) ui.text("Τελευταίες επιλογές · "+correct+" σωστές · "+practice+" για εξάσκηση");
+                ui.title("Προτάσεις ανά θέση").setAccessibilityHeading(true);
                 for (Track path:guide.tracks) {
-                    ui.title(path.title());
-                    ui.text(path.focus());
-                    ui.button("Άνοιγμα · " + path.title(),() -> track(path));
+                    Step first=path.recommendation();
+                    if (first==null) continue;
+                    LinearLayout card=ui.card();
+                    ui.label(card,path.title(),19,PAPER,true).setAccessibilityHeading(true);
+                    ui.label(card,first.stage(),15,ACCENT,true);
+                    ui.label(card,first.lesson().title,17,PAPER,false);
+                    Button start=ui.action(card,"Ξεκίνα",() -> start(guide,path),true);
+                    start.setContentDescription("Ξεκίνα · "+path.title()+" · "+first.lesson().title);
+                    Button all=ui.action(card,"Όλες οι φάσεις",() -> track(path),false);
+                    all.setContentDescription("Όλες οι φάσεις · "+path.title());
+                    ui.group(card,start,all);
                 }
             }
             ui.button("Ανανέωση μαθημάτων",this::load);
         });
     }
 
-    private void track(Track path) {
+    private void start(ReadingGuide guide,Track selected) {
+        verify();
+        Track track=guide.track(selected.position());
+        if (track!=selected || track.recommendation()==null) return;
+        tutor(track.recommendation(),0);
+    }
+
+    private void track(Track path) { track(path,Filter.ALL); }
+
+    private void track(Track path,Filter filter) {
         verify();
         ui.page(path.title());
         ui.returnTo(this::load);
         ui.text(path.focus());
-        if (path.steps().isEmpty()) ui.text("Δεν υπάρχουν διαθέσιμες φάσεις.");
-        int number=0;
-        for (Step step:path.steps()) {
-            ReadingLesson lesson=step.lesson();
-            ui.accent((++number == 1 ? "Πρόταση για σένα" : "Φάση " + number) + " · " + step.stage());
-            ui.title(lesson.title);
-            ui.text((step.core() ? "Βασική φάση" : "Εφαρμογή σε άλλη θέση") + " · " + lesson.category);
-            ui.text(lesson.objective);
-            if (lesson.attempts > 0) {
-                ui.text(lesson.lastCorrect ? "Τελευταία επιλογή · σωστή" : "Τελευταία επιλογή · δοκίμασε ξανά");
-                ui.text("Θυμήσου · " + lesson.reminder);
-                if (!lesson.due) ui.text("Επανάληψη · " + lesson.review);
-            }
-            if (number == 1) {
-                ui.text(step.reason());
-                ui.primary("Ξεκίνα · " + lesson.title,() -> tutor(step,0));
-                ui.button("Αλλαγή θέσης",this::load);
-            } else ui.button("Άνοιγμα · " + lesson.title,() -> tutor(step,0));
+        if (path.steps().isEmpty()) {
+            ui.text("Δεν υπάρχουν διαθέσιμες φάσεις.");
+            ui.button("Άλλη θέση",this::load);
+            return;
         }
-        ui.button("Όλες οι θέσεις",this::load);
+        Button[] filters=new Button[Filter.values().length];
+        for (Filter item:Filter.values()) {
+            Button button=item==filter ? ui.primary(item.label,()->{}) : ui.button(item.label,()->track(path,item));
+            button.setSelected(item==filter);
+            button.setEnabled(item!=filter);
+            button.setContentDescription(switch (item) {
+                case ALL -> "Όλες οι φάσεις";
+                case CORE -> "Βασικές φάσεις για τη θέση σου";
+                case REVIEW -> "Επανάληψη και νέα προσπάθεια";
+            });
+            filters[item.ordinal()]=button;
+        }
+        ui.group(filters);
+        int visible=0;
+        for (Step step:path.steps()) {
+            if (!filter.includes(step)) continue;
+            visible++;
+            ReadingLesson lesson=step.lesson();
+            boolean first=path.recommendation()==step;
+            String detail=(step.core() ? "Βασική φάση" : "Εφαρμογή σε άλλη θέση")+" · "+lesson.category;
+            LinearLayout panel;
+            if (first) panel=ui.feature("Πρόταση για σένα · "+step.stage(),lesson.title);
+            else {
+                panel=ui.card();
+                ui.label(panel,step.stage(),15,ACCENT,true);
+                ui.label(panel,lesson.title,19,PAPER,true).setAccessibilityHeading(true);
+            }
+            ui.label(panel,detail,15,MUTED,false);
+            ui.label(panel,lesson.objective,16,PAPER,false);
+            if (lesson.attempts > 0) {
+                ui.label(panel,lesson.lastCorrect ? "Τελευταία επιλογή · σωστή" :
+                        "Τελευταία επιλογή · δοκίμασε ξανά",16,MUTED,false);
+                ui.label(panel,"Θυμήσου · "+lesson.reminder,16,MUTED,false);
+                if (!lesson.due) ui.label(panel,"Επανάληψη · "+lesson.review,16,MUTED,false);
+            }
+            if (first) ui.label(panel,step.reason(),16,PAPER,false);
+            ui.action(panel,first ? "Ξεκίνα" : "Άνοιγμα",() -> tutor(step,0),first)
+                    .setContentDescription("Άνοιγμα · "+lesson.title);
+        }
+        if (visible==0) ui.text(filter==Filter.REVIEW ? "Δεν έχεις φάσεις για επανάληψη τώρα." :
+                "Δεν υπάρχουν βασικές φάσεις για αυτή τη θέση.");
+        ui.button("Άλλη θέση",this::load);
     }
 
     private void tutor(Step step, int prompt) {

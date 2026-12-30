@@ -20,7 +20,22 @@ final class ReadingGuide {
             };
         }
     }
-    record Track(String position, String title, String focus, List<Step> steps) {}
+    enum Filter {
+        ALL("Όλες"), CORE("Βασικές"), REVIEW("Ξανά");
+        final String label;
+        Filter(String label) { this.label=label; }
+        boolean includes(Step step) {
+            return switch (this) {
+                case ALL -> true;
+                case CORE -> step.core();
+                case REVIEW -> "due".equals(step.priority()) || "retry".equals(step.priority());
+            };
+        }
+    }
+
+    record Track(String position, String title, String focus, List<Step> steps) {
+        Step recommendation() { return steps.isEmpty() ? null : steps.get(0); }
+    }
 
     final List<Track> tracks = new ArrayList<>();
     final List<ReadingLesson> lessons;

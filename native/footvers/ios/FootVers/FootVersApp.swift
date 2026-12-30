@@ -23,6 +23,16 @@ final class StreamModel: ObservableObject {
     private var pageTask: Task<Void, Never>?
     @Published private(set) var loadingMore = false
     var more: Int? { paging.next }
+    @Published private var feedRead = FeedGuide.Read.idle
+    private(set) var allowsSponsored = false
+    var showsStadium: Bool {
+        token != nil && channel == .club && (feedRead == .ready || feedRead == .partial)
+    }
+    var guide: FeedGuide? {
+        guard !busy, !launching, !loadingMore else { return nil }
+        return FeedGuide.make(signedIn: token != nil, channel: channel, state: feedRead,
+                              empty: posts.isEmpty && news.isEmpty, next: paging.next)
+    }
     @Published private(set) var token: String?
     @Published private(set) var channel = Channel.club
     @Published private(set) var topic: String?
@@ -55,7 +65,7 @@ final class StreamModel: ObservableObject {
 
     // Keep an unverified Keychain candidate out of the signed-in UI. A retry is
     // explicit and never hands a late response to a newer login.
-    func restore() {
+    func restore(retrying: Bool = false) {
         guard !busy, token == nil, !prompt, challenge == nil else { return }
         revision += 1
         let current = revision
@@ -69,10 +79,12 @@ final class StreamModel: ObservableObject {
             self.useGuest()
         }
         startup = Task {
+            var readingNews = false
             do {
                 let registration = try await API.registration()
                 guard current == revision, ContinuousClock.now < end else { return }
                 let saved = try await Self.savedSession()
+                readingNews = saved == nil
                 guard current == revision, ContinuousClock.now < end else { return }
                 let controls = try? await API.settings()
                 guard current == revision, ContinuousClock.now < end else { return }
@@ -81,14 +93,20 @@ final class StreamModel: ObservableObject {
                 guard current == revision else { return }
                 guard ContinuousClock.now < end else { useGuest(); return }
                 channel = destination; token = saved; features = controls
+                allowsSponsored = !retrying
                 clubName = registration.clubName
                 stopRestore()
             } catch {
                 guard current == revision else { return }
                 guard ContinuousClock.now < end else { useGuest(); return }
                 useGuest()
-                failure(error)
-                if case ClientFailure.invalidSession = error { canRetryLaunch = false }
+                if readingNews {
+                    canRetryLaunch = false
+                    notice = nil
+                    failedRead(error)
+                } else {
+                    failure(error)
+                }
             }
         }
     }
@@ -121,6 +139,8 @@ final class StreamModel: ObservableObject {
     private func clear() {
         cancelPage()
         feedID = UUID()
+        feedRead = .idle
+        allowsSponsored = false
         reportTarget = nil
         news = []; posts = []; paging = FeedPaging()
     }
@@ -130,10 +150,12 @@ final class StreamModel: ObservableObject {
         case ClientFailure.invalidSession:
             revision += 1; busy = false
             FootVersAlertDelegate.disableLocally()
-            token = nil; clear(); channel = .club; topic = nil
+            token = nil; features = nil; canRetryLaunch = false
+            clear(); channel = .club; topic = nil
             try? Vault.remove("session")
             notice = "Η σύνδεσή σου έληξε. Συνδέσου ξανά."
         case ClientFailure.misconfigured:
+            canRetryLaunch = false
             notice = "Το FootVers δεν έχει ρυθμιστεί για αυτόν τον σύλλογο."
         case ClientFailure.invalidCallback:
             notice = "Ο σύνδεσμος έληξε ή δεν είναι έγκυρος. Ξεκίνησε ξανά τη σύνδεση."
@@ -147,12 +169,32 @@ final class StreamModel: ObservableObject {
         }
     }
 
-    func open(_ destination: Channel, tag: String? = nil) async {
+    private func failedRead(_ error: Error) {
+        switch error {
+        case ClientFailure.invalidSession, ClientFailure.unauthorised:
+            failure(error)
+        case ClientFailure.invalidInput, ClientFailure.misconfigured:
+            clear()
+            failure(error)
+        case ClientFailure.conflict:
+            clear()
+            notice = nil
+            feedRead = .changed
+        case ClientFailure.limited:
+            feedRead = .limited
+        default:
+            // No mutation or new feed identity. The next explicit GET keeps its cursor.
+            feedRead = .failed
+        }
+    }
+
+    func open(_ destination: Channel, tag: String? = nil, retrying: Bool = false) async {
         guard !busy else { return }
         if destination != .club && token == nil { prompt = true; return }
         let nextTag = destination == .tag ? (tag ?? topic) : nil
         guard destination != .tag || destination.path(offset: 0, tag: nextTag) != nil else { return }
         clear()
+        canRetryLaunch = false
         topic = nextTag
         channel = destination
         notice = nil; busy = true
@@ -166,7 +208,8 @@ final class StreamModel: ObservableObject {
             let client = destination == .club ? try await API.registration() : nil
             guard current == revision else { return }
             try await read(destination, current: current, session: token, client: client)
-        } catch { if current == revision { failure(error) } }
+            if current == revision { allowsSponsored = !retrying }
+        } catch { if current == revision { failedRead(error) } }
     }
 
     private func read(_ destination: Channel, current: Int, session: String?, client: Registration?) async throws {
@@ -176,7 +219,7 @@ final class StreamModel: ObservableObject {
             guard current == revision else { return }
             news = try feed.editorial(for: client)
             clubName = client.clubName
-            if feed.partial { notice = "Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή." }
+            feedRead = feed.partial ? .partial : .ready
         } else {
             guard let session, !session.isEmpty else { throw ClientFailure.unavailable }
             guard let path = destination.path(offset: 0, tag: topic) else { throw ClientFailure.invalidInput }
@@ -186,6 +229,7 @@ final class StreamModel: ObservableObject {
                 throw ClientFailure.unavailable
             }
             posts = added
+            feedRead = .ready
         }
     }
 
@@ -193,11 +237,12 @@ final class StreamModel: ObservableObject {
     // Leaving the feed, a moderation action or an account change cancels it.
     func nextPage(near id: UUID? = nil, in source: UUID) {
         guard !busy, pageTask == nil, source == feedID, let token, !token.isEmpty, reportTarget == nil,
+              id == nil || feedRead == .ready,
               let offset = paging.takeOffset(near: id, posts: posts),
               let path = channel.path(offset: offset, tag: topic) else { return }
         let current = revision
         let destination = channel
-        loadingMore = true; notice = nil
+        loadingMore = true
         pageTask = Task { @MainActor in
             defer {
                 if !Task.isCancelled {
@@ -210,15 +255,14 @@ final class StreamModel: ObservableObject {
                 guard !Task.isCancelled, source == feedID, current == revision,
                       channel == destination, self.token == token else { return }
                 guard let added = paging.additions(feed, to: posts, channel: destination, offset: offset) else {
-                    clear()
-                    notice = "Η ροή άλλαξε. Ανανέωσε για να δεις τις τρέχουσες αναρτήσεις."
-                    return
+                    throw ClientFailure.conflict
                 }
                 posts.append(contentsOf: added)
+                feedRead = .ready
             } catch {
                 guard !Task.isCancelled, source == feedID, current == revision,
                       channel == destination, self.token == token else { return }
-                failure(error)
+                failedRead(error)
             }
         }
     }
@@ -258,8 +302,7 @@ final class StreamModel: ObservableObject {
             case ClientFailure.invalidSession, ClientFailure.unauthorised:
                 failure(error)
             case ClientFailure.conflict:
-                clear()
-                notice = "Η ανάρτηση άλλαξε ή δεν είναι διαθέσιμη. Ανανέωσε τη ροή."
+                failedRead(error)
             case ClientFailure.limited:
                 return .limited
             default:
@@ -296,11 +339,10 @@ final class StreamModel: ObservableObject {
         } catch {
             guard current == revision, source == feedID, self.token == token else { return }
             if case ClientFailure.conflict = error {
-                clear()
-                notice = "Η ανάρτηση άλλαξε ή δεν είναι διαθέσιμη. Ανανέωσε τη ροή."
+                failedRead(error)
             } else {
                 // A failed receipt cannot establish where the next page starts.
-                if destination.collection == mark { clear() }
+                if destination.collection == mark { clear(); feedRead = .changed }
                 failure(error)
             }
         }
@@ -740,7 +782,8 @@ private struct Stream: View {
     }
 
     @ViewBuilder private var sponsored: some View {
-        if let token = model.token, model.channel == .community, !model.launching, model.features?.ads == true {
+        if let token = model.token, model.channel == .community, model.allowsSponsored,
+           !model.launching, model.features?.ads == true {
             SponsoredFeedCard(account: model, token: token, menuCovered: menu != nil,
                 unobscured: panel == nil && !exploring && !videosOpen && !alertsOpen && confirmation == nil && model.reportTarget == nil && !model.prompt) {
                     panel = .business($0)
@@ -772,6 +815,22 @@ private struct Stream: View {
         case .profile: panel = .profile
         case .stadium: guestStadium = true
         case .signIn: model.prompt = true
+        }
+    }
+
+    private func follow(_ step: FeedGuide.Step, guide: FeedGuide, source: UUID) {
+        Task { @MainActor in
+            guard readyForUpdates, menu == nil, source == model.feedID,
+                  model.guide == guide, guide.actions.contains(step) else { return }
+            switch step {
+            case .more, .retryPage: model.nextPage(in: source)
+            case .retry, .refresh: await model.open(model.channel, retrying: true)
+            case .stadium: guestStadium = true
+            case .explore: exploring = true
+            case .forYou: await model.open(.community)
+            case .saved: await model.open(.saved)
+            case .reposts: await model.open(.reposts)
+            }
         }
     }
 
@@ -827,12 +886,13 @@ private struct Stream: View {
                 }
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if let notice = model.notice { Text(notice).foregroundStyle(gold) }
-                    if model.canRetryLaunch {
-                        Button("Νέα προσπάθεια") {
+                    if model.canRetryLaunch && model.token == nil {
+                        Button("Έλεγχος σύνδεσης") {
+                            guard phase == .active, menu == nil, model.feedID == source,
+                                  model.canRetryLaunch, model.token == nil, !model.busy else { return }
                             if model.challenge != nil { model.prompt = true }
-                            else { model.restore() }
-                        }
-                            .frame(minHeight: 44).disabled(model.busy)
+                            else if readyForUpdates { model.restore(retrying: true) }
+                        }.frame(minHeight: 44).disabled(model.busy)
                     }
                     ForEach(model.news, id: \.key) { item in
                         VStack(alignment: .leading, spacing: 10) {
@@ -841,11 +901,11 @@ private struct Stream: View {
                             if let summary = item.summary { Text(summary) }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding()
                             .background(surface, in: RoundedRectangle(cornerRadius: 16))
-                        if model.token != nil && model.channel == .club && item.key == model.news.first?.key {
+                        if model.showsStadium && item.key == model.news.first?.key {
                             StadiumDisclosure()
                         }
                     }
-                    if model.token != nil && model.channel == .club && model.news.isEmpty && !model.busy { StadiumDisclosure() }
+                    if model.showsStadium && model.news.isEmpty && !model.busy { StadiumDisclosure() }
                     ForEach(model.posts) { post in
                         let source = model.feedID
                         FeedCard(model: model, post: post, feedID: source,
@@ -864,23 +924,17 @@ private struct Stream: View {
                         if post.id == model.posts.first?.id { sponsored }
                     }
                     if model.posts.isEmpty && !model.busy && model.notice == nil { sponsored }
-                    if model.busy || model.loadingMore { ProgressView().frame(maxWidth: .infinity) }
-                    else {
-                        if model.news.isEmpty && model.posts.isEmpty && model.notice == nil {
-                            Text(model.channel.empty).foregroundStyle(.secondary)
-                        }
-                        if model.more != nil {
-                            let source = model.feedID
-                            Button(model.notice == nil ? "Περισσότερα" : "Δοκίμασε ξανά") {
-                                model.nextPage(in: source)
-                            }.frame(maxWidth: .infinity, minHeight: 44)
-                        } else if model.notice != nil || (model.news.isEmpty && model.posts.isEmpty) {
-                            Button("Ανανέωση") { Task { await model.open(model.channel) } }
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
+                    if model.busy || model.loadingMore {
+                        ProgressView("Φόρτωση…").frame(maxWidth: .infinity)
+                    } else if let guide = model.guide {
+                        FeedGuideCard(guide: guide) { follow($0, guide: guide, source: source) }
+                            .disabled(!readyForUpdates || menu != nil)
                     }
                 }.padding().frame(maxWidth: 680)
-            }.businessViewport().id(model.channel).refreshable { await model.open(model.channel) }
+            }.businessViewport().id(model.channel).refreshable {
+                guard readyForUpdates, menu == nil, model.feedID == source else { return }
+                await model.open(model.channel)
+            }
             Divider()
             FeedDock(destinations: destinations, nested: !Channel.tabs.contains(model.channel)) {
                 navigate($0, source: source, reader: reader)

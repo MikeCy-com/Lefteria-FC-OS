@@ -18,3 +18,64 @@ enum FeedDestination: String {
         return Channel.tabs.contains(previous) ? previous : .community
     }
 }
+
+/// Feed actions depend on a validated read, never on a generic post or login notice.
+struct FeedGuide: Equatable {
+    enum Read: CaseIterable { case idle, ready, partial, failed, limited, changed }
+    enum Step: String {
+        case refresh = "Ανανέωση", retry = "Δοκίμασε ξανά", more = "Περισσότερα", retryPage = "Συνέχεια φόρτωσης"
+        case stadium = "Γήπεδο 3D", explore = "Εξερεύνηση", forYou = "Για εσένα"
+        case saved = "Αποθηκευμένα", reposts = "Αναδημοσιεύσεις"
+    }
+
+    let offset: Int?
+    let title, detail: String
+    let actions: [Step]
+
+    private init(_ title: String, _ detail: String, _ actions: [Step], offset: Int? = nil) {
+        self.title = title
+        self.detail = detail
+        self.actions = actions
+        self.offset = offset
+    }
+
+    static func make(signedIn: Bool, channel: Channel, state: Read, empty: Bool, next: Int?) -> Self? {
+        guard state != .idle, signedIn || channel == .club else { return nil }
+        if let next, channel == .club || next <= 0 { return nil }
+        if state == .failed || state == .limited {
+            let title = next != nil ? "Δεν φορτώθηκε η επόμενη σελίδα"
+                : channel == .club ? "Δεν φορτώθηκαν τα νέα" : "Δεν φορτώθηκαν οι αναρτήσεις"
+            let detail = state == .limited ? "Περίμενε λίγο πριν δοκιμάσεις ξανά."
+                : "Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά."
+            return Self(title, detail, [next == nil ? .retry : .retryPage], offset: next)
+        }
+        if state == .changed {
+            return Self("Η ροή άλλαξε", "Ανανέωσε για να δεις τις διαθέσιμες αναρτήσεις.", [.refresh])
+        }
+        if state == .partial {
+            return Self("Λείπουν κάποια νέα", "Δοκίμασε να τα φορτώσεις ξανά σε λίγο.", [.refresh])
+        }
+        if let next {
+            return Self(empty ? "Υπάρχουν κι άλλες σελίδες" : "",
+                        empty ? "Συνέχισε για να δεις αν υπάρχουν διαθέσιμες αναρτήσεις." : "", [.more], offset: next)
+        }
+        guard empty else { return nil }
+        switch channel {
+        case .club:
+            return Self("Δεν υπάρχουν νέα αυτή τη στιγμή", "Εδώ θα βρεις τις ανακοινώσεις του συλλόγου.",
+                        [signedIn ? .forYou : .stadium, .refresh])
+        case .community:
+            return Self("Δεν υπάρχουν προτάσεις ακόμη", "Ανακάλυψε θέματα ή άνοιξε τις συλλογές σου.",
+                        [.explore, .saved, .reposts])
+        case .saved:
+            return Self("Δεν υπάρχουν αποθηκευμένες αναρτήσεις", channel.empty, [.forYou, .reposts])
+        case .reposts:
+            return Self("Καμία διαθέσιμη αναδημοσίευση", channel.empty, [.forYou, .saved])
+        case .following:
+            return Self("Δεν υπάρχει κάτι νέο", "Δες άλλα θέματα ή αναρτήσεις που προτείνουμε για εσένα.",
+                        [.explore, .forYou])
+        case .topics, .tag:
+            return Self("Δεν βρέθηκαν αναρτήσεις", "Δοκίμασε άλλο θέμα στην Εξερεύνηση.", [.explore, .forYou])
+        }
+    }
+}

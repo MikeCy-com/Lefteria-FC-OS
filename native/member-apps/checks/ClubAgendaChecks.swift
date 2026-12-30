@@ -75,6 +75,13 @@ struct ClubAgendaChecks {
         precondition(!valid(site))
         page["role"] = "parent"
         precondition(valid(nil,"parent","child") && !valid(nil,"parent","different"))
+        page["players"] = [["id":"child","organization_id":academy],["id":"second","organization_id":club]]
+        precondition(valid(nil,"parent","child") && !valid(nil,"parent","second"))
+        for owner in [academy,"unknown"] {
+            page["players"] = [["id":"child","organization_id":academy],["id":owner == academy ? "child" : "other","organization_id":owner]]
+            precondition(!valid(nil,"parent","child"))
+        }
+        page["players"] = [["id":"child","organization_id":academy]]
         page["month"] = "2026-12"
         precondition(!valid(nil,"parent","child"))
         for role in ["coach","management","parent","player","fan"] {

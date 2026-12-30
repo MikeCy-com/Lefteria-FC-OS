@@ -106,14 +106,20 @@ private struct MemberView: View {
                                              close:{ directory = false }) { choose($0,reader:reader) }
                          }
                      }
-                     .onChange(of:model.screen) { _,_ in reader.scrollTo("header",anchor:.top) }
+                     .onChange(of:model.screen) { _,screen in
+                         if screen != .calendar { reader.scrollTo("header",anchor:.top) }
+                     }
                      .onChange(of:jumpToQuestion) { _,number in
                          guard let number else { return }
                          reader.scrollTo("question-\(number)",anchor:.top)
                          jumpToQuestion = nil
                      }
                      .onChange(of:model.matchReview?.id) { _,_ in reader.scrollTo("header",anchor:.top) }
-                     .onChange(of:model.agendaRevision) { _,_ in reader.scrollTo("header",anchor:.top) }
+                     .onChange(of:model.agendaRevision) { _,_ in
+                         if model.screen == .calendar, let row = model.eventAnchor {
+                             reader.scrollTo("event-\(row)",anchor:.top)
+                         } else { reader.scrollTo("header",anchor:.top) }
+                     }
                      .onChange(of:model.warning) { _,message in
                          if !message.isEmpty { reader.scrollTo("header",anchor:.top) }
                      }
@@ -320,7 +326,29 @@ private struct MemberView: View {
             if model.agendaReady {
                 MemberFeature(overline:"Σήμερα",title:ClubAgenda.label(ClubDay.today(),day:true),tint:accent) {
                     Text(model.dailySummary.isEmpty ? "Άνοιξε το πρόγραμμα για νέο έλεγχο." : model.dailySummary).lineSpacing(4)
-                    action("Πρόγραμμα ημέρας",true) { choose(.today) }
+                    if let card = model.homeAgenda {
+                        if let next = card.next {
+                            Button { model.openAgenda(.next) } label: {
+                                HStack(spacing:10) {
+                                    VStack(alignment:.leading,spacing:4) {
+                                        Text("Επόμενη · "+ClubAgenda.label(next["date"],day:true)+" · "+String(next["start_time"].prefix(5)))
+                                            .font(.subheadline.bold()).foregroundStyle(accent)
+                                        Text(next["title"]).font(.headline)
+                                        if !next["location"].isEmpty { Text(next["location"]).foregroundStyle(muted) }
+                                    }
+                                    Spacer(minLength:0)
+                                    Image(systemName:"chevron.right").accessibilityHidden(true)
+                                }.multilineTextAlignment(.leading).padding(12)
+                                    .background(raised,in:RoundedRectangle(cornerRadius:14))
+                            }.buttonStyle(.plain)
+                        }
+                        action("Πρόγραμμα ημέρας",card.pending == 0) { model.openAgenda(.today) }
+                        if card.pending > 0 {
+                            action("Χωρίς απάντηση · \(card.pending)",true) { model.openAgenda(.pending) }
+                        }
+                    } else { action("Πρόγραμμα ημέρας",true) { choose(.today) } }
+                }.task(id:model.homeAgenda?.expires) {
+                    if let expires = model.homeAgenda?.expires { await model.expireAgenda(expires) }
                 }
                 Text("Γρήγορη πρόσβαση").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 VStack(spacing:8) {
@@ -635,50 +663,96 @@ private struct MemberView: View {
         let today = ClubDay.today()
         let shown = model.pendingOnly ? pending : model.dayOnly ? visible.filter { ClubDay.onDay($0,today) } : visible
         heading(model.dayOnly ? "Σήμερα" : model.scheduleTitle)
-        action("Ανανέωση") { model.calendar(model.dayOnly ? ClubAgenda.current() : page["month"],page["selected_player_id"],model.pageOffset,keepFilter:true,today:model.dayOnly) }
-        Text(ClubAgenda.label(page["month"])).font(.headline).foregroundStyle(accent)
+        let paged = model.pageOffset > 0 || !(page.values["next_offset"] is NSNull)
+        HStack(spacing:4) {
+            Button { model.changeMonth(-1) } label: { Image(systemName:"chevron.left").frame(width:48,height:48) }
+                .accessibilityLabel("Προηγούμενος μήνας")
+            Text(ClubAgenda.label(page["month"])).font(.headline).foregroundStyle(accent)
+                .multilineTextAlignment(.center).frame(maxWidth:.infinity).accessibilityAddTraits(.isHeader)
+            Button { model.changeMonth(1) } label: { Image(systemName:"chevron.right").frame(width:48,height:48) }
+                .accessibilityLabel("Επόμενος μήνας")
+        }
         filterLabel
-        rows(page.rows("players")) { member in
-            if member["id"] == page["selected_player_id"] { Text(member["name"]).font(.headline) }
-            else if model.role == "parent" { action(member["name"]) { model.calendar(page["month"],member["id"],keepFilter:true) } }
-        }
-        HStack {
-            action("Προηγούμενος μήνας") { model.changeMonth(-1) }
-            action("Επόμενος μήνας") { model.changeMonth(1) }
-        }
-        if page["month"] != ClubAgenda.current() {
-            action("Τρέχων μήνας") { model.calendar(ClubAgenda.current(),page["selected_player_id"]) }
-        }
-        if page["month"] == ClubAgenda.current() {
-            action(model.dayOnly ? "Όλος ο μήνας" : "Μόνο σήμερα") { model.toggleDay() }
+        calendarChild
+        ViewThatFits(in:.horizontal) {
+            HStack(spacing:8) { calendarActions.fixedSize(horizontal:true,vertical:false) }
+                .frame(maxWidth:.infinity)
+            VStack(spacing:8) { calendarActions }
         }
         if model.role == "coach" && page["month"] <= ClubAgenda.current() {
             action("Παρουσίες προπόνησης") { model.attendanceReport(page["month"]) }
         }
+        if paged { note("Σελίδα \(model.pageOffset / 200 + 1) · Φίλτρα σε αυτή τη σελίδα") }
         if model.pageOffset > 0 {
             action("Αρχή του μήνα") { model.changeMonth(0) }
             if model.pageOffset > 200 {
                 action("Προηγούμενη σελίδα") { model.calendar(page["month"],page["selected_player_id"],model.pageOffset-200,keepFilter:true) }
             }
         }
-        if model.pendingOnly || !pending.isEmpty {
-            action(model.pendingOnly ? "Όλο το πρόγραμμα" : "Χωρίς απάντηση · \(pending.count)") { model.togglePending() }
-            if model.pendingOnly { note("Από σήμερα και μετά σε αυτή τη σελίδα") }
+        if model.pendingOnly || !pending.isEmpty || (paged && !page["selected_player_id"].isEmpty) {
+            action("Χωρίς απάντηση · \(pending.count)"+(model.pendingOnly ? "   ×" : ""),model.pendingOnly) {
+                model.togglePending()
+            }.accessibilityLabel(model.pendingOnly ? "Χωρίς απάντηση · \(pending.count) · Προβολή όλου του προγράμματος" :
+                                    "Μόνο δραστηριότητες χωρίς απάντηση · \(pending.count)")
         }
         if shown.isEmpty {
             note(model.dayOnly ? "Δεν υπάρχουν σημερινές δραστηριότητες σε αυτή τη σελίδα." :
                  model.pendingOnly ? "Δεν εκκρεμεί απάντηση σε αυτή τη σελίδα." :
-                 page.rows("items").isEmpty ? "Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα." :
+                 !paged && page.rows("items").isEmpty ? "Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα." :
                  "Δεν υπάρχουν δραστηριότητες για την επιλογή σου σε αυτή τη σελίδα.")
         }
-        rows(shown) { item in event(item) }
+        ForEach(shown.indices,id:\.self) { i in
+            VStack(alignment:.leading,spacing:10) { event(shown[i]) }
+                .frame(maxWidth:.infinity,alignment:.leading).padding(14)
+                .background(Color(white:0.065),in:RoundedRectangle(cornerRadius:18))
+                .overlay(RoundedRectangle(cornerRadius:18).stroke(Color(white:0.17)))
+                .id("event-\(i)")
+        }
         if let more = Int(page["next_offset"]), more > model.pageOffset, more <= 100000 {
             action("Συνέχεια") { model.calendar(page["month"],page["selected_player_id"],more,keepFilter:true) }
         }
     }
+    @ViewBuilder private var calendarChild: some View {
+        let children = page.rows("players")
+        let current = page["selected_player_id"]
+        let revision = model.agendaRevision
+        if let selected = children.first(where:{ $0["id"] == current }) {
+            if model.role == "parent", children.count > 1 {
+                Menu {
+                    rows(children) { child in
+                        let label = child["name"]+" · "+(ClubAgenda.owners[child["organization_id"]] ?? "")
+                        Button { model.chooseCalendarChild(child["id"],revision:revision) } label: {
+                            if child["id"] == current { Label(label,systemImage:"checkmark") }
+                            else { Text(label) }
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Text(selected["name"]+" · "+(ClubAgenda.owners[selected["organization_id"]] ?? ""))
+                            .multilineTextAlignment(.leading)
+                        Spacer()
+                        Label("Αλλαγή",systemImage:"chevron.down").foregroundStyle(accent)
+                    }.padding(.horizontal,12).frame(minHeight:52)
+                        .background(raised,in:RoundedRectangle(cornerRadius:14))
+                }.accessibilityHint("Επιλογή παιδιού")
+            } else { Text(selected["name"]).font(.headline) }
+        }
+    }
+
+    @ViewBuilder private var calendarActions: some View {
+        if page["month"] == ClubAgenda.current() {
+            action(model.dayOnly ? "Όλος ο μήνας" : "Σήμερα") { model.toggleDay() }
+        } else {
+            action("Τρέχων μήνας") { model.calendar(ClubAgenda.current(),page["selected_player_id"]) }
+        }
+        action("Ανανέωση") {
+            model.calendar(model.dayOnly ? ClubAgenda.current() : page["month"],page["selected_player_id"],
+                           model.pageOffset,keepFilter:true,today:model.dayOnly)
+        }
+    }
     @ViewBuilder private func event(_ item: Record) -> some View {
         Text(ClubAgenda.label(item["date"],day: true)+"  "+item["start_time"]).foregroundStyle(accent)
-        Text(item["title"]).font(.title3.bold())
+        Text(item["title"]).font(.title3.bold()).accessibilityAddTraits(.isHeader)
         if ["coach","management"].contains(model.role), let owner = ClubAgenda.owners[item["organization_id"]] {
             note(owner)
         }
@@ -703,7 +777,6 @@ private struct MemberView: View {
                 } else { action("Στοιχεία αγώνα") { model.recap(item) } }
             } else if ClubAgenda.canReply(item,role: model.role,selected: page["selected_player_id"]) { attendance(item) }
         }
-        Divider()
     }
     @ViewBuilder private func participation(_ target: ClubAgenda.ResponseTarget) -> some View {
         heading("Δηλώσεις συμμετοχής")
@@ -729,11 +802,21 @@ private struct MemberView: View {
         }
     }
     @ViewBuilder private func attendance(_ item: Record) -> some View {
+        ViewThatFits(in:.horizontal) {
+            HStack(spacing:6) { replyOptions(item).fixedSize(horizontal:true,vertical:false) }
+                .frame(maxWidth:.infinity)
+            VStack(spacing:6) { replyOptions(item) }
+        }
+    }
+    private func replyOptions(_ item: Record) -> some View {
         let reply = item.rows("responses").first { $0["player_id"] == page["selected_player_id"] }
-        ForEach(["going","not_going","maybe"],id:\.self) { status in
+        return ForEach(["going","not_going","maybe"],id:\.self) { status in
             let label = status == "going" ? "Πάω" : status == "maybe" ? "Ίσως" : "Δεν πάω"
-            if reply?["status"] == status { Text("Η απάντησή μου · "+label).foregroundStyle(accent) }
-            else { action(label) { model.reply(item,status) } }
+            let chosen = reply?["status"] == status
+            action(label,chosen) { model.reply(item,status) }
+                .disabled(chosen)
+                .accessibilityLabel((chosen ? "Η απάντησή μου · " : "")+label+" · "+item["title"])
+                .accessibilityAddTraits(chosen ? .isSelected : [])
         }
     }
     @ViewBuilder private var schoolHome: some View {

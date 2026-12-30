@@ -298,6 +298,39 @@ struct FeedDock: View {
     }
 }
 
+struct FeedGuideCard: View {
+    let guide: FeedGuide
+    let choose: (FeedGuide.Step) -> Void
+
+    private func action(_ step: FeedGuide.Step) -> some View {
+        let primary = guide.actions.first == step && step != .more
+        return Button { choose(step) } label: {
+            Text(step.rawValue).font(.subheadline.bold()).multilineTextAlignment(.center)
+                .foregroundStyle(primary ? Color.black : feedAccent)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(primary ? feedAccent : Color.clear, in: RoundedRectangle(cornerRadius: 16))
+                .contentShape(Rectangle())
+        }
+    }
+
+    var body: some View {
+        if guide.title.isEmpty {
+            action(.more)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(guide.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(guide.detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 8)
+                ForEach(guide.actions, id: \.self) { action($0) }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(white: 18 / 255), in: RoundedRectangle(cornerRadius: 16))
+        }
+    }
+}
+
 struct GuestStadium: View {
     @Environment(\.dismiss) private var close
     var body: some View {

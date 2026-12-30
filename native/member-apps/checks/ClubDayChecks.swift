@@ -9,6 +9,24 @@ struct ClubDayChecks {
         precondition(ClubDay.onDay(Record(["date":"2026-12-30","end_date":day]),day))
         precondition(!ClubDay.onDay(Record(["date":"2027-01-02","end_date":"2027-01-02"]),day))
         precondition(!ClubDay.date("2027-02-29"))
+        func activity(_ time: String,_ status: String = "scheduled",_ cancelled: Bool = false,
+                      _ startDay: String = "2027-01-01") -> Record {
+            Record(["date":startDay,"end_date":startDay,"start_time":time,"kind":"training",
+                    "status":status,"is_cancelled":cancelled])
+        }
+        let unavailable = ["00:00","00:00:00","","TBC","9:45","25:10","17:65","01:00Z"].map { activity($0) }
+            + ["completed","finished","FT","final","cancelled","canceled"].map { activity("18:00",$0) }
+            + [activity("18:00","scheduled",true),activity("18:00","scheduled",false,"2027-02-01")]
+        precondition(ClubDay.upcoming(unavailable,now:start) == nil)
+        precondition(ClubDay.upcoming([activity("00:00:00.25")],now:start)?.start == start.addingTimeInterval(0.25))
+        precondition(ClubDay.upcoming([activity("08:00:00.0b"),activity("08:00.5")],now:start) == nil)
+        let available = unavailable + [activity("18:30"),activity("00:01"),activity("09:00:00")]
+        precondition(ClubDay.upcoming(available,now:start)?.item["start_time"] == "00:01")
+        precondition(ClubDay.upcoming(available,now:start.addingTimeInterval(60))?.item["start_time"] == "09:00:00")
+        for (date,previous) in [("2027-03-28","2027-03-27"),("2027-10-31","2027-10-30")] {
+            let at = ISO8601DateFormatter().date(from:previous+"T18:00:00Z")!
+            precondition(ClubDay.upcoming([activity("03:15","scheduled",false,date)],now:at) == nil)
+        }
         let academy = "lefteria_fc_academy", team = "lefteria_fc", jan = "2027-01"
         let item = Record(["organization_id":academy,"id":"game","kind":"match","is_cancelled":false,
                            "status":"FT","responses":[Payload](),"end_date":day])

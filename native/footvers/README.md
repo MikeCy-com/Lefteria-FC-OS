@@ -33,6 +33,10 @@ Before distribution, verify portrait and landscape cold starts on both platforms
 
 The header keeps discovery, activity and the menu near the channel selector. The bottom bar offers **Feed**, **Γήπεδο** and **Σύνδεση** to guests. Signed-in fans can reach **Feed**, **Χάρτης** and **Προφίλ**, plus **Ανάρτηση** and **Μηνύματα** when enabled. Tap **Feed** to scroll to the top, or to return from a collection or topic to the last primary channel. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
 
+An empty feed offers shortcuts that match the channel and current account. Guests can open the stadium or refresh public news. Members can explore topics, return to **Για εσένα** or move between collections. If a filtered page still has a continuation, **Περισσότερα** keeps the same channel.
+
+If a later page fails temporarily, **Συνέχεια φόρτωσης** keeps the visible posts and retries the same offset. A retry in the feed panel only reads data. It never repeats a post action or requests a sponsored placement. Changing feeds or accounts discards the old prompt. **Έλεγχος σύνδεσης** is a separate startup recovery action for an unverified session.
+
 Signed-in fans can tap the bookmark below a post and return through **Μενού → Αποθηκευμένα**. Only the current fan can see their saved list. Saving never grants permanent access to the post or downloads a copy to the phone. For an eligible public post by someone else, the repost control asks for confirmation before sharing with followers. Use **Μενού → Αναδημοσιεύσεις** to review and remove reposts. Disabling new posts leaves the removal control available. Use **•••** on the post to report it or block the author when available.
 
 On a photo post, swipe sideways or use the previous and next buttons. The counter shows the position within the album. A three-photo post with slots 1, 3 and 4 opens slot 3 as its second photo. Retry applies to the selected photo. The app checks the requested slot and current feed before displaying the result.

@@ -61,6 +61,25 @@ struct ReadingLessonChecks {
         let empty = try ReadingGuide(page([],[]))
         precondition(plans.tracks.count == 4 && empty.tracks.allSatisfy({ $0.steps.isEmpty }))
         precondition(plans.contains(plans.tracks[0].steps[0]))
+        precondition(empty.tracks.allSatisfy { $0.recommendation == nil })
+        var review = tip
+        review["topic"] = "due"
+        review["attempts"] = 1
+        review["core"] = false
+        review["priority"] = "due"
+        // The catalogue is due-first. The server may choose a different order for each position.
+        let mixed = try ReadingGuide(page([initial,due],[tip,review]))
+        for track in mixed.tracks {
+            precondition(track.recommendation?.lesson.topic == "example")
+            precondition(track.recommendation?.position == track.position)
+            precondition(track.steps.filter(ReadingGuide.Filter.all.includes) == track.steps)
+            precondition(track.steps.filter(ReadingGuide.Filter.core.includes).map(\.lesson.topic) == ["example"])
+            precondition(track.steps.filter(ReadingGuide.Filter.review.includes).map(\.lesson.topic) == ["due"])
+        }
+        review["priority"] = "retry"
+        let retry = try ReadingGuide(page([initial,due],[review,tip]))
+        precondition(retry.tracks[0].recommendation?.lesson.topic == "due")
+        precondition(retry.tracks[0].steps.filter(ReadingGuide.Filter.review.includes).count == 1)
         precondition((try? ReadingGuide(page([initial],[]))) == nil)
         precondition((try? ReadingGuide(page([],[tip]))) == nil)
         for key in ["attempts","revision","version"] {

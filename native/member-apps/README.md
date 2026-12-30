@@ -32,6 +32,14 @@ The signed-in apps keep the header and bottom tabs in reach while the content sc
 
 Detail views keep a contextual Back action. Check menu dismissal, nested announcements, quizzes with unsent answers, account changes, document export, a subscription change during navigation, large type and rotation on both platforms. Opening a route must never enroll a learner, complete a lesson or mark an alert as seen. Run `sh native/member-apps/checks/run.sh` from the repository root for the portable role and route checks.
 
+## Home and calendar
+
+Home shows the earliest confirmed future start in the first visible page of the current Cyprus month. It skips cancelled or finished activities, missing times and ambiguous local times. On a partial page, the first-page label applies to both the activity preview and reply count. Use **Πρόγραμμα** and **Συνέχεια** to check additional pages even if the current filter has no matches.
+
+**Επόμενη** reads the calendar again and jumps to the same activity if it is still next. **Χωρίς απάντηση** opens the current month's unanswered activities. Both shortcuts check the selected player before displaying any result. Only a parent sends a child selector. **Αλλαγή** switches to another listed child on page one and keeps the selected day or reply filter. Opening any of these views is read-only. Choose **Πάω**, **Δεν πάω** or **Ίσως** on the activity to submit a response.
+
+On both devices, check a changed activity during a read, a parent with multiple children, switching role with the picker open, a narrowed management view, the Cyprus midnight boundary and a partially filled final page. Check scrolling to the matching card, returning to the top, changing month and large text wrapping for each response.
+
 ## Member journeys
 
 - In the club app, request an SMS code and select a current club role. Switch roles using the server's available roles. Management can select an assigned organization. Members can read announcements and navigate the monthly calendar. Parents can switch children. Players and parents can respond to a current activity, then see the server's refreshed record.
@@ -45,6 +53,8 @@ Detail views keep a contextual Back action. Check menu dismissal, nested announc
 Open this practice area from the PlayerX menu after club sign-in or an eligible active player subscription. The server chooses the school and sends only the exercises enabled for this learner. The personal journey and graded activities stay separate.
 
 Choose goalkeeper, defender, midfielder or forward. Each track follows the server's personal order across the currently approved lessons. The Greek guide explains the recommendation, offers an observation cue, asks a question and suggests a match challenge. Choosing a position does not change your club profile.
+
+The position cards use the first step of each approved track. **Ξεκίνα** opens that step in the tutor. Back returns to the refreshed track. **Όλες οι φάσεις** offers **Όλες**, **Βασικές** for position-specific work, and **Ξανά** for due or retry steps in server order. A filtered list never promotes a different lesson to the top recommendation. The progress bar counts distinct exercises attempted in the current catalogue.
 
 Read the scene, follow three numbered observations on the pitch and choose one of the three responses. **Η φάση σε κείμενο** describes every marker, including its position and who has the ball. **Έλεγχος επιλογής** submits the choice once. The server returns the explanation, a point to notice, a question for the next match and a review time. **Ενημέρωση διαδρομής** fetches a fresh recommendation after an answer.
 

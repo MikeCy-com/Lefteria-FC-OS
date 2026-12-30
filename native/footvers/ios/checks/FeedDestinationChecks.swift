@@ -1,7 +1,39 @@
 // Compile with FootVers/{FeedData,FeedDestination}.swift. No SwiftUI or session.
 @main
 struct FeedDestinationChecks {
+    static func guides() {
+        let guide = FeedGuide.make
+        precondition(guide(false, .club, .ready, true, nil)?.actions == [.stadium, .refresh])
+        precondition(guide(true, .club, .ready, true, nil)?.actions == [.forYou, .refresh])
+        precondition(guide(false, .club, .partial, false, nil)?.actions == [.refresh])
+        precondition(guide(false, .club, .failed, true, nil)?.actions == [.retry])
+        precondition(guide(false, .club, .ready, false, nil) == nil)
+        precondition(guide(false, .club, .ready, true, 20) == nil)
+        for channel in [Channel.community, .following, .saved, .reposts, .topics, .tag] {
+            for state in FeedGuide.Read.allCases {
+                precondition(guide(false, channel, state, true, nil) == nil)
+            }
+            precondition(guide(true, channel, .idle, true, nil) == nil)
+            precondition(guide(true, channel, .ready, false, nil) == nil)
+            precondition(guide(true, channel, .ready, true, 20)?.actions == [.more])
+            precondition(guide(true, channel, .ready, false, 40)?.actions == [.more])
+            for issue in [FeedGuide.Read.failed, .limited] {
+                let retry = guide(true, channel, issue, false, 20)
+                precondition(retry?.actions == [.retryPage] && retry?.offset == 20)
+                precondition(retry != guide(true, channel, issue, false, 40))
+                precondition(retry != guide(true, channel, .ready, false, 20))
+                precondition(guide(true, channel, issue, true, nil)?.actions == [.retry])
+            }
+        }
+        precondition(guide(true, .community, .ready, true, nil)?.actions == [.explore, .saved, .reposts])
+        precondition(guide(true, .saved, .ready, true, nil)?.actions == [.forYou, .reposts])
+        precondition(guide(true, .reposts, .ready, true, nil)?.actions == [.forYou, .saved])
+        precondition(guide(true, .tag, .ready, true, nil)?.actions == [.explore, .forYou])
+        precondition(guide(true, .tag, .changed, true, nil)?.actions == [.refresh])
+    }
+
     static func main() {
+        guides()
         for posts in [true, false] {
             for messages in [true, false] {
                 let guest = FeedDestination.dock(signedIn: false, posts: posts, messages: messages)

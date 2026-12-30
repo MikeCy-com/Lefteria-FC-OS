@@ -93,6 +93,9 @@ enum ClubAgenda {
         case "player","parent":
             guard child.isEmpty || child == selected, role == "parent" || players.count <= 1 else { return false }
             if players.isEmpty { return items.isEmpty && noPlayer && noOwner }
+            guard Set(players.map { $0["id"] }).count == players.count,
+                  players.allSatisfy({ !$0["id"].isEmpty && owners[$0["organization_id"]] != nil })
+            else { return false }
             let match = players.filter { $0["id"] == selected }
             guard !selected.isEmpty, match.count == 1, let owner, owners[owner] != nil,
                   match[0]["organization_id"] == owner else { return false }

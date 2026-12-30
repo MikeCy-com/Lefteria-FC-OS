@@ -29,6 +29,41 @@ enum ClubDay {
     static func finished(_ item: Record) -> Bool {
         item["kind"] == "match" && ["completed","finished","ft","final"].contains(item["status"].lowercased())
     }
+    /// Only confirmed future starts on this authorized page can appear on Home.
+    static func upcoming(_ items: [Record], now: Date = Date()) -> (item: Record,start: Date)? {
+        let format = DateFormatter()
+        format.locale = Locale(identifier:"en_US_POSIX")
+        format.timeZone = TimeZone(identifier:"Asia/Nicosia")!
+        format.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let month = today(now).prefix(7)
+        var first: (item: Record,start: Date)?
+        for item in items {
+            let time = item["start_time"], day = item["date"]
+            guard ClubAgenda.boolean(item.values["is_cancelled"]) == false, ["match","event","training"].contains(item["kind"]),
+                  !["completed","finished","ft","final","cancelled","canceled"].contains(item["status"].lowercased()),
+                  day.prefix(7) == month, day <= item["end_date"], date(item["end_date"]),
+                  time.count <= 16 else { continue }
+            let parts = time.split(separator:".",omittingEmptySubsequences:false)
+            guard let whole = parts.first, (whole.count == 5 && parts.count == 1) || whole.count == 8,
+                  parts.count <= 2 else { continue }
+            var fraction: TimeInterval = 0
+            if parts.count == 2 {
+                guard (1...7).contains(parts[1].count), parts[1].utf8.allSatisfy({ (48...57).contains($0) }),
+                      let value = TimeInterval("0."+String(parts[1])) else { continue }
+                fraction = value
+            }
+            let raw = day+" "+String(whole)+(whole.count == 5 ? ":00" : "")
+            // Skip the local hour that disappears or occurs twice on a Cyprus clock change.
+            guard let base = format.date(from:raw), format.string(from:base) == raw,
+                  format.string(from:base.addingTimeInterval(-3600)) != raw,
+                  format.string(from:base.addingTimeInterval(3600)) != raw else { continue }
+            let start = base.addingTimeInterval(fraction)
+            guard start > now else { continue }
+            if first.map({ start < $0.start }) ?? true { first = (item,start) }
+        }
+        return first
+    }
+
     static func recapPath(_ item: Record,role: String,player: String) -> String? {
         let id = item["id"]
         guard ["parent","player"].contains(role), !player.isEmpty, finished(item),

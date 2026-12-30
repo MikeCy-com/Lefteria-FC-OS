@@ -35,6 +35,9 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import cy.lefteria.play.PlayUpdates;
+import cy.lefteria.footvers.FeedDestination.Guide;
+import cy.lefteria.footvers.FeedDestination.Read;
+import cy.lefteria.footvers.FeedDestination.Step;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -64,7 +67,8 @@ public final class FootVersActivity extends Activity {
     private final ExecutorService pages = Executors.newSingleThreadExecutor();
     private Future<?> pendingPage;
     private final FeedPolicy.Paging paging = new FeedPolicy.Paging();
-    private boolean scrolling, retryPage;
+    private boolean scrolling, retryRead;
+    private Read feedRead = Read.IDLE;
     // A stalled HTTPS read must never queue a guest action or login behind it.
     // One extra worker allows an explicit retry while cancellation unwinds.
     private final ThreadPoolExecutor launches = new ThreadPoolExecutor(0, 2, 10, TimeUnit.SECONDS,
@@ -89,7 +93,8 @@ public final class FootVersActivity extends Activity {
     private List<FeedDestination> destinations = java.util.Collections.emptyList();
     private JSONObject settings;
     private String clubName = "τον σύλλογο";
-    private Button more, retry;
+    private Button retry;
+    private LinearLayout footer;
     private ImageButton refresh, activity;
     private NativeAlerts alerts;
     private SponsoredSpot sponsored;
@@ -111,7 +116,7 @@ public final class FootVersActivity extends Activity {
         vault = new SessionVault(this);
         alerts = new NativeAlerts(this, requests, () -> token, () -> failed(new ClubApi.SessionExpired()));
         View content = layout();
-        if (!received(getIntent(), true)) restore(end);
+        if (!received(getIntent(), true)) restore(end, false);
         // A player callback is an interactive exchange, outside the startup budget.
         if (state == null && startup != null) {
             contentAfterLaunch = content;
@@ -121,18 +126,21 @@ public final class FootVersActivity extends Activity {
         }
     }
 
-    private void restore(long end) {
+    private void restore(long end, boolean retrying) {
         if (busy || token != null || challengedPhone != null) return;
         int current = ++revision;
         busy = true;
         retry.setVisibility(View.GONE);
         reset();
+        retryRead = retrying;
         message("Παρακαλώ περίμενε…");
         ui.postDelayed(timeout, Math.max(0, end - SystemClock.elapsedRealtime()));
         try {
             startup = launches.submit(() -> {
+                boolean readingNews = false;
                 try {
                     String saved = vault.restore();
+                    readingNews = saved == null;
                     if (expired(end)) return;
                     if (saved != null) ClubApi.registration();
                     if (expired(end)) return;
@@ -153,12 +161,18 @@ public final class FootVersActivity extends Activity {
                         updateControls();
                     });
                 } catch (Exception error) {
+                    boolean publicFeed = readingNews;
                     ui.post(() -> {
                         if (current != revision || isDestroyed()) return;
                         useGuest();
                         if (expired(end)) return;
-                        failed(error);
-                        if (error instanceof ClubApi.SessionExpired) retry.setVisibility(View.GONE);
+                        if (publicFeed) {
+                            retry.setVisibility(View.GONE);
+                            failedRead(error);
+                            updateControls();
+                        } else {
+                            failed(error);
+                        }
                     });
                 }
             });
@@ -251,7 +265,7 @@ public final class FootVersActivity extends Activity {
     }
 
     private void showSponsored() {
-        if (!resumed || !feedPresented || token == null || selected != 1 || !enabled("ads")) return;
+        if (!resumed || retryRead || !feedPresented || token == null || selected != 1 || !enabled("ads")) return;
         sponsored.request(token);
     }
 
@@ -306,7 +320,8 @@ public final class FootVersActivity extends Activity {
         items.clear();
         cancelPage();
         paging.received(-1, false);
-        retryPage = false;
+        feedRead = Read.IDLE;
+        retryRead = false;
         scrolling = false;
         adapter.notifyDataSetChanged();
         timeline.setSelection(0);
@@ -321,7 +336,7 @@ public final class FootVersActivity extends Activity {
         activity.setEnabled(!busy);
         discover.setVisibility(member ? View.VISIBLE : View.GONE);
         discover.setEnabled(!busy);
-        arena.setVisibility(member && selected == 0 ? View.VISIBLE : View.GONE);
+        arena.setVisibility(member && selected == 0 && feedPresented ? View.VISIBLE : View.GONE);
         refresh.setEnabled(!busy);
         retry.setEnabled(!busy);
         videos.setVisibility(member ? View.VISIBLE : View.GONE);
@@ -341,8 +356,7 @@ public final class FootVersActivity extends Activity {
             case TAG -> "#" + currentTag;
             default -> "";
         });
-        if (token != null)
-            retry.setVisibility(selected != 0 && !busy && !feedPresented ? View.VISIBLE : View.GONE);
+        if (member) retry.setVisibility(View.GONE);
         updatePaging();
         for (int i = 0; i < tabs.length; i++) {
             tabs[i].setSelected(i == selected);
@@ -378,6 +392,10 @@ public final class FootVersActivity extends Activity {
 
     private interface Result<T> { void apply(T result) throws Exception; }
     private <T> void perform(Callable<T> action, Result<T> accepted) {
+        perform(action, accepted, this::failed);
+    }
+
+    private <T> void perform(Callable<T> action, Result<T> accepted, java.util.function.Consumer<Exception> onFailure) {
         if (busy) return;
         cancelPage();
         busy = true;
@@ -392,7 +410,7 @@ public final class FootVersActivity extends Activity {
                     busy = false;
                     message("");
                     try { accepted.apply(result); }
-                    catch (Exception error) { failed(error); }
+                    catch (Exception error) { onFailure.accept(error); }
                     updateControls();
                     // Sign-in can start the first feed request in the same callback.
                     if (!busy) finishLaunch();
@@ -401,7 +419,7 @@ public final class FootVersActivity extends Activity {
                 runOnUiThread(() -> {
                     if (revision != current || isDestroyed()) return;
                     busy = false;
-                    failed(error);
+                    onFailure.accept(error);
                     updateControls();
                     finishLaunch();
                 });
@@ -413,7 +431,9 @@ public final class FootVersActivity extends Activity {
         if (error instanceof ClubApi.SessionExpired) {
             alerts.close();
             FootVersMessagingService.silence(this);
-            vault.clear(); token = null; selected = 0; currentTag = null; reset();
+            vault.clear(); token = null; settings = null; selected = 0; currentTag = null;
+            retry.setVisibility(View.GONE);
+            reset();
             message("Η σύνδεσή σου έληξε. Συνδέσου ξανά.");
         } else if (signingOut) {
             message("Η αποσύνδεση δεν επιβεβαιώθηκε. Δοκίμασε ξανά.");
@@ -423,11 +443,14 @@ public final class FootVersActivity extends Activity {
             message("Έλεγξε τα στοιχεία ή τον κωδικό που έδωσες.");
         } else if (error instanceof ClubApi.Changed && selected != 0) {
             reset();
-            message("Η ανάρτηση άλλαξε ή δεν είναι διαθέσιμη. Ανανέωσε τη ροή.");
+            message("");
+            feedRead = Read.CHANGED;
+            updatePaging();
         } else if (error instanceof ClubApi.Denied) {
             reset();
             message("Δεν υπάρχει πρόσβαση σε αυτή την ενέργεια.");
         } else if (BuildConfig.ORIGIN.endsWith(".invalid") || BuildConfig.ISSUER.endsWith(".invalid")) {
+            retry.setVisibility(View.GONE);
             message("Το FootVers δεν έχει ρυθμιστεί για αυτόν τον σύλλογο.");
         } else {
             message("Η ενέργεια δεν ολοκληρώθηκε. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.");
@@ -435,12 +458,29 @@ public final class FootVersActivity extends Activity {
         signingOut = false;
     }
 
-    private void load(int tab) {
+    private void failedRead(Exception error) {
+        if (error instanceof ClubApi.Denied || error instanceof ClubApi.SessionExpired
+                || error instanceof ClubApi.Changed || error instanceof ClubApi.InputError
+                || BuildConfig.ORIGIN.endsWith(".invalid") || BuildConfig.ISSUER.endsWith(".invalid")) {
+            if (error instanceof ClubApi.InputError) reset();
+            failed(error);
+            return;
+        }
+        // Keep the list and cursor. Only a new explicit GET can retry a failed page.
+        feedRead = error instanceof ClubApi.Limited ? Read.LIMITED : Read.FAILED;
+        if (!feedPresented) message("");
+    }
+
+    private void load(int tab) { load(tab, false); }
+
+    private void load(int tab, boolean retrying) {
         if (busy) return;
         if (tab != 0 && token == null) { chooseLogin(); return; }
         selected = tab;
         if (tab != TAG) currentTag = null;
+        retry.setVisibility(View.GONE);
         reset();
+        retryRead = retrying;
         final String session = token, tag = currentTag;
         perform(() -> {
             JSONObject controls;
@@ -449,7 +489,7 @@ public final class FootVersActivity extends Activity {
             ClubApi.Page page = tab == 0 ? ClubApi.news() : ClubApi.social(tab, 0, session, tag, null);
             page.settings = controls;
             return page;
-        }, this::display);
+        }, this::display, this::failedRead);
     }
 
     private void cancelPage() {
@@ -457,15 +497,69 @@ public final class FootVersActivity extends Activity {
         pendingPage = null;
     }
 
+    private Guide currentGuide() {
+        if (busy || pendingPage != null) return null;
+        return FeedDestination.guide(token != null, selected, feedRead, items.isEmpty(), paging.next);
+    }
+
     private void updatePaging() {
-        more.setVisibility(paging.next < 0 ? View.GONE : View.VISIBLE);
-        more.setEnabled(!busy && pendingPage == null);
-        more.setText(pendingPage != null ? "Φόρτωση…" : retryPage ? "Δοκίμασε ξανά" : "Περισσότερα");
+        footer.removeAllViews();
+        if (pendingPage != null) {
+            TextView waiting = text("Φόρτωση αναρτήσεων…", 15, WHITE, Typeface.NORMAL);
+            waiting.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            waiting.setGravity(Gravity.CENTER);
+            waiting.setMinHeight(dp(48));
+            footer.addView(waiting, -1, -2);
+            return;
+        }
+        Guide guide = currentGuide();
+        if (guide == null) return;
+        LinearLayout panel = group(LinearLayout.VERTICAL);
+        if (!guide.title().isEmpty()) {
+            GradientDrawable surface = new GradientDrawable();
+            surface.setColor(SURFACE);
+            surface.setCornerRadius(dp(16));
+            panel.setBackground(surface);
+            panel.setPadding(dp(18), dp(18), dp(18), dp(10));
+            TextView title = text(guide.title(), 19, WHITE, Typeface.BOLD);
+            title.setAccessibilityHeading(true);
+            title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            panel.addView(title, -1, -2);
+            TextView detail = text(guide.detail(), 15, 0xffc7c7c7, Typeface.NORMAL);
+            detail.setPadding(0, dp(8), 0, dp(16));
+            panel.addView(detail, -1, -2);
+        }
+        Object source = feedScope;
+        int channel = selected;
+        String session = token;
+        for (Step step : guide.actions()) {
+            Button choice = button(step.label, v -> {
+                if (!readyToNavigate() || !v.isAttachedToWindow()
+                        || !FeedPolicy.sameView(source, feedScope, channel, selected, session, token)
+                        || !guide.equals(currentGuide())) return;
+                switch (step) {
+                    case MORE, RETRY_PAGE -> appendPage();
+                    case RETRY, REFRESH -> load(channel, true);
+                    case STADIUM -> guestStadium();
+                    case EXPLORE -> member("discover", null);
+                    case FOR_YOU -> load(FeedPolicy.FOR_YOU);
+                    case SAVED -> load(FeedPolicy.SAVED);
+                    case REPOSTS -> load(FeedPolicy.REPOSTS);
+                }
+            });
+            boolean primary = guide.actions().get(0) == step && step != Step.MORE;
+            choice.setBackground(pill(primary ? FEED_ACCENT : 0x00000000));
+            choice.setTextColor(primary ? INK : FEED_ACCENT);
+            choice.setTypeface(Typeface.DEFAULT_BOLD);
+            choice.setTextSize(15);
+            panel.addView(choice, -1, -2);
+        }
+        footer.addView(panel, -1, -2);
     }
 
     private void appendPage() {
-        if (!resumed || busy || token == null || selected == 0 || !feedPresented || pendingPage != null
-                || paging.next < 0 || menuDialog != null || (dialog != null && dialog.isShowing())) return;
+        if (!readyToNavigate() || token == null || selected == 0 || !feedPresented
+                || pendingPage != null || paging.next <= 0) return;
         int channel = selected, offset = paging.next, generation = revision;
         String session = token, tag = currentTag;
         Object scope = feedScope;
@@ -484,17 +578,8 @@ public final class FootVersActivity extends Activity {
                 if (generation != revision || offset != paging.next || pendingPage == null || isDestroyed()
                         || !FeedPolicy.sameView(scope, feedScope, channel, selected, session, token)) return;
                 pendingPage = null;
-                if (error == null) {
-                    if (retryPage) message("");
-                    display(page);
-                } else if (error instanceof ClubApi.SessionExpired || error instanceof ClubApi.Denied
-                        || error instanceof ClubApi.Changed) {
-                    failed(error);
-                } else {
-                    retryPage = true;
-                    message(error instanceof ClubApi.Limited ? "Δοκίμασε ξανά λίγο αργότερα."
-                            : "Δεν φορτώθηκαν οι επόμενες αναρτήσεις.");
-                }
+                if (error == null) display(page);
+                else failedRead(error);
                 updatePaging();
             });
         });
@@ -502,7 +587,8 @@ public final class FootVersActivity extends Activity {
     }
 
     private void display(ClubApi.Page page) {
-        if (!feedPresented) settings = page.settings;
+        boolean first = !feedPresented;
+        if (first) settings = page.settings;
         if (page.clubName != null) clubName = page.clubName;
         int previous = items.size();
         LinkedHashMap<String, ClubApi.Card> seen = new LinkedHashMap<>();
@@ -518,19 +604,11 @@ public final class FootVersActivity extends Activity {
         items.clear();
         items.addAll(seen.values());
         paging.received(page.next, items.size() > previous);
-        retryPage = false;
+        feedRead = page.partial ? Read.PARTIAL : Read.READY;
         adapter.notifyDataSetChanged();
         feedPresented = true;
-        if (!enabled("ads")) sponsored.reset();
-        else showSponsored();
-        if (page.partial) message("Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή.");
-        else if (items.isEmpty()) message(switch (selected) {
-            case TOPICS -> "Δεν υπάρχουν ακόμη αναρτήσεις για τα θέματα που ακολουθείς. Βρες κι άλλα στην Εξερεύνηση.";
-            case TAG -> "Δεν βρέθηκαν διαθέσιμες αναρτήσεις με αυτό το θέμα.";
-            case SAVED -> "Δεν έχεις αποθηκεύσει αναρτήσεις. Πάτησε τον σελιδοδείκτη σε μια ανάρτηση για να τη βρεις εδώ.";
-            case REPOSTS -> "Εδώ θα βρεις τις αναρτήσεις που αναδημοσίευσες και παραμένουν διαθέσιμες.";
-            default -> "Δεν υπάρχουν ακόμη αναρτήσεις εδώ.";
-        });
+        // A page continuation never requests a second sponsored placement.
+        if (first) showSponsored();
     }
 
     private void chooseLogin() {
@@ -1331,10 +1409,11 @@ public final class FootVersActivity extends Activity {
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         notice.setPadding(dp(16), dp(8), dp(16), dp(8));
         root.addView(notice);
-        retry = button("Νέα προσπάθεια", v -> {
+        // This is session recovery only. Failed feed reads have their own scoped action.
+        retry = button("Έλεγχος σύνδεσης", v -> {
+            if (!readyToNavigate() || token != null || !v.isShown()) return;
             if (challengedPhone != null) chooseLogin();
-            else if (token != null) load(selected);
-            else restore(SystemClock.elapsedRealtime() + 5_000);
+            else restore(SystemClock.elapsedRealtime() + 5_000, true);
         });
         retry.setVisibility(View.GONE);
         root.addView(retry);
@@ -1349,10 +1428,8 @@ public final class FootVersActivity extends Activity {
         header.addView(sponsored, -1, -2);
         header.addView(arena, -1, -2);
         timeline.addHeaderView(header, null, false);
-        more = button("Περισσότερα", v -> appendPage());
-        more.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        LinearLayout footer = group(LinearLayout.VERTICAL);
-        footer.addView(more, -1, -2);
+        footer = group(LinearLayout.VERTICAL);
+        footer.setPadding(0, 0, 0, dp(12));
         timeline.addFooterView(footer, null, false);
         timeline.setItemsCanFocus(true);
         timeline.setAdapter(adapter);
@@ -1367,7 +1444,7 @@ public final class FootVersActivity extends Activity {
             @Override public void onScroll(AbsListView view, int first, int visible, int total) {
                 // Both the list header and the footer are outside the post array.
                 int last = first + visible - 1 - timeline.getHeaderViewsCount();
-                if (scrolling && paging.nearEnd(last, items.size())) appendPage();
+                if (scrolling && feedRead == Read.READY && paging.nearEnd(last, items.size())) appendPage();
             }
         });
         root.addView(timeline, new LinearLayout.LayoutParams(-1, 0, 1));

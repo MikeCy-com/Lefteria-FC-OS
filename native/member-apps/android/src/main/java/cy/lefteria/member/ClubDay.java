@@ -2,13 +2,16 @@ package cy.lefteria.member;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.YearMonth;
 import java.util.*;
 
 /** In-memory projections only. All dates in the club calendar are Cyprus dates. */
 final class ClubDay {
-    static LocalDate today(Clock clock) { return LocalDate.now(clock.withZone(ZoneId.of("Asia/Nicosia"))); }
+    static final ZoneId CYPRUS=ZoneId.of("Asia/Nicosia");
+    static LocalDate today(Clock clock) { return LocalDate.now(clock.withZone(CYPRUS)); }
     static String text(Object value,int limit) {
         if (!(value instanceof String s) || s.trim().isEmpty() || s.codePointCount(0,s.length())>limit ||
                 s.chars().anyMatch(Character::isISOControl)) throw new SecurityException();
@@ -34,6 +37,23 @@ final class ClubDay {
     static boolean finished(String kind,String status) {
         return "match".equals(kind) && Arrays.asList("completed","finished","ft","final")
                 .contains(status.toLowerCase(Locale.ROOT));
+    }
+
+    /** Compare confirmed starts within the visible page, never the order of the response. */
+    static LocalDateTime upcoming(String date,String end,String time,String kind,String status,
+                                  Object cancelled,Clock clock) {
+        if (!Boolean.FALSE.equals(cancelled) || time==null || !time.matches("[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,7})?)?") ||
+                !Arrays.asList("match","event","training").contains(kind) ||
+                Arrays.asList("completed","finished","ft","final","cancelled","canceled")
+                        .contains(status.toLowerCase(Locale.ROOT))) return null;
+        try {
+            LocalDate day=LocalDate.parse(date);
+            LocalDateTime start=day.atTime(LocalTime.parse(time));
+            if (!YearMonth.from(day).equals(ClubAgenda.current(clock)) || LocalDate.parse(end).isBefore(day) ||
+                    CYPRUS.getRules().getValidOffsets(start).size()!=1 ||
+                    !start.atZone(CYPRUS).toInstant().isAfter(clock.instant())) return null;
+            return start;
+        } catch (java.time.DateTimeException invalid) { return null; }
     }
 
     /** Project only the selected player's approved values. Other candidates and drafts never reach the view. */

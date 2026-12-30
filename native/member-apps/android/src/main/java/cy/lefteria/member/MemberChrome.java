@@ -262,6 +262,31 @@ final class MemberChrome {
         content.addView(list,new LinearLayout.LayoutParams(-1,-2,1));
         return content;
     }
+    LinearLayout card(LinearLayout parent) {
+        LinearLayout card=column();
+        GradientDrawable surface=shape(0xff101010,18);
+        surface.setStroke(dp(1),LINE);
+        card.setBackground(surface);
+        card.setPadding(dp(14),dp(10),dp(14),dp(14));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.topMargin=dp(14);
+        parent.addView(card,p);
+        return card;
+    }
+
+    void month(LinearLayout parent,String label,Runnable previous,Runnable next) {
+        LinearLayout bar=row();
+        bar.addView(tool(R.drawable.member_back,"Προηγούμενος μήνας",previous),dp(48),dp(48));
+        TextView heading=text(label,18,ACCENT,true);
+        heading.setGravity(Gravity.CENTER);
+        heading.setAccessibilityHeading(true);
+        bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        ImageButton forward=tool(R.drawable.member_back,"Επόμενος μήνας",next);
+        forward.setRotation(180);
+        bar.addView(forward,dp(48),dp(48));
+        parent.addView(bar,-1,-2);
+    }
+
     /** The pitch lines are decorative. The summary and its action remain native controls. */
     LinearLayout feature(LinearLayout parent,String overline,String title) {
         LinearLayout panel=new LinearLayout(host) {

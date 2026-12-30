@@ -60,6 +60,15 @@ final class MemberSession: ObservableObject {
     @Published private(set) var wallet: ClubFinance?
     @Published private(set) var childFilter: String?
     @Published private(set) var receiptData: Data?
+    struct HomeAgenda {
+        let day, selected: String
+        let pending: Int
+        let next: Record?
+        let expires: Date
+    }
+    enum AgendaLink { case today, pending, next }
+    @Published private(set) var homeAgenda: HomeAgenda?
+    private(set) var eventAnchor: Int?
     @Published private(set) var dailySummary = ""
     @Published private(set) var homeUnread = 0
     private var badgeTask: Task<Void,Never>?
@@ -121,6 +130,8 @@ final class MemberSession: ObservableObject {
         badgeTask = nil
         homeUnread = 0
         dailySummary = ""
+        homeAgenda = nil
+        eventAnchor = nil
         report = nil
         postgame = nil
         inbox = nil
@@ -479,6 +490,7 @@ final class MemberSession: ObservableObject {
         summaryTask?.cancel()
         badgeTask?.cancel()
         homeUnread = 0
+        homeAgenda = nil
         dailySummary = "Έλεγχος προγράμματος…"
         guard screen == .home, agendaReady, !revisit, let token, !identity.isEmpty,
               let path = ClubAgenda.path(role,month:ClubAgenda.current(),child:"",offset:0) else { return }
@@ -516,12 +528,18 @@ final class MemberSession: ObservableObject {
                 if viewer == "parent", let child = page.rows("players").first(where:{ $0["id"] == page["selected_player_id"] }) {
                     lines.append(child["name"])
                 }
-                if let first = active.first {
-                    lines.append("Σήμερα · \(active.count)  ·  "+first["start_time"]+" "+first["title"])
-                } else if page.values["next_offset"] is NSNull { lines.append("Δεν υπάρχει ενεργή δραστηριότητα σήμερα.") }
+                let partial = !(page.values["next_offset"] is NSNull)
+                if partial { lines.append("Στοιχεία πρώτης σελίδας") }
+                if !active.isEmpty {
+                    lines.append("Σήμερα · \(active.count) "+(active.count == 1 ? "δραστηριότητα" : "δραστηριότητες"))
+                } else if !partial { lines.append("Δεν υπάρχει ενεργή δραστηριότητα σήμερα.") }
                 if today.count > active.count { lines.append("Ακυρώσεις σήμερα · \(today.count-active.count)") }
-                if !pending.isEmpty { lines.append("Χωρίς απάντηση αυτόν τον μήνα · \(pending.count)") }
-                if !(page.values["next_offset"] is NSNull) { lines.append("Στοιχεία πρώτης σελίδας · Υπάρχει συνέχεια") }
+                let upcoming = ClubDay.upcoming(visible)
+                var calendar = Calendar(identifier:.gregorian)
+                calendar.timeZone = TimeZone(identifier:"Asia/Nicosia")!
+                let midnight = calendar.dateInterval(of:.day,for:Date())!.end
+                homeAgenda = HomeAgenda(day:day,selected:page["selected_player_id"],pending:pending.count,
+                                        next:upcoming?.item,expires:min(midnight,upcoming?.start ?? midnight))
                 dailySummary = lines.joined(separator:"\n")
             } catch {
                 if current() && !Task.isCancelled { dailySummary = "Άνοιξε το πρόγραμμα για νέο έλεγχο." }
@@ -799,6 +817,46 @@ final class MemberSession: ObservableObject {
             fullNotice = (item.id,text)
         }
     }
+    /// The view cancels this one-shot refresh as soon as the card leaves the screen.
+    func expireAgenda(_ expires: Date) async {
+        let delay = max(0,expires.timeIntervalSinceNow)
+        do { try await Task.sleep(nanoseconds:UInt64(delay*1_000_000_000)+1_000_000) }
+        catch { return }
+        guard !Task.isCancelled, screen == .home, !revisit, homeAgenda?.expires == expires else { return }
+        if !busy { glance() } else { homeAgenda = nil; dailySummary = "" }
+    }
+
+    /// Re-read the current page. Never open the row or send a reply from a Home snapshot.
+    func openAgenda(_ link: AgendaLink) {
+        guard screen == .home, canNavigate, agendaReady, let card = homeAgenda,
+              navigation.menu.contains(link == .today ? .today : .calendar) else { return }
+        guard card.day == ClubDay.today() else { glance(); return }
+        if link == .pending && (card.pending == 0 || card.selected.isEmpty || !["parent","player"].contains(role)) { return }
+        if link == .next && card.next == nil { return }
+        let month = String(card.day.prefix(7)), revision = summarySequence
+        guard let path = ClubAgenda.path(role,month:month,child:card.selected,offset:0) else { return }
+        clubRequest(path) { [self] page in
+            guard summarySequence == revision, card.day == ClubDay.today() else { glance(); return }
+            guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,
+                                     month:month,child:card.selected),
+                  page["selected_player_id"] == card.selected else { throw ApiError.changed }
+            pageOffset = 0
+            show(.calendar,page)
+            dayOnly = link == .today
+            pendingOnly = link == .pending
+            if link == .next, let wanted = card.next {
+                let rows = visibleRows("items")
+                func sameEvent(_ item: Record) -> Bool {
+                    ["id","kind","organization_id"].allSatisfy { !wanted[$0].isEmpty && wanted[$0] == item[$0] }
+                }
+                if let next = ClubDay.upcoming(rows), sameEvent(next.item),
+                   rows.filter(sameEvent).count == 1 {
+                    eventAnchor = rows.firstIndex(where:sameEvent)
+                } else { warning = "Το πρόγραμμα άλλαξε. Δες τις ενημερωμένες δραστηριότητες." }
+            }
+        }
+    }
+
     func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0,
                   keepFilter: Bool = false, today: Bool = false) {
         guard agendaReady, let path = ClubAgenda.path(role,month: month,child: child,offset: offset)
@@ -815,18 +873,26 @@ final class MemberSession: ObservableObject {
             dayOnly = day
         }
     }
+    func chooseCalendarChild(_ id: String,revision: Int) {
+        guard role == "parent", screen == .calendar, canNavigate, revision == agendaRevision,
+              !id.isEmpty, id != result["selected_player_id"],
+              result.rows("players").contains(where:{ $0["id"] == id }) else { return }
+        calendar(result["month"],id,keepFilter:true)
+    }
     func changeMonth(_ delta: Int) {
         guard let month = ClubAgenda.month(result["month"],shift: delta) else { return }
         calendar(month,result["selected_player_id"],keepFilter:delta == 0)
     }
     func toggleDay() {
         guard screen == .calendar, !busy, result["month"] == ClubAgenda.current() else { return }
+        eventAnchor = nil
         dayOnly.toggle()
         pendingOnly = false
         agendaRevision += 1
     }
     func togglePending() {
         guard screen == .calendar, !busy, ["player","parent"].contains(role) else { return }
+        eventAnchor = nil
         pendingOnly.toggle()
         dayOnly = false
         agendaRevision += 1
@@ -886,7 +952,7 @@ final class MemberSession: ObservableObject {
         switch screen {
         case .home: return role == "player"
         case .subscription: return external && result["status"] == "active"
-        case .reading: return role == "player" || external
+        case .reading: return role == "player" || (external && subscriptionActive)
         default: return false
         }
     }
@@ -914,6 +980,14 @@ final class MemberSession: ObservableObject {
             guard try ReadingGuide(data.values).contains(step) else { throw ApiError.changed }
             film.open(local)
         }
+    }
+
+    /// The shortcut traverses the same two validated transitions as opening the track first.
+    func startRecommended(_ track: ReadingGuide.Track) {
+        guard readingAllowed, case .reading(.list(let guide)) = screen, guide.tracks.contains(track),
+              let first = track.recommendation else { return }
+        readingStep(.track(track))
+        readingStep(.tutor(first))
     }
 
     func readingStep(_ next: ReadingPage) {
