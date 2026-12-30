@@ -173,7 +173,7 @@ struct MemberTools: View {
     }
 }
 
-private let feedAccent = Color(red: 112 / 255, green: 1, blue: 40 / 255) // Stadium lime
+let feedAccent = Color(red: 112 / 255, green: 1, blue: 40 / 255) // Stadium lime
 
 struct FeedHeader: View {
     let signedIn: Bool
@@ -281,8 +281,12 @@ struct FeedChannels: View {
         HStack(spacing: 4) {
             ForEach(Channel.tabs, id: \.self) { tab in
                 let current = channel == tab
+                let locked = !signedIn && tab != .club
                 Button { open(tab) } label: {
-                    Text(tab.rawValue)
+                    HStack(spacing: 5) {
+                        if locked { Image(systemName: "lock").accessibilityHidden(true) }
+                        Text(tab.rawValue)
+                    }
                         .font(.subheadline.weight(current ? .bold : .medium))
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 8)
@@ -291,6 +295,7 @@ struct FeedChannels: View {
                         .contentShape(Rectangle())
                 }
                 .foregroundStyle(current ? feedAccent : Color.white)
+                .accessibilityHint(locked ? "Χρειάζεται σύνδεση" : "")
                 .accessibilityAddTraits(current ? .isSelected : [])
                 .id(tab)
             }

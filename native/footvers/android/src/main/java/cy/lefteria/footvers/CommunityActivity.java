@@ -3,6 +3,12 @@ package cy.lefteria.footvers;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -23,6 +29,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.MediaController;
 import android.widget.ScrollView;
+import android.widget.RadioGroup;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.VideoView;
@@ -38,6 +45,8 @@ import java.util.concurrent.Executors;
 /** Internal member screens. The launcher passes public selectors only. Restore the fan session locally. */
 public final class CommunityActivity extends Activity {
     static final int INK = 0xff080808, SURFACE = 0xff121212, WHITE = 0xffffffff, GOLD = 0xfff6bb38;
+    static final int LIME = 0xff70ff28;
+    private static final int TILE = 0xff1a1b1b, OUTLINE = 0xff353737;
     final ExecutorService queue = Executors.newSingleThreadExecutor();
     final Handler timer = new Handler(Looper.getMainLooper());
     String token;
@@ -149,17 +158,23 @@ public final class CommunityActivity extends Activity {
         }
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        title = label("FootVers", 22, GOLD);
+        bar.setPadding(dp(16), dp(6), dp(12), dp(4));
+        title = label("FootVers", 22, WHITE);
+        title.setAccessibilityHeading(true);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         close = action("Κλείσιμο", () -> navigateBack(generation));
+        close.setMaxWidth(getResources().getDisplayMetrics().widthPixels / 2);
         bar.addView(close);
         root.addView(bar);
         notice = label("", 15, GOLD);
+        notice.setPadding(dp(16), dp(8), dp(16), dp(8));
+        notice.setVisibility(View.GONE);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         root.addView(notice);
         scroll = new ScrollView(this);
         fields = column();
+        fields.setPadding(dp(16), dp(6), dp(16), dp(24));
         fields.setSaveFromParentEnabled(false);
         fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         if (Build.VERSION.SDK_INT >= 30)
@@ -184,24 +199,127 @@ public final class CommunityActivity extends Activity {
         text.setPadding(0, dp(8), 0, dp(8));
         return text;
     }
+    private GradientDrawable surface(int fill, int edge) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(14));
+        shape.setColor(fill);
+        shape.setStroke(dp(1), edge);
+        return shape;
+    }
+
+    private void style(Button button, boolean primary) {
+        Drawable fill = surface(primary ? LIME : TILE, primary ? LIME : OUTLINE);
+        Drawable ripple = new RippleDrawable(ColorStateList.valueOf(primary ? 0x30000000 : 0x30ffffff), fill, null);
+        button.setStateListAnimator(null);
+        button.setBackgroundTintList(null);
+        button.setBackground(new InsetDrawable(ripple, 0, dp(4), 0, dp(4)));
+        button.setMinHeight(dp(56));
+        button.setMinWidth(dp(48));
+        button.setMinimumWidth(dp(48));
+        button.setPadding(dp(12), dp(14), dp(12), dp(14));
+        button.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
+                new int[]{primary ? 0x90000000 : 0xffaaaaaa, primary ? INK : WHITE}));
+        button.setTextSize(15);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+    }
+
     Button action(String title, Runnable pressed) {
         Button button = new Button(this);
         button.setText(title);
         button.setAllCaps(false);
-        button.setMinHeight(dp(48));
-        button.setTextColor(GOLD);
+        style(button, false);
         button.setOnClickListener(v -> { if (!busy) pressed.run(); });
         return button;
     }
+    Button primary(LinearLayout parent, String label, int icon, Runnable pressed) {
+        Button button = action(label, pressed);
+        style(button, true);
+        if (icon != 0) decorate(button, icon, INK);
+        parent.addView(button, -1, -2);
+        return button;
+    }
+
+    private void decorate(Button button, int id, int tint) {
+        Drawable icon = getDrawable(id).mutate();
+        icon.setTint(tint);
+        icon.setBounds(0, 0, dp(22), dp(22));
+        button.setCompoundDrawablePadding(dp(9));
+        button.setCompoundDrawablesRelative(icon, null, null, null);
+    }
+
+    Button task(String title, int icon, Runnable action) {
+        Button button = action(title, action);
+        button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        decorate(button, icon, LIME);
+        return button;
+    }
+
+    // Size each pair from its actual labels, including OS text scaling and split screens.
+    void pair(LinearLayout parent, Button left, Button right) {
+        Button[] actions = {left, right};
+        LinearLayout row = new LinearLayout(this) {
+            private Boolean two;
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int width = MeasureSpec.getSize(widthSpec), inset = dp(8);
+                boolean wide = width >= dp(280);
+                for (Button button : actions) {
+                    for (String word : button.getText().toString().split(" "))
+                        if (button.getPaint().measureText(word) + dp(28) > (width - inset) / 2) wide = false;
+                }
+                if (two == null || two != wide) {
+                    two = wide;
+                    setOrientation(wide ? HORIZONTAL : VERTICAL);
+                    for (Button button : actions) {
+                        LayoutParams params = (LayoutParams) button.getLayoutParams();
+                        params.width = wide ? 0 : -1;
+                        params.height = wide ? -1 : -2;
+                        params.weight = wide ? 1 : 0;
+                        params.setMarginStart(wide && button == right ? inset : 0);
+                        params.resolveLayoutDirection(getLayoutDirection());
+                        Drawable[] icons = button.getCompoundDrawablesRelative();
+                        Drawable icon = icons[0] != null ? icons[0] : icons[1];
+                        button.setCompoundDrawablesRelative(wide ? null : icon, wide ? icon : null, null, null);
+                        button.setGravity(wide ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
+                    }
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        row.addView(left, -1, -2);
+        row.addView(right, -1, -2);
+        parent.addView(row, -1, -2);
+    }
+
+    void section(String text) {
+        TextView heading = label(text, 17, WHITE);
+        heading.setPadding(0, dp(16), 0, dp(6));
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setAccessibilityHeading(true);
+        fields.addView(heading);
+    }
+
     void button(String text, Runnable action) { fields.addView(action(text, action)); }
     void paragraph(String text) { fields.addView(label(text, 16, WHITE)); }
     EditText input(String description, String value, int max) {
-        fields.addView(label(description, 14, GOLD));
+        TextView caption = label(description, 15, WHITE);
+        fields.addView(caption);
         EditText field = new EditText(this);
+        field.setId(View.generateViewId());
+        caption.setLabelFor(field.getId());
+        StateListDrawable background = new StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_focused}, surface(TILE, LIME));
+        background.addState(new int[]{}, surface(TILE, OUTLINE));
+        field.setBackground(background);
+        field.setMinimumHeight(dp(52));
+        field.setPadding(dp(14), dp(12), dp(14), dp(12));
+        field.setTextColor(WHITE);
+        field.setHintTextColor(0xffbebebe);
+        field.setTextSize(16);
         field.setHint(description);
         field.setSaveEnabled(false);
         field.setFilters(new InputFilter[] { new InputFilter.LengthFilter(max) });
         field.setSingleLine(max <= 100);
+        if (max > 100) field.setGravity(Gravity.TOP | Gravity.START);
         field.setText(value);
         fields.addView(field);
         return field;
@@ -209,13 +327,16 @@ public final class CommunityActivity extends Activity {
     CheckBox option(String title, boolean checked) {
         CheckBox choice = new CheckBox(this);
         choice.setText(title);
+        choice.setTextColor(WHITE);
+        choice.setButtonTintList(ColorStateList.valueOf(LIME));
+        choice.setSaveEnabled(false);
         choice.setChecked(checked);
         choice.setMinHeight(dp(48));
         fields.addView(choice);
         return choice;
     }
     Spinner choice(String title, String[] choices) {
-        TextView caption = label(title, 14, GOLD);
+        TextView caption = label(title, 15, WHITE);
         fields.addView(caption);
         return choice(caption, choices);
     }
@@ -224,7 +345,8 @@ public final class CommunityActivity extends Activity {
         selector.setId(View.generateViewId());
         caption.setLabelFor(selector.getId());
         selector.setSaveEnabled(false);
-        selector.setMinimumHeight(dp(48));
+        selector.setMinimumHeight(dp(52));
+        selector.setBackgroundTintList(ColorStateList.valueOf(LIME));
         ArrayAdapter<String> list = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, choices);
         list.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         selector.setAdapter(list);
@@ -332,6 +454,10 @@ public final class CommunityActivity extends Activity {
     private void lockFields(boolean lock) {
         for (int i = 0; i < fields.getChildCount(); i++) {
             View field = fields.getChildAt(i);
+            if (field instanceof RadioGroup group) {
+                for (int j = 0; j < group.getChildCount(); j++) group.getChildAt(j).setEnabled(!lock);
+                continue;
+            }
             if (!(field instanceof EditText || field instanceof CheckBox || field instanceof Spinner)) continue;
             if (lock && field.isEnabled()) { field.setEnabled(false); field.setTag(Boolean.TRUE); }
             else if (!lock && Boolean.TRUE.equals(field.getTag())) { field.setEnabled(true); field.setTag(null); }
@@ -522,11 +648,15 @@ public final class CommunityActivity extends Activity {
     void profile() { new ProfilePages(this).owner(); }
 
     void profileLinks() {
-        button("Επεξεργασία στοιχείων", this::editProfile);
-        button("Ορατότητα και επικοινωνία", this::privacy);
+        section("Ο λογαριασμός μου");
+        pair(fields, task("Στοιχεία προφίλ", R.drawable.feed_compose, this::editProfile),
+                task("Απόρρητο", android.R.drawable.ic_lock_lock, this::privacy));
+        pair(fields, task("Συνδέσεις", R.drawable.feed_profile, () -> inbox.directory(this::profile)),
+                task("Ομάδες και επιχειρήσεις", R.drawable.feed_world,
+                        () -> new ProfilePages(this).directory(this::profile)));
+        section("Ρυθμίσεις");
+        SubscriptionOrders.ownerLink(this);
         button(AdPreferences.TITLE, () -> new AdPreferences(this).open());
-        button("Φίλαθλοι και συνδέσεις", () -> inbox.directory(this::profile));
-        button("Ομάδες και επιχειρήσεις", () -> new ProfilePages(this).directory(this::profile));
     }
 
     private void editProfile() {

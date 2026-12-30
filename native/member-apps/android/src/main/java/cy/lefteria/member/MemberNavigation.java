@@ -21,6 +21,36 @@ final class MemberNavigation {
         boolean academy() { return "lefteria_fc_academy".equals(organization); }
     }
 
+    record PlayerOption(Child child,String label) {}
+    record Roster(List<PlayerOption> choices,PlayerOption selected) {
+        /** Validate the entire list before making even one sibling selectable. */
+        static Roster read(String role,List<PlayerOption> players,String selected,String organization,Child requested) {
+            if (!ClubAgenda.member(role) || ("player".equals(role) && (players.size()>1 || requested!=null)))
+                throw new SecurityException();
+            java.util.Set<String> ids=new java.util.HashSet<>();
+            java.util.Map<String,Integer> totals=new java.util.HashMap<>();
+            for (PlayerOption player:players) {
+                if (!ids.add(player.child.id) || player.label==null || player.label.trim().isEmpty() ||
+                        player.label.codePointCount(0,player.label.length())>200 ||
+                        player.label.chars().anyMatch(Character::isISOControl)) throw new SecurityException();
+                totals.merge(player.label,1,Integer::sum);
+            }
+            List<PlayerOption> options=new ArrayList<>();
+            java.util.Map<String,Integer> sequence=new java.util.HashMap<>();
+            PlayerOption active=null;
+            for (PlayerOption player:players) {
+                String name=player.label;
+                if (totals.get(name)>1) name+=" ("+sequence.merge(name,1,Integer::sum)+")";
+                PlayerOption item=new PlayerOption(player.child,name);
+                options.add(item);
+                if (item.child.matches(selected,organization)) active=item;
+            }
+            if (active==null && (!players.isEmpty() || selected!=null || requested!=null) ||
+                    active!=null && requested!=null && !requested.equals(active.child)) throw new SecurityException();
+            return new Roster(Collections.unmodifiableList(options),active);
+        }
+    }
+
     enum PracticeTarget {
         POSITIONS, TRACK, NEXT,
         GOALKEEPER("goalkeeper"), DEFENDER("defender"), MIDFIELDER("midfielder"), FORWARD("forward");

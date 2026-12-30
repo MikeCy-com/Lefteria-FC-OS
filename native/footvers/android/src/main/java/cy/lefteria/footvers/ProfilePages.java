@@ -31,6 +31,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 
 import static cy.lefteria.footvers.CommunityActivity.GOLD;
+import static cy.lefteria.footvers.CommunityActivity.LIME;
 import static cy.lefteria.footvers.CommunityActivity.INK;
 import static cy.lefteria.footvers.CommunityActivity.SURFACE;
 import static cy.lefteria.footvers.CommunityActivity.WHITE;
@@ -88,7 +89,6 @@ final class ProfilePages {
     }
 
     private void ownerLinks() {
-        SubscriptionOrders.ownerLink(page);
         page.profileLinks();
     }
 
@@ -116,11 +116,7 @@ final class ProfilePages {
     }
 
     Button primary(LinearLayout parent, String label, Runnable action) {
-        Button button = page.action(label, action);
-        button.setTextColor(INK);
-        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GOLD));
-        parent.addView(button);
-        return button;
+        return page.primary(parent, label, 0, action);
     }
 
     private static int option(String[] keys, Object key) throws IOException {
@@ -197,11 +193,10 @@ final class ProfilePages {
             if (!own && !data.dedicated) {
                 page.paragraph("Δεν υπάρχει διαθέσιμη κάρτα για αυτό το μέλος.");
             } else if (!data.dedicated) {
-                LinearLayout basic = panel(GOLD);
-                heading(basic, "Βασικό προφίλ · Δωρεάν", WHITE);
-                basic.addView(page.label("Το ενισχυμένο προφίλ προσθέτει προσωπική ποδοσφαιρική κάρτα. " +
-                        "Διατίθεται με συνδρομή ή δωρεάν για ενεργούς παίκτες που πληρούν τις προϋποθέσεις.", 16, WHITE));
-                basic.addView(page.label("Δες τα πλάνα και τις ειδοποιήσεις σου παρακάτω.", 14, GOLD));
+                LinearLayout basic = panel(LIME);
+                basic.addView(page.label("FootVers  ·  Δωρεάν", 14, LIME));
+                heading(basic, "Βασικό προφίλ", WHITE);
+                basic.addView(page.label("Η κάρτα παίκτη διατίθεται με συνδρομή ή δωρεάν για δικαιούχους ενεργούς παίκτες.", 15, WHITE));
                 if (data.revision > 0) {
                     page.paragraph("Η προηγούμενη κάρτα σου έχει κρυφτεί. Μπορείς να ακυρώσεις την παλιά επιλογή εμφάνισης για τυχόν επανενεργοποίηση.");
                     page.button("Να παραμείνει ιδιωτική η κάρτα μου", () -> withdraw(data));
@@ -209,14 +204,15 @@ final class ProfilePages {
             } else {
                 preview(data, handle);
                 if (editing) edit(data);
-                else if (own) primary(page.fields, "Επεξεργασία κάρτας", () -> card(null, null, null, true, null));
+                else if (own) page.primary(page.fields, "Επεξεργασία κάρτας", R.drawable.feed_compose,
+                        () -> card(null, null, null, true, null));
                 if (change != null) page.message("Η κάρτα αποθηκεύτηκε.");
             }
             if (!editing) {
                 if (own) ownerLinks();
                 else primary(page.fields, "Προφίλ και αναρτήσεις", () ->
                         new MemberProfile(page, member, null, 0, reload).open());
-                page.button("Ανανέωση", reload);
+                page.fields.addView(page.task("Ανανέωση", R.drawable.feed_refresh, reload));
             }
             monitor(data, member, reload);
         });

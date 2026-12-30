@@ -132,6 +132,7 @@ struct PostMedia: View {
 
 struct Creator: View {
     let token: String
+    @Environment(\.dynamicTypeSize) private var typeSize
     @StateObject private var job = RequestState()
     @State private var settings: FeatureSettings?
     @State private var canImage = false
@@ -231,6 +232,13 @@ struct Creator: View {
         }
     }
 
+    private var formatPicker: some View {
+        Picker("Μορφή", selection: $story) {
+            Text("Ανάρτηση").tag(false)
+            Text("Ιστορία").tag(true)
+        }
+    }
+
     private func state(_ item: Post) -> String {
         if let video = item.video, video.state != "ready" {
             return video.state == "rejected" ? "Το βίντεο απορρίφθηκε" : "Το βίντεο ετοιμάζεται"
@@ -245,10 +253,21 @@ struct Creator: View {
             Status(job: job)
             if let settings, allowed {
                 Section(story ? "Ιστορία · 24 ώρες από την έγκριση" : "Ανάρτηση") {
-                    if settings.stories && post == nil { Toggle("Ιστορία", isOn: $story) }
-                    TextField("Μοιράσου μια στιγμή", text: $caption, axis: .vertical)
-                        .lineLimit(3...8).disabled(!editing)
-                    Text("\(caption.utf16.count) / 2000").font(.caption)
+                    if settings.stories && post == nil {
+                        if typeSize.isAccessibilitySize {
+                            formatPicker.pickerStyle(.menu)
+                        } else {
+                            formatPicker.pickerStyle(.segmented)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Μοιράσου μια στιγμή").font(.headline)
+                        TextField("Γράψε κάτι για την ομάδα σου…", text: $caption, axis: .vertical)
+                            .lineLimit(5...10).textFieldStyle(.roundedBorder).disabled(!editing)
+                        Text("\(caption.utf16.count) / 2000").font(.caption.monospacedDigit())
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .foregroundStyle(caption.utf16.count > 2000 ? Color.red : Color.secondary)
+                    }
                     if let post {
                         PostMedia(post: post, token: token)
                         Text(state(post)).foregroundStyle(gold)
@@ -271,13 +290,19 @@ struct Creator: View {
                         } else {
                             PhotosPicker(selection: $selected, matching: canVideo ? .any(of: [.images, .videos]) : .images) {
                                 Label(canVideo ? "Φωτογραφία ή βίντεο" : "Φωτογραφία", systemImage: "photo")
-                            }
-                            Text(canVideo ? "Φωτογραφία έως 5 MiB ή βίντεο έως 50 MiB και 60 δευτερόλεπτα." : "Φωτογραφία έως 5 MiB.").font(.caption)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }.buttonStyle(.bordered).tint(feedAccent)
+                            Text(canVideo ? "Φωτογραφία έως 5 MiB · Βίντεο έως 50 MiB και 60 δευτ." : "Φωτογραφία έως 5 MiB")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     if editing {
-                        Button("Ιδιωτική αποθήκευση") { Task { await save() } }
-                            .disabled(!content || caption.utf16.count > 2000)
+                        Button { Task { await save() } } label: {
+                            Label("Ιδιωτική αποθήκευση", systemImage: "lock")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent).tint(feedAccent).foregroundStyle(.black)
+                        .disabled(!content || caption.utf16.count > 2000)
                     }
                 }
                 if editing && post != nil {

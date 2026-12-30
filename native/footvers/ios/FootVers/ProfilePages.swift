@@ -304,7 +304,7 @@ private struct FootballCardEditor: View {
             Label(original.visible ? "Ορατή στα μέλη που έχουν πρόσβαση στο προφίλ σου" : "Ιδιωτική κάρτα",
                   systemImage: original.visible ? "eye" : "lock")
                 .font(.subheadline).foregroundStyle(.secondary)
-            DisclosureGroup("Επεξεργασία κάρτας", isExpanded: $editing) {
+            DisclosureGroup(isExpanded: $editing) {
                 VStack(alignment: .leading, spacing: 8) {
                     selection("Θέση", \.position, FootballProfile.positions)
                     selection("Καλό πόδι", \.foot, FootballProfile.feet)
@@ -317,12 +317,14 @@ private struct FootballCardEditor: View {
                     Text("Μόνο τα μέλη που έχουν ήδη πρόσβαση στο προφίλ σου μπορούν να δουν την κάρτα. Ο τρόπος απόκτησής της παραμένει ιδιωτικός.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Αποθήκευση κάρτας") { save(draft) }
-                        .buttonStyle(.borderedProminent).foregroundStyle(.black)
+                        .buttonStyle(.borderedProminent).tint(feedAccent).foregroundStyle(.black)
                         .disabled(draft == original).frame(minHeight: 44)
                     Button("Ακύρωση") { editing = false; draft = original }
                         .buttonStyle(.borderless).frame(minHeight: 44)
                 }
-            }.frame(minHeight: 44)
+            } label: {
+                Label("Επεξεργασία κάρτας", systemImage: "square.and.pencil").frame(minHeight: 44)
+            }.tint(feedAccent)
         }
     }
 }
@@ -359,7 +361,7 @@ struct FootballProfileCard: View {
                 } else {
                     FootballCardFace(name: name, handle: handle, page: nil)
                     Text("Βασικό προφίλ · Δωρεάν").font(.headline)
-                    Text("Το ενισχυμένο προφίλ προσθέτει κάρτα με θέση, αριθμό φανέλας και χρώμα. Διατίθεται με πληρωμή ή δωρεάν για ενεργούς παίκτες. Δες τα πλάνα και τις ειδοποιήσεις σου παρακάτω.")
+                    Text("Η κάρτα παίκτη διατίθεται με συνδρομή ή δωρεάν για δικαιούχους ενεργούς παίκτες.")
                         .font(.callout).foregroundStyle(.secondary)
                     if value.revision > 0 {
                         Text("Η προηγούμενη κάρτα σου δεν εμφανίζεται. Μπορείς να την κρατήσεις ιδιωτική και σε μελλοντική αναβάθμιση.")

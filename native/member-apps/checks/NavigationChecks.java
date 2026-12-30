@@ -13,6 +13,32 @@ public final class NavigationChecks {
         try { action.run(); } catch (IllegalArgumentException expected) { return; }
         throw new AssertionError("Invalid choice accepted");
     }
+    private static void invalidFamily(Runnable op) {
+        try { op.run(); } catch (SecurityException expected) { return; }
+        throw new AssertionError("Unexpected player selection");
+    }
+    private static void roster() {
+        var a=new MemberNavigation.Child("a",ClubAgenda.ACADEMY);
+        var b=new MemberNavigation.Child("b",ClubAgenda.TEAM);
+        var first=new MemberNavigation.PlayerOption(a,"Άρης");
+        var second=new MemberNavigation.PlayerOption(b,"Άρης");
+        var both=Arrays.asList(first,second);
+        var family=MemberNavigation.Roster.read("parent",both,"b",ClubAgenda.TEAM,null);
+        check(family.selected().child().equals(b) && family.choices().size()==2);
+        check(!family.choices().get(0).label().equals(family.selected().label()));
+        var one=java.util.Collections.singletonList(first);
+        check(MemberNavigation.Roster.read("parent",one,"a",ClubAgenda.ACADEMY,a).selected().child().academy());
+        check(MemberNavigation.Roster.read("player",one,"a",ClubAgenda.ACADEMY,null).selected().equals(first));
+        check(MemberNavigation.Roster.read("parent",java.util.Collections.emptyList(),null,null,null).selected()==null);
+        invalidFamily(()->MemberNavigation.Roster.read("parent",both,"a",ClubAgenda.TEAM,null));
+        invalidFamily(()->MemberNavigation.Roster.read("parent",both,"a",ClubAgenda.ACADEMY,b));
+        invalidFamily(()->MemberNavigation.Roster.read("parent",one,"b",ClubAgenda.TEAM,b));
+        invalidFamily(()->MemberNavigation.Roster.read("parent",java.util.Collections.emptyList(),null,null,a));
+        invalidFamily(()->MemberNavigation.Roster.read("parent",Arrays.asList(first,first),"a",ClubAgenda.ACADEMY,null));
+        invalidFamily(()->MemberNavigation.Roster.read("player",both,"a",ClubAgenda.ACADEMY,null));
+        invalidFamily(()->MemberNavigation.Roster.read("player",one,"a",ClubAgenda.ACADEMY,a));
+        invalidFamily(()->MemberNavigation.Roster.read("coach",one,"a",ClubAgenda.ACADEMY,null));
+    }
     private static void dock() {
         check(MemberNavigation.identity(155,132,84,84)==MemberNavigation.Identity.FULL);
         check(MemberNavigation.identity(110,132,84,84)==MemberNavigation.Identity.ROLE);
@@ -76,6 +102,7 @@ public final class NavigationChecks {
     }
     public static void main(String[] args) {
         inventory();
+        roster();
         dock();
         String academy="lefteria_fc_academy", team="lefteria_fc";
         var child=new MemberNavigation.Child("selected",academy);

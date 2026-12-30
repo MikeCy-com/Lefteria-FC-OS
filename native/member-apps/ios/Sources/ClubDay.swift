@@ -172,6 +172,65 @@ enum ClubDay {
         if !found { lines.append("Δεν υπάρχουν ακόμη εγκεκριμένα ατομικά στοιχεία.") }
         return lines
     }
+    struct Goal: Identifiable {
+        let id: UUID
+        let title: String
+        let progress: Int
+        let targetDate: String?
+    }
+
+    /// Created from an accepted calendar projection only. A player's route is always self-only.
+    struct GoalTarget: Equatable {
+        let role, actor, player, name, path: String
+
+        init?(_ calendar: Record,role: String,actor: String) {
+            let academy = "lefteria_fc_academy"
+            guard ["parent","player"].contains(role), !actor.isEmpty,
+                  calendar.values["identity_id"] as? String == actor, calendar["role"] == role,
+                  calendar["organization_id"] == academy,
+                  let id = calendar.values["selected_player_id"] as? String, (1...128).contains(id.utf16.count),
+                  id == id.trimmingCharacters(in:.whitespacesAndNewlines),
+                  id.rangeOfCharacter(from:.controlCharacters) == nil,
+                  id != ".", !id.contains(".."), !id.contains("/"), !id.contains("\\"),
+                  let segment = id.addingPercentEncoding(withAllowedCharacters:.alphanumerics),
+                  let profiles = calendar.values["players"] as? [Payload], role == "parent" || profiles.count == 1
+            else { return nil }
+            let matches = profiles.filter { $0["id"] as? String == id }
+            guard matches.count == 1, matches[0]["organization_id"] as? String == academy,
+                  let name = (matches[0]["name"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines),
+                  !name.isEmpty, name.rangeOfCharacter(from:.controlCharacters) == nil else { return nil }
+            self.role = role
+            self.actor = actor
+            self.player = id
+            self.name = name
+            path = role == "player" ? "/api/mobile/player/athletic-goals" :
+                "/api/mobile/family/children/"+segment+"/athletic-goals"
+        }
+
+        func goals(_ page: Record) -> [Goal]? {
+            guard Set(page.values.keys) == ["goals","identity_id","organization_id","player_id"],
+                  page.values["identity_id"] as? String == actor, page.values["player_id"] as? String == player,
+                  page["organization_id"] == "lefteria_fc_academy",
+                  let rows = page.values["goals"] as? [Payload], rows.count <= 100 else { return nil }
+            var seen = Set<UUID>(), results = [Goal]()
+            for row in rows {
+                guard Set(row.keys) == ["id","progress","status","target_date","title"],
+                      let raw = row["id"] as? String, let id = UUID(uuidString:raw),
+                      id.uuidString == raw.uppercased(), raw != "00000000-0000-0000-0000-000000000000",
+                      seen.insert(id).inserted, let title = row["title"] as? String,
+                      (1...200).contains(title.utf16.count), title == title.trimmingCharacters(in:.whitespacesAndNewlines),
+                      title.rangeOfCharacter(from:.controlCharacters) == nil,
+                      let progress = ClubDay.count(row["progress"]), progress <= 100, progress % 10 == 0,
+                      row["status"] as? String == (progress == 100 ? "completed" : "active")
+                else { return nil }
+                let date = row["target_date"] as? String
+                guard row["target_date"] is NSNull || date.map(ClubDay.date) == true else { return nil }
+                results.append(Goal(id:id,title:title,progress:progress,targetDate:date))
+            }
+            return results
+        }
+    }
+
     struct Report {
         let month: String
         let sessions,present,absent: Int

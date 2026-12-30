@@ -164,6 +164,8 @@ private struct MyProfile: View {
     @State private var confirmWithdrawal = false
     @State private var cover: PhotosPickerItem?
     @State private var confirmDeletion = false
+    @State private var editingDetails = false
+    @State private var showingPrivacy = false
 
     private var valid: Bool {
         handle.lowercased().range(of: #"^[a-z0-9][a-z0-9_.-]{1,28}[a-z0-9]$"#, options: .regularExpression) != nil
@@ -243,63 +245,96 @@ private struct MyProfile: View {
                             .id("\(profile.revision)/\(visibility?.revision ?? -1)")
                     }
                 }
-                Section("Το προφίλ μου") {
-                    if profile.has_cover {
-                        Cover(path: API.profile + "/cover", token: token).id(profile.revision)
-                        Button("Αφαίρεση εξωφύλλου", role: .destructive) { confirmDeletion = true }
-                            .confirmationDialog("Να αφαιρεθεί το εξώφυλλο;", isPresented: $confirmDeletion) {
-                                Button("Αφαίρεση", role: .destructive) { Task { await changeCover(nil) } }
-                            }
-                    }
-                    if profile.can_use_cover {
-                        PhotosPicker("Επιλογή εξωφύλλου έως 5 MiB", selection: $cover, matching: .images)
-                        if let cover {
-                            Button("Αποθήκευση νέου εξωφύλλου") { Task { await changeCover(cover) } }
-                            Button("Ακύρωση επιλογής") { self.cover = nil }
+                Section("Ο λογαριασμός μου") {
+                    DisclosureGroup(isExpanded: $editingDetails) {
+                        if profile.has_cover {
+                            Cover(path: API.profile + "/cover", token: token).id(profile.revision)
+                            Button("Αφαίρεση εξωφύλλου", role: .destructive) { confirmDeletion = true }
+                                .confirmationDialog("Να αφαιρεθεί το εξώφυλλο;", isPresented: $confirmDeletion) {
+                                    Button("Αφαίρεση", role: .destructive) { Task { await changeCover(nil) } }
+                                }
                         }
+                        if profile.can_use_cover {
+                            PhotosPicker("Επιλογή εξωφύλλου έως 5 MiB", selection: $cover, matching: .images)
+                            if let cover {
+                                Button("Αποθήκευση νέου εξωφύλλου") { Task { await changeCover(cover) } }
+                                Button("Ακύρωση επιλογής") { self.cover = nil }
+                            }
+                        }
+                        TextField("Όνομα προβολής", text: $display)
+                        TextField("Όνομα χρήστη", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Text("3–30 λατινικοί χαρακτήρες, αριθμοί, τελείες και κάτω παύλες.").font(.caption)
+                        TextField("Πόλη", text: $city)
+                        TextField("Λίγα λόγια για εσένα", text: $about, axis: .vertical).lineLimit(2...5)
+                        Button { Task { await save() } } label: {
+                            Label("Αποθήκευση", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent).tint(feedAccent).foregroundStyle(.black)
+                        .disabled(!valid)
+                        Text("Οι αλλαγές μπορεί να χρειαστούν νέο έλεγχο.").font(.caption)
+                    } label: {
+                        Label("Στοιχεία προφίλ", systemImage: "square.and.pencil").frame(minHeight: 44)
                     }
-                    TextField("Όνομα προβολής", text: $display)
-                    TextField("Όνομα χρήστη", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Text("3–30 λατινικοί χαρακτήρες, αριθμοί, τελείες και κάτω παύλες.").font(.caption)
-                    TextField("Πόλη", text: $city)
-                    TextField("Λίγα λόγια για εσένα", text: $about, axis: .vertical).lineLimit(2...5)
-                    Button("Αποθήκευση") { Task { await save() } }.disabled(!valid)
-                    Text("Οι αλλαγές μπορεί να χρειαστούν νέο έλεγχο.").font(.caption)
+                    .textFieldStyle(.roundedBorder)
+                    .tint(feedAccent)
                 }
             }
             if let settings = visibility {
-                Section("Ορατότητα · \(settings.label)") {
-                    Toggle("Εμφάνιση στην αναζήτηση", isOn: $searchable)
-                    Toggle("Αιτήματα ακολούθησης", isOn: $requests)
-                    Toggle("Μηνύματα από φίλους", isOn: $messages)
-                    if settings.listed {
-                        Button("Ενημέρωση ρυθμίσεων") { Task { await change("preferences") } }
+                Section {
+                    DisclosureGroup(isExpanded: $showingPrivacy) {
+                        Toggle("Εμφάνιση στην αναζήτηση", isOn: $searchable)
+                        Toggle("Αιτήματα ακολούθησης", isOn: $requests)
+                        Toggle("Μηνύματα από φίλους", isOn: $messages)
+                        if settings.listed {
+                            Button("Ενημέρωση ρυθμίσεων") { Task { await change("preferences") } }
+                        }
+                        if settings.can_request && !settings.listed && settings.state != "requested" {
+                            Button("Αίτημα έγκρισης προφίλ") { Task { await change("submit") } }
+                        }
+                        if settings.listed || settings.state == "requested" {
+                            Button("Απόσυρση προφίλ", role: .destructive) { confirmWithdrawal = true }
+                        }
+                    } label: {
+                        Label("Απόρρητο · \(settings.label)", systemImage: "lock").frame(minHeight: 44)
                     }
-                    if settings.can_request && !settings.listed && settings.state != "requested" {
-                        Button("Αίτημα έγκρισης προφίλ") { Task { await change("submit") } }
-                    }
-                    if settings.listed || settings.state == "requested" {
-                        Button("Απόσυρση προφίλ", role: .destructive) { confirmWithdrawal = true }
-                    }
+                    .tint(feedAccent)
                 }
             }
             Section("Κοινότητα") {
-                NavigationLink("Ομάδες και επιχειρήσεις") { CommunityPages(token: token) }
+                NavigationLink {
+                    CommunityPages(token: token)
+                } label: {
+                    Label("Ομάδες και επιχειρήσεις", systemImage: "building.2")
+                }
                 NavigationLink {
                     AdPreferenceScreen(token: token)
                 } label: {
                     Label("Προτιμήσεις διαφημίσεων", systemImage: "slider.horizontal.3")
                 }
                 if visibility?.listed == true {
-                    NavigationLink("Βρες φιλάθλους") { Directory(token: token, scope: "discover") }
-                    NavigationLink("Αιτήματα ακολούθησης") { Directory(token: token, scope: "requests") }
-                    NavigationLink("Αιτήματα που έστειλα") { Directory(token: token, scope: "sent") }
-                    NavigationLink("Ακολουθώ") { Directory(token: token, scope: "following") }
-                    NavigationLink("Ακόλουθοι") { Directory(token: token, scope: "followers") }
+                    NavigationLink { Directory(token: token, scope: "discover") } label: {
+                        Label("Βρες φιλάθλους", systemImage: "person.badge.plus")
+                    }
+                    NavigationLink { Directory(token: token, scope: "requests") } label: {
+                        Label("Αιτήματα ακολούθησης", systemImage: "person.2")
+                    }
+                    NavigationLink { Directory(token: token, scope: "sent") } label: {
+                        Label("Αιτήματα που έστειλα", systemImage: "paperplane")
+                    }
+                    NavigationLink { Directory(token: token, scope: "following") } label: {
+                        Label("Ακολουθώ", systemImage: "checkmark.circle")
+                    }
+                    NavigationLink { Directory(token: token, scope: "followers") } label: {
+                        Label("Ακόλουθοι", systemImage: "person.3")
+                    }
                 }
-                NavigationLink("Αποκλεισμένοι χρήστες") { Directory(token: token, scope: "blocked") }
+                NavigationLink { Directory(token: token, scope: "blocked") } label: {
+                    Label("Αποκλεισμένοι χρήστες", systemImage: "person.crop.circle.badge.xmark")
+                }
             }
-            Button("Ανανέωση") { Task { await load() } }
+            Button { Task { await load() } } label: {
+                Label("Ανανέωση", systemImage: "arrow.clockwise").frame(minHeight: 44)
+            }
         }
         .disabled(job.working)
         .task { await load() }

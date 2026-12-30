@@ -152,18 +152,23 @@ private struct BusinessPostList: View {
                                        until: data.snapshot?.until))
             if page.owned {
                 Button(action: statistics) {
-                    Label("Στατιστικά σελίδας", systemImage: "chart.bar").frame(minHeight: 44)
-                }
+                    Label("Στατιστικά σελίδας", systemImage: "chart.bar")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.bordered).tint(feedAccent)
                 if page.eligible {
                     if account.features?.posts == true {
                         if available {
-                            Text("Διάλεξε δημοσιευμένη ανάρτησή σου με δημόσια ορατότητα. Η επιλογή συνδέει την τρέχουσα έκδοση με τη σελίδα.")
+                            Text("Διάλεξε εγκεκριμένη δημόσια ανάρτησή σου. Θα συνδεθεί η τρέχουσα έκδοση.")
                                 .font(.callout)
-                            Button("Δημιουργία ανάρτησης", action: compose).frame(minHeight: 44)
+                            Button(action: compose) {
+                                Label("Νέα ανάρτηση", systemImage: "square.and.pencil")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }.buttonStyle(.borderedProminent).tint(feedAccent).foregroundStyle(.black)
                         } else {
                             Button { browse(true, 0) } label: {
-                                Label("Προσθήκη δημόσιας ανάρτησης", systemImage: "plus.circle").frame(minHeight: 44)
-                            }
+                                Label("Προσθήκη δημόσιας ανάρτησης", systemImage: "plus.circle")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }.buttonStyle(.borderedProminent).tint(feedAccent).foregroundStyle(.black)
                         }
                     } else { Text("Η δημοσίευση αναρτήσεων δεν είναι διαθέσιμη.").font(.callout) }
                 } else { BusinessEligibilityNotice() }

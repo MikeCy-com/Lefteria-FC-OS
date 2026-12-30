@@ -155,6 +155,35 @@ final class ClubDay {
         return lines;
     }
 
+    record Goal(String title,int progress,LocalDate target) {}
+
+    /** A family response may only describe the exact academy member visible on the originating page. */
+    static List<Goal> goals(String actor,String player,Map<String,Object> page) {
+        if (actor==null || actor.isEmpty() || player==null || player.isEmpty() ||
+                !actor.equals(page.get("identity_id")) || !player.equals(page.get("player_id")) ||
+                !ClubAgenda.ACADEMY.equals(page.get("organization_id")) || page.size()!=4)
+            throw new SecurityException();
+        List<Goal> result=new ArrayList<>();
+        Set<UUID> seen=new HashSet<>();
+        for (Map<String,Object> row:rows(page,"goals",100)) {
+            String key=text(row.get("id"),36), title=text(row.get("title"),200);
+            UUID id;
+            try { id=UUID.fromString(key); }
+            catch (IllegalArgumentException invalid) { throw new SecurityException(); }
+            int progress=count(row.get("progress"));
+            Object status=row.get("status");
+            if (row.size()!=5 || !row.containsKey("target_date") || !key.equalsIgnoreCase(id.toString()) ||
+                    id.equals(new UUID(0,0)) || !seen.add(id) || !title.equals(title.trim()) ||
+                    progress>100 || progress%10!=0 || !(progress==100 ? "completed" : "active").equals(status))
+                throw new SecurityException();
+            Object rawDate=row.get("target_date");
+            LocalDate target=rawDate==null ? null : LocalDate.parse(text(rawDate,10));
+            if (target!=null && target.getYear()<1) throw new SecurityException();
+            result.add(new Goal(title,progress,target));
+        }
+        return result;
+    }
+
     static final class Report {
         final int sessions,present,absent;
         Report(String role,YearMonth month,Map<String,Object> data) {

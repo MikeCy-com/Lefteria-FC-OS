@@ -2,7 +2,46 @@ import Foundation
 
 @main
 struct ClubDayChecks {
+    static func goals() {
+        let academy = "lefteria_fc_academy", id = "a+b"
+        func target(_ role: String = "parent",_ player: String = "a+b",_ owner: String = "lefteria_fc_academy",
+                    _ actor: String = "actor",_ count: Int = 1) -> ClubDay.GoalTarget? {
+            let profile = ["id":player,"organization_id":owner,"name":"Νίκος"]
+            let page = Record(["identity_id":actor,"organization_id":owner,"role":role,
+                               "selected_player_id":player,"players":Array(repeating:profile,count:count)])
+            return ClubDay.GoalTarget(page,role:role,actor:"actor")
+        }
+        let parent = target()!
+        precondition(parent.path == "/api/mobile/family/children/a%2Bb/athletic-goals")
+        precondition(target("player")?.path == "/api/mobile/player/athletic-goals")
+        precondition(target("player",id,academy,"actor",2) == nil && target("coach") == nil && target("management") == nil)
+        precondition(target("parent","../x") == nil && target("parent",id,"lefteria_fc") == nil)
+        precondition(target("parent",id,academy,"other") == nil && target("parent",id,academy,"actor",0) == nil)
+        let goal: Payload = ["id":"01ae4000-0611-4100-a000-000000000001","title":"Πρώτη επαφή",
+                             "status":"active","progress":40,"target_date":"2028-02-29"]
+        func read(_ rows: [Payload],_ changes: Payload = [:]) -> [ClubDay.Goal]? {
+            let page: Payload = ["identity_id":"actor","organization_id":academy,"player_id":id,"goals":rows]
+            return parent.goals(Record(page.merging(changes) { _,value in value }))
+        }
+        precondition(read([])?.isEmpty == true && read([goal])?.first?.progress == 40)
+        let completion: Payload = ["status":"completed","progress":100,"target_date":NSNull()]
+        precondition(read([goal.merging(completion) { _,value in value }])?.first?.progress == 100)
+        precondition(read([goal,goal]) == nil)
+        for change: Payload in [["identity_id":"other"],["player_id":"other"],["organization_id":"lefteria_fc"],
+                                ["extra":true],["goals":"[]"]] {
+            precondition(read([goal],change) == nil)
+        }
+        for change: Payload in [["progress":true],["progress":11],["progress":100],["progress":-10],
+                                ["status":"completed"],["target_date":"2027-02-29"],["target_date":0],
+                                ["id":"00000000-0000-0000-0000-000000000000"],["id":"bad"],
+                                ["title":" "],["title":"A\nB"],["hidden":true]] {
+            let invalid = goal.merging(change) { _,value in value }
+            precondition(read([invalid]) == nil)
+        }
+    }
+
     static func main() {
+        goals()
         let start = ISO8601DateFormatter().date(from:"2026-12-31T22:00:00Z")!
         let day = ClubDay.today(start)
         precondition(day == "2027-01-01")

@@ -56,7 +56,36 @@ struct NavigationChecks {
         let common: Set<Quick> = [.pending,.unread,.due,.receipts]
         precondition(tasks == common.union(MemberNavigation.Position.allCases.map(Quick.position)))
     }
+    static func family() {
+        typealias Family = MemberNavigation.Family
+        let academy = "lefteria_fc_academy", team = "lefteria_fc"
+        let one = ["id":"a","organization_id":academy,"name":"Αλέξης"]
+        let two = ["id":"b","organization_id":team,"name":"Αλέξης"]
+        let first = MemberNavigation.Child("a",academy)!
+        let second = MemberNavigation.Child("b",team)!
+        var page: [String:Any] = ["players":[one],"selected_player_id":"a","organization_id":academy]
+        precondition(Family(page,expected:nil)?.current?.child == first)
+        page["players"] = [one,two]
+        let siblings = Family(page,expected:first)!
+        precondition(siblings.profiles.map(\.label) == ["Αλέξης (1)","Αλέξης (2)"])
+        precondition(Family(page,expected:second) == nil)
+        page["selected_player_id"] = "b"
+        precondition(Family(page,expected:nil) == nil)
+        page["organization_id"] = team
+        precondition(Family(page,expected:second)?.current?.child == second)
+        page["players"] = [one]
+        precondition(Family(page,expected:second) == nil)
+        page["players"] = [two,two]
+        precondition(Family(page,expected:nil) == nil)
+        page["players"] = [two,["id":"c","organization_id":academy,"name":"   "]]
+        precondition(Family(page,expected:nil) == nil)
+        page = ["players":[[String:Any]](),"selected_player_id":NSNull(),"organization_id":NSNull()]
+        precondition(Family(page,expected:nil)?.profiles.isEmpty == true)
+        precondition(Family(page,expected:first) == nil)
+    }
+
     static func main() {
+        family()
         inventory()
         dock()
         typealias Child = MemberNavigation.Child

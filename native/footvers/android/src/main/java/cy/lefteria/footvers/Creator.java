@@ -3,8 +3,13 @@ package cy.lefteria.footvers;
 import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
-import android.widget.ArrayAdapter;
-import android.widget.CheckBox;
+import android.content.res.ColorStateList;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.TextView;
 import android.widget.EditText;
 import android.widget.Spinner;
 import org.json.JSONArray;
@@ -23,7 +28,7 @@ final class Creator {
     private JSONObject draft;
     private boolean allowImage, allowVideo, story;
     private EditText caption;
-    private CheckBox storyPicker;
+    private RadioButton storyPicker;
     private String text = "";
     boolean picking;
     Runnable backToPage;
@@ -42,18 +47,62 @@ final class Creator {
         }, flags -> { allowImage = flags[0]; allowVideo = flags[1]; form(); });
     }
 
+    private RadioButton formatButton(String text) {
+        RadioButton option = new RadioButton(page);
+        option.setId(View.generateViewId());
+        option.setMinHeight(page.dp(48));
+        option.setText(text);
+        option.setTextSize(16);
+        option.setTextColor(CommunityActivity.WHITE);
+        option.setButtonTintList(ColorStateList.valueOf(CommunityActivity.LIME));
+        return option;
+    }
+
+    private void chooseFormat() {
+        RadioButton post = formatButton("Ανάρτηση");
+        post.setPaddingRelative(0, 0, page.dp(20), 0);
+        RadioButton asStory = formatButton("Ιστορία");
+        storyPicker = asStory;
+        RadioGroup formats = new RadioGroup(page) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int natural = Math.round(post.getPaint().measureText(post.getText().toString()))
+                        + Math.round(asStory.getPaint().measureText(asStory.getText().toString())) + page.dp(116);
+                setOrientation(MeasureSpec.getSize(widthSpec) >= natural ? HORIZONTAL : VERTICAL);
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        formats.setSaveFromParentEnabled(false);
+        formats.addView(post, -2, -2);
+        formats.addView(storyPicker, -2, -2);
+        formats.check(story ? storyPicker.getId() : post.getId());
+        page.fields.addView(formats, -1, -2);
+        TextView duration = page.label("24 ώρες από την έγκριση", 14, CommunityActivity.LIME);
+        duration.setVisibility(story ? View.VISIBLE : View.GONE);
+        page.fields.addView(duration);
+        storyPicker.setOnCheckedChangeListener((button, on) -> duration.setVisibility(on ? View.VISIBLE : View.GONE));
+    }
+
     private void form() {
         page.page("Δημιουργία", backToPage);
         boolean editable = draft == null || "draft".equals(draft.optString("state"));
         if (draft == null && page.settings.optBoolean("stories")) {
-            storyPicker = page.option("Ιστορία · 24 ώρες από την έγκριση", story);
+            chooseFormat();
         } else {
             storyPicker = null;
             page.paragraph(story ? "Ιστορία" : "Ανάρτηση");
         }
         caption = page.input("Μοιράσου μια στιγμή", text, 2000);
-        caption.setMinLines(3);
+        caption.setMinLines(5);
+        caption.setHint("Γράψε κάτι για την ομάδα σου…");
         caption.setEnabled(editable);
+        TextView count = page.label(caption.length() + " / 2000", 14, 0xffbebebe);
+        count.setGravity(Gravity.END);
+        page.fields.addView(count);
+        caption.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int old, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int added) {}
+            @Override public void afterTextChanged(Editable value) { count.setText(value.length() + " / 2000"); }
+        });
         if (draft != null) {
             page.paragraph(status(draft));
             try { page.media(draft); }
@@ -67,21 +116,19 @@ final class Creator {
                 && draft.optJSONArray("images").length() == 0);
         if (editable && allowImage && emptyMedia) {
             if (media == null) {
-                page.paragraph(allowVideo ? "Φωτογραφία έως 5 MiB ή βίντεο έως 50 MiB και 60 δευτερόλεπτα."
-                                         : "Φωτογραφία έως 5 MiB.");
-                page.button(allowVideo ? "Επιλογή φωτογραφίας ή βίντεο" : "Επιλογή φωτογραφίας", this::pick);
+                page.fields.addView(page.task(allowVideo ? "Φωτογραφία ή βίντεο" : "Επιλογή φωτογραφίας",
+                        android.R.drawable.ic_menu_gallery, this::pick));
+                page.fields.addView(page.label(allowVideo ? "Φωτογραφία έως 5 MiB · Βίντεο έως 50 MiB και 60 δευτ."
+                        : "Φωτογραφία έως 5 MiB", 14, 0xffbebebe));
             } else {
                 page.paragraph(media.movie ? "Επιλέχθηκε βίντεο" : "Επιλέχθηκε φωτογραφία");
                 page.button("Αφαίρεση επιλογής", () -> { remember(); removeFile(); form(); });
             }
         }
-        if (editable) page.button("Ιδιωτική αποθήκευση", this::save);
+        if (editable) page.primary(page.fields, "Ιδιωτική αποθήκευση", android.R.drawable.ic_lock_lock, this::save);
         if (draft != null && editable && media == null && (draft.isNull("video") ||
                 "ready".equals(draft.optJSONObject("video").optString("state")))) {
-            page.paragraph("Ποιος μπορεί να το δει μετά τον έλεγχο");
-            Spinner audience = new Spinner(page);
-            audience.setAdapter(new ArrayAdapter<>(page, android.R.layout.simple_spinner_dropdown_item, AUDIENCE_LABELS));
-            page.fields.addView(audience, -1, page.dp(52));
+            Spinner audience = page.choice("Ποιος μπορεί να το δει μετά τον έλεγχο", AUDIENCE_LABELS);
             page.button("Υποβολή για δημοσίευση", () -> {
                 int choice = audience.getSelectedItemPosition();
                 if (choice <= 0) { page.message("Το πρόχειρο είναι ήδη ιδιωτικό."); return; }
@@ -89,10 +136,10 @@ final class Creator {
                 page.confirm("Υποβολή για έλεγχο · " + AUDIENCE_LABELS[choice] + ";", () -> publish(AUDIENCES[choice]));
             });
         }
-        page.button("Πρόσφατες δημιουργίες", () -> {
+        page.fields.addView(page.task("Πρόσφατες δημιουργίες", R.drawable.feed_activity, () -> {
             if (unsaved()) { page.message("Αποθήκευσε πρώτα τις αλλαγές."); return; }
             history();
-        });
+        }));
         if (draft != null) page.button("Διαγραφή", () -> {
             if (unsaved()) { page.message("Αποθήκευσε πρώτα τις αλλαγές."); return; }
             page.confirm("Να διαγραφεί οριστικά η δημιουργία σου;", () -> page.run(() -> {

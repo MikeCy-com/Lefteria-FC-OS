@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
@@ -380,6 +381,16 @@ public final class FootVersActivity extends Activity {
         if (member) retry.setVisibility(View.GONE);
         updatePaging();
         for (int i = 0; i < tabs.length; i++) {
+            boolean requiresLogin = !member && i != 0;
+            tabs[i].setContentDescription(requiresLogin ? TABS[i] + " · Χρειάζεται σύνδεση" : TABS[i]);
+            Drawable lock = null;
+            if (requiresLogin) {
+                lock = getDrawable(android.R.drawable.ic_lock_lock).mutate();
+                lock.setTint(WHITE);
+                lock.setBounds(0, 0, dp(16), dp(16));
+                tabs[i].setCompoundDrawablePadding(dp(5));
+            }
+            tabs[i].setCompoundDrawablesRelative(lock, null, null, null);
             tabs[i].setSelected(i == selected);
             tabs[i].setTextColor(i == selected ? FEED_ACCENT : WHITE);
             tabs[i].setTypeface(i == selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);

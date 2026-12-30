@@ -340,6 +340,185 @@ final class MemberChrome {
         item.setOnClickListener(v -> { if (v.isAttachedToWindow() && v.isShown()) action.run(); });
         return item;
     }
+    /** Measure actual labels and font scale before choosing a two-column or stacked layout. */
+    void tiles(LinearLayout parent,Button... items) {
+        for (int start=0;start<items.length;start+=2) {
+            LinearLayout pair=new LinearLayout(host) {
+                @Override protected void onMeasure(int ws,int hs) {
+                    int half=(MeasureSpec.getSize(ws)-dp(10))/2;
+                    boolean split=getChildCount()==2 && half>=dp(134);
+                    for (int i=0;i<getChildCount() && split;i++) {
+                        Button button=(Button)getChildAt(i);
+                        int space=half-button.getCompoundPaddingLeft()-button.getCompoundPaddingRight();
+                        // Short phrases may wrap, but never split a word merely to keep two columns.
+                        for (String word:button.getText().toString().split("\\s+"))
+                            if (button.getPaint().measureText(word)>space) split=false;
+                    }
+                    setOrientation(split ? HORIZONTAL : VERTICAL);
+                    for (int i=0;i<getChildCount();i++) {
+                        LayoutParams p=(LayoutParams)getChildAt(i).getLayoutParams();
+                        p.width=split ? 0 : -1;
+                        p.weight=split ? 1 : 0;
+                        p.height=split ? -1 : -2;
+                        p.setMarginStart(i>0 && split ? dp(10) : 0);
+                        p.resolveLayoutDirection(getLayoutDirection());
+                        p.topMargin=i>0 && !split ? dp(8) : 0;
+                    }
+                    super.onMeasure(ws,hs);
+                }
+            };
+            for (int i=start;i<Math.min(start+2,items.length);i++) {
+                Button item=items[i];
+                if (item.getParent()==parent) parent.removeView(item);
+                pair.addView(item,new LinearLayout.LayoutParams(-1,-2));
+            }
+            LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);
+            layout.topMargin=dp(8);
+            parent.addView(pair,layout);
+        }
+    }
+
+    /** Reserve the same checkmark width for every scope so choosing one never moves its neighbours. */
+    void filters(LinearLayout parent,Button... choices) {
+        LinearLayout row=new LinearLayout(host) {
+            @Override protected void onMeasure(int ws,int hs) {
+                int total=0;
+                for (Button b:choices) {
+                    int width=(int)Math.ceil(b.getPaint().measureText("✓ "+b.getText().toString().replace("✓ ","")));
+                    total+=Math.max(dp(48),width+dp(24))+dp(6);
+                }
+                boolean split=MeasureSpec.getSize(ws)>=total;
+                setOrientation(split ? HORIZONTAL : VERTICAL);
+                for (int i=0;i<choices.length;i++) {
+                    Button b=choices[i];
+                    LayoutParams p=(LayoutParams)b.getLayoutParams();
+                    int width=(int)Math.ceil(b.getPaint().measureText("✓ "+b.getText().toString().replace("✓ ","")));
+                    p.width=split ? Math.max(dp(48),width+dp(24)) : -1;
+                    p.weight=split ? 1 : 0;
+                    p.setMarginStart(split && i>0 ? dp(6) : 0);
+                    p.resolveLayoutDirection(getLayoutDirection());
+                    p.topMargin=!split && i>0 ? dp(6) : 0;
+                }
+                super.onMeasure(ws,hs);
+            }
+        };
+        for (Button b:choices) {
+            parent.removeView(b);
+            b.setTextSize(15);
+            b.setPadding(dp(6),dp(8),dp(6),dp(8));
+            row.addView(b,new LinearLayout.LayoutParams(-1,-2));
+        }
+        parent.addView(row,-1,-2);
+    }
+
+    private Button tile(String label,Drawable icon,Runnable action) {
+        Button b=new Button(host);
+        b.setAllCaps(false);
+        b.setText(label);
+        b.setTextSize(15);
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.setTextColor(PAPER);
+        b.setMinHeight(dp(68));
+        b.setPadding(dp(13),dp(10),dp(11),dp(10));
+        b.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,null,null,null);
+        b.setCompoundDrawablePadding(dp(10));
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable surface=shape(PANEL,16);
+        surface.setStroke(dp(1),LINE);
+        b.setBackground(pressed(surface));
+        b.setOnClickListener(v->{ if (v.isAttachedToWindow() && v.isShown()) action.run(); });
+        return b;
+    }
+
+    Button tile(Route route,String label,Runnable action) {
+        return tile(label,glyph(icon(route),ACCENT),action);
+    }
+
+    Button child(String name,String club,boolean active,Runnable choose) {
+        String title=name+"\n"+club;
+        android.text.SpannableString caption=new android.text.SpannableString(title);
+        caption.setSpan(new android.text.style.RelativeSizeSpan(.86f),name.length()+1,title.length(),0);
+        caption.setSpan(new android.text.style.ForegroundColorSpan(active ? ACCENT : MUTED),name.length()+1,title.length(),0);
+        Button button=tile(title,new Badge(name,active),choose);
+        button.setText(caption);
+        button.setSelected(active);
+        button.setContentDescription(name+" · "+club+" · "+(active ? "Άνοιγμα προγράμματος" : "Επιλογή παιδιού"));
+        if (active) {
+            GradientDrawable surface=shape(0xff251f12,16);
+            surface.setStroke(dp(2),ACCENT);
+            button.setBackground(pressed(surface));
+        }
+        return button;
+    }
+
+    /** Initials stay local. The selection mark is legible even with no colour perception. */
+    private final class Badge extends Drawable {
+        final String mark;
+        final boolean selected;
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        Badge(String name,boolean active) {
+            selected=active;
+            String value=name.trim();
+            mark=active ? "✓" : value.substring(0,value.offsetByCodePoints(0,1));
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextSize(dp(16));
+        }
+        public int getIntrinsicWidth() { return dp(34); }
+        public int getIntrinsicHeight() { return dp(34); }
+        public void draw(Canvas canvas) {
+            Rect r=getBounds();
+            paint.setColor(selected ? ACCENT : 0xff353535);
+            canvas.drawCircle(r.exactCenterX(),r.exactCenterY(),r.width()/2f,paint);
+            paint.setColor(selected ? INK : PAPER);
+            canvas.drawText(mark,r.exactCenterX(),r.exactCenterY()-(paint.ascent()+paint.descent())/2,paint);
+        }
+        public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
+        public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    Button position(Quick task,Runnable select) {
+        // Field coordinates show the line the learner will practise on, facing right.
+        float x=switch(task) {
+            case GOALKEEPER -> .10f;
+            case DEFENDER -> .30f;
+            case MIDFIELDER -> .50f;
+            case FORWARD -> .82f;
+            default -> throw new IllegalArgumentException();
+        };
+        Drawable pitch=new Drawable() {
+            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            public int getIntrinsicWidth() { return dp(48); }
+            public int getIntrinsicHeight() { return dp(32); }
+            public void draw(Canvas canvas) {
+                Rect r=getBounds();
+                float mid=r.exactCenterX(), y=r.exactCenterY();
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xff102f1c);
+                canvas.drawRoundRect(r.left,r.top,r.right,r.bottom,dp(3),dp(3),p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(1));
+                p.setColor(0xff779a84);
+                canvas.drawRoundRect(r.left,r.top,r.right,r.bottom,dp(3),dp(3),p);
+                canvas.drawLine(mid,r.top,mid,r.bottom,p);
+                canvas.drawCircle(mid,y,dp(6),p);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(ACCENT);
+                canvas.drawCircle(r.left+r.width()*x,y,dp(4),p);
+            }
+            public void setAlpha(int alpha) { p.setAlpha(alpha); }
+            public void setColorFilter(ColorFilter filter) { p.setColorFilter(filter); }
+            public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+        Button button=tile(task.title,null,select);
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(null,pitch,null,null);
+        button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(92));
+        button.setContentDescription("Εξάσκηση · "+task.title);
+        return button;
+    }
+
     private TextView directoryHeading(LinearLayout rows,String title) {
         TextView heading=text(title,15,ACCENT,true);
         heading.setPadding(dp(4),dp(16),dp(4),dp(2));

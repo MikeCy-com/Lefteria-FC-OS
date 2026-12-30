@@ -6,7 +6,7 @@ import UIKit
 final class MemberSession: ObservableObject {
     enum Screen: Equatable {
         case signIn, register, sms, identities, consent, home, checking, blocked
-        case alerts, finance, report, schoolNotices, account, classes
+        case alerts, finance, report, goals, schoolNotices, account, classes
         case calendar, announcements, subscription, lesson, classroom, weekly, enrollment, unit, questions, score
         #if PLAYER_X
         case reading(ReadingPage)
@@ -90,13 +90,27 @@ final class MemberSession: ObservableObject {
         #endif
     }
     @Published private(set) var receiptData: Data?
+    @Published private(set) var goalTarget: ClubDay.GoalTarget?
+    @Published private(set) var goals: [ClubDay.Goal]?
+    @Published var activeGoalsOnly = false
     struct HomeAgenda {
         let day, selected: String
-        let children: [Record]
+        let family: MemberNavigation.Family?
+        let goalTarget: ClubDay.GoalTarget?
         let sequence: Int
         let pending: Int
         let next: Record?
         let expires: Date
+        var replyLabel: String? {
+            guard let next, !selected.isEmpty, let replies = next.values["responses"] as? [Payload],
+                  replies.count == 1, replies[0]["player_id"] as? String == selected else { return nil }
+            switch replies[0]["status"] as? String {
+            case "going": return "Πάω"
+            case "not_going": return "Δεν πάω"
+            case "maybe": return "Ίσως"
+            default: return nil
+            }
+        }
     }
     enum AgendaLink { case today, pending, next }
     @Published private(set) var homeAgenda: HomeAgenda?
@@ -201,6 +215,9 @@ final class MemberSession: ObservableObject {
         childFilter = nil
         feeChoiceUnavailable = false
         receiptData = nil
+        goalTarget = nil
+        goals = nil
+        activeGoalsOnly = false
         matchReview = nil
         squadQuery = ""
         match = nil
@@ -652,10 +669,8 @@ final class MemberSession: ObservableObject {
                 let active = today.filter { !$0.flag("is_cancelled") }
                 let pending = ClubAgenda.unanswered(visible,role:viewer,selected:page["selected_player_id"])
                 var lines = [String]()
-                let children = viewer == "parent" ? page.rows("players") : []
-                if children.count == 1, let child = children.first {
-                    lines.append(child["name"])
-                }
+                let family = viewer == "parent" ? MemberNavigation.Family(page.values,expected:preference) : nil
+                guard viewer != "parent" || family != nil else { throw ApiError.denied }
                 let partial = !(page.values["next_offset"] is NSNull)
                 if partial { lines.append("Στοιχεία πρώτης σελίδας") }
                 if !active.isEmpty {
@@ -666,8 +681,14 @@ final class MemberSession: ObservableObject {
                 var calendar = Calendar(identifier:.gregorian)
                 calendar.timeZone = TimeZone(identifier:"Asia/Nicosia")!
                 let midnight = calendar.dateInterval(of:.day,for:Date())!.end
-                homeAgenda = HomeAgenda(day:day,selected:page["selected_player_id"],children:children,
-                                        sequence:sequence,pending:pending.count,
+                // Bind the schedule and fee shortcuts to the same validated projection.
+                if let family, familyChoice != family.current?.child {
+                    familyChoice = family.current?.child
+                    menuPage += 1
+                }
+                let goalTarget = ClubDay.GoalTarget(page,role:viewer,actor:actor)
+                homeAgenda = HomeAgenda(day:day,selected:page["selected_player_id"],family:family,
+                                        goalTarget:goalTarget,sequence:sequence,pending:pending.count,
                                         next:upcoming?.item,expires:min(midnight,upcoming?.start ?? midnight))
                 dailySummary = lines.joined(separator:"\n")
             } catch {
@@ -776,6 +797,36 @@ final class MemberSession: ObservableObject {
             report = summary
         }
     }
+    private func ownsGoals(_ target: ClubDay.GoalTarget) -> Bool {
+        guard !Client.school, agendaReady, signedIn, !revisit, queued == nil,
+              identity == target.actor, role == target.role else { return false }
+        return role == "player" || (role == "parent" && familyChoice?.academy == true && familyChoice?.id == target.player)
+    }
+
+    func openGoals(sequence: Int) {
+        guard screen == .home, canNavigate, let card = homeAgenda, card.sequence == sequence,
+              let target = card.goalTarget, card.selected == target.player, ownsGoals(target) else { return }
+        guard card.day == ClubDay.today() else { glance(); return }
+        show(.goals)
+        goalTarget = target
+        refreshGoals()
+    }
+
+    func refreshGoals() {
+        guard screen == .goals, !busy, let target = goalTarget, ownsGoals(target), let token else { return }
+        goals = nil
+        // clubRequest also checks generation, role, actor, screen and workspace after the read.
+        clubRequest(target.path) { [self] response in
+            guard screen == .goals, self.token == token, goalTarget == target, ownsGoals(target),
+                  UIApplication.shared.applicationState == .active else { return }
+            guard let verified = target.goals(response) else {
+                warning = "Δεν επιβεβαιώθηκαν οι αθλητικοί στόχοι."
+                return
+            }
+            goals = verified
+        }
+    }
+
     func finances(_ selected: String?,filter: ClubFinance.Filter? = nil) {
         guard role == "parent", agendaReady, !busy, screen == .home || screen == .finance else { return }
         let requested = filter ?? (screen == .finance ? feeFilter : .all)
@@ -796,7 +847,8 @@ final class MemberSession: ObservableObject {
             clubRequest(ClubFinance.feesPath) { [self] data in
                 guard let verified = ClubFinance(data,role:role,family:children) else { throw ApiError.denied }
                 wallet = verified
-                familyChoice = selected.flatMap { MemberNavigation.Child($0,"lefteria_fc_academy") }
+                // The family-wide wallet is a filter, not a calendar child change.
+                if let selected { familyChoice = MemberNavigation.Child(selected,"lefteria_fc_academy") }
                 agendaRevision += 1
             }
         }
@@ -970,14 +1022,15 @@ final class MemberSession: ObservableObject {
     }
     func chooseHomeChild(_ id: String,sequence: Int) {
         guard role == "parent", screen == .home, canNavigate, let card = homeAgenda, card.sequence == sequence,
-              let player = card.children.first(where:{ $0["id"] == id }),
-              let choice = MemberNavigation.Child(id,player["organization_id"]), choice != familyChoice,
+              let choice = card.family?.profiles.first(where:{ $0.id == id })?.child,
               let path = ClubAgenda.path(role,month:ClubAgenda.current(),child:id,offset:0) else { return }
+        guard card.day == ClubDay.today() else { glance(); return }
+        if choice == familyChoice { navigate(.calendar); return }
         clubRequest(path) { [self] page in
             guard summarySequence == sequence, card.day == ClubDay.today() else { glance(); return }
             guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,
                                      month:ClubAgenda.current(),child:id),
-                  page["organization_id"] == choice.organization else { throw ApiError.changed }
+                  MemberNavigation.Family(page.values,expected:choice) != nil else { throw ApiError.changed }
             familyChoice = choice
             glance(confirmed:page)
         }
@@ -1007,8 +1060,8 @@ final class MemberSession: ObservableObject {
     }
 
     /// Re-read the current page. Never open the row or send a reply from a Home snapshot.
-    func openAgenda(_ link: AgendaLink) {
-        guard screen == .home, canNavigate, agendaReady, let card = homeAgenda,
+    func openAgenda(_ link: AgendaLink,sequence: Int) {
+        guard screen == .home, canNavigate, agendaReady, let card = homeAgenda, card.sequence == sequence,
               navigation.menu.contains(link == .today ? .today : .calendar) else { return }
         guard card.day == ClubDay.today() else { glance(); return }
         if link == .pending && (card.pending == 0 || card.selected.isEmpty || !["parent","player"].contains(role)) { return }
@@ -1020,7 +1073,8 @@ final class MemberSession: ObservableObject {
             guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,
                                      month:month,child:card.selected),
                   page["selected_player_id"] == card.selected,
-                  familyChoice == nil || familyChoice?.organization == page["organization_id"] else { throw ApiError.changed }
+                  role != "parent" || MemberNavigation.Family(page.values,expected:familyChoice) != nil
+            else { throw ApiError.changed }
             pageOffset = 0
             show(.calendar,page)
             dayOnly = link == .today
@@ -1062,7 +1116,13 @@ final class MemberSession: ObservableObject {
             guard ClubAgenda.accepts(r,role: role,identity: identity,workspace: organization,
                                     month: month,child: child),
                   expected == nil || expected?.organization == r["organization_id"] else { throw ApiError.denied }
-            if let picking { familyChoice = picking }
+            if role == "parent" {
+                // A calendar request can race the initial home read. Do not replace a newly
+                // confirmed selection with a different default from the older request.
+                guard let family = MemberNavigation.Family(r.values,expected:expected ?? familyChoice)
+                else { throw ApiError.changed }
+                familyChoice = family.current?.child
+            }
             pageOffset = offset
             show(.calendar,r)
             pendingOnly = pending && !r["selected_player_id"].isEmpty

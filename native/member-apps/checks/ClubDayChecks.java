@@ -23,7 +23,37 @@ final class ClubDayChecks {
             "group_id","u10","group_name","Κ10","title","Προπόνηση","published_at","2026-12-31T22:00:00Z",
             "audience","parents","seen",false);
     }
+    static void goals() {
+        var goal=row("id","10000000-0000-4000-8000-000000000001","status","active","title","Πάσα",
+                "progress",60,"target_date","2027-01-30");
+        var page=row("identity_id","actor","player_id","a","organization_id",ClubAgenda.ACADEMY,"goals",List.of(goal));
+        var active=ClubDay.goals("actor","a",page).get(0);
+        expect(active.progress()==60 && active.target().equals(LocalDate.of(2027,1,30)));
+        reject(()->ClubDay.goals("stale","a",page));
+        reject(()->ClubDay.goals("actor","b",page));
+        page.put("organization_id",ClubAgenda.TEAM);
+        reject(()->ClubDay.goals("actor","a",page));
+        page.put("organization_id",ClubAgenda.ACADEMY);
+        page.put("goals",List.of(goal,goal));
+        reject(()->ClubDay.goals("actor","a",page));
+        page.put("goals",List.of(goal));
+        for (Object invalid:List.of(11,110,"10",100,-10)) {
+            goal.put("progress",invalid);
+            reject(()->ClubDay.goals("actor","a",page));
+        }
+        goal.put("progress",100);
+        goal.put("status","completed");
+        goal.put("target_date",null);
+        expect(ClubDay.goals("actor","a",page).get(0).target()==null);
+        goal.put("target_date","2027-02-29");
+        reject(()->ClubDay.goals("actor","a",page));
+        page.put("goals",List.of());
+        expect(ClubDay.goals("actor","a",page).isEmpty());
+        page.remove("goals");
+        reject(()->ClubDay.goals("actor","a",page));
+    }
     public static void main(String[] args) {
+        goals();
         LocalDate day=ClubDay.today(Clock.fixed(Instant.parse("2026-12-31T22:00:00Z"),ZoneOffset.UTC));
         expect(day.equals(LocalDate.of(2027,1,1)));
         expect(ClubDay.onDay("2026-12-30","2027-01-01",day));

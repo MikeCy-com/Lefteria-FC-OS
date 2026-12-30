@@ -12,6 +12,49 @@ struct MemberNavigation {
         }
         var academy: Bool { organization == "lefteria_fc_academy" }
     }
+    /// Rebuild from each authorized parent calendar, including the first server-selected child.
+    /// No display name is used as an identity, even when two siblings share a name.
+    struct Family {
+        struct Profile: Identifiable {
+            let child: Child
+            let label: String
+            var id: String { child.id }
+        }
+        let profiles: [Profile]
+        let current: Profile?
+
+        init?(_ page: [String:Any], expected: Child?) {
+            guard let rows = page["players"] as? [[String:Any]] else { return nil }
+            if rows.isEmpty {
+                guard expected == nil, page["selected_player_id"] is NSNull, page["organization_id"] is NSNull
+                else { return nil }
+                profiles = []
+                current = nil
+                return
+            }
+            guard let id = page["selected_player_id"] as? String, let owner = page["organization_id"] as? String,
+                  let selected = Child(id,owner), expected == nil || selected == expected else { return nil }
+            var seen = Set<String>(), choices = [(Child,String)](), counts = [String:Int]()
+            for row in rows {
+                guard let id = row["id"] as? String, seen.insert(id).inserted,
+                      let owner = row["organization_id"] as? String, let child = Child(id,owner),
+                      let name = (row["name"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines),
+                      !name.isEmpty, name.rangeOfCharacter(from:.controlCharacters) == nil else { return nil }
+                choices.append((child,name))
+                counts[name,default:0] += 1
+            }
+            var order = [String:Int]()
+            let members = choices.map { child,name in
+                order[name,default:0] += 1
+                let label = counts[name] == 1 ? name : "\(name) (\(order[name,default:0]))"
+                return Profile(child:child,label:label)
+            }
+            guard let match = members.first(where:{ $0.child == selected }) else { return nil }
+            profiles = members
+            current = match
+        }
+    }
+
     enum Position: String, CaseIterable {
         case goalkeeper, defender, midfielder, forward
         var label: String {
