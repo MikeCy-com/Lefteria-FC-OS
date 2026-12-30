@@ -33,6 +33,10 @@ Before distribution, verify portrait and landscape cold starts on both platforms
 
 The header keeps discovery, activity and the menu near the channel selector. The bottom bar offers **Feed**, **Γήπεδο** and **Σύνδεση** to guests. Signed-in fans can reach **Feed**, **Χάρτης** and **Προφίλ**, plus **Ανάρτηση** and **Μηνύματα** when enabled. Tap **Feed** to scroll to the top, or to return from a collection or topic to the last primary channel. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
 
+Use the green bookmark and chevron beside the channels to open **Συλλογές**. Signed-in fans can switch between **Αποθηκευμένα**, **Αναδημοσιεύσεις** and **Θέματα που ακολουθείς** from any feed. The same choices are in **Μενού**. The checkmark shows the current collection.
+
+The back arrow, **Feed** and Android Back return to the original channel even after several switches. FootVers remembers only the channel and first visible item in memory for this account. It checks the post ID and revision or the public news key against a freshly loaded first page. If the item changed, disappeared or moved to a later page, start at the top and page normally. Returning never searches later pages, replays a failed request or asks for a new sponsored placement.
+
 An empty feed offers shortcuts that match the channel and current account. Guests can open the stadium or refresh public news. Members can explore topics, return to **Για εσένα** or move between collections. If a filtered page still has a continuation, **Περισσότερα** keeps the same channel.
 
 If a later page fails temporarily, **Συνέχεια φόρτωσης** keeps the visible posts and retries the same offset. A retry in the feed panel only reads data. It never repeats a post action or requests a sponsored placement. Changing feeds or accounts discards the old prompt. **Έλεγχος σύνδεσης** is a separate startup recovery action for an unverified session.
@@ -80,6 +84,8 @@ out=$(mktemp -d)
 ```
 
 Before release, verify both phones in portrait and landscape with large text and screen readers. Follow and mute a tag on different devices. Try a three-page gap, rapid swipes, a withdrawn video and a background interruption. Confirm one audible player at most, recovery after a failed transfer and cleanup after leaving. Check hidden and visible cards against the same author timeline. Repeat a send after losing the response, refresh, then block the peer and verify the conversation closes.
+
+With a test account, start on **Ακολουθείς**, scroll to a post and switch from saved posts to reposts, followed topics and a tag. Use Back and check the same post is visible. Repeat after changing or withdrawing the post, losing connectivity and switching accounts. Verify that opening and closing the picker preserves the list, that a late response never overrides a scroll and that a guest sees no collection control.
 
 On a test device, use two disposable fan accounts. Save 22 posts, remove one from the first page, then scroll through all 21 remaining posts. Check that the item that moved to the first page appears exactly once. Cancel a repost, confirm another, disable new posting and undo the repost. Check that a followers-only post cannot be reposted. Block its author, refresh the list and verify the post has disappeared. Repeat while switching accounts or sending the app to the background during a slow request. Test the photo counter, retry, vertical scrolling and action labels at large text sizes with VoiceOver and TalkBack.
 

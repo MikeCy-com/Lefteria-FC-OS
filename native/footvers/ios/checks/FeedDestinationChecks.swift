@@ -1,3 +1,5 @@
+import Foundation
+
 // Compile with FootVers/{FeedData,FeedDestination}.swift. No SwiftUI or session.
 @main
 struct FeedDestinationChecks {
@@ -32,7 +34,55 @@ struct FeedDestinationChecks {
         precondition(guide(true, .tag, .changed, true, nil)?.actions == [.refresh])
     }
 
+    static func returns() {
+        precondition(FeedDestination.collections(signedIn: false).isEmpty)
+        precondition(FeedDestination.collections(signedIn: true) == [.saved, .reposts, .topics])
+        var route = FeedRoute()
+        let id = UUID()
+        let post = FeedPlace(channel: .following, row: .post(id, 3))
+        let source = UUID()
+        let marker = FeedRowID(source: source, place: post)
+        precondition(marker.belongs(to: source, channel: .following))
+        precondition(!marker.belongs(to: UUID(), channel: .following))
+        precondition(!marker.belongs(to: source, channel: .community))
+        precondition(route.move(signedIn: true, from: .following, to: .saved, visible: post) == nil)
+        precondition(route.move(signedIn: true, from: .saved, to: .reposts,
+                                visible: FeedPlace(channel: .community, row: .post(UUID(), 3))) == nil)
+        precondition(route.move(signedIn: true, from: .reposts, to: .topics, visible: nil) == nil)
+        precondition(route.move(signedIn: true, from: .topics, to: .tag, visible: nil) == nil)
+        precondition(route.root == .following)
+        let target = route.move(signedIn: true, from: .tag, to: .following, visible: nil)
+        precondition(target == post)
+        precondition(post.matches(signedIn: true, channel: .following, row: .post(id, 3)))
+        precondition(!post.matches(signedIn: false, channel: .following, row: .post(id, 3)))
+        precondition(!post.matches(signedIn: true, channel: .community, row: .post(id, 3)))
+        precondition(!post.matches(signedIn: true, channel: .following, row: .post(UUID(), 3)))
+        precondition(!post.matches(signedIn: true, channel: .following, row: .post(id, 4)))
+        precondition(route.move(signedIn: true, from: .tag, to: .following, visible: nil) == nil)
+        route.move(signedIn: true, from: .following, to: .topics, visible: post)
+        precondition(route.move(signedIn: true, from: .topics, to: .community, visible: nil) == nil)
+        route.move(signedIn: true, from: .community, to: .saved, visible: post)
+        precondition(route.move(signedIn: true, from: .saved, to: .community, visible: nil) == nil)
+        route.move(signedIn: true, from: .following, to: .reposts, visible: nil)
+        precondition(route.root == .following)
+        precondition(route.move(signedIn: true, from: .reposts, to: .following, visible: nil) == nil)
+        let news = FeedPlace(channel: .club, row: .news("club:photo:42"))
+        route.move(signedIn: true, from: .club, to: .tag, visible: news)
+        precondition(route.move(signedIn: true, from: .tag, to: .club, visible: nil) == news)
+        precondition(news.matches(signedIn: true, channel: .club, row: .news("club:photo:42")))
+        precondition(!news.matches(signedIn: true, channel: .club, row: .news("club:event:42")))
+        precondition(!news.matches(signedIn: true, channel: .club, row: .news("other:photo:42")))
+        route.move(signedIn: true, from: .following, to: .saved, visible: post)
+        route = FeedRoute()
+        precondition(route.root == .club)
+        precondition(route.move(signedIn: true, from: .saved, to: .following, visible: nil) == nil)
+        route.move(signedIn: true, from: .following, to: .saved, visible: post)
+        precondition(route.move(signedIn: false, from: .saved, to: .following, visible: nil) == nil)
+        precondition(route.root == .club)
+    }
+
     static func main() {
+        returns()
         guides()
         for posts in [true, false] {
             for messages in [true, false] {
@@ -54,6 +104,6 @@ struct FeedDestinationChecks {
                 precondition(FeedDestination.root(signedIn: true, selected: detail, previous: .tag) == .community)
             }
         }
-        print("FootVers · guest, feature controls and channel return passed.")
+        print("FootVers · guest, feature controls, collection routing and fresh-page return passed.")
     }
 }

@@ -3,6 +3,16 @@ import Foundation
 @main
 struct NavigationChecks {
     static func main() {
+        typealias Child = MemberNavigation.Child
+        typealias Position = MemberNavigation.Position
+        let academy = "lefteria_fc_academy", team = "lefteria_fc"
+        let child = Child("selected",academy)!
+        precondition(child.academy && child == Child("selected",academy))
+        precondition(child != Child("sibling",academy) && child != Child("selected",team))
+        precondition(Child("selected",team)?.academy == false)
+        precondition(Child(" ",academy) == nil && Child("selected","other") == nil)
+        precondition(Position.allCases.map(\.label) == ["Τερματοφύλακας","Αμυντικός","Μέσος","Επιθετικός"])
+        precondition(Position(rawValue:"unknown") == nil && Position(rawValue:"forward") == .forward)
         for role in ["parent","player","coach","management"] {
             let n = MemberNavigation(school:false,role:role,agendaReady:true,active:true,hasCode:true)
             precondition(n.tabs.count == 5 && n.tabs.first == .home && n.tabs.last == .account)
@@ -29,6 +39,6 @@ struct NavigationChecks {
         typealias Route = MemberNavigation.Route
         precondition(Route.news.matches("  ΑΝΑΚΟΙΝΩΣΕΙΣ ") && !Route.news.matches("Συνδρομή"))
         precondition(Route.report.matches("παρουσιες") && Route.practice.matches("παιχνιδι") && Route.home.matches(""))
-        print("Club and PlayerX navigation, eligibility and Greek menu search passed")
+        print("Club and PlayerX navigation, scoped choices, eligibility and Greek menu search passed")
     }
 }

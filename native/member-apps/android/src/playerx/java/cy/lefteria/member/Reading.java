@@ -7,6 +7,8 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import static cy.lefteria.member.MemberActivity.*;
 import cy.lefteria.member.ReadingGuide.Filter;
+import cy.lefteria.member.MemberNavigation.Practice;
+import cy.lefteria.member.MemberNavigation.PracticeTarget;
 import static cy.lefteria.member.MemberApi.PX;
 
 /** Practice only. No local grading, cached learner records, or background submission. */
@@ -26,18 +28,30 @@ final class Reading {
                 !("player".equals(actor) || "fan".equals(actor))) throw new SecurityException();
     }
 
-    void load() { load(null); }
+    void open(PracticeTarget target) {
+        Practice choice=ui.lastPractice();
+        if (target==PracticeTarget.POSITIONS || choice==null) load();
+        else load(choice.position(),target==PracticeTarget.NEXT);
+    }
 
-    private void load(String position) {
+    private void load() { load(null); }
+    private void load(String position) { load(position,false); }
+    private void load(String position,boolean startNext) {
         verify();
         ui.section(TITLE,MemberNavigation.Route.PRACTICE);
-        ui.button("Ανανέωση μαθημάτων",() -> load(position));
+        ui.button("Ανανέωση μαθημάτων",() -> load(position,startNext));
         ui.get(ReadingGuide.PATH,data -> {
             verify();
             ReadingGuide guide = new ReadingGuide(data);
-            if (position != null) { track(guide.track(position)); return; }
+            if (position!=null && !guide.lessons.isEmpty()) {
+                Track current=guide.track(position);
+                if (startNext) start(guide,current);
+                else track(current);
+                return;
+            }
             ui.section(TITLE,MemberNavigation.Route.PRACTICE);
             if (guide.lessons.isEmpty()) {
+                ui.rememberPractice(null);
                 ui.text("Η σχολή δεν έχει ανοίξει ακόμη κάποια αγωνιστική φάση.");
             } else {
                 int correct=0, practice=0;
@@ -60,8 +74,9 @@ final class Reading {
                     ui.label(card,first.lesson().title,17,PAPER,false);
                     Button start=ui.action(card,"Ξεκίνα",() -> start(guide,path),true);
                     start.setContentDescription("Ξεκίνα · "+path.title()+" · "+first.lesson().title);
-                    Button all=ui.action(card,"Όλες οι φάσεις",() -> track(path),false);
-                    all.setContentDescription("Όλες οι φάσεις · "+path.title());
+                    String list=listTitle(path.position());
+                    Button all=ui.action(card,list,() -> track(path),false);
+                    all.setContentDescription(list+" · "+path.title());
                     ui.group(card,start,all);
                 }
             }
@@ -73,10 +88,19 @@ final class Reading {
         verify();
         Track track=guide.track(selected.position());
         if (track!=selected || track.recommendation()==null) return;
+        ui.rememberPractice(new Practice(track.position(),filterFor(track).name()));
         tutor(track.recommendation(),0);
     }
 
-    private void track(Track path) { track(path,Filter.ALL); }
+    private Filter filterFor(Track path) {
+        Practice prior=ui.lastPractice();
+        return prior==null ? Filter.ALL : Filter.valueOf(prior.filterFor(path.position()));
+    }
+    private String listTitle(String position) {
+        Practice prior=ui.lastPractice();
+        return prior==null ? "Όλες οι φάσεις" : prior.listTitle(position);
+    }
+    private void track(Track path) { track(path,filterFor(path)); }
 
     private void track(Track path,Filter filter) {
         verify();
@@ -88,6 +112,7 @@ final class Reading {
             ui.button("Άλλη θέση",this::load);
             return;
         }
+        ui.rememberPractice(new Practice(path.position(),filter.name()));
         Button[] filters=new Button[Filter.values().length];
         for (Filter item:Filter.values()) {
             Button button=item==filter ? ui.primary(item.label,()->{}) : ui.button(item.label,()->track(path,item));
@@ -192,7 +217,7 @@ final class Reading {
         ui.text(lesson.definition);
         descriptions(lesson);
         ui.button("Ο οδηγός μου",() -> tutor(step,0));
-        ui.button("Όλες οι φάσεις",() -> load(step.position()));
+        ui.button(listTitle(step.position()),() -> load(step.position()));
     }
 
     private void decide(Step step) {
@@ -214,7 +239,7 @@ final class Reading {
         ui.button("Παρατήρηση από την αρχή",() -> scan(step,0));
         descriptions(lesson);
         ui.button("Ο οδηγός μου",() -> tutor(step,0));
-        ui.button("Όλες οι φάσεις",() -> load(step.position()));
+        ui.button(listTitle(step.position()),() -> load(step.position()));
     }
 
     private void submit(Step step, int selected) {

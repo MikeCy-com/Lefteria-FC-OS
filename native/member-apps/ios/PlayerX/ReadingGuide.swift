@@ -12,6 +12,16 @@ struct ReadingGuide: Equatable {
         case core = "Βασικές"
         case review = "Ξανά"
 
+        func forPosition(_ position: String, previous: String?) -> Filter {
+            previous == position ? self : .all
+        }
+        var listTitle: String {
+            switch self {
+            case .all: return "Όλες οι φάσεις"
+            case .core: return "Βασικές φάσεις"
+            case .review: return "Φάσεις για επανάληψη"
+            }
+        }
         func includes(_ step: Step) -> Bool {
             switch self {
             case .all: return true

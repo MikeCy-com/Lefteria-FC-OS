@@ -40,7 +40,44 @@ public final class FeedDestinationChecks {
         expect(guide(true, TAG, Read.CHANGED, true, -1).actions().equals(Arrays.asList(Step.REFRESH)));
     }
 
+    private static void returns() {
+        expect(collections(false).isEmpty());
+        expect(collections(true).equals(Arrays.asList(SAVED, REPOSTS, TOPICS)));
+        Route route = new Route();
+        Place post = new Place(FOLLOWING, "item", 3);
+        expect(route.move(true, FOLLOWING, SAVED, post) == null);
+        expect(route.move(true, SAVED, REPOSTS, new Place(FOR_YOU, "other", 3)) == null);
+        expect(route.move(true, REPOSTS, TOPICS, null) == null);
+        expect(route.move(true, TOPICS, TAG, null) == null && route.root() == FOLLOWING);
+        Place target = route.move(true, TAG, FOLLOWING, null);
+        expect(post.equals(target));
+        expect(target.matches(true, FOLLOWING, "item", 3));
+        expect(!target.matches(false, FOLLOWING, "item", 3));
+        expect(!target.matches(true, FOR_YOU, "item", 3));
+        expect(!target.matches(true, FOLLOWING, "other", 3));
+        expect(!target.matches(true, FOLLOWING, "item", 4));
+        expect(route.move(true, TAG, FOLLOWING, null) == null); // consumed even if missing
+        route.move(true, FOLLOWING, TOPICS, post);
+        expect(route.move(true, TOPICS, FOR_YOU, null) == null);
+        route.move(true, FOR_YOU, SAVED, post); // stale row from another root
+        expect(route.move(true, SAVED, FOR_YOU, null) == null);
+        route.move(true, FOLLOWING, REPOSTS, null);
+        expect(route.root() == FOLLOWING && route.move(true, REPOSTS, FOLLOWING, null) == null);
+        Place news = new Place(0, "club:photo:42", 0);
+        route.move(true, 0, TAG, news);
+        expect(news.equals(route.move(true, TAG, 0, null)));
+        expect(news.matches(true, 0, "club:photo:42", 0));
+        expect(!news.matches(true, 0, "club:event:42", 0));
+        expect(!news.matches(true, 0, "other:photo:42", 0));
+        route.move(true, FOLLOWING, SAVED, post);
+        route.reset();
+        expect(route.root() == 0 && route.move(true, SAVED, FOLLOWING, null) == null);
+        route.move(true, FOLLOWING, SAVED, post);
+        expect(route.move(false, SAVED, FOLLOWING, null) == null && route.root() == 0);
+    }
+
     public static void main(String[] args) {
+        returns();
         guides();
         for (boolean posts : new boolean[]{true, false}) {
             for (boolean messages : new boolean[]{true, false}) {
@@ -60,6 +97,6 @@ public final class FeedDestinationChecks {
                 expect(root(true, detail, TAG) == FOR_YOU);
             }
         }
-        System.out.println("FootVers · guest, feature controls and channel return passed.");
+        System.out.println("FootVers · guest, feature controls, collection routing and fresh-page return passed.");
     }
 }

@@ -2,6 +2,28 @@ import Foundation
 
 /// A projection of the current session. Route membership never replaces server authorization.
 struct MemberNavigation {
+    struct Child: Equatable {
+        let id,organization: String
+        init?(_ id: String, _ organization: String) {
+            guard !id.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+                  ["lefteria_fc","lefteria_fc_academy"].contains(organization) else { return nil }
+            self.id = id
+            self.organization = organization
+        }
+        var academy: Bool { organization == "lefteria_fc_academy" }
+    }
+    enum Position: String, CaseIterable {
+        case goalkeeper, defender, midfielder, forward
+        var label: String {
+            switch self {
+            case .goalkeeper: return "Τερματοφύλακας"
+            case .defender: return "Αμυντικός"
+            case .midfielder: return "Μέσος"
+            case .forward: return "Επιθετικός"
+            }
+        }
+    }
+
     enum Route: CaseIterable, Hashable {
         case home, today, calendar, news, alerts, finance, report, parents, playerX
         case journey, practice, classes, lesson, updates, account

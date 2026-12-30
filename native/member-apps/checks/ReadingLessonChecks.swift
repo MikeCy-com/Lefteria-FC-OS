@@ -69,6 +69,10 @@ struct ReadingLessonChecks {
         review["priority"] = "due"
         // The catalogue is due-first. The server may choose a different order for each position.
         let mixed = try ReadingGuide(page([initial,due],[tip,review]))
+        let savedFilter = ReadingGuide.Filter.review
+        precondition(savedFilter.forPosition("forward",previous:"forward").listTitle == "Φάσεις για επανάληψη")
+        precondition(savedFilter.forPosition("defender",previous:"forward") == .all)
+        precondition(savedFilter.forPosition("forward",previous:nil).listTitle == "Όλες οι φάσεις")
         for track in mixed.tracks {
             precondition(track.recommendation?.lesson.topic == "example")
             precondition(track.recommendation?.position == track.position)

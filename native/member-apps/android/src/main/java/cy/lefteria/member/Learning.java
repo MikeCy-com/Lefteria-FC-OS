@@ -2,6 +2,7 @@ package cy.lefteria.member;
 
 import android.view.View;
 import cy.lefteria.member.MemberNavigation.Route;
+import cy.lefteria.member.MemberNavigation.PracticeTarget;
 import android.widget.Button;
 import android.widget.TextView;
 import java.time.OffsetDateTime;
@@ -14,14 +15,14 @@ import static cy.lefteria.member.MemberApi.*;
 
 /** Writes always use the current server's own content, revision and assignment identifiers. */
 final class Learning {
-    interface ReadingHost { void practice(MemberActivity ui); }
+    interface ReadingHost { void practice(MemberActivity ui,PracticeTarget target); }
     private final MemberActivity ui;
     Learning(MemberActivity app) { ui = app; }
     private static String date(String iso) {
         return OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.of("Asia/Nicosia"))
             .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
     }
-    void subscription(Route destination) {
+    void subscription(Route destination,PracticeTarget target) {
         if (!MemberActivity.SCHOOL || !"fan".equals(ui.role)) return;
         ui.get(PX+"subscription",r -> {
             String state = require(r,"status");
@@ -42,7 +43,7 @@ final class Learning {
             else ui.text("Για ενεργοποίηση ή ανανέωση επικοινώνησε με τη σχολή.");
             ui.schoolNoticesEntry();
             ui.button("Ανανέωση κατάστασης",ui::home);
-            ui.continueLearning(destination);
+            ui.continueLearning(destination,target);
         });
     }
     void classes() {

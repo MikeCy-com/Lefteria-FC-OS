@@ -4,17 +4,17 @@ import SwiftUI
 struct ReadingView: View {
     @ObservedObject var model: MemberSession
     let step: ReadingPage
-    @State private var filter = ReadingGuide.Filter.all
+    private var filter: ReadingGuide.Filter { model.practiceFilter }
     private let green = Color(red:63/255,green:252/255,blue:16/255)
 
     @ViewBuilder var body: some View {
         switch step {
         case .waiting:
             if !model.busy {
-                action("Ενημέρωση μαθημάτων", true) { model.readingList() }
+                action("Ενημέρωση μαθημάτων", true) { model.retryPractice() }
             }
         case .list(let guide): positions(guide)
-        case .track(let track): path(track).onAppear { filter = .all }
+        case .track(let track): path(track)
         case .tutor(let item): tutor(item)
         case .video(let item):
             ReadingFilmView(film:model.film,step:item)
@@ -29,7 +29,7 @@ struct ReadingView: View {
             action("Παρατήρηση από την αρχή") { model.readingStep(.scan(item,0)) }
             descriptions(lesson)
             action("Ο οδηγός μου") { model.readingStep(.tutor(item)) }
-            action("Όλες οι φάσεις") { model.readingList(item.position) }
+            action(model.practiceListTitle(item.position)) { model.readingList(item.position) }
         case .feedback(let item,let choice,let result): feedback(item,choice,result)
         }
     }
@@ -77,13 +77,14 @@ struct ReadingView: View {
     @ViewBuilder private func shortcuts(_ track: ReadingGuide.Track,_ first: ReadingGuide.Step) -> some View {
         action("Ξεκίνα",true) { model.startRecommended(track) }
             .accessibilityLabel("Ξεκίνα · "+track.title+" · "+first.lesson.title)
-        action("Όλες οι φάσεις") { model.readingStep(.track(track)) }
-            .accessibilityLabel("Όλες οι φάσεις · "+track.title)
+        let list = model.practiceListTitle(track.position)
+        action(list) { model.readingStep(.track(track)) }
+            .accessibilityLabel(list+" · "+track.title)
     }
 
     private var filters: some View {
         ForEach(ReadingGuide.Filter.allCases,id:\.self) { option in
-            action(option.rawValue,filter == option) { filter = option }
+            action(option.rawValue,filter == option) { model.choosePracticeFilter(option) }
                 .accessibilityAddTraits(filter == option ? .isSelected : [])
         }
     }
@@ -194,7 +195,7 @@ struct ReadingView: View {
         Text(lesson.definition)
         descriptions(lesson)
         action("Ο οδηγός μου") { model.readingStep(.tutor(item)) }
-        action("Όλες οι φάσεις") { model.readingList(item.position) }
+        action(model.practiceListTitle(item.position)) { model.readingList(item.position) }
     }
 
     @ViewBuilder private func feedback(_ item: ReadingGuide.Step, _ choice: ReadingLesson.Choice,

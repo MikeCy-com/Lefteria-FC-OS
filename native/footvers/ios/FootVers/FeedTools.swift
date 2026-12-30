@@ -1,12 +1,13 @@
 import SwiftUI
 
 enum FeedTool: CaseIterable {
-    case profile, pages, stories, inbox, world, predictions, saved, reposts, alerts, signIn, signOut
+    case profile, pages, stories, inbox, world, predictions, saved, reposts, topics, alerts, signIn, signOut
 
     var collection: Channel? {
         switch self {
         case .saved: return .saved
         case .reposts: return .reposts
+        case .topics: return .topics
         default: return nil
         }
     }
@@ -19,12 +20,13 @@ enum FeedTool: CaseIterable {
         case .inbox: return .inbox
         case .world: return .world
         case .predictions: return .predictions
-        case .saved, .reposts, .alerts, .signIn, .signOut: return nil
+        case .saved, .reposts, .topics, .alerts, .signIn, .signOut: return nil
         }
     }
 
     var title: String {
         switch self {
+        case .topics: return "Θέματα που ακολουθείς"
         case .alerts: return "Ειδοποιήσεις συσκευής"
         case .signIn: return "Σύνδεση"
         case .signOut: return "Αποσύνδεση"
@@ -42,6 +44,7 @@ enum FeedTool: CaseIterable {
         case .predictions: return "soccerball"
         case .saved: return "bookmark.fill"
         case .reposts: return "arrow.2.squarepath"
+        case .topics: return "number"
         case .alerts: return "bell.badge"
         case .signIn: return "person.crop.circle"
         case .signOut: return "rectangle.portrait.and.arrow.right"
@@ -49,6 +52,7 @@ enum FeedTool: CaseIterable {
     }
 
     func available(signedIn: Bool, features: FeatureSettings?) -> Bool {
+        if let collection { return FeedDestination.collections(signedIn: signedIn).contains(collection) }
         guard signedIn else { return self == .signIn }
         switch self {
         case .stories: return features?.stories == true
@@ -61,6 +65,8 @@ enum FeedTool: CaseIterable {
 
 struct FeedMenuSession {
     let account: String?
+    let source: UUID
+    let collectionsOnly: Bool
     var pending: FeedTool?
 }
 
@@ -69,6 +75,7 @@ struct MemberTools: View {
     @ObservedObject var model: StreamModel
     @ObservedObject var updates: AppStoreUpdates
     let account: String?
+    let collectionsOnly: Bool
     let select: (FeedTool) -> Void
     @Environment(\.dismiss) private var close
     @Environment(\.scenePhase) private var phase
@@ -86,20 +93,25 @@ struct MemberTools: View {
         }
     }
 
+    @ViewBuilder private var collections: some View {
+        action(.saved)
+        action(.reposts)
+        action(.topics)
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                if account == nil {
+                if collectionsOnly {
+                    Section { collections }
+                } else if account == nil {
                     Section {
                         action(.signIn)
                     } footer: {
                         Text("Συνδέσου για αναρτήσεις, ομάδες και επιχειρήσεις.")
                     }
                 } else {
-                    Section("Συλλογές") {
-                        action(.saved)
-                        action(.reposts)
-                    }
+                    Section("Συλλογές") { collections }
                     Section("Κοινότητα") {
                         action(.pages)
                         action(.stories)
@@ -112,15 +124,17 @@ struct MemberTools: View {
                         action(.alerts)
                     }
                 }
-                Section("Εφαρμογή") {
-                    AppStoreUpdateAction(updates: updates, name: "FootVers")
-                    if updates.hasNotice {
-                        AppStoreUpdatePanel(updates: updates, name: "FootVers", accent: gold)
+                if !collectionsOnly {
+                    Section("Εφαρμογή") {
+                        AppStoreUpdateAction(updates: updates, name: "FootVers")
+                        if updates.hasNotice {
+                            AppStoreUpdatePanel(updates: updates, name: "FootVers", accent: gold)
+                        }
                     }
+                    if account != nil { Section { action(.signOut) } }
                 }
-                if account != nil { Section { action(.signOut) } }
             }
-            .navigationTitle("Μενού FootVers")
+            .navigationTitle(collectionsOnly ? "Συλλογές" : "Μενού FootVers")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Κλείσιμο") { close() } }
@@ -133,7 +147,7 @@ struct MemberTools: View {
             if phase != .active || model.token != account { Color.black.ignoresSafeArea() }
         }
         .presentationBackgroundInteraction(.disabled)
-        .presentationDetents([.fraction(0.82), .large])
+        .presentationDetents([collectionsOnly ? .height(310) : .fraction(0.82), .large])
         .presentationDragIndicator(.visible)
     }
 }
@@ -179,6 +193,59 @@ struct FeedHeader: View {
                 .accessibilityHint("Επιλογές λογαριασμού και έλεγχος για ενημέρωση")
         }
         .padding(.horizontal, 12).padding(.vertical, 4)
+    }
+}
+
+// Lazy stacks prefetch offscreen cards. Use the actual viewport and choose
+// the first visible content row, ignoring ads, notices and the stadium.
+struct FirstVisibleRow: PreferenceKey {
+    static var defaultValue: FeedRowID? { nil }
+    static func reduce(value: inout FeedRowID?, nextValue: () -> FeedRowID?) {
+        if value == nil { value = nextValue() }
+    }
+}
+
+extension View {
+    func feedRow(_ row: FeedRowID, tracking: Bool) -> some View {
+        background {
+            if tracking {
+                GeometryReader { proxy in
+                    if let viewport = proxy.bounds(of: .scrollView),
+                       CGRect(origin: .zero, size: proxy.size).intersection(viewport).height > 0 {
+                        Color.clear.preference(key: FirstVisibleRow.self, value: row)
+                    }
+                }.allowsHitTesting(false)
+            }
+        }.id(row)
+    }
+}
+
+/// The shortcut stays in reach even when the channel strip scrolls.
+struct FeedCollectionsButton: View {
+    let selected: Bool
+    let open: () -> Void
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 4) {
+                Image(systemName: selected ? "bookmark.fill" : "bookmark")
+                if width == .regular && !type.isAccessibilitySize {
+                    Text("Συλλογές").font(.subheadline.bold()).fixedSize()
+                }
+                Image(systemName: "chevron.down").font(.caption.bold())
+            }
+            .foregroundStyle(feedAccent)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 48, minHeight: 44)
+            .background(feedAccent.opacity(0.14), in: Capsule())
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Συλλογές")
+        .accessibilityHint("Αποθηκευμένα, αναδημοσιεύσεις και θέματα που ακολουθείς")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Label("Συλλογές", systemImage: "bookmark") }
     }
 }
 

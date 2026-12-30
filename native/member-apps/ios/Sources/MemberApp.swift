@@ -325,6 +325,11 @@ private struct MemberView: View {
             if model.role == "management" { workspace }
             if model.agendaReady {
                 MemberFeature(overline:"Σήμερα",title:ClubAgenda.label(ClubDay.today(),day:true),tint:accent) {
+                    if let card = model.homeAgenda, card.children.count > 1 {
+                        childPicker(card.children,selected:card.selected) { id in
+                            model.chooseHomeChild(id,sequence:card.sequence)
+                        }
+                    }
                     Text(model.dailySummary.isEmpty ? "Άνοιξε το πρόγραμμα για νέο έλεγχο." : model.dailySummary).lineSpacing(4)
                     if let card = model.homeAgenda {
                         if let next = card.next {
@@ -346,6 +351,8 @@ private struct MemberView: View {
                         if card.pending > 0 {
                             action("Χωρίς απάντηση · \(card.pending)",true) { model.openAgenda(.pending) }
                         }
+                    } else if model.homeSelectionFailed {
+                        action("Επιλογή από την αρχή",true) { model.resetHomeChild() }
                     } else { action("Πρόγραμμα ημέρας",true) { choose(.today) } }
                 }.task(id:model.homeAgenda?.expires) {
                     if let expires = model.homeAgenda?.expires { await model.expireAgenda(expires) }
@@ -617,9 +624,9 @@ private struct MemberView: View {
             Text(wallet.fees.count == 100 && due == 0 ? "Μη επιβεβαιωμένο" : ClubFinance.money(due))
                 .font(.largeTitle.bold()).foregroundStyle(accent)
             if wallet.fees.count == 100 { note("Τα ποσά αφορούν μόνο τις 100 πιο πρόσφατες χρεώσεις της οικογένειας.") }
-            if wallet.children.count > 1 {
+            if wallet.children.count > 1 || child != nil {
                 Menu {
-                    Button("Όλα τα παιδιά") { model.finances() }
+                    Button("Όλα τα παιδιά") { model.finances(nil) }
                     ForEach(wallet.children) { profile in
                         Button(profile.label) { model.finances(profile.id) }
                     }
@@ -654,7 +661,12 @@ private struct MemberView: View {
                     }
                 }
             }
-        } else if !model.busy { action("Νέα προσπάθεια") { model.finances() } }
+        } else if model.feeChoiceUnavailable {
+            Text("Χρεώσεις Ακαδημίας").font(.headline)
+            note("Δεν επιβεβαιώθηκε το επιλεγμένο παιδί στην Ακαδημία. Μπορείς να επιλέξεις άλλο παιδί από την αρχική.")
+            action("Επιλογή παιδιού",true) { choose(.home) }
+            action("Όλα τα παιδιά της Ακαδημίας") { model.finances(nil) }
+        } else if !model.busy { action("Νέα προσπάθεια") { model.finances(model.childFilter) } }
     }
 
     @ViewBuilder private var calendar: some View {
@@ -716,26 +728,33 @@ private struct MemberView: View {
         let children = page.rows("players")
         let current = page["selected_player_id"]
         let revision = model.agendaRevision
-        if let selected = children.first(where:{ $0["id"] == current }) {
-            if model.role == "parent", children.count > 1 {
-                Menu {
-                    rows(children) { child in
-                        let label = child["name"]+" · "+(ClubAgenda.owners[child["organization_id"]] ?? "")
-                        Button { model.chooseCalendarChild(child["id"],revision:revision) } label: {
-                            if child["id"] == current { Label(label,systemImage:"checkmark") }
-                            else { Text(label) }
-                        }
+        if model.role == "parent", children.count > 1 {
+            childPicker(children,selected:current) { id in model.chooseCalendarChild(id,revision:revision) }
+        } else if let selected = children.first(where:{ $0["id"] == current }) {
+            Text(selected["name"]).font(.headline)
+        }
+    }
+
+    @ViewBuilder private func childPicker(_ children: [Record],selected: String,
+                                          choose: @escaping (String) -> Void) -> some View {
+        if let current = children.first(where:{ $0["id"] == selected }) {
+            Menu {
+                rows(children) { child in
+                    let label = child["name"]+" · "+(ClubAgenda.owners[child["organization_id"]] ?? "")
+                    Button { choose(child["id"]) } label: {
+                        if child["id"] == selected { Label(label,systemImage:"checkmark") }
+                        else { Text(label) }
                     }
-                } label: {
-                    HStack {
-                        Text(selected["name"]+" · "+(ClubAgenda.owners[selected["organization_id"]] ?? ""))
-                            .multilineTextAlignment(.leading)
-                        Spacer()
-                        Label("Αλλαγή",systemImage:"chevron.down").foregroundStyle(accent)
-                    }.padding(.horizontal,12).frame(minHeight:52)
-                        .background(raised,in:RoundedRectangle(cornerRadius:14))
-                }.accessibilityHint("Επιλογή παιδιού")
-            } else { Text(selected["name"]).font(.headline) }
+                }
+            } label: {
+                HStack {
+                    Text(current["name"]+" · "+(ClubAgenda.owners[current["organization_id"]] ?? ""))
+                        .multilineTextAlignment(.leading)
+                    Spacer()
+                    Label("Αλλαγή",systemImage:"chevron.down").foregroundStyle(accent)
+                }.padding(.horizontal,12).frame(minHeight:52)
+                    .background(raised,in:RoundedRectangle(cornerRadius:14))
+            }.accessibilityHint("Επιλογή παιδιού")
         }
     }
 
@@ -819,11 +838,24 @@ private struct MemberView: View {
                 .accessibilityAddTraits(chosen ? .isSelected : [])
         }
     }
-    @ViewBuilder private var schoolHome: some View {
+    private var journeyFeature: some View {
         MemberFeature(overline:model.external ? "Ενεργή συνδρομή" : "Δωρεάν πρόσβαση παίκτη",
                       title:"Η διαδρομή μου",tint:accent) {
             action("Άνοιγμα διαδρομής",true) { choose(.journey) }
         }
+    }
+    @ViewBuilder private var schoolHome: some View {
+        #if PLAYER_X
+        if let position = model.lastPosition {
+            MemberFeature(overline:"Συνέχισε την εξάσκηση",title:position.label,tint:accent) {
+                action("Προτεινόμενη φάση",true) { model.resumePractice(.next) }
+                action(model.practiceListTitle(position.rawValue)) { model.resumePractice(.track) }
+            }
+            shortcut(.journey)
+        } else { journeyFeature }
+        #else
+        journeyFeature
+        #endif
         Text("Εξάσκηση").font(.title3.bold()).accessibilityAddTraits(.isHeader)
         VStack(spacing:8) {
             shortcut(.practice)

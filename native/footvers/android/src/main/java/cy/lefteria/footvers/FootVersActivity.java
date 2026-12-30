@@ -36,6 +36,7 @@ import org.json.JSONObject;
 
 import cy.lefteria.play.PlayUpdates;
 import cy.lefteria.footvers.FeedDestination.Guide;
+import cy.lefteria.footvers.FeedDestination.Place;
 import cy.lefteria.footvers.FeedDestination.Read;
 import cy.lefteria.footvers.FeedDestination.Step;
 
@@ -67,7 +68,7 @@ public final class FootVersActivity extends Activity {
     private final ExecutorService pages = Executors.newSingleThreadExecutor();
     private Future<?> pendingPage;
     private final FeedPolicy.Paging paging = new FeedPolicy.Paging();
-    private boolean scrolling, retryRead;
+    private boolean scrolling, skipSponsored;
     private Read feedRead = Read.IDLE;
     // A stalled HTTPS read must never queue a guest action or login behind it.
     // One extra worker allows an explicit retry while cancellation unwinds.
@@ -85,9 +86,11 @@ public final class FootVersActivity extends Activity {
     private TextView notice, collectionTitle;
     private LinearLayout arena, dock, detail;
     private HorizontalScrollView channels;
-    private Button videos;
+    private Button videos, collections;
     private ImageButton discover, menu, back, detailVideos;
-    private int rootChannel;
+    private final FeedDestination.Route route = new FeedDestination.Route();
+    private Place discoveryPlace;
+    private int interaction;
     private Runnable removeChannelBack;
     private Object dockScope;
     private List<FeedDestination> destinations = java.util.Collections.emptyList();
@@ -132,7 +135,7 @@ public final class FootVersActivity extends Activity {
         busy = true;
         retry.setVisibility(View.GONE);
         reset();
-        retryRead = retrying;
+        skipSponsored = retrying;
         message("Παρακαλώ περίμενε…");
         ui.postDelayed(timeout, Math.max(0, end - SystemClock.elapsedRealtime()));
         try {
@@ -256,6 +259,7 @@ public final class FootVersActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        interaction++;
         resumed = false;
         syncChannelBack();
         closeMenu();
@@ -265,7 +269,7 @@ public final class FootVersActivity extends Activity {
     }
 
     private void showSponsored() {
-        if (!resumed || retryRead || !feedPresented || token == null || selected != 1 || !enabled("ads")) return;
+        if (!resumed || skipSponsored || !feedPresented || token == null || selected != 1 || !enabled("ads")) return;
         sponsored.request(token);
     }
 
@@ -324,7 +328,7 @@ public final class FootVersActivity extends Activity {
         cancelPage();
         paging.received(-1, false);
         feedRead = Read.IDLE;
-        retryRead = false;
+        skipSponsored = false;
         scrolling = false;
         adapter.notifyDataSetChanged();
         timeline.setSelection(0);
@@ -344,7 +348,19 @@ public final class FootVersActivity extends Activity {
         retry.setEnabled(!busy);
         videos.setVisibility(member ? View.VISIBLE : View.GONE);
         videos.setEnabled(!busy);
-        rootChannel = FeedDestination.root(member, selected, rootChannel);
+        if (!member) {
+            route.reset();
+            discoveryPlace = null;
+        }
+        collections.setVisibility(member ? View.VISIBLE : View.GONE);
+        collections.setEnabled(!busy);
+        boolean activeCollection = FeedDestination.collections(member).contains(selected);
+        if (collections.isSelected() != activeCollection) {
+            collections.setSelected(activeCollection);
+            collections.setCompoundDrawablesWithIntrinsicBounds(
+                    activeCollection ? R.drawable.feed_bookmarked : R.drawable.feed_bookmark, 0, 0, 0);
+        }
+        back.setContentDescription("Επιστροφή · " + TABS[route.root()]);
         boolean nested = selected >= SAVED;
         detail.setVisibility(nested ? View.VISIBLE : View.GONE);
         channels.setVisibility(nested ? View.GONE : View.VISIBLE);
@@ -352,13 +368,7 @@ public final class FootVersActivity extends Activity {
         detailVideos.setEnabled(!busy);
         syncChannelBack();
         updateDock();
-        collectionTitle.setText(switch (selected) {
-            case SAVED -> "Αποθηκευμένα";
-            case REPOSTS -> "Αναδημοσιεύσεις";
-            case TOPICS -> "Θέματα που ακολουθείς";
-            case TAG -> "#" + currentTag;
-            default -> "";
-        });
+        collectionTitle.setText(selected == TAG ? "#" + currentTag : collectionLabel(selected));
         if (member) retry.setVisibility(View.GONE);
         updatePaging();
         for (int i = 0; i < tabs.length; i++) {
@@ -474,16 +484,36 @@ public final class FootVersActivity extends Activity {
         if (!feedPresented) message("");
     }
 
+    private Place visibleRoot() {
+        if (token == null || selected >= SAVED || !feedPresented) return null;
+        for (int i = 0; i < timeline.getChildCount(); i++) {
+            View child = timeline.getChildAt(i);
+            if (!(child instanceof FeedRow row) || row.bound == null || !items.contains(row.bound)
+                    || child.getBottom() <= timeline.getPaddingTop()
+                    || child.getTop() >= timeline.getHeight() - timeline.getPaddingBottom()) continue;
+            return new Place(selected, row.bound.id, row.bound.revision);
+        }
+        return null;
+    }
+
     private void load(int tab) { load(tab, false); }
 
     private void load(int tab, boolean retrying) {
+        load(tab, retrying, tab >= SAVED ? visibleRoot() : null);
+    }
+
+    private void load(int tab, boolean retrying, Place visible) {
         if (busy) return;
         if (tab != 0 && token == null) { chooseLogin(); return; }
+        boolean returning = selected >= SAVED && tab < SAVED;
+        Place target = route.move(token != null, selected, tab, visible);
         selected = tab;
         if (tab != TAG) currentTag = null;
         retry.setVisibility(View.GONE);
         reset();
-        retryRead = retrying;
+        skipSponsored = retrying || returning;
+        final Object source = feedScope;
+        final int before = interaction;
         final String session = token, tag = currentTag;
         perform(() -> {
             JSONObject controls;
@@ -492,7 +522,21 @@ public final class FootVersActivity extends Activity {
             ClubApi.Page page = tab == 0 ? ClubApi.news() : ClubApi.social(tab, 0, session, tag, null);
             page.settings = controls;
             return page;
-        }, this::display, this::failedRead);
+        }, page -> {
+            if (!FeedPolicy.sameView(source, feedScope, tab, selected, session, token)) return;
+            display(page);
+            // Resolve once, synchronously, against this validated first page only.
+            if (target == null || !feedPresented || before != interaction || !readyToNavigate()) return;
+            for (int i = 0; i < items.size(); i++) {
+                ClubApi.Card row = items.get(i);
+                if (target.matches(token != null, selected, row.id, row.revision)) {
+                    timeline.setSelectionFromTop(timeline.getHeaderViewsCount() + i, 0);
+                    break;
+                }
+            }
+        }, error -> {
+            if (FeedPolicy.sameView(source, feedScope, tab, selected, session, token)) failedRead(error);
+        });
     }
 
     private void cancelPage() {
@@ -1026,6 +1070,9 @@ public final class FootVersActivity extends Activity {
         }
         if ("comments".equals(action) && (card == null || !card.discussion())) return;
         if ("share".equals(action) && (card == null || !card.shareable || !enabled("messages"))) return;
+        // The discovery activity can stop this one and clear its private rows
+        // before it returns a followed topic or tag.
+        if ("discover".equals(action)) discoveryPlace = visibleRoot();
         Intent intent = new Intent(this, CommunityActivity.class).setAction(action);
         if (card != null) {
             intent.putExtra("post", card.id).putExtra("revision", card.revision);
@@ -1042,7 +1089,10 @@ public final class FootVersActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 777 && resultCode == RESULT_OK && data != null && token != null) {
+        if (requestCode != 777) return;
+        Place beforeDiscovery = discoveryPlace;
+        discoveryPlace = null;
+        if (resultCode == RESULT_OK && data != null && token != null) {
             int target = data.getIntExtra("channel", -1);
             String tag = data.getStringExtra("tag");
             if (target != TOPICS && target != TAG || (target == TAG) != (tag != null)
@@ -1052,8 +1102,8 @@ public final class FootVersActivity extends Activity {
             busy = false;
             resumePrivate = false;
             currentTag = tag;
-            load(target);
-        } else if (requestCode == 777 && resultCode == RESULT_FIRST_USER) {
+            load(target, false, beforeDiscovery);
+        } else if (resultCode == RESULT_FIRST_USER) {
             revision++;
             busy = false;
             resumePrivate = false;
@@ -1086,7 +1136,7 @@ public final class FootVersActivity extends Activity {
 
     private void returnToFeed() {
         if (!readyToNavigate()) return;
-        if (selected >= SAVED) load(rootChannel);
+        if (selected >= SAVED) load(route.root());
         else timeline.setSelection(0);
     }
 
@@ -1254,24 +1304,41 @@ public final class FootVersActivity extends Activity {
         return row;
     }
 
-    private void collectionRow(LinearLayout rows, int tab, String name) {
-        Button button = menuRow(rows, name, null, () -> load(tab));
-        button.setSelected(tab == selected);
-        if (tab == selected) {
-            button.setTextColor(GOLD);
-            button.setTypeface(Typeface.DEFAULT_BOLD);
+    private static String collectionLabel(int tab) {
+        return switch (tab) {
+            case SAVED -> "Αποθηκευμένα";
+            case REPOSTS -> "Αναδημοσιεύσεις";
+            case TOPICS -> "Θέματα που ακολουθείς";
+            default -> "";
+        };
+    }
+
+    private void collectionRows(LinearLayout rows) {
+        for (int tab : FeedDestination.collections(token != null)) {
+            Button choice = menuRow(rows, collectionLabel(tab), null, () -> {
+                if (token != null && tab != selected && readyToNavigate()) load(tab);
+            });
+            choice.setSelected(tab == selected);
+            if (tab == selected) {
+                choice.setTextColor(FEED_ACCENT);
+                choice.setBackground(pill(0x2070ff28));
+                choice.setTypeface(Typeface.DEFAULT_BOLD);
+                choice.setText(collectionLabel(tab) + "   ✓");
+                choice.setContentDescription(collectionLabel(tab));
+            }
         }
     }
 
-    private void openMenu() {
-        if (!menu.isEnabled() || !readyToNavigate()) return;
+    private void openMenu(boolean collectionsOnly) {
+        if (!menu.isEnabled() || !readyToNavigate() || collectionsOnly && token == null) return;
+        String name = collectionsOnly ? "Συλλογές" : "Μενού";
         // A separate focus-taking window interrupts ad exposure, without detaching the
         // feed or its Play update notice. Dismissal alone never fetches a new feed.
         LinearLayout title = group(LinearLayout.HORIZONTAL);
         title.setBackgroundColor(INK);
         title.setPadding(dp(12), dp(8), dp(8), dp(8));
         title.addView(logo(), dp(48), dp(48));
-        TextView heading = text("Μενού", 20, WHITE, Typeface.BOLD);
+        TextView heading = text(name, 20, WHITE, Typeface.BOLD);
         heading.setPadding(dp(8), 0, 0, 0);
         heading.setAccessibilityHeading(true);
         title.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1279,7 +1346,7 @@ public final class FootVersActivity extends Activity {
         close.setMaxWidth(dp(112));
         title.addView(close);
         ScrollView scroll = new ScrollView(this);
-        scroll.setAccessibilityPaneTitle("Μενού FootVers");
+        scroll.setAccessibilityPaneTitle(name + " FootVers");
         LinearLayout rows = group(LinearLayout.VERTICAL);
         rows.setBackgroundColor(SURFACE);
         rows.setPadding(0, 0, 0, dp(12));
@@ -1289,19 +1356,22 @@ public final class FootVersActivity extends Activity {
         menuDialog.setOnDismissListener(closed -> {
             if (closed == menuDialog) menuDialog = null;
         });
+        if (collectionsOnly) {
+            collectionRows(rows);
+            menuDialog.show();
+            return;
+        }
         if (token != null) {
             section(rows, "Κοινότητα");
             menuRow(rows, "Εξερεύνηση", null, () -> member("discover", null));
             menuRow(rows, "Βίντεο", null, this::clips);
-            collectionRow(rows, TOPICS, "Θέματα που ακολουθείς");
             menuRow(rows, "Ομάδες και επιχειρήσεις", null, () -> member("pages", null));
             menuRow(rows, "Μηνύματα", "messages", () -> member("inbox", null));
             menuRow(rows, "Ιστορίες", "stories", () -> member("stories", null));
             menuRow(rows, "Χάρτης 3D · Λεμεσός", null, () -> member("world", null));
             menuRow(rows, "Προβλέψεις", null, () -> member("predictions", null));
             section(rows, "Οι συλλογές μου");
-            collectionRow(rows, SAVED, "Αποθηκευμένα");
-            collectionRow(rows, REPOSTS, "Αναδημοσιεύσεις");
+            collectionRows(rows);
             section(rows, "Λογαριασμός");
             menuRow(rows, "Το προφίλ μου", null, () -> member("profile", null));
             menuRow(rows, "Οι σαρώσεις μου", null, () -> member("scans", null));
@@ -1372,7 +1442,7 @@ public final class FootVersActivity extends Activity {
             if (readyToNavigate()) member("activity", null);
         });
         top.addView(activity, dp(48), dp(48));
-        menu = shortcut(R.drawable.feed_menu, "Μενού FootVers", v -> openMenu());
+        menu = shortcut(R.drawable.feed_menu, "Μενού FootVers", v -> openMenu(false));
         top.addView(menu, dp(48), dp(48));
         root.addView(top, -1, -2);
 
@@ -1393,7 +1463,8 @@ public final class FootVersActivity extends Activity {
         videos.setContentDescription("Βίντεο σε πλήρη οθόνη");
         choices.addView(videos, new LinearLayout.LayoutParams(-2, -2, 1));
         channels.addView(choices, -1, -2);
-        root.addView(channels, -1, -2);
+        LinearLayout channelBar = group(LinearLayout.HORIZONTAL);
+        channelBar.addView(channels, new LinearLayout.LayoutParams(0, -2, 1));
         detail = group(LinearLayout.HORIZONTAL);
         back = shortcut(R.drawable.feed_back, "Επιστροφή στη ροή", v -> returnToFeed());
         detail.addView(back, dp(48), dp(48));
@@ -1406,7 +1477,27 @@ public final class FootVersActivity extends Activity {
             if (readyToNavigate()) clips();
         });
         detail.addView(detailVideos, dp(48), dp(48));
-        root.addView(detail, -1, -2);
+        channelBar.addView(detail, new LinearLayout.LayoutParams(0, -2, 1));
+        collections = button("▾", v -> { if (v.isShown() && v.isEnabled()) openMenu(true); });
+        collections.setTextColor(FEED_ACCENT);
+        collections.setTextSize(14);
+        collections.setTypeface(Typeface.DEFAULT_BOLD);
+        collections.setBackground(pill(0x2070ff28));
+        collections.setSingleLine();
+        collections.setCompoundDrawablesWithIntrinsicBounds(R.drawable.feed_bookmark, 0, 0, 0);
+        collections.setCompoundDrawableTintList(ColorStateList.valueOf(FEED_ACCENT));
+        collections.setContentDescription("Συλλογές · Αποθηκευμένα, αναδημοσιεύσεις και θέματα");
+        collections.setTooltipText("Συλλογές");
+        String label = "Συλλογές ▾";
+        float full = dp(340) + collections.getPaint().measureText(label);
+        channelBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            String title = r - l >= full ? label : "▾";
+            if (!title.contentEquals(collections.getText())) collections.setText(title);
+        });
+        LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(-2, -2);
+        slot.setMargins(dp(4), 0, dp(8), dp(6));
+        channelBar.addView(collections, slot);
+        root.addView(channelBar, -1, -2);
         updates.attach(root);
         notice = text("", 15, GOLD, Typeface.NORMAL);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -1441,7 +1532,10 @@ public final class FootVersActivity extends Activity {
         });
         timeline.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView view, int state) {
-                scrolling = state != SCROLL_STATE_IDLE;
+                if (state == SCROLL_STATE_TOUCH_SCROLL) {
+                    interaction++;
+                    scrolling = true;
+                } else if (state == SCROLL_STATE_IDLE) scrolling = false;
             }
 
             @Override public void onScroll(AbsListView view, int first, int visible, int total) {

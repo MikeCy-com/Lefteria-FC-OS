@@ -30,6 +30,45 @@ enum FeedDestination {
         return previous >= 0 && previous <= FeedPolicy.FOLLOWING ? previous : FeedPolicy.FOR_YOU;
     }
 
+    static List<Integer> collections(boolean signedIn) {
+        return signedIn ? Arrays.asList(FeedPolicy.SAVED, FeedPolicy.REPOSTS, FeedPolicy.TOPICS)
+                : java.util.Collections.emptyList();
+    }
+
+    // Public news already has a composite owner:kind:id key. A member post also
+    // needs its exact revision. Never retain the card, its position or the account.
+    record Place(int channel, String key, int revision) {
+        boolean matches(boolean signedIn, int current, String id, int version) {
+            return signedIn && channel == current && key != null && !key.isEmpty() && key.equals(id)
+                    && revision == version && (current == 0 ? version == 0 : version > 0);
+        }
+    }
+
+    static final class Route {
+        private int root;
+        private Place origin;
+
+        int root() { return root; }
+        void reset() { root = 0; origin = null; }
+
+        // Capture only when leaving a primary channel. Consume before the first
+        // read so neither a retry nor a later page can reposition the reader.
+        Place move(boolean signedIn, int from, int to, Place visible) {
+            if (!signedIn) { reset(); return null; }
+            if (to >= FeedPolicy.SAVED) {
+                if (from < FeedPolicy.SAVED) {
+                    root = FeedDestination.root(true, from, root);
+                    origin = visible != null && visible.channel() == root ? visible : null;
+                }
+                return null;
+            }
+            Place returning = from >= FeedPolicy.SAVED && to == root ? origin : null;
+            root = to;
+            origin = null;
+            return returning;
+        }
+    }
+
     // A feed read and an unrelated post action can finish with different outcomes.
     // Only the read result and its validated cursor can suggest a retry.
     enum Read { IDLE, READY, PARTIAL, FAILED, LIMITED, CHANGED }

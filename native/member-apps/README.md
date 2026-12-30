@@ -38,6 +38,8 @@ Home shows the earliest confirmed future start in the first visible page of the 
 
 **Επόμενη** reads the calendar again and jumps to the same activity if it is still next. **Χωρίς απάντηση** opens the current month's unanswered activities. Both shortcuts check the selected player before displaying any result. Only a parent sends a child selector. **Αλλαγή** switches to another listed child on page one and keeps the selected day or reply filter. Opening any of these views is read-only. Choose **Πάω**, **Δεν πάω** or **Ίσως** on the activity to submit a response.
 
+Parents can select a child from **Αρχική**, **Πρόγραμμα** or **Χρεώσεις**. Only a confirmed choice follows them across these tabs and **Σήμερα**. Each calendar read checks the player and organization. The charges tab checks Academy membership again. If the selected child is absent or belongs to the first team, no family totals are shown. Pick another child from Home or explicitly choose **Όλα τα παιδιά της Ακαδημίας**. A failed read keeps its own retry target. A role change, sign-out or session refresh clears the choice.
+
 On both devices, check a changed activity during a read, a parent with multiple children, switching role with the picker open, a narrowed management view, the Cyprus midnight boundary and a partially filled final page. Check scrolling to the matching card, returning to the top, changing month and large text wrapping for each response.
 
 ## Member journeys
@@ -53,6 +55,8 @@ On both devices, check a changed activity during a read, a parent with multiple 
 Open this practice area from the PlayerX menu after club sign-in or an eligible active player subscription. The server chooses the school and sends only the exercises enabled for this learner. The personal journey and graded activities stay separate.
 
 Choose goalkeeper, defender, midfielder or forward. Each track follows the server's personal order across the currently approved lessons. The Greek guide explains the recommendation, offers an observation cue, asks a question and suggests a match challenge. Choosing a position does not change your club profile.
+
+After choosing a position, return to **Αρχική**. **Προτεινόμενη φάση** opens the latest recommendation. The second button names the current list and opens that filter. Both paths fetch the approved guide again and check active external access. Back navigation preserves the filter for the same position. Choosing another position restores **Όλες**. A failed submission offers a fresh read without sending the answer again. The position and filter live only in the current session.
 
 The position cards use the first step of each approved track. **Ξεκίνα** opens that step in the tutor. Back returns to the refreshed track. **Όλες οι φάσεις** offers **Όλες**, **Βασικές** for position-specific work, and **Ξανά** for due or retry steps in server order. A filtered list never promotes a different lesson to the top recommendation. The progress bar counts distinct exercises attempted in the current catalogue.
 

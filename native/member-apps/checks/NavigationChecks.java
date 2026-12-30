@@ -8,7 +8,25 @@ public final class NavigationChecks {
     private static void check(boolean ok) {
         if (!ok) throw new AssertionError("Unexpected member destination");
     }
+    private static void reject(Runnable action) {
+        try { action.run(); } catch (IllegalArgumentException expected) { return; }
+        throw new AssertionError("Invalid choice accepted");
+    }
     public static void main(String[] args) {
+        String academy="lefteria_fc_academy", team="lefteria_fc";
+        var child=new MemberNavigation.Child("selected",academy);
+        check(child.academy() && child.matches("selected",academy));
+        check(!child.matches("sibling",academy) && !child.matches("selected",team));
+        check(!child.matches(null,null) && !new MemberNavigation.Child("selected",team).academy());
+        reject(()->new MemberNavigation.Child(" ",academy));
+        reject(()->new MemberNavigation.Child("selected","other"));
+        var practice=new MemberNavigation.Practice("forward","REVIEW");
+        check(practice.label().equals("Επιθετικός") && practice.filterFor("forward").equals("REVIEW"));
+        check(practice.listTitle("forward").equals("Φάσεις για επανάληψη"));
+        check(practice.filterFor("defender").equals("ALL") && practice.listTitle("defender").equals("Όλες οι φάσεις"));
+        check(new MemberNavigation.Practice("goalkeeper","CORE").listTitle("goalkeeper").equals("Βασικές φάσεις"));
+        reject(()->new MemberNavigation.Practice("unknown","ALL"));
+        reject(()->new MemberNavigation.Practice("midfielder","unknown"));
         for (String role:Arrays.asList("parent","player","coach","management")) {
             MemberNavigation n=MemberNavigation.forMember(false,role,true,true,true);
             check(n.tabs.size()==5 && n.tabs.get(0)==HOME && n.tabs.get(4)==ACCOUNT);
@@ -32,6 +50,6 @@ public final class NavigationChecks {
         }
         check(NEWS.matches("  ΑΝΑΚΟΙΝΩΣΕΙΣ ") && !NEWS.matches("Συνδρομή"));
         check(REPORT.matches("παρουσιες") && PRACTICE.matches("παιχνιδι") && HOME.matches(""));
-        System.out.println("Club and PlayerX navigation, eligibility and Greek menu search passed");
+        System.out.println("Club and PlayerX navigation, scoped choices, eligibility and Greek menu search passed");
     }
 }

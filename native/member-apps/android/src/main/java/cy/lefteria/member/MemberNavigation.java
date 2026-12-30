@@ -9,6 +9,42 @@ import java.util.Locale;
 
 /** A projection of the current session, never a permission grant or stored preference. */
 final class MemberNavigation {
+    /** Only explicit choices survive tab changes. Neither record holds a server response. */
+    record Child(String id,String organization) {
+        Child {
+            if (id==null || id.trim().isEmpty() || !Arrays.asList("lefteria_fc","lefteria_fc_academy").contains(organization))
+                throw new IllegalArgumentException();
+        }
+        boolean matches(String player,String owner) {
+            return id.equals(player) && organization.equals(owner);
+        }
+        boolean academy() { return "lefteria_fc_academy".equals(organization); }
+    }
+
+    enum PracticeTarget { POSITIONS, TRACK, NEXT }
+    record Practice(String position,String filter) {
+        Practice {
+            if (!Arrays.asList("goalkeeper","defender","midfielder","forward").contains(position) ||
+                    !Arrays.asList("ALL","CORE","REVIEW").contains(filter)) throw new IllegalArgumentException();
+        }
+        String filterFor(String target) { return position.equals(target) ? filter : "ALL"; }
+        String listTitle(String target) {
+            return switch (filterFor(target)) {
+                case "CORE" -> "Βασικές φάσεις";
+                case "REVIEW" -> "Φάσεις για επανάληψη";
+                default -> "Όλες οι φάσεις";
+            };
+        }
+        String label() {
+            return switch (position) {
+                case "goalkeeper" -> "Τερματοφύλακας";
+                case "defender" -> "Αμυντικός";
+                case "midfielder" -> "Μέσος";
+                default -> "Επιθετικός";
+            };
+        }
+    }
+
     enum Route {
         HOME("Αρχική"), TODAY("Σήμερα"), CALENDAR("Πρόγραμμα"), NEWS("Νέα","Ανακοινώσεις"),
         ALERTS("Ειδοποιήσεις"), FINANCE("Χρεώσεις","Οικονομικά"),

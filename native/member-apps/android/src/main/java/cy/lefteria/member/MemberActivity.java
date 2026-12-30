@@ -19,6 +19,9 @@ import java.time.Clock;
 import java.time.YearMonth;
 import static cy.lefteria.member.MemberApi.*;
 import cy.lefteria.member.MemberNavigation.Route;
+import cy.lefteria.member.MemberNavigation.Child;
+import cy.lefteria.member.MemberNavigation.Practice;
+import cy.lefteria.member.MemberNavigation.PracticeTarget;
 
 /** The two packages never import credentials from one another. */
 public final class MemberActivity extends Activity {
@@ -32,6 +35,17 @@ public final class MemberActivity extends Activity {
     private MemberChrome chrome;
     private Route section;
     private boolean subscriptionActive;
+    private Child familyChoice;
+    private Practice lastPractice;
+    private void forgetChoices() {
+        familyChoice=null;
+        lastPractice=null;
+    }
+    private String calendarChild() {
+        return "parent".equals(role) && familyChoice!=null ? familyChoice.id() : null;
+    }
+    Practice lastPractice() { return practiceAllowed() ? lastPractice : null; }
+    void rememberPractice(Practice choice) { if (practiceAllowed()) lastPractice=choice; }
     private ScrollView scroll;
     private TextView message;
     private AlertDialog clubDialog;
@@ -112,6 +126,7 @@ public final class MemberActivity extends Activity {
         super.onStop();
         // Keep answers only in foreground. Recheck the actor after returning.
         if (bearer != null && !isChangingConfigurations()) {
+            forgetChoices();
             recheck = true;
             chrome.root.setVisibility(View.INVISIBLE);
             if (!SCHOOL) page("Έλεγχος σύνδεσης");
@@ -416,6 +431,7 @@ public final class MemberActivity extends Activity {
                 if (result != null) safe(() -> show.accept(result));
                 else {
                     if (token != null && (error == 403 || error == 409)) {
+                        forgetChoices();
                         subscriptionActive=false;
                         page("Έλεγχος πρόσβασης",false);
                         if (!path.endsWith("/me") && !path.endsWith("/logout")) {
@@ -450,6 +466,7 @@ public final class MemberActivity extends Activity {
         });
     }
     private void clear() {
+        forgetChoices();
         ++exportVersion; choice=null; receiptDestination=null;
         ++revision; vault.clear(); pending = null; consent = null; deferredLink = null;
         schoolCode = ""; subscriptionActive=false;
@@ -457,6 +474,7 @@ public final class MemberActivity extends Activity {
         available = new JSONArray(); recheck = false; login(false);
     }
     void logout() {
+        forgetChoices();
         consent = null; pending = null;
         page("Αποσύνδεση", false);
         post(SCHOOL ? PX+"auth/logout" : AUTH+"training-session/logout",null,response -> clear());
@@ -560,6 +578,7 @@ public final class MemberActivity extends Activity {
         refresh();
     }
     private void refresh() {
+        forgetChoices();
         subscriptionActive=false;
         page("Έλεγχος σύνδεσης", false);
         get(SCHOOL ? PX+"auth/me" : AUTH+"me",r -> {
@@ -748,17 +767,15 @@ public final class MemberActivity extends Activity {
     private void openSection(Route destination) {
         switch (destination) {
             case HOME -> home();
-            case TODAY, CALENDAR -> calendar(ClubAgenda.current(Clock.systemUTC()),null,0,false,destination==Route.TODAY);
+            case TODAY, CALENDAR -> calendar(ClubAgenda.current(Clock.systemUTC()),calendarChild(),0,false,destination==Route.TODAY);
             case ALERTS -> alerts(0);
             case NEWS -> notices(0);
-            case FINANCE -> finance(null);
+            case FINANCE -> finance(calendarChild());
             case REPORT -> report(ClubAgenda.current(Clock.systemUTC()));
             case PARENTS, LESSON -> learning.article(ClassroomOwner.ACADEMY);
             case PLAYER_X -> open(Handoff.START,true);
             case JOURNEY -> learning.journey();
-            case PRACTICE -> {
-                if (getApplication() instanceof Learning.ReadingHost school) school.practice(this);
-            }
+            case PRACTICE -> practice(PracticeTarget.POSITIONS);
             case CLASSES -> learning.classes();
             case UPDATES -> schoolNotices(0,false,"",SchoolNotices.Topic.ALL);
             case ACCOUNT -> account();
@@ -785,11 +802,14 @@ public final class MemberActivity extends Activity {
         button("Αποσύνδεση",this::logout);
     }
     private void loadSubscription(Route destination) {
+        loadSubscription(destination,PracticeTarget.POSITIONS);
+    }
+    private void loadSubscription(Route destination,PracticeTarget target) {
         subscriptionActive=false;
         page("Η συνδρομή μου",false);
         button("Ανανέωση κατάστασης",this::home);
         button("Αποσύνδεση",this::logout);
-        learning.subscription(destination);
+        learning.subscription(destination,target);
     }
     void home() {
         if (SCHOOL && "fan".equals(role)) {
@@ -816,17 +836,36 @@ public final class MemberActivity extends Activity {
     boolean subscriptionHome(boolean active) {
         if (!SCHOOL || !"fan".equals(role) || recheck || bearer==null) return false;
         subscriptionActive=active;
+        if (!active) lastPractice=null;
         section("Η συνδρομή μου",Route.HOME);
         return true;
     }
-    void continueLearning(Route destination) {
-        if (destination!=null && (subscriptionActive || destination==Route.UPDATES) && foreground && onHome)
-            go(destination);
+    void continueLearning(Route destination,PracticeTarget target) {
+        if (destination==null || !foreground || !onHome || !(subscriptionActive || destination==Route.UPDATES)) return;
+        if (destination==Route.PRACTICE) practice(target);
+        else go(destination);
+    }
+    private void practice(PracticeTarget target) {
+        if (!canNavigate() || !practiceAllowed() || !(getApplication() instanceof Learning.ReadingHost school)) return;
+        school.practice(this,target);
+    }
+    private void resumePractice(Practice expected,PracticeTarget target) {
+        if (!onHome || !canNavigate() || !expected.equals(lastPractice())) return;
+        if ("fan".equals(role)) loadSubscription(Route.PRACTICE,target);
+        else practice(target);
     }
     void schoolHome() {
-        LinearLayout panel=chrome.feature(stack,"fan".equals(role) ? "Ενεργή συνδρομή" : "Δωρεάν πρόσβαση παίκτη",
-                "Η διαδρομή μου");
-        action(panel,"Άνοιγμα διαδρομής",()->go(Route.JOURNEY),true);
+        Practice previous=lastPractice();
+        if (previous==null) {
+            LinearLayout panel=feature("fan".equals(role) ? "Ενεργή συνδρομή" : "Δωρεάν πρόσβαση παίκτη",
+                    "Η διαδρομή μου");
+            action(panel,"Άνοιγμα διαδρομής",()->go(Route.JOURNEY),true);
+        } else {
+            LinearLayout panel=feature("Συνέχισε την εξάσκηση",previous.label());
+            action(panel,"Προτεινόμενη φάση",()->resumePractice(previous,PracticeTarget.NEXT),true);
+            action(panel,previous.listTitle(previous.position()),()->resumePractice(previous,PracticeTarget.TRACK),false);
+            shortcut(Route.JOURNEY);
+        }
         title("Εξάσκηση");
         shortcut(Route.PRACTICE);
         shortcut("fan".equals(role) ? Route.LESSON : Route.CLASSES);
@@ -859,7 +898,10 @@ public final class MemberActivity extends Activity {
         stack.addView(slot,-1,-2);
         glance(slot);
     }
-    private void glance(LinearLayout slot) {
+    private void glance(LinearLayout slot) { glance(slot,null); }
+    private void glance(LinearLayout slot,JSONObject validated) {
+        Child expected="parent".equals(role) ? familyChoice : null;
+        String requested=expected==null ? null : expected.id();
         cancelExpiry();
         slot.removeAllViews();
         Clock clock=Clock.fixed(java.time.Instant.now(),java.time.ZoneOffset.UTC);
@@ -884,77 +926,122 @@ public final class MemberActivity extends Activity {
                 });
             } catch (Exception unavailable) { /* Leave the bell unnumbered on unknown or denied data. */ }
         });
+        String path=calendarPath(month,requested,0);
+        Consumer<JSONObject> render=page->{
+            if (!onHome || message!=origin || panel.getParent()!=slot || recheck || !viewer.equals(role) || !actor.equals(identity) ||
+                    !Objects.equals(bearer,token) || scope!=management || !Objects.equals(filter,organizationFilter)) return;
+            try {
+                if (!day.equals(ClubDay.today(Clock.systemUTC()))) { glance(slot); return; }
+                if (page==null) throw new SecurityException();
+                List<JSONObject> visible=calendarRows(page,month,requested);
+                String selected=nullableId(page,"selected_player_id");
+                if (expected!=null && !expected.matches(selected,nullableId(page,"organization_id")))
+                    throw new SecurityException();
+                Clock now=Clock.fixed(java.time.Instant.now(),java.time.ZoneOffset.UTC);
+                int active=0, cancelled=0, unanswered=0;
+                for (JSONObject event:visible) {
+                    if (ClubDay.onDay(require(event,"date"),require(event,"end_date"),day)) {
+                        if (event.optBoolean("is_cancelled",true)) cancelled++;
+                        else active++;
+                    }
+                    if (unanswered(event,selected,now)) unanswered++;
+                }
+                List<String> lines=new ArrayList<>();
+                if (viewer.equals("parent") && selected!=null) {
+                    JSONArray players=array(page,"players");
+                    if (players.length()>1) {
+                        Button change=childPicker(panel,players,selected,pick->{
+                            YearMonth current=ClubAgenda.current(Clock.systemUTC());
+                            clubRequest(calendarPath(current,pick.id(),0),null,fresh->{
+                                if (!current.equals(ClubAgenda.current(Clock.systemUTC()))) { glance(slot); return; }
+                                calendarRows(fresh,current,pick.id());
+                                if (!pick.matches(nullableId(fresh,"selected_player_id"),nullableId(fresh,"organization_id")))
+                                    throw new SecurityException();
+                                familyChoice=pick;
+                                glance(slot,fresh);
+                            });
+                        });
+                        panel.removeView(change);
+                        panel.addView(change,panel.indexOfChild(summary));
+                    } else lines.add(require(players.optJSONObject(0),"name"));
+                }
+                boolean partial=!page.has("next_offset") || !page.isNull("next_offset");
+                if (partial) lines.add("Στοιχεία πρώτης σελίδας");
+                if (active>0) lines.add("Σήμερα · "+active+" "+(active==1 ? "δραστηριότητα" : "δραστηριότητες"));
+                else if (!partial) lines.add("Δεν υπάρχει ενεργή δραστηριότητα σήμερα.");
+                if (cancelled>0) lines.add("Ακυρώσεις σήμερα · "+cancelled);
+                JSONObject next=upcoming(visible,now);
+                summary.setText(String.join("\n",lines));
+                // Use the child's identity from this exact card, including for the day action.
+                today.setOnClickListener(v -> {
+                    if (v.isAttachedToWindow()) safe(()->openPreview(day,selected,Route.TODAY,null));
+                });
+                long expiry=day.plusDays(1).atStartOfDay(ClubDay.CYPRUS).toInstant().toEpochMilli();
+                if (next!=null) {
+                    var local=java.time.LocalDateTime.of(java.time.LocalDate.parse(require(next,"date")),
+                            java.time.LocalTime.parse(require(next,"start_time")));
+                    expiry=Math.min(expiry,local.atZone(ClubDay.CYPRUS).toInstant().toEpochMilli());
+                    String when=ClubAgenda.dateLabel(require(next,"date"))+" · "+require(next,"start_time").substring(0,5);
+                    String where=value(next,"location");
+                    String title=require(next,"title");
+                    Button jump=action(panel,"Επόμενη · "+when+"\n"+title+(where.isEmpty() ? "" : "\n"+where),
+                            ()->openPreview(day,selected,Route.CALENDAR,next),false);
+                    jump.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                    jump.setContentDescription("Επόμενη δραστηριότητα · "+when+" · "+title+" "+where);
+                    panel.removeView(jump);
+                    panel.addView(jump,panel.indexOfChild(today));
+                }
+                if (unanswered>0) {
+                    action(panel,"Χωρίς απάντηση · "+unanswered,()->openPreview(day,selected,Route.CALENDAR,null),true);
+                    chrome.style(today,false);
+                    today.setTextColor(PAPER);
+                }
+                // Replace only the expired card. Keep an open menu or foreground request intact.
+                expireAgenda=()->{
+                    if (onHome && message==origin && !recheck && slot.getParent()==stack &&
+                            viewer.equals(role) && actor.equals(identity) && Objects.equals(bearer,token) &&
+                            scope==management && Objects.equals(filter,organizationFilter)) glance(slot);
+                };
+                chrome.root.postDelayed(expireAgenda,Math.max(1,expiry-System.currentTimeMillis()+1));
+            } catch (RuntimeException invalid) {
+                summary.setText("Δεν επιβεβαιώθηκε το πρόγραμμα. Δοκίμασε ξανά.");
+                if (expected!=null) {
+                    today.setVisibility(View.GONE);
+                    action(panel,"Επιλογή από την αρχή",()->{ familyChoice=null; glance(slot); },false);
+                }
+            }
+        };
+        if (validated!=null) { render.accept(validated); return; }
         summaryWork=summaryWorker.submit(()->{
             JSONObject response=null;
-            try { response=MemberApi.send("GET",ClubAgenda.path(month,0),null,token); }
+            try { response=MemberApi.send("GET",path,null,token); }
             catch (Exception unavailable) { /* Other home actions stay usable. */ }
             JSONObject page=response;
-            runOnUiThread(()->{
-                if (!onHome || message!=origin || recheck || !viewer.equals(role) || !actor.equals(identity) ||
-                        !Objects.equals(bearer,token) || scope!=management || !Objects.equals(filter,organizationFilter)) return;
-                try {
-                    if (!day.equals(ClubDay.today(Clock.systemUTC()))) { glance(slot); return; }
-                    if (page==null) throw new SecurityException();
-                    List<JSONObject> visible=calendarRows(page,month,null);
-                    String selected=nullableId(page,"selected_player_id");
-                    Clock now=Clock.fixed(java.time.Instant.now(),java.time.ZoneOffset.UTC);
-                    int active=0, cancelled=0, unanswered=0;
-                    for (JSONObject event:visible) {
-                        if (ClubDay.onDay(require(event,"date"),require(event,"end_date"),day)) {
-                            if (event.optBoolean("is_cancelled",true)) cancelled++;
-                            else active++;
-                        }
-                        if (unanswered(event,selected,now)) unanswered++;
-                    }
-                    List<String> lines=new ArrayList<>();
-                    if (viewer.equals("parent") && selected!=null) {
-                        JSONArray players=array(page,"players");
-                        for (int i=0;i<players.length();i++) {
-                            JSONObject child=players.optJSONObject(i);
-                            if (selected.equals(child.opt("id"))) lines.add(require(child,"name"));
-                        }
-                    }
-                    boolean partial=!page.has("next_offset") || !page.isNull("next_offset");
-                    if (partial) lines.add("Στοιχεία πρώτης σελίδας");
-                    if (active>0) lines.add("Σήμερα · "+active+" "+(active==1 ? "δραστηριότητα" : "δραστηριότητες"));
-                    else if (!partial) lines.add("Δεν υπάρχει ενεργή δραστηριότητα σήμερα.");
-                    if (cancelled>0) lines.add("Ακυρώσεις σήμερα · "+cancelled);
-                    JSONObject next=upcoming(visible,now);
-                    summary.setText(String.join("\n",lines));
-                    // Use the child's identity from this exact card, including for the day action.
-                    today.setOnClickListener(v -> {
-                        if (v.isAttachedToWindow()) safe(()->openPreview(day,selected,Route.TODAY,null));
-                    });
-                    long expiry=day.plusDays(1).atStartOfDay(ClubDay.CYPRUS).toInstant().toEpochMilli();
-                    if (next!=null) {
-                        var local=java.time.LocalDateTime.of(java.time.LocalDate.parse(require(next,"date")),
-                                java.time.LocalTime.parse(require(next,"start_time")));
-                        expiry=Math.min(expiry,local.atZone(ClubDay.CYPRUS).toInstant().toEpochMilli());
-                        String when=ClubAgenda.dateLabel(require(next,"date"))+" · "+require(next,"start_time").substring(0,5);
-                        String where=value(next,"location");
-                        String title=require(next,"title");
-                        Button jump=action(panel,"Επόμενη · "+when+"\n"+title+(where.isEmpty() ? "" : "\n"+where),
-                                ()->openPreview(day,selected,Route.CALENDAR,next),false);
-                        jump.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                        jump.setContentDescription("Επόμενη δραστηριότητα · "+when+" · "+title+" "+where);
-                        panel.removeView(jump);
-                        panel.addView(jump,panel.indexOfChild(today));
-                    }
-                    if (unanswered>0) {
-                        action(panel,"Χωρίς απάντηση · "+unanswered,()->openPreview(day,selected,Route.CALENDAR,null),true);
-                        chrome.style(today,false);
-                        today.setTextColor(PAPER);
-                    }
-                    // Replace only the expired card. Keep an open menu or foreground request intact.
-                    expireAgenda=()->{
-                        if (onHome && message==origin && !recheck && slot.getParent()==stack &&
-                                viewer.equals(role) && actor.equals(identity) && Objects.equals(bearer,token) &&
-                                scope==management && Objects.equals(filter,organizationFilter)) glance(slot);
-                    };
-                    chrome.root.postDelayed(expireAgenda,Math.max(1,expiry-System.currentTimeMillis()+1));
-                } catch (RuntimeException invalid) { summary.setText("Άνοιξε το πρόγραμμα για νέο έλεγχο."); }
-            });
+            runOnUiThread(()->render.accept(page));
         });
+    }
+
+    private Button childPicker(LinearLayout parent,JSONArray players,String selected,Consumer<Child> choose) {
+        String[] labels=new String[players.length()];
+        Child[] choices=new Child[players.length()];
+        int index=0;
+        for (int i=0;i<players.length();i++) {
+            JSONObject child=players.optJSONObject(i);
+            choices[i]=new Child(require(child,"id"),require(child,"organization_id"));
+            if (selected.equals(choices[i].id())) index=i;
+            labels[i]=require(child,"name")+" · "+ClubAgenda.label(choices[i].organization());
+        }
+        int chosen=index;
+        TextView origin=message;
+        return action(parent,labels[chosen]+" · Αλλαγή",()->showClubDialog(new AlertDialog.Builder(this)
+                .setTitle("Επιλογή παιδιού")
+                .setSingleChoiceItems(labels,chosen,(dialog,which)->{
+                    if (clubDialog!=dialog || message!=origin || !parent.isAttachedToWindow() ||
+                            !canNavigate() || !role.equals("parent")) return;
+                    dismissClubDialog();
+                    if (which!=chosen || !choices[which].equals(familyChoice))
+                        safe(()->choose.accept(choices[which]));
+                }).setNegativeButton("Κλείσιμο",null)),false);
     }
 
     private boolean unanswered(JSONObject item,String selected,Clock now) {
@@ -987,7 +1074,10 @@ public final class MemberActivity extends Activity {
         clubRequest(calendarPath(month,child,0),null,page -> {
             if (!day.equals(ClubDay.today(Clock.systemUTC()))) { home(); return; }
             List<JSONObject> visible=calendarRows(page,month,child);
-            if (!Objects.equals(selected,nullableId(page,"selected_player_id"))) { home(); return; }
+            if (!Objects.equals(selected,nullableId(page,"selected_player_id")) ||
+                    familyChoice!=null && !familyChoice.matches(selected,nullableId(page,"organization_id"))) {
+                home(); return;
+            }
             JSONObject focus=next==null ? null : upcoming(visible,Clock.systemUTC());
             if (focus!=null && (!require(next,"id").equals(require(focus,"id")) ||
                     !require(next,"kind").equals(require(focus,"kind")) ||
@@ -1294,17 +1384,33 @@ public final class MemberActivity extends Activity {
     private void finance(String child,ReceiptChoice ticket,Uri destination) {
         if (!"parent".equals(role) || !agendaReady() || busy || recheck) return;
         section("Οικονομικά",Route.FINANCE);
+        if (child!=null && familyChoice!=null && child.equals(familyChoice.id()) && !familyChoice.academy()) {
+            unavailableFees();
+            return;
+        }
         button("Ανανέωση",() -> finance(child));
         clubRequest(ClubFinance.FAMILY,null,family -> {
             Map<String,String> labels=ClubFinance.family(role,fields(family));
-            if (child!=null && !labels.containsKey(child)) throw new SecurityException();
+            if (child!=null && !labels.containsKey(child)) {
+                if (ticket!=null) throw new SecurityException();
+                unavailableFees();
+                return;
+            }
             clubRequest(ClubFinance.FEES,null,response -> {
                 ClubFinance wallet=new ClubFinance(role,labels,fields(response));
+                if (ticket==null) familyChoice=child==null ? null : new Child(child,ClubAgenda.ACADEMY);
                 walletView(wallet,child,ClubFinance.Filter.ALL);
                 if (ticket!=null && destination!=null && ticket.actor.equals(identity))
                     download(wallet.verifiedReceipt(child,ticket.child,ticket.fee),destination);
             });
         });
+    }
+
+    private void unavailableFees() {
+        title("Χρεώσεις Ακαδημίας");
+        text("Δεν επιβεβαιώθηκε το επιλεγμένο παιδί στην Ακαδημία. Μπορείς να επιλέξεις άλλο παιδί από την αρχική.");
+        primary("Επιλογή παιδιού",this::home);
+        button("Όλα τα παιδιά της Ακαδημίας",()->finance(null));
     }
 
     private void walletView(ClubFinance wallet,String child,ClubFinance.Filter filter) {
@@ -1313,8 +1419,8 @@ public final class MemberActivity extends Activity {
         text("Για πληρωμή έως σήμερα · "+day.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy",Locale.ROOT)));
         label(wallet.fees.size()==100 && due==0 ? "Μη επιβεβαιωμένο" : ClubFinance.money(due),30,ACCENT,true);
         if (wallet.fees.size()==100) text("Τα ποσά αφορούν μόνο τις 100 πιο πρόσφατες χρεώσεις της οικογένειας.");
-        if (wallet.labels.size()>1) {
-            button(child==null ? "Όλα τα παιδιά" : wallet.labels.get(child),() -> {
+        if (wallet.labels.size()>1 || child!=null) {
+            button((child==null ? "Όλα τα παιδιά" : wallet.labels.get(child))+" · Αλλαγή",() -> {
                 List<String> ids=new ArrayList<>(wallet.labels.keySet());
                 List<String> names=new ArrayList<>(wallet.labels.values());
                 names.add(0,"Όλα τα παιδιά");
@@ -1563,9 +1669,18 @@ public final class MemberActivity extends Activity {
         calendar(month,child,offset,false,false);
     }
     private void calendar(YearMonth month, String child, int offset, boolean pendingOnly,boolean daily) {
+        calendar(month,child,offset,pendingOnly,daily,null);
+    }
+    private void calendar(YearMonth month,String child,int offset,boolean pendingOnly,boolean daily,Child pick) {
         if (!agendaReady() || child!=null && !role.equals("parent")) return;
-        String path=calendarPath(month,child,offset);
-        clubRequest(path,null,r -> showCalendar(r,month,offset,calendarRows(r,month,child),pendingOnly,daily));
+        Child expected=pick!=null ? pick : familyChoice;
+        clubRequest(calendarPath(month,child,offset),null,r -> {
+            List<JSONObject> rows=calendarRows(r,month,child);
+            if (expected!=null && !expected.matches(nullableId(r,"selected_player_id"),nullableId(r,"organization_id")))
+                throw new SecurityException();
+            if (pick!=null) familyChoice=pick;
+            showCalendar(r,month,offset,rows,pendingOnly,daily);
+        });
     }
     private List<JSONObject> calendarRows(JSONObject r,YearMonth month,String child) {
         if (!role.equals(value(r,"role")) || !identity.equals(require(r,"identity_id")) ||
@@ -1627,22 +1742,7 @@ public final class MemberActivity extends Activity {
                 ()->safe(()->calendar(month.plusMonths(1),target,0)));
         if (organizationFilter!=null) text(ClubAgenda.label(organizationFilter));
         if (role.equals("parent") && players.length()>1) {
-            String[] labels=new String[players.length()];
-            int index=0;
-            for (int i=0;i<players.length();i++) {
-                JSONObject child=players.optJSONObject(i);
-                if (selected.equals(require(child,"id"))) index=i;
-                labels[i]=require(child,"name")+" · "+ClubAgenda.label(require(child,"organization_id"));
-            }
-            int chosen=index;
-            TextView origin=message;
-            button(labels[chosen]+" · Αλλαγή",()->showClubDialog(new AlertDialog.Builder(this)
-                    .setTitle("Επιλογή παιδιού")
-                    .setSingleChoiceItems(labels,chosen,(dialog,which)->{
-                        if (clubDialog!=dialog || message!=origin || !canNavigate() || !role.equals("parent")) return;
-                        dismissClubDialog();
-                        if (which!=chosen) safe(()->calendar(month,require(players.optJSONObject(which),"id"),0,pendingOnly,daily));
-                    }).setNegativeButton("Κλείσιμο",null)));
+            childPicker(stack,players,selected,pick->calendar(month,pick.id(),0,pendingOnly,daily,pick));
         } else if (players.length()==1) {
             title(require(players.optJSONObject(0),"name"));
         }
