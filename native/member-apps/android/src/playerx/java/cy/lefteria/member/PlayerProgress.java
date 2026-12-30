@@ -106,6 +106,68 @@ final class PlayerProgress {
         }
         return Collections.unmodifiableList(ordered);
     }
+    /** Ephemeral feedback, joined only to the same personal submission. Never an answer key. */
+    record Decision(int number,String prompt,String answer,boolean correct,String explanation) {}
+    record Assessment(int score,int total,List<Decision> decisions) {
+        List<Decision> review(boolean missedOnly) {
+            if (!missedOnly) return decisions;
+            List<Decision> missed=new ArrayList<>();
+            for (Decision item:decisions) if (!item.correct) missed.add(item);
+            return Collections.unmodifiableList(missed);
+        }
+    }
+
+    static Assessment assessment(Map<String,Object> page,Map<String,Object> source,Map<String,Object> submission) {
+        int total=number(page,"total",3,20);
+        int score=number(page,"score",0,total);
+        check("assessed".equals(page.get("status")) && "ready".equals(source.get("status")) &&
+                "submit".equals(submission.get("operation")));
+        for (String field:new String[]{"assignment_id","unit_version_id"}) {
+            check(source.get(field) instanceof String id && !id.trim().isEmpty() &&
+                    id.equals(page.get(field)) && id.equals(submission.get(field)));
+        }
+        check(source.get("questions") instanceof List<?> q && q.size()==total);
+        check(submission.get("answers") instanceof List<?> a && a.size()==total);
+        Assessment summary=new Assessment(score,total,Collections.emptyList());
+        if (!(page.get("feedback") instanceof List<?> rows) || rows.size()!=total) return summary;
+        try {
+            var questions=(List<?>)source.get("questions");
+            var answers=(List<?>)submission.get("answers");
+            Set<UUID> seen=new HashSet<>();
+            List<Decision> decisions=new ArrayList<>();
+            int correct=0;
+            for (int i=0;i<total;i++) {
+                var question=object(questions.get(i),4);
+                var reply=object(answers.get(i),2);
+                var row=object(rows.get(i),4);
+                number(question,"sequence",i+1,i+1);
+                number(row,"sequence",i+1,i+1);
+                check(question.get("id") instanceof String);
+                String key=(String)question.get("id");
+                UUID id=UUID.fromString(key);
+                check(id.toString().equalsIgnoreCase(key) && !id.equals(new UUID(0,0)) && seen.add(id));
+                check(key.equals(reply.get("question_id")) && key.equals(row.get("question_id")));
+                check(question.get("choices") instanceof List<?> values && values.size()==4);
+                int selected=number(reply,"selected_index",0,3);
+                String prompt=caption(question.get("prompt"));
+                String answer=caption(((List<?>)question.get("choices")).get(selected));
+                check(row.get("correct") instanceof Boolean);
+                check(row.get("explanation") instanceof String s && s.length()<=4000);
+                boolean hit=(boolean)row.get("correct");
+                if (hit) correct++;
+                decisions.add(new Decision(i+1,prompt,answer,hit,((String)row.get("explanation")).trim()));
+            }
+            if (correct==score) return new Assessment(score,total,Collections.unmodifiableList(decisions));
+        } catch (IllegalArgumentException ignored) {
+            // Incomplete optional explanations do not invalidate a verified grade.
+        }
+        return summary;
+    }
+    private static String caption(Object value) {
+        check(value instanceof String s && !s.trim().isEmpty() && s.length()<=500);
+        return (String)value;
+    }
+
     private static Integer percent(Map<?,?> row,String key,int runs,int n,int points) {
         if (runs<2 || n<5) {
             check(row.containsKey(key) && row.get(key)==null);

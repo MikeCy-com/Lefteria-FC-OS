@@ -30,6 +30,57 @@ struct PlayerProgress {
     func section(_ filter: Shelf, iq: Bool) -> [Award] {
         items.filter { $0.iq == iq && (filter == .all || $0.earned == (filter == .earned)) }
     }
+    struct Decision: Identifiable {
+        let id: Int
+        let prompt, answer: String
+        let correct: Bool
+        let explanation: String
+    }
+    struct Assessment: Identifiable {
+        let id = UUID()
+        let score, total: Int
+        let decisions: [Decision]
+        func review(_ missedOnly: Bool) -> [Decision] {
+            missedOnly ? decisions.filter { !$0.correct } : decisions
+        }
+    }
+
+    /// The displayed choice comes from the current submission only. Never infer a correct option.
+    static func assessment(_ page: Fields, source: Fields, submission: Fields) -> Assessment? {
+        guard page["status"] as? String == "assessed", source["status"] as? String == "ready",
+              submission["operation"] as? String == "submit",
+              let total = number(page["total"]), (3...20).contains(total),
+              let score = number(page["score"]), (0...total).contains(score),
+              let questions = source["questions"] as? [Fields], questions.count == total,
+              let answers = submission["answers"] as? [Fields], answers.count == total else { return nil }
+        for field in ["assignment_id","unit_version_id"] {
+            guard let id = source[field] as? String, !id.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+                  page[field] as? String == id, submission[field] as? String == id else { return nil }
+        }
+        let summary = Assessment(score:score,total:total,decisions:[])
+        guard let rows = page["feedback"] as? [Fields], rows.count == total else { return summary }
+        var seen = Set<UUID>()
+        var items = [Decision]()
+        for i in rows.indices {
+            let question = questions[i], reply = answers[i], row = rows[i]
+            guard question.count == 4, reply.count == 2, row.count == 4,
+                  number(question["sequence"]) == i+1, number(row["sequence"]) == i+1,
+                  let key = question["id"] as? String, let id = UUID(uuidString:key),
+                  id.uuidString != "00000000-0000-0000-0000-000000000000", seen.insert(id).inserted,
+                  reply["question_id"] as? String == key, row["question_id"] as? String == key,
+                  let options = question["choices"] as? [String], options.count == 4,
+                  let choice = number(reply["selected_index"]), options.indices.contains(choice),
+                  let prompt = question["prompt"] as? String, prompt.utf16.count <= 500,
+                  !prompt.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+                  options[choice].utf16.count <= 500, !options[choice].trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+                  let correct = boolean(row["correct"]), let explanation = row["explanation"] as? String,
+                  explanation.utf16.count <= 4000 else { return summary }
+            items.append(Decision(id:i+1,prompt:prompt,answer:options[choice],correct:correct,
+                                  explanation:explanation.trimmingCharacters(in:.whitespacesAndNewlines)))
+        }
+        guard items.filter({ $0.correct }).count == score else { return summary }
+        return Assessment(score:score,total:total,decisions:items)
+    }
     struct Sample: Identifiable {
         let id: UUID
         let runs, received, opportunities: Int

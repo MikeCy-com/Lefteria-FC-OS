@@ -308,6 +308,131 @@ struct SchoolPanel: View {
     }
 }
 
+struct AssessmentResult: View {
+    @ObservedObject var model: MemberSession
+    let grade: PlayerProgress.Assessment
+    @State private var missedOnly = false
+    @State private var selection: PlayerProgress.Decision?
+    @Environment(\.dynamicTypeSize) private var fontSize
+    private let gold = Color(red:1,green:0.83,blue:0.47)
+    private var visible: [PlayerProgress.Decision] { grade.review(missedOnly) }
+    var body: some View {
+        VStack(alignment:.leading,spacing:14) {
+            banner
+            if grade.decisions.isEmpty {
+                Text("Δεν υπάρχουν αναλυτικές εξηγήσεις για αυτή την αξιολόγηση.").foregroundStyle(.secondary)
+            } else {
+                Text("Οι απαντήσεις μου").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                if grade.score != grade.total {
+                    let layout = fontSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+                    layout {
+                        filter("Όλες (\(grade.total))",false)
+                        filter("Επανάληψη (\(grade.total-grade.score))",true)
+                    }
+                }
+                ForEach(visible) { item in
+                    Button { selection = item } label: { row(item) }
+                        .buttonStyle(.plain).accessibilityHint("Εξήγηση")
+                }
+            }
+        }
+        .sheet(item:$selection) { item in
+            if model.assessment?.id == grade.id, let index = visible.firstIndex(where:{ $0.id == item.id }) {
+                DecisionReview(items:visible,start:index)
+                    .presentationDetents([.medium,.large]).presentationDragIndicator(.visible)
+            }
+        }
+    }
+
+    private var banner: some View {
+        VStack(alignment:.leading,spacing:6) {
+            Text(grade.score == grade.total ? "ΟΛΑ ΣΩΣΤΑ!" : "ΤΟ ΣΚΟΡ ΣΟΥ").font(.caption.bold()).foregroundStyle(lime)
+            Text("\(grade.score) / \(grade.total)").font(.largeTitle.bold())
+                .accessibilityLabel("\(grade.score) από \(grade.total)")
+            Text("σωστές απαντήσεις").font(.headline)
+            Button("Η διαδρομή μου   →") { model.schoolLink(.journey) }
+                .buttonStyle(SchoolAction(primary:true)).frame(maxWidth:210).padding(.top,5)
+        }.padding(17).frame(maxWidth:.infinity,alignment:.leading)
+            .background {
+                FieldArt(name:"midfielder").overlay(LinearGradient(colors:[.black.opacity(0.85),.clear],
+                                                                   startPoint:.leading,endPoint:.trailing))
+            }.clipShape(RoundedRectangle(cornerRadius:20))
+    }
+    private func filter(_ title: String,_ missed: Bool) -> some View {
+        Button(title) { missedOnly = missed }
+            .buttonStyle(SchoolAction(primary:missedOnly == missed))
+            .accessibilityAddTraits(missedOnly == missed ? .isSelected : [])
+    }
+    private func row(_ item: PlayerProgress.Decision) -> some View {
+        let color = item.correct ? lime : gold
+        return HStack(spacing:12) {
+            Image(systemName:item.correct ? "checkmark" : "arrow.clockwise")
+                .font(.headline).foregroundStyle(color).frame(width:40,height:40)
+                .background(color.opacity(0.11),in:Circle()).accessibilityHidden(true)
+            VStack(alignment:.leading,spacing:6) {
+                Text("Ερώτηση \(item.id)  ·  "+(item.correct ? "Σωστά" : "Δες ξανά"))
+                    .font(.subheadline.bold()).foregroundStyle(color)
+                Text(item.prompt).font(.headline).fixedSize(horizontal:false,vertical:true)
+            }.multilineTextAlignment(.leading)
+            Spacer(minLength:0)
+            Image(systemName:"chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
+        }.padding(13).background(item.correct ? surface : Color(red:0.13,green:0.12,blue:0.09),
+                                 in:RoundedRectangle(cornerRadius:16))
+        .overlay(RoundedRectangle(cornerRadius:16).stroke(color.opacity(0.18)))
+        .contentShape(Rectangle())
+    }
+}
+
+private struct DecisionReview: View {
+    let items: [PlayerProgress.Decision]
+    @State private var index: Int
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var fontSize
+    @AccessibilityFocusState private var focused: Bool
+    init(items: [PlayerProgress.Decision],start: Int) {
+        self.items = items
+        _index = State(initialValue:start)
+    }
+    var body: some View {
+        let item = items[index]
+        let color = item.correct ? lime : Color(red:1,green:0.83,blue:0.47)
+        ScrollView {
+            VStack(alignment:.leading,spacing:15) {
+                Text("Ερώτηση \(item.id)  ·  "+(item.correct ? "Σωστά" : "Δες ξανά"))
+                    .font(.headline).foregroundStyle(color).accessibilityFocused($focused)
+                Text(item.prompt).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                VStack(alignment:.leading,spacing:7) {
+                    Text("Η απάντησή σου").font(.subheadline.bold()).foregroundStyle(color)
+                    Text(item.answer).font(.headline)
+                }.padding(15).frame(maxWidth:.infinity,alignment:.leading)
+                 .background(color.opacity(0.09),in:RoundedRectangle(cornerRadius:15))
+                if !item.explanation.isEmpty {
+                    Text("Τι να θυμάσαι").font(.subheadline.bold()).foregroundStyle(lime)
+                    Text(item.explanation).fixedSize(horizontal:false,vertical:true)
+                }
+                if items.count > 1 {
+                    ProgressView(value:Double(index+1),total:Double(items.count)).tint(lime)
+                    Text("\(index+1) / \(items.count)").font(.caption).frame(maxWidth:.infinity)
+                }
+                let layout = fontSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+                layout {
+                    if index > 0 {
+                        Button("Προηγούμενη") { if index > 0 { index -= 1 } }.buttonStyle(SchoolAction(primary:false))
+                    }
+                    Button(index+1 < items.count ? "Επόμενη" : "Τέλος") {
+                        if index+1 < items.count { index += 1 } else { dismiss() }
+                    }.buttonStyle(SchoolAction(primary:true))
+                }
+                if index+1 < items.count {
+                    Button("Κλείσιμο") { dismiss() }.buttonStyle(SchoolAction(primary:false))
+                }
+            }.padding(22).padding(.top,8)
+        }.id(item.id).onAppear { focused = true }
+            .background(surface.ignoresSafeArea())
+            .accessibilityAction(.escape) { dismiss() }
+    }
+}
+
 struct SchoolCelebration: View {
     @ObservedObject var model: MemberSession
     let popup: PlayerProgress.Popup
@@ -352,14 +477,19 @@ struct SchoolCelebration: View {
                 Button(award.iq ? "Η πρόοδός μου" : "Η διαδρομή μου") {
                     model.closePopup(popup.id,confirm:true)
                 }.buttonStyle(SchoolAction(primary:true))
+            } else if popup.personal && popup.award == nil && model.assessment != nil {
+                Button("Δες το αποτέλεσμα") { model.closePopup(popup.id,confirm:false) }
+                    .buttonStyle(SchoolAction(primary:true))
             } else if popup.personal {
                 Button(popup.award == nil ? "Η συλλογή μου" : "Το είδα") {
                     model.closePopup(popup.id,confirm:true)
                 }.buttonStyle(SchoolAction(primary:true))
             }
-            Button(popup.inspecting ? "Κλείσιμο" : popup.award == nil ? "Συνέχεια" : "Αργότερα") {
-                model.closePopup(popup.id,confirm:false)
-            }.buttonStyle(SchoolAction(primary:!popup.personal && !popup.inspecting))
+            if popup.award != nil || model.assessment == nil {
+                Button(popup.inspecting ? "Κλείσιμο" : popup.award == nil ? "Συνέχεια" : "Αργότερα") {
+                    model.closePopup(popup.id,confirm:false)
+                }.buttonStyle(SchoolAction(primary:!popup.personal && !popup.inspecting))
+            }
         }.padding(21).frame(maxWidth:430).multilineTextAlignment(.center)
             .background(surface,in:RoundedRectangle(cornerRadius:25))
             .overlay(RoundedRectangle(cornerRadius:25).stroke(Color.yellow.opacity(0.24)))

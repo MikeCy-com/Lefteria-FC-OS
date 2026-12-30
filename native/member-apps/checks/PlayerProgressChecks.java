@@ -16,7 +16,48 @@ final class PlayerProgressChecks {
     static Map<String,Object> samples(List<?> rows) {
         return Map.of("window_days",30,"sample_limit",100,"status","available","samples",rows);
     }
+    static void assessment() {
+        var questions=new ArrayList<Map<String,Object>>();
+        var answers=new ArrayList<Map<String,Object>>();
+        var feedback=new ArrayList<Map<String,Object>>();
+        for (int i=1;i<=4;i++) {
+            String id=new UUID(0,i).toString();
+            questions.add(Map.of("id",id,"sequence",i,"prompt","Q"+i,"choices",List.of("A","B","C","D")));
+            answers.add(Map.of("question_id",id,"selected_index",i-1));
+            feedback.add(new HashMap<>(Map.of("question_id",id,"sequence",i,"correct",i%2==1,
+                    "explanation",i==2 ? "" : "Hint "+i)));
+        }
+        Map<String,Object> source=Map.of("status","ready","assignment_id","a","unit_version_id","v","questions",questions);
+        Map<String,Object> submit=Map.of("operation","submit","assignment_id","a","unit_version_id","v","answers",answers);
+        Map<String,Object> page=new HashMap<>(Map.of("status","assessed","assignment_id","a","unit_version_id","v",
+                "score",2,"total",4,"feedback",feedback));
+        var score=PlayerProgress.assessment(page,source,submit);
+        var review=score.review(true);
+        check(score.review(false).size()==4 && review.size()==2);
+        check(review.get(0).number()==2 && review.get(0).answer().equals("B") && review.get(0).explanation().isEmpty());
+        check(review.get(1).number()==4 && review.get(1).prompt().equals("Q4") && review.get(1).explanation().equals("Hint 4"));
+        var row=feedback.get(1);
+        for (var entry:Map.<String,Object>of("sequence",1,"question_id",questions.get(0).get("id"),
+                "correct",0,"explanation","a".repeat(4001)).entrySet()) {
+            var original=row.put(entry.getKey(),entry.getValue());
+            check(PlayerProgress.assessment(page,source,submit).decisions().isEmpty());
+            row.put(entry.getKey(),original);
+        }
+        page.put("score",4);
+        check(PlayerProgress.assessment(page,source,submit).decisions().isEmpty());
+        feedback.forEach(r->r.put("correct",true));
+        var perfect=PlayerProgress.assessment(page,source,submit);
+        check(perfect.review(true).isEmpty() && perfect.decisions().size()==4);
+        page.remove("feedback");
+        check(PlayerProgress.assessment(page,source,submit).score()==4 && PlayerProgress.assessment(page,source,submit).decisions().isEmpty());
+        page.put("score",false);
+        invalid(()->PlayerProgress.assessment(page,source,submit));
+        page.put("score",2);
+        page.put("unit_version_id","other");
+        invalid(()->PlayerProgress.assessment(page,source,submit));
+    }
     public static void main(String[] args) {
+        assessment();
         List<Map<String,Object>> rows=new ArrayList<>();
         int[] counts={1,1,4,4,1,2,2};
         for (var m:PlayerProgress.Medal.values()) {
@@ -81,7 +122,7 @@ final class PlayerProgressChecks {
         check(PlayerProgress.history(page).get(0).decision()==null);
         row.put("decision_percent",75);
         invalid(()->PlayerProgress.history(page));
-        System.out.println("PlayerX Java awards, confirmations and verified passing history passed");
+        System.out.println("PlayerX Java assessment review, awards, confirmations and verified passing history passed");
     }
 }
 

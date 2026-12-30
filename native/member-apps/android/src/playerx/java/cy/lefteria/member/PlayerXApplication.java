@@ -21,6 +21,12 @@ public final class PlayerXApplication extends Application
         new SchoolPanel(ui).display(content,route,name);
     }
 
+    @Override public void assessment(MemberActivity ui,org.json.JSONObject grade,
+                                     org.json.JSONObject questions,org.json.JSONObject submission) {
+        new SchoolPanel(ui).assessment(PlayerProgress.assessment(MemberApi.fields(grade),
+                MemberApi.fields(questions),MemberApi.fields(submission)));
+    }
+
     @Override public void completed(MemberActivity ui,String title,String detail,boolean personal) {
         new SchoolPanel(ui).completed(title,detail,personal);
     }

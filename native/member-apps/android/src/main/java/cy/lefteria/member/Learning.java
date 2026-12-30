@@ -22,6 +22,7 @@ final class Learning {
     interface ReadingHost {
         void practice(MemberActivity ui,PracticeTarget target);
         void display(MemberActivity ui,LinearLayout content,Route route,String name);
+        void assessment(MemberActivity ui,JSONObject grade,JSONObject questions,JSONObject submission);
         void completed(MemberActivity ui,String title,String detail,boolean personal);
     }
     private final MemberActivity ui;
@@ -269,7 +270,7 @@ final class Learning {
         ui.page("Αποτέλεσμα");
         if (classroom != null) ui.accent(classroom);
         ui.accent(require(result,"score")+" / "+require(result,"total")+" σωστές απαντήσεις");
-        JSONArray feedback = result.optJSONArray("feedback");
+        JSONArray feedback = classroom==null ? null : result.optJSONArray("feedback");
         if (feedback != null) for (int i=0;i<feedback.length();i++) {
             JSONObject item = feedback.optJSONObject(i);
             ui.title("Ερώτηση "+(i+1)+(item.optBoolean("correct") ? " · Σωστά" : " · Δες ξανά"));
@@ -306,12 +307,19 @@ final class Learning {
         return object("operation",verb,"assignment_id",require(unit,"assignment_id"),
                 "unit_version_id",require(unit,"unit_version_id"));
     }
-    private void delivery(JSONObject body) {
+    private void delivery(JSONObject body) { delivery(body,null); }
+    private void delivery(JSONObject body,JSONObject source) {
         ui.post(HUB+"training-delivery",body,r -> {
             String state = require(r,"status");
             if ("ready".equals(state) || "assessed".equals(state) || "complete".equals(value(body,"operation")) && "released".equals(state)) {
                 if (!require(body,"assignment_id").equals(require(r,"assignment_id")) ||
                     !require(body,"unit_version_id").equals(require(r,"unit_version_id"))) throw new SecurityException();
+            }
+            if ("assessed".equals(state) && source!=null) {
+                // Personal submit only. Keep the question snapshot inside this one response callback.
+                if (ui.practiceAllowed() && ui.getApplication() instanceof ReadingHost host)
+                    host.assessment(ui,r,source,body);
+                return;
             }
             if ("ready".equals(state) || "assessed".equals(state)) ui.page(Route.JOURNEY.title);
             else {
@@ -325,7 +333,7 @@ final class Learning {
                     ui.button("English",() -> delivery(object("operation","release","locale","en")));
                 }
                 case "ready" -> questions(r,this::journey,answers -> delivery(object("operation","submit",
-                    "assignment_id",require(r,"assignment_id"),"unit_version_id",require(r,"unit_version_id"),"answers",answers)));
+                    "assignment_id",require(r,"assignment_id"),"unit_version_id",require(r,"unit_version_id"),"answers",answers),r));
                 case "assessed" -> score(r,null,"submit".equals(value(body,"operation")));
                 case "released" -> unit(r);
                 case "locked" -> ui.text("Η ενότητα δεν έχει ξεκλειδώσει ακόμη.");

@@ -3,7 +3,47 @@ import Foundation
 @main
 struct PlayerProgressChecks {
     typealias Fields = PlayerProgress.Fields
+    static func assessment() {
+        var questions = [Fields](), answers = [Fields](), feedback = [Fields]()
+        for i in 1...4 {
+            let id = "00000000-0000-0000-0000-00000000000\(i)"
+            questions.append(["id":id,"sequence":i,"prompt":"Q\(i)","choices":["A","B","C","D"]])
+            answers.append(["question_id":id,"selected_index":i-1])
+            feedback.append(["question_id":id,"sequence":i,"correct":i%2 == 1,"explanation":i == 2 ? "" : "Hint \(i)"])
+        }
+        let source: Fields = ["status":"ready","assignment_id":"a","unit_version_id":"v","questions":questions]
+        let submit: Fields = ["operation":"submit","assignment_id":"a","unit_version_id":"v","answers":answers]
+        var page: Fields = ["status":"assessed","assignment_id":"a","unit_version_id":"v","score":2,"total":4,"feedback":feedback]
+        func grade() -> PlayerProgress.Assessment? { PlayerProgress.assessment(page,source:source,submission:submit) }
+        guard let score = grade() else { fatalError() }
+        let review = score.review(true)
+        precondition(score.review(false).count == 4 && review.map(\.id) == [2,4])
+        precondition(review[0].answer == "B" && review[0].explanation.isEmpty)
+        precondition(review[1].prompt == "Q4" && review[1].explanation == "Hint 4")
+        let invalid: Fields = ["sequence":1,"question_id":questions[0]["id"]!,"correct":0,
+                               "explanation":String(repeating:"a",count:4001)]
+        for (key,value) in invalid {
+            var bad = feedback
+            bad[1][key] = value
+            page["feedback"] = bad
+            precondition(grade()?.decisions.isEmpty == true)
+        }
+        page["feedback"] = feedback
+        page["score"] = 4
+        precondition(grade()?.decisions.isEmpty == true)
+        for i in feedback.indices { feedback[i]["correct"] = true }
+        page["feedback"] = feedback
+        precondition(grade()?.review(true).isEmpty == true && grade()?.decisions.count == 4)
+        page["feedback"] = nil
+        precondition(grade()?.score == 4 && grade()?.decisions.isEmpty == true)
+        page["score"] = false
+        precondition(grade() == nil)
+        page["score"] = 2
+        page["unit_version_id"] = "other"
+        precondition(grade() == nil)
+    }
     static func main() {
+        assessment()
         let codes = ["first_lesson","first_assessment","learning_consistency","football_scholar",
                      "first_football_iq","football_iq_explorer","football_iq_scholar"]
         let counts = [1,1,4,4,1,2,2], targets = [1,1,4,10,1,5,10]
@@ -68,7 +108,7 @@ struct PlayerProgressChecks {
         precondition(history(row)!.first!.decision == nil)
         row["decision_percent"] = 75
         precondition(history(row) == nil)
-        print("PlayerX Swift awards, confirmations and verified passing history passed")
+        print("PlayerX Swift assessment review, awards, confirmations and verified passing history passed")
     }
 }
 

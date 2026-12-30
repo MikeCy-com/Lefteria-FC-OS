@@ -176,6 +176,7 @@ final class MemberSession: ObservableObject {
     @Published private(set) var history: [PlayerProgress.Sample]?
     @Published private(set) var trainingStats: (tried: Int, good: Int, count: Int)?
     @Published private(set) var awardsFinished = false
+    @Published private(set) var assessment: PlayerProgress.Assessment?
     @Published private(set) var awardInbox: [PlayerProgress.Award]?
     @Published private(set) var inboxFinished = false
     @Published private(set) var historyFinished = false
@@ -193,6 +194,7 @@ final class MemberSession: ObservableObject {
         trainingStats = nil
         reviews.removeAll()
         awardsFinished = false
+        assessment = nil
         awardInbox = nil
         inboxFinished = false
         historyFinished = false
@@ -332,7 +334,7 @@ final class MemberSession: ObservableObject {
                 warning = "Άνοιξε ξανά τη συλλογή για έλεγχο."
                 return
             }
-            schoolLink(.awards)
+            if assessment == nil { schoolLink(.awards) }
         }
     }
     func setReminders(_ enabled: Bool) {
@@ -685,6 +687,7 @@ final class MemberSession: ObservableObject {
             if external { return .lesson }
             return role == "parent" ? .parents : nil
         #if PLAYER_X
+        case .score where assessment != nil: return .journey
         case .progress: return .progress
         case .awards: return .awards
         case .reading(.waiting),.reading(.list): return .practice
@@ -2018,20 +2021,29 @@ final class MemberSession: ObservableObject {
         guard canStudy, !busy else { return }
         if operation == "complete" { show(.checkingUnit) }
         #endif
-        send(MemberAPI.hub+"training-delivery","POST",data) { [self] r in
+        send(MemberAPI.hub+"training-delivery","POST",data) { [self, data] r in
             guard !revisit, signedIn, Client.school else { return }
             let status = r["status"]
             if ["ready","assessed"].contains(status) || (operation == "complete" && status == "released") {
                 guard !current["assignment_id"].isEmpty, r["assignment_id"] == current["assignment_id"],
                       r["unit_version_id"] == current["unit_version_id"] else { throw ApiError.changed }
             }
+            #if PLAYER_X
+            if operation == "submit", status == "assessed" {
+                guard canStudy, screen == .questions, quiz?.sent == true,
+                      let grade = PlayerProgress.assessment(r.values,source:current.values,submission:data)
+                else { throw ApiError.changed }
+                show(.score,r)
+                assessment = grade
+                try finishAssessment(r,personal:true)
+                return
+            }
+            #endif
             show(status == "ready" ? .questions : status == "assessed" ? .score : .unit,r)
             #if PLAYER_X
             if operation == "complete", status == "released", !r["lesson_completed_at"].isEmpty,
                let lesson = r.nested("lesson"), !lesson["title"].isEmpty {
                 finished("Μπράβο!","Ολοκλήρωσες το μάθημα «"+lesson["title"]+"».",personal:true)
-            } else if operation == "submit", status == "assessed" {
-                try finishAssessment(r,personal:true)
             }
             #endif
         }

@@ -191,7 +191,7 @@ final class SchoolPanel {
                 text(copy,item.medal().title,14,PAPER,false);
                 text(news,"›",24,GOLD,true).getLayoutParams().width=-2;
                 clickable(news,heading+" · "+item.medal().title+" · Άνοιγμα",()->
-                        showWin(data,waiting,()->queueUnavailable(inbox)));
+                        showWin(data,waiting,()->queueUnavailable(inbox),false));
             });
         }
         LinearLayout controls=add(slot,false,0);
@@ -285,6 +285,116 @@ final class SchoolPanel {
     }
 
 
+
+    void assessment(Assessment grade) {
+        ui.section("Αποτέλεσμα",Route.JOURNEY);
+        LinearLayout stack=box(false);
+        ui.illustration(stack);
+        LinearLayout art=add(stack,false,0);
+        playerCard(ui,art,"midfielder");
+        art.setPadding(dp(18),dp(15),dp(18),dp(16));
+        text(art,grade.score()==grade.total() ? "ΟΛΑ ΣΩΣΤΑ!" : "ΤΟ ΣΚΟΡ ΣΟΥ",13,ACCENT,true);
+        TextView score=text(art,grade.score()+" / "+grade.total(),38,PAPER,true);
+        score.setContentDescription(grade.score()+" από "+grade.total());
+        score.setShadowLayer(dp(4),0,dp(1),Color.BLACK);
+        text(art,"σωστές απαντήσεις",16,PAPER,true).setShadowLayer(dp(4),0,dp(1),Color.BLACK);
+        Button next=ui.action(art,"Η διαδρομή μου   →",()->ui.schoolLink(Route.JOURNEY),true);
+        next.getLayoutParams().width=ViewGroup.LayoutParams.WRAP_CONTENT;
+        next.setTextSize(15);
+        if (grade.decisions().isEmpty()) {
+            text(add(stack,false,16),"Δεν υπάρχουν αναλυτικές εξηγήσεις για αυτή την αξιολόγηση.",16,MUTED,false);
+        } else {
+            text(add(stack,false,17),"Οι απαντήσεις μου",20,PAPER,true).setAccessibilityHeading(true);
+            LinearLayout rows=box(false);
+            if (grade.score()!=grade.total()) {
+                LinearLayout filters=add(stack,false,0);
+                Button[] buttons=new Button[2];
+                buttons[0]=ui.action(filters,"Όλες ("+grade.total()+")",()->answers(rows,grade,false,buttons),false);
+                buttons[1]=ui.action(filters,"Επανάληψη ("+(grade.total()-grade.score())+")",
+                        ()->answers(rows,grade,true,buttons),false);
+                ui.group(filters,buttons);
+                answers(rows,grade,false,buttons);
+            } else answers(rows,grade,false,new Button[0]);
+            stack.addView(rows,-1,-2);
+        }
+        completed("Μπράβο!","Ολοκλήρωσες την αξιολόγηση.\n"+grade.score()+" / "+grade.total()+
+                " σωστές απαντήσεις",true,true);
+    }
+    private void answers(LinearLayout rows,Assessment grade,boolean missed,Button[] filters) {
+        if (!ui.practiceAllowed() || ui.dialogOpen()) return;
+        for (int i=0;i<filters.length;i++) {
+            boolean active=missed==(i==1);
+            filters[i].setSelected(active);
+            filters[i].setEnabled(!active);
+            ui.styleChoice(filters[i],active);
+        }
+        rows.removeAllViews();
+        List<Decision> decisions=grade.review(missed);
+        for (int i=0;i<decisions.size();i++) {
+            int index=i;
+            Decision item=decisions.get(i);
+            String state=item.correct() ? "Σωστά" : "Δες ξανά";
+            int color=item.correct() ? ACCENT : GOLD;
+            LinearLayout row=add(rows,true,10);
+            row.setPadding(dp(12),dp(10),dp(14),dp(10));
+            surface(row,item.correct() ? PANEL : 0xff201f17,item.correct() ? BORDER : 0xff534a32,16);
+            TextView mark=text(row,item.correct() ? "✓" : "↻",18,color,true);
+            mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            surface(mark,item.correct() ? 0xff1e3719 : 0xff3a311c,Color.TRANSPARENT,20);
+            mark.setGravity(Gravity.CENTER);
+            mark.setLayoutParams(new LinearLayout.LayoutParams(dp(40),dp(40)));
+            mark.setPadding(0,0,0,0);
+            LinearLayout body=box(false);
+            body.setPadding(dp(12),0,dp(6),0);
+            row.addView(body,new LinearLayout.LayoutParams(0,-2,1));
+            String title="Ερώτηση "+item.number()+"  ·  "+state;
+            text(body,title,13,color,true);
+            text(body,item.prompt(),16,PAPER,true);
+            text(row,"›",24,MUTED,true).getLayoutParams().width=-2;
+            clickable(row,title+" · "+item.prompt()+" · Εξήγηση",()->{
+                if (ui.quizActive(row)) explanation(decisions,index);
+            });
+        }
+    }
+
+    private void explanation(List<Decision> items,int index) {
+        Decision item=items.get(index);
+        int color=item.correct() ? ACCENT : GOLD;
+        LinearLayout panel=popup();
+        String status=item.correct() ? "Σωστά" : "Δες ξανά";
+        text(panel,"Ερώτηση "+item.number()+"  ·  "+status,15,color,true).setAccessibilityHeading(true);
+        text(panel,item.prompt(),22,PAPER,true);
+        LinearLayout selection=add(panel,false,12);
+        surface(selection,item.correct() ? 0xff1b2c19 : 0xff29251b,item.correct() ? BORDER : 0xff534a32,15);
+        selection.setPadding(dp(14),dp(10),dp(14),dp(10));
+        text(selection,"Η απάντησή σου",14,color,true);
+        text(selection,item.answer(),17,PAPER,true);
+        if (!item.explanation().isEmpty()) {
+            text(add(panel,false,14),"Τι να θυμάσαι",15,ACCENT,true);
+            text(panel,item.explanation(),17,PAPER,false);
+        }
+        if (items.size()>1) {
+            String position=(index+1)+" / "+items.size();
+            meter(add(panel,false,15),index+1,items.size(),ACCENT,"Επισκόπηση "+position);
+            text(panel,position,14,MUTED,false).setGravity(Gravity.CENTER);
+        }
+        boolean more=index+1<items.size();
+        Button next=ui.action(panel,more ? "Επόμενη" : "Τέλος",()->turnPage(panel,items,more ? index+1 : -1),true);
+        if (index>0) {
+            Button previous=ui.action(panel,"Προηγούμενη",()->turnPage(panel,items,index-1),false);
+            ui.group(panel,previous,next);
+        }
+        if (more) ui.action(panel,"Κλείσιμο",()->turnPage(panel,items,-1),false);
+        ScrollView scroll=new ScrollView(ui);
+        scroll.setPadding(dp(12),dp(8),dp(12),dp(8));
+        scroll.addView(panel,-1,-2);
+        ui.schoolDialog(new AlertDialog.Builder(ui).setView(scroll));
+    }
+    private void turnPage(LinearLayout panel,List<Decision> items,int index) {
+        if (!ui.dialogOpen() || !panel.isAttachedToWindow() || !ui.practiceAllowed()) return;
+        ui.dismissClubDialog();
+        if (index>=0) explanation(items,index);
+    }
 
     private void unavailable(LinearLayout slot,String title,Route route) {
         text(slot,title,16,MUTED,false);
@@ -530,7 +640,7 @@ final class SchoolPanel {
             panel.animate().scaleX(1).scaleY(1).setDuration(240).start();
         }
     }
-    private void showWin(PlayerProgress data,List<Award> waiting,Runnable consume) {
+    private void showWin(PlayerProgress data,List<Award> waiting,Runnable consume,boolean stayOnScore) {
         Award item=waiting.get(0);
         Medal m=item.medal();
         LinearLayout panel=popup();
@@ -565,17 +675,21 @@ final class SchoolPanel {
             ui.post(QUEUE+"/acknowledge",object("code",m.code),r->{
                 try { data.pending(fields(r),m.code); }
                 catch (RuntimeException invalid) { ui.hint("Άνοιξε ξανά τη συλλογή για έλεγχο."); return; }
-                ui.schoolLink(Route.AWARDS);
+                if (!stayOnScore) ui.schoolLink(Route.AWARDS);
             });
         },"Αργότερα");
     }
     void completed(String title,String detail,boolean personal) {
+        completed(title,detail,personal,false);
+    }
+    private void completed(String title,String detail,boolean personal,boolean assessment) {
         LinearLayout panel=popup();
         boolean retry=title.startsWith("Δες");
         center(panel,retry?"↺":"✓",43,retry?GOLD:ACCENT);
         center(panel,title,24,PAPER);
         center(panel,detail,16,MUTED);
-        show(panel,personal ? "Η συλλογή μου" : null,personal ? ()->ui.schoolLink(Route.AWARDS) : null,
+        if (assessment) show(panel,null,null,"Δες το αποτέλεσμα");
+        else show(panel,personal ? "Η συλλογή μου" : null,personal ? ()->ui.schoolLink(Route.AWARDS) : null,
                 personal ? "Δες το αποτέλεσμα" : "Συνέχεια");
         if (!personal) return;
         ui.schoolRead(false,SchoolRead.CELEBRATIONS,q->{
@@ -584,7 +698,7 @@ final class SchoolPanel {
                 PlayerProgress data=read(r);
                 if (data==null || !panel.isAttachedToWindow() || !panel.isShown()) return;
                 List<Award> waiting=confirmed(data,q);
-                if (waiting!=null && !waiting.isEmpty()) showWin(data,waiting,()->{});
+                if (waiting!=null && !waiting.isEmpty()) showWin(data,waiting,()->{},assessment);
             });
         });
     }

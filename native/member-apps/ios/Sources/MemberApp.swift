@@ -1257,19 +1257,32 @@ private struct MemberView: View {
             questions(page)
         case .score:
             heading("Αποτέλεσμα")
-            if let owner = model.classroomOwner { Text(owner.label).font(.headline).foregroundStyle(accent) }
-            Text(page["score"]+" / "+page["total"]+" σωστές απαντήσεις").font(.title2.bold()).foregroundStyle(accent)
+            #if PLAYER_X
+            if let grade = model.assessment {
+                AssessmentResult(model:model,grade:grade).id(grade.id)
+            } else {
+                standardScore
+            }
+            #else
+            standardScore
+            #endif
+        default: EmptyView()
+        }
+    }
+    @ViewBuilder private var standardScore: some View {
+        if let owner = model.classroomOwner { Text(owner.label).font(.headline).foregroundStyle(accent) }
+        Text(page["score"]+" / "+page["total"]+" σωστές απαντήσεις").font(.title2.bold()).foregroundStyle(accent)
+        if model.classroomOwner != nil {
             rows(page.rows("feedback")) { item in
                 Text("Ερώτηση "+item["sequence"]+(item.flag("correct") ? " · Σωστά" : " · Δες ξανά")).font(.headline)
                 note(item["explanation"])
             }
-            #if PLAYER_X
-            if model.classroomOwner == nil { action("Η διαδρομή μου",true) { model.schoolLink(.journey) } }
-            else { action("Οι τάξεις μου",true) { model.schoolLink(.classes) } }
-            #endif
-            action("Επιστροφή στη σχολή") { model.home() }
-        default: EmptyView()
         }
+        #if PLAYER_X
+        if model.classroomOwner == nil { action("Η διαδρομή μου",true) { model.schoolLink(.journey) } }
+        else { action("Οι τάξεις μου",true) { model.schoolLink(.classes) } }
+        #endif
+        action("Επιστροφή στη σχολή") { model.home() }
     }
     @ViewBuilder private var unit: some View {
         if let lesson = page.nested("lesson"), let clock = page.nested("clock") {
