@@ -26,6 +26,10 @@ struct PlayerProgressChecks {
             }
             guard let state = PlayerProgress(["status":"available","catalog_version":1,"items":copy]) else { fatalError() }
             precondition(state.earned == (full ? 7 : 0))
+            if !full {
+                precondition(state.items[4].status == "1 άσκηση ακόμα")
+                precondition(state.items[5].status == "5 ενότητες ακόμα")
+            }
             for iq in [false,true] {
                 precondition(state.section(full ? .goals : .earned,iq:iq).isEmpty)
                 precondition(state.section(.all,iq:iq).count == (iq ? 3 : 4))

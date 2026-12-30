@@ -41,6 +41,10 @@ final class PlayerProgressChecks {
                 copy.add(Map.of("code",m.code,"target",m.target,"progress",full ? m.target : 0,"earned",full));
             var state=new PlayerProgress(Map.of("items",copy,"status","available","catalog_version",1));
             check(state.earned()==(full ? 7 : 0));
+            if (!full) {
+                check(state.items.get(4).status().equals("1 άσκηση ακόμα"));
+                check(state.items.get(5).status().equals("5 ενότητες ακόμα"));
+            }
             for (boolean iq:new boolean[]{false,true}) {
                 check(state.section(full ? PlayerProgress.Shelf.GOALS : PlayerProgress.Shelf.EARNED,iq).isEmpty());
                 check(state.section(PlayerProgress.Shelf.ALL,iq).size()==(iq ? 3 : 4));

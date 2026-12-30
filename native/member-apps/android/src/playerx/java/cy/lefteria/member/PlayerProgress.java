@@ -36,6 +36,7 @@ final class PlayerProgress {
             if (earned) return "Το κέρδισες";
             if (medal==Medal.LESSON) return "1 μάθημα ακόμα";
             if (medal==Medal.TEST) return "1 αξιολόγηση ακόμα";
+            if (medal==Medal.IQ) return "1 άσκηση ακόμα";
             int left=medal.target-progress;
             return left==1 ? "1 ενότητα ακόμα" : left+" ενότητες ακόμα";
         }
