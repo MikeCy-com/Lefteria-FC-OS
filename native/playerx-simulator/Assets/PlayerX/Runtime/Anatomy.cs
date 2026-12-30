@@ -54,7 +54,17 @@ namespace PlayerX.Practice
             // channel between the nostrils and the upper lip.
             float lowerLid = Band(x,.033f,.021f)*Band(y,1.628f-.1f*x,.0055f);
             float philtrum = Band(y,1.584f,.008f)*(Band(x,.004f,.003f)-.8f*Band(x,0,.003f));
-            return .00082f*lowerLid + .00063f*philtrum + (.0031f + .0013f*shape)*bridge + (.0037f-.001f*shape)*nose + .0017f*nostril
+            // A rounded orbital rim above a recessed eye. Vary the cheek
+            // plane with the build and separate the lip pad from the chin.
+            float arch = Band(x,.033f,.025f)*Band(y,1.654f-.22f*(x-.027f),.011f);
+            float trough = Band(x,.029f,.018f)*Band(y,1.620f-.15f*(x-.022f),.008f);
+            float malar = Band(x,.051f,.024f)*Band(y,1.602f+.27f*(x-.043f),.027f);
+            float hollow = Band(x,.045f,.021f)*Band(y,1.575f,.022f);
+            float lipPad = Band(x,0,.022f)*Band(y,1.554f,.006f);
+            float ala = Band(x,.014f,.004f)*Band(y,1.59f,.005f);
+            float depth = (.00145f+.00054f*shape)*arch-.00075f*trough
+                         + (.0018f-.00061f*shape)*malar - .00135f*hollow-.0008f*lipPad-.0006f*ala;
+            return depth + .00082f*lowerLid + .00063f*philtrum + (.0031f + .0013f*shape)*bridge + (.0037f-.001f*shape)*nose + .0017f*nostril
                  - .0014f*socket + .0011f*lid + .0027f*cheek - .0011f*fold + .0014f*lip
                  + (.003f + .0015f*shape)*chin;
         }
@@ -209,6 +219,15 @@ namespace PlayerX.Practice
                 p.X += side*(.0021f*strap-.0016f*drop);
                 n.X += .13f*side*drop*(x-.073f)/.032f;
                 n.Y += .12f*drop*(y-.558f)/.058f+.065f*strap*(y-.503f)/.079f;
+                // Separate the two calf heads and narrow the transition
+                // into the Achilles while keeping both boot cuffs fixed.
+                float twin = Band(y,.377f,.089f)*Band(x,.077f,.033f)*(1-front);
+                float belly = Band(y,.399f,.084f)*Band(x,.134f,.032f)*(1-front);
+                float cleft = Band(y,.363f,.062f)*Band(x,.105f,.014f)*(1-front);
+                p.Z += .002f*cleft-.0044f*twin-.0031f*belly;
+                p.X += side*(.0028f*belly-.0024f*twin);
+                n.X += .079f*side*(belly-twin);
+                n.Y += .087f*(twin+belly)*(y-.387f)/.089f;
                 n.Y *= 1 + muscle;
             }
             else if (surface == 0 && y > .83f && y < 1.25f)
@@ -222,6 +241,10 @@ namespace PlayerX.Practice
                 float outside = Smooth(.5f + (x-.216f-build.Shoulder)/.061f);
                 p.X += side * (.005f*radius*outside - .003f*Band(y,.91f,.08f)*(1-outside));
                 p.Z += (p.Z - .014f)*volume + .006f*flexor - .005f*triceps + .004f*radius*outside;
+                float elbow = Band(y,1.099f,.049f);
+                float extensor = Band(y,1.015f,.088f)*outside;
+                p.Z += .0031f*extensor*front - .004f*elbow*(1-front) - .0027f*elbow*front;
+                n.Y += .073f*extensor*(y-1.015f)/.088f;
                 n.Y += .20f*radius*(y-1.027f)/.134f + .16f*flexor*(y-1.176f)/.073f;
                 // Offset the elbow point from the flexor hollow. Let the
                 // radial ridge spiral towards the wrist instead of bulking

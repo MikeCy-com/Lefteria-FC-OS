@@ -61,7 +61,15 @@ internal static partial class Program
         }
         foreach (int side in new[] {-1,1}) Verify($"cut {side}",t=>CapturedMotion.Sidestep(side,t));
         foreach (var action in new[] {Moment.Pass,Moment.Cross,Moment.Shot})
+        {
             Verify(action.ToString(),t=>CapturedMotion.Strike(.5f*t-.2f,action));
+            Verify($"{action} recovery",t=>CapturedMotion.Recovery(action,.10f+.5f*t));
+            var hit = CapturedMotion.Recovery(action,.10f);
+            var exit = CapturedMotion.Recovery(action,.60f);
+            Check(hit.Equals(CapturedMotion.Recovery(action,-1)) && exit.Equals(CapturedMotion.Recovery(action,1)) &&
+                  Math.Abs(hit.Turn-exit.Turn) > 20 && hit.Left.Elbow != exit.Left.Elbow,
+                  $"{action} recovered shoulder line and elbow with bounded sampling");
+        }
     }
 
     static void VerifyRunAndHands()
@@ -133,7 +141,7 @@ internal static partial class Program
         for (int i=0; i<16; i++)
         {
             var grip = new AthleteDetail(save.From,save.To,.5f,Pitch.Count);
-            for (int j=AthleteDetail.HandStart; j<AthleteDetail.Count; j++) open &= grip.Weight(j)==0;
+            for (int j=AthleteDetail.HandStart; j<AthleteDetail.PanelStart; j++) open &= grip.Weight(j)==0;
             Run(save,1);
         }
         Check(open,"outfield finger flexion stays off keeper gloves during a diving catch and landing");
@@ -158,7 +166,7 @@ internal static partial class Program
                 Anatomy.Refine(1,build,ref p,ref n);
                 Vector3 point = p, normal = n;
                 before[i] = flexed[i] = p;
-                for (int j=AthleteDetail.HandStart; j<AthleteDetail.Count; j++)
+                for (int j=AthleteDetail.HandStart; j<AthleteDetail.PanelStart; j++)
                 {
                     var move = AthleteDetail.Delta(j,1,p,n,build);
                     point += move*lead.Weight(j);

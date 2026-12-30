@@ -33,7 +33,7 @@ namespace PlayerX.Editor
             if (!licence || !licence.text.Contains("Copyright (c) 2020 SkillCorner") ||
                 !licence.text.Contains("INCLUDING BUT NOT LIMITED TO"))
                 throw new BuildFailedException("Missing SkillCorner MIT notice.");
-            foreach (var name in new[] { "PlayerXMatch", "PlayerXAthlete", "PlayerXContact" })
+            foreach (var name in new[] { "PlayerXMatch", "PlayerXAthlete", "PlayerXSingle", "PlayerXContact" })
             {
                 var shader = Resources.Load<Shader>(name);
                 if (shader == null || ShaderUtil.ShaderHasError(shader))
@@ -42,12 +42,9 @@ namespace PlayerX.Editor
             foreach (var map in new[] { "skin-light", "skin-dark", "hair-short", "portraits" })
                 if (!Resources.Load<Texture2D>("Footballer/" + map))
                     throw new BuildFailedException("Missing player map " + map);
-            foreach (var mesh in new[] { "player-mesh", "player-mesh-low" })
-            {
-                var source = Resources.Load<TextAsset>("Footballer/" + mesh);
-                if (!source) throw new BuildFailedException("Missing player mesh " + mesh);
-                _ = new FootballerData.Decoded(JsonUtility.FromJson<FootballerData>(source.text));
-            }
+            var source = Resources.Load<TextAsset>("Footballer/player-mesh");
+            if (!source) throw new BuildFailedException("Missing full player mesh");
+            _ = new FootballerData.Decoded(JsonUtility.FromJson<FootballerData>(source.text));
             var s = new Session();
             s.Advance(Pitch.Step, new Controls(default, action: Kick.Pass, receiver: 11));
             for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);

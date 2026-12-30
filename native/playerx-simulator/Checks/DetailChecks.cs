@@ -30,6 +30,18 @@ internal static partial class Program
         var session = new Session();
         var still = new AthleteDetail(session.From,session.To,0,0);
         bool bounded = true;
+        float split = 0;
+        var pc = new VisualBudget(VisualMode.Auto,false,8192,4096);
+        var phone = new VisualBudget(VisualMode.Auto,true,0,0);
+        var tablet = new VisualBudget(VisualMode.Auto,true,6144,0);
+        Check(pc.Silhouette && pc.MobileFrames == 0 && !phone.Limbs && phone.MobileFrames == 30 &&
+              tablet.Limbs && !tablet.Silhouette && tablet.MobileFrames == 60 &&
+              new VisualBudget(VisualMode.Ultra,true,0,0).Silhouette &&
+              new VisualBudget(VisualMode.Auto,false,8192,2048).Mode == VisualMode.Balanced &&
+              VisualMode.Auto == VisualBudget.Next(VisualBudget.Next(VisualBudget.Next(VisualBudget.Next(VisualMode.Auto)))),
+              "auto and manual graphics budgets on mobile and desktop");
+        Check(VisualBudget.BodyTriangles*(Pitch.Count+1) == 646400 &&
+              VisualBudget.HairTriangles*(Pitch.Count+1) == 168960, "full TV geometry across eight players");
         float drag = 0, sway = 0, ripple = 0, focus = 0;
         for (int i = 0; i < 38; i++)
         {
@@ -39,7 +51,10 @@ internal static partial class Program
                 var kit = session.Live.KitAt(j);
                 var detail = new AthleteDetail(session.From,session.To,.5f,j);
                 bounded &= kit.Chest.Length() <= .01201f && kit.Hem.Length() <= .03401f &&
-                           Math.Abs(detail.Gaze) <= 1;
+                           kit.LeftPanel.Length() <= .02301f && kit.RightPanel.Length() <= .02301f &&
+                           Math.Abs(detail.Gaze) <= 1 && detail.Weight(12)*detail.Weight(13) == 0 &&
+                           detail.Weight(14)*detail.Weight(15) == 0;
+                split = Math.Max(split, Math.Abs(detail.Weight(12)-detail.Weight(13)-detail.Weight(14)+detail.Weight(15)));
                 for (int k = 0; k < AthleteDetail.Count; k++)
                     bounded &= detail.Weight(k) >= 0 && detail.Weight(k) <= 1;
                 if (j != 0) continue;
@@ -50,6 +65,7 @@ internal static partial class Program
             }
         }
         Check(bounded && drag > .2f && sway > .1f && ripple > .1f, "bounded kit lag, compression and drag through a cut");
+        Check(split > .35f, "opposite cloth panel movement on a plant and turn");
         Check(focus > still.Focus + .45f, "a sprint and feint compress the brow");
         var live = new AthleteDetail(session.From,session.To,.5f,0);
         session.ToggleReplay();
@@ -72,18 +88,20 @@ internal static partial class Program
                 var change = AthleteDetail.Delta(k,surface,p,normal,Build.For(0));
                 if (change == Vector3.Zero) continue;
                 moved[k]++;
-                if (k >= AthleteDetail.HandStart)
+                if (AthleteDetail.IsHand(k))
                 {
                     pinned &= surface == 1 && p.Y < .782f && change.Length() < .0023f &&
                               ((k & 1) == 0 ? p.X < 0 : p.X > 0) && Math.Abs(normal.Length()-1) < .001f;
                     continue;
                 }
+                if (k >= AthleteDetail.PanelStart)
+                    pinned &= (k < 14 ? p.X < -.012f : p.X > .012f) && change.Length() < .012f;
                 pinned &= change.Length() <= .021f && (k < 3 ? surface == 0 && p.Y > 1.51f :
                     surface == 2 && p.Y > .922f && p.Y < 1.375f ||
                     surface == 3 && p.Y < 1.35f || surface == 4 && p.Y < .865f && p.Y > .65f);
             }
         }
-        Check(pinned && moved.All(n => n > 0), "twelve active shapes preserve eyes, wrists, collar, waistband and studs");
+        Check(pinned && moved.All(n => n > 0), "sixteen active shapes preserve eyes, wrists, collar, waistband and studs");
         // Test the actual subdivided mesh. Accumulate even opposing channels
         // together to exercise a stricter case than the runtime weight limits.
         var refined = data.DetailedFace(model.positionScale).DetailedBody(model.positionScale);
@@ -98,8 +116,9 @@ internal static partial class Program
                 Anatomy.Shape(refined,model.positionScale,i,build,out var p,out var n);
                 Anatomy.Refine(surface,build,ref p,ref n);
                 Vector3 tilted = n;
-                for (int k = 0; k < AthleteDetail.HandStart; k++)
+                for (int k = 0; k < AthleteDetail.Count; k++)
                 {
+                    if (AthleteDetail.IsHand(k)) continue;
                     var offset = AthleteDetail.Delta(k,surface,p,n,build);
                     var bend = AthleteDetail.NormalDelta(k,surface,p,n);
                     stable &= bend.Length() <= .31001f && offset.Length() <= .021f &&
@@ -113,6 +132,7 @@ internal static partial class Program
                     tilted += bend;
                 }
                 stable &= Vector3.Dot(n,tilted) > .48f && tilted.Length() < 2;
+                if (!stable) throw new Exception($"Unstable normal at build {profile}, vertex {i}, surface {surface}, {Vector3.Dot(n,tilted)} / {tilted.Length()}");
             }
             Check(stable && face > 50 && cloth > 200,
                   $"build {profile} finite face and fabric normals with fixed seams and studs");

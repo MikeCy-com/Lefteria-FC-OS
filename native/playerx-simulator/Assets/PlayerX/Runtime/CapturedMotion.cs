@@ -97,6 +97,15 @@ namespace PlayerX.Practice
             return jog >= 1 ? gait : Pose.Between(Loop(WalkSamples, cycle), gait, jog);
         }
 
+        internal static Pose Recovery(Moment action, float seconds)
+        {
+            var poses = action == Moment.Pass ? PassRecovery : action == Moment.Cross ? CrossRecovery : KickRecovery;
+            int last = poses.Length - 1;
+            float frame = Math.Clamp((seconds-.10f)*40,0,last);
+            int i = Math.Min((int)frame,last-1);
+            return Smooth(poses[Math.Max(0,i-1)], poses[i], poses[i+1], poses[Math.Min(last,i+2)], frame-i);
+        }
+
         internal static Pose Sidestep(int direction, float progress)
         {
             var poses = direction < 0 ? LeftCutSamples : RightCutSamples;

@@ -349,6 +349,21 @@ namespace PlayerX.Practice
                 return power * Ease(Sat((elapsed-1)/3)) * Ease(Sat((10-elapsed)/5));
             }
             float carry = Mix(Finish(a),Finish(b),t);
+            // Use the source take past the foot release. Sample on the event
+            // clock and fade through either endpoint of an early reception.
+            float ReturnWeight(Frame f)
+            {
+                if (!f.Flying || f.Controlled != slot || Takes?.For(f.Event) != null) return 0;
+                float ageTicks = f.Tick - f.EventTick;
+                return Ease(Sat((ageTicks-2)/3))*Ease(Sat((12-ageTicks)/5));
+            }
+            float fromTake = (1-t)*ReturnWeight(a), toTake = t*ReturnWeight(b);
+            float returnBlend = fromTake + toTake;
+            var source = fromTake > 0 ? a : b;
+            var returnPose = returnBlend > 0 ? CapturedMotion.Recovery(source.Event,(tick-source.EventTick)*Pitch.Step) : default;
+            chest = Adapt(chest,returnPose.Lean,.57f*returnBlend,12);
+            turn = Adapt(turn,returnPose.Turn,.48f*returnBlend,25);
+            tilt = Adapt(tilt,returnPose.Roll,.52f*returnBlend,13);
             // Leave the full-speed lab take untouched.
             float driveRun = jog * (1-run)*(1-strike)*(1-stepOut)*(1-transfer)*(1-brakeLoad);
             float pump = driveRun*MathF.Sin(phase-.36f);
@@ -617,6 +632,10 @@ namespace PlayerX.Practice
                 flex = Adapt(flex,-73+side*9*pump,.46f*driveRun,34);
                 swivel -= 7*carry + 4*driveRun;
                 abduction += (side < 0 ? 4 : 9)*carry;
+                var settling = side < 0 ? returnPose.Left : returnPose.Right;
+                forward = Adapt(forward,settling.Arm,.57f*returnBlend,36);
+                abduction = Adapt(abduction,MathF.Max(14,side*settling.Spread),.51f*returnBlend,24);
+                flex = Adapt(flex,settling.Elbow,.59f*returnBlend,33);
                 // During recovery a bent elbow can swing the palm through
                 // the shorts as the upper arm passes the hip. Leave room
                 // only on that part of the arc, with a soft shoulder limit.
@@ -635,6 +654,9 @@ namespace PlayerX.Practice
                 float forearm = Channel(step.Forearm,kick.Forearm,weightShift.Forearm);
                 float twist = Channel(step.Twist,kick.Twist,weightShift.Twist);
                 float palm = Channel(step.Palm,kick.Palm,weightShift.Palm);
+                forearm = Adapt(forearm,settling.Forearm,.54f*returnBlend,24);
+                twist = Adapt(twist,settling.Twist,.58f*returnBlend,26);
+                palm = Adapt(palm,settling.Palm,.58f*returnBlend,24);
                 float guide = 24*MathF.Tanh(forearm/30);
                 guide *= 1 - acrossHip*Sat(-side*guide/5);
                 Local[arm] = new Rotation(forward, side*(swivel-8) + .27f*guide, side*abduction);

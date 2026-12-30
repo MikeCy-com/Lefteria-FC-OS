@@ -37,6 +37,9 @@ float3 athleteLight(float3 colour,float2 field,float3 normalDir,float3 viewDir)
     float3 n = normalize(normalDir);
     float rim = 1.0 - saturate(dot(n,normalize(viewDir)));
     float fill = saturate(dot(n,float3(.659,.587,.47)));
-    float3 edge = float3(.122,.165,.20) * (_MatchKey.w*fill*rim*rim);
-    return colour * stadiumTint(field) + edge;
+    float edgeLight = rim*rim*fill;
+    float3 edge = float3(.158,.209,.266) * (_MatchKey.w*edgeLight);
+    float3 sun = float3(.194,.097,.046) * (_MatchAir.y*edgeLight);
+    float3 back = float3(.082,.102,.136) * (fill*fill*_MatchKey.w);
+    return colour * (stadiumTint(field)+back) + edge + sun;
 }

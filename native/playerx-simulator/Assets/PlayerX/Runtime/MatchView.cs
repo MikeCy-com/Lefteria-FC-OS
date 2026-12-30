@@ -18,6 +18,20 @@ namespace PlayerX.Practice
         private static readonly int Air = Shader.PropertyToID("_MatchAir");
         public Lighting Conditions { get; set; }
         internal Camera Lens => lens;
+        internal VisualBudget Budget { get; private set; }
+        internal VisualMode Requested { get; private set; }
+
+        internal void Configure(VisualMode mode)
+        {
+            Requested = mode;
+            Budget = new VisualBudget(mode,Application.isMobilePlatform,
+                                      SystemInfo.systemMemorySize,SystemInfo.graphicsMemorySize);
+            team.Configure(Budget);
+            lens.allowMSAA = Budget.Mode != VisualMode.Performance;
+            grass.anisoLevel = Budget.Silhouette ? 8 : Budget.Limbs ? 4 : 1;
+        }
+
+        private readonly Texture2D grass;
         private readonly GoalMesh cords = new GoalMesh();
         private float lastTime = -1;
         private readonly Material material;
@@ -41,10 +55,9 @@ namespace PlayerX.Practice
             {
                 pitch = assets.Keep(new GameObject("PlayerX view")).transform;
                 pitch.SetParent(root, false);
-                var grass = assets.Keep(new Texture2D(TurfPattern.Size, TurfPattern.Size, TextureFormat.RGBA32, true, true));
+                grass = assets.Keep(new Texture2D(TurfPattern.Size, TurfPattern.Size, TextureFormat.RGBA32, true, true));
                 grass.wrapMode = TextureWrapMode.Repeat;
                 grass.filterMode = FilterMode.Trilinear;
-                grass.anisoLevel = 4;
                 // Supply only level zero. Apply builds all smaller levels.
                 grass.SetPixelData(TurfPattern.Create(), 0);
                 grass.Apply(true, true);
@@ -75,6 +88,7 @@ namespace PlayerX.Practice
                 lens.backgroundColor = new Color32(178, 204, 220, 255);
                 lens.nearClipPlane = .06f;
                 lens.farClipPlane = 125;
+                Configure(VisualMode.Auto);
             }
             catch
             {
@@ -174,14 +188,12 @@ namespace PlayerX.Practice
             }
 #endif
             nearStand.enabled = portrait >= 0 || !lens.orthographic;
-            Vector3 eye = lens.transform.position;
-            bool Close(Vector3 point) => (firstPerson || tracking) && (point - eye).sqrMagnitude < 12f * 12f;
             for (int i = 0; i < Pitch.Count; i++)
             {
                 bool hidden = firstPerson && i == Display.Controlled;
-                team.Outfield(i, positions[i], a, b, t, hidden, portrait == i || Close(positions[i]));
+                team.Outfield(i, positions[i], a, b, t, hidden);
             }
-            team.Goalkeeper(KeeperPosition, goalie, portrait == Pitch.Count || Close(KeeperPosition), a,b,t);
+            team.Goalkeeper(KeeperPosition, goalie, a,b,t);
             if (portrait >= 0) team.FrameDetail(lens, portrait, framing);
             if (portrait < 0 && !firstPerson && !CloseReplay && Display.Controlled >= 0)
                 shape.Hoop(positions[Display.Controlled] + Vector3.up * .027f, .52f, .61f, Ground.Lime);
@@ -190,14 +202,27 @@ namespace PlayerX.Practice
             football.localRotation = new Quaternion(spin.X, spin.Y, spin.Z, spin.W);
             material.SetVector(BallCentre, football.position);
             shape.Clear();
-            team.Shadows(shape, pitch);
+            team.Shadows(shape, pitch, light, Budget);
             float altitude = Mathf.Max(0, Ball.y - Pitch.Radius);
             float radius = .144f + altitude * .076f;
             Vector3 cast = Ball + new Vector3(light.Cast.X,0,light.Cast.Y) * Ball.y;
             shape.Contact(cast, radius*1.38f, radius*1.19f, .73f * light.Air.W / (1 + altitude*.87f));
+            if (Budget.Limbs && light.Key.W > 0)
+            {
+                Vector3 opposite = Ball - (cast-Ball)*.59f;
+                shape.Contact(opposite,radius*1.6f,radius*1.3f,.21f*light.Key.W/(1+altitude));
+            }
             shape.Contact(Ball, .14f, .125f, .66f * Mathf.Clamp01(1 - altitude * 3));
             shape.Write(contacts);
         }
+
+#if UNITY_EDITOR
+        internal int VerifyPlayers(bool firstPerson)
+        {
+            int hidden = firstPerson && !CloseReplay && Display.Controlled >= 0 ? Display.Controlled : -1;
+            return team.Validate(hidden,Budget);
+        }
+#endif
 
         private void FrameCamera(bool eye, float yaw, bool tracking)
         {

@@ -156,6 +156,29 @@ def export(folder):
               "    {", "        static CapturedMotion()", "        {"]
     for name, take, blob, start, end, size in TAKES + STRIDES_AND_SHOT:
         data, hands = positions(folder / (take+".bvh"), blob)
+        # Impact is 36 frames before the original end, at 120 Hz.
+        # Overlap the end of each strike and keep its return to balance.
+        if name in ("Pass", "Cross", "Kick"):
+            first, last = end - 24, end + 36
+            if last >= len(data["Hips"]):
+                raise ValueError(f"{take} has no complete follow-through")
+            lines.append(f"        private static readonly Pose[] {name}Recovery = {{")
+            for row in targets(data, first, last, 20, False):
+                torso, left, right = (", ".join(map(str, group)) for group in (row[:4], row[4:11], row[11:]))
+                lines.append(f"            new Pose({torso}, new Side({left}), new Side({right})),")
+            lines.append("        };")
+            tracks.append(f"            ApplyHands({name}Recovery, new sbyte[] {{")
+            for row in wrists(data, hands, first, last, 20, name):
+                # Across the chest the lab elbow can reach 82 degrees. Keep
+                # the onset unchanged and soften the extreme for the rig.
+                for side in (0, 3):
+                    v = row[side]
+                    if abs(v) > 46:
+                        row[side] = round(np.sign(v)*(46+16*np.tanh((abs(v)-46)/16)))
+                if np.abs(row).max() > 127:
+                    raise ValueError(f"{take} recovery hand target exceeds signed byte range")
+                tracks.append("                " + ", ".join(map(str, row)) + ",")
+            tracks.append("            });")
         tracks.append(f"            ApplyHands({name}Samples, new sbyte[] {{")
         for row in wrists(data, hands, start, end, size, name):
             if np.abs(row).max() > 127:

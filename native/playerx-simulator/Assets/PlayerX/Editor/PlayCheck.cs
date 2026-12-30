@@ -32,6 +32,8 @@ namespace PlayerX.Editor
         {
             public string file, stage, camera, light, moment, source;
             public int unityFrame, tick, fromTick, toTick, actor;
+            public string quality;
+            public int visiblePlayers, bodyTriangles, hairTriangles;
             public float blend, pitchFraction, contrast, matchWeight;
             public bool contact, preparing, mirrored;
         }
@@ -202,8 +204,11 @@ namespace PlayerX.Editor
             if (archive == null) OpenArchive();
             string file = sequence.Name + "-" + (report.samples.Count + 1).ToString("D3") + ".jpg";
             PracticeCapture.Write(archive, file, buffer.EncodeToJPG(94));
+            int visible = owner.View.VerifyPlayers(sequence.Eye);
             report.samples.Add(new Sample
             {
+                quality = owner.View.Budget.Mode.ToString(), visiblePlayers = visible,
+                bodyTriangles = visible*VisualBudget.BodyTriangles, hairTriangles = visible*VisualBudget.HairTriangles,
                 file = file, stage = sequence.Name,
                 camera = sequence.FollowReceiver ? "Receiver" : sequence.IsKeeper ? "Goalkeeper" :
                          game.Watching ? "Replay" : sequence.Eye ? "First person" : "TV",

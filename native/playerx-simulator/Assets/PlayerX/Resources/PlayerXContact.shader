@@ -15,18 +15,21 @@ Shader "PlayerX/Contact"
             struct Pixel
             {
                 float4 position : SV_POSITION;
-                float3 patchData : TEXCOORD0;
+                float4 patchData : TEXCOORD0;
             };
             Pixel vert(float4 vertex : POSITION, fixed4 tint : COLOR)
             {
                 Pixel o;
                 o.position = UnityObjectToClipPos(vertex);
-                o.patchData = float3(tint.rg * 2 - 1, tint.a);
+                o.patchData = float4(tint.rg * 2 - 1, tint.a, tint.b);
                 return o;
             }
             fixed4 frag(Pixel i) : SV_Target
             {
-                float falloff = saturate(1 - dot(i.patchData.xy, i.patchData.xy));
+                float2 local = i.patchData.xy;
+                float core = i.patchData.w;
+                local.y = max(0.0,abs(local.y)-core)/max(.001,1.0-core);
+                float falloff = saturate(1 - dot(local,local));
                 float amount = falloff * falloff * i.patchData.z;
                 float3 rgb = 1 - amount * float3(1,.954,.82);
                 #ifndef UNITY_COLORSPACE_GAMMA

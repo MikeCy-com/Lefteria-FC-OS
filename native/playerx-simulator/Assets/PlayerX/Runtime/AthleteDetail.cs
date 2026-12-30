@@ -4,11 +4,13 @@ using PlayerX.Simulation;
 
 namespace PlayerX.Practice
 {
-    // One cached set of displacement fields per close mesh. A renderer owns
+    // One cached set of displacement fields per body mesh. A renderer owns
     // only its weights, so two players sharing a build can react independently.
     internal readonly struct AthleteDetail
     {
-        public const int HandStart = 8, Count = 12;
+        public const int HandStart = 8, PanelStart = 12, Count = 16;
+        public static bool IsHand(int shape) => shape >= HandStart && shape < PanelStart;
+        private readonly float leftLift, rightLift;
         public readonly float Breath, Focus, Smile, Gaze, Splay;
         private readonly float cross, drag, ripple;
         private readonly float left, right, leftThumb, rightThumb;
@@ -55,6 +57,9 @@ namespace PlayerX.Practice
             KitMotion start = a.KitAt(slot), end = b.KitAt(slot);
             Vector3 top = Vector3.Lerp(start.Chest,end.Chest,t);
             Vector3 edge = Vector3.Lerp(start.Hem,end.Hem,t);
+            float Lift(Vector3 p) => Math.Clamp((p.Y-top.Y+.62f*(p.Z-top.Z))/.019f,-1,1);
+            leftLift = Lift(Vector3.Lerp(start.LeftPanel,end.LeftPanel,t));
+            rightLift = Lift(Vector3.Lerp(start.RightPanel,end.RightPanel,t));
             cross = Math.Clamp(edge.X/.031f,-1,1);
             drag = Sat(edge.Z/.031f);
             ripple = Math.Clamp((edge.Y - top.Y + .44f*(edge.Z-top.Z))/.021f,-1,1);
@@ -83,6 +88,7 @@ namespace PlayerX.Practice
             3 => Sat(cross), 4 => Sat(-cross), 5 => drag,
             6 => Sat(ripple), 7 => Sat(-ripple),
             8 => left, 9 => right, 10 => leftThumb, 11 => rightThumb,
+            12 => Sat(leftLift), 13 => Sat(-leftLift), 14 => Sat(rightLift), 15 => Sat(-rightLift),
             _ => throw new ArgumentOutOfRangeException(nameof(i))
         };
 
@@ -101,7 +107,7 @@ namespace PlayerX.Practice
 
         public static Vector3 Delta(int shape, byte surface, Vector3 p, Vector3 normal, Build build)
         {
-            if (shape >= HandStart) return surface == 1 ? Hand(shape,build,p,normal) : default;
+            if (IsHand(shape)) return surface == 1 ? Hand(shape,build,p,normal) : default;
             return BodyDelta(shape,surface,p);
         }
 
@@ -110,7 +116,7 @@ namespace PlayerX.Practice
         // linear combinations of independently weighted shapes stay stable.
         internal static Vector3 NormalDelta(int shape, byte surface, Vector3 p, Vector3 n)
         {
-            if (shape >= HandStart || BodyDelta(shape,surface,p) == Vector3.Zero) return default;
+            if (IsHand(shape) || BodyDelta(shape,surface,p) == Vector3.Zero) return default;
             const float h = .0008f;
             Vector3 axis = MathF.Abs(n.Y) > .85f ? Vector3.UnitX : Vector3.UnitY;
             Vector3 u = Vector3.Normalize(Vector3.Cross(axis,n));
@@ -120,7 +126,8 @@ namespace PlayerX.Practice
             Vector3 tilted = Vector3.Cross(Slope(u),Slope(v));
             if (tilted.LengthSquared() < 1e-8f || Vector3.Dot(tilted,n) <= 0) return default;
             Vector3 difference = Vector3.Normalize(tilted)-n;
-            return difference * (.31f/MathF.Max(.31f,difference.Length()));
+            float limit = shape >= PanelStart ? .14f : .31f;
+            return difference * (limit/MathF.Max(limit,difference.Length()));
         }
 
         // Deltas act in bind space. The same geometry drives both shading
@@ -155,6 +162,17 @@ namespace PlayerX.Practice
             float side = Math.Clamp(p.X/.032f,-1,1);
             float face = Math.Clamp(p.Z/.06f,-1,1);
             float sign = shape == 4 || shape == 7 ? -1 : 1;
+            if (shape >= PanelStart)
+            {
+                float wing = shape < PanelStart+2 ? -1 : 1;
+                float edge = Soft((wing*p.X-.012f)/.09f);
+                float pin = surface == 2 ? Soft((y-.922f)/.075f)*Soft((1.375f-y)/.185f) :
+                            surface == 3 ? Soft((1.35f-y)/.16f) : Soft((.865f-y)/.175f);
+                float crease = MathF.Sin(59*y-35*x+23*p.Z);
+                float lift = edge*pin*((shape&1) == 0 ? 1 : -1);
+                return new Vector3(wing*.0025f*crease,.006f+.002f*crease,
+                                   -.004f+.0035f*face*crease)*lift;
+            }
             if (surface == 2)
             {
                 // Pin collar, shoulder seams and the tucked waistband.

@@ -18,7 +18,7 @@ namespace PlayerX.Practice
         private bool eye, closeReplay, paused, unfocused;
         private Kick kick;
         private int target;
-        private bool replay, reset, changeView, cut, changeLight;
+        private bool replay, reset, changeView, cut, changeLight, changeQuality;
 
 #if UNITY_EDITOR
         internal static System.Func<FootballTakes> LoadTakes { get; set; }
@@ -49,13 +49,21 @@ namespace PlayerX.Practice
 
         private void Awake()
         {
-            if (Application.isMobilePlatform) Application.targetFrameRate = 60;
 #if UNITY_EDITOR
             view = new MatchView(transform, LoadTakes?.Invoke());
 #else
             view = new MatchView(transform);
 #endif
+            const string preference = "PlayerX.Practice.Quality";
+            int stored = PlayerPrefs.GetInt(preference,0);
+            SetQuality(stored >= 0 && stored <= (int)VisualMode.Ultra ? (VisualMode)stored : VisualMode.Auto);
             view.Draw(game, false, 0);
+        }
+
+        private void SetQuality(VisualMode mode)
+        {
+            view.Configure(mode);
+            if (view.Budget.MobileFrames > 0) Application.targetFrameRate = view.Budget.MobileFrames;
         }
 
         private void OnEnable() => EnhancedTouchSupport.Enable();
@@ -123,6 +131,7 @@ namespace PlayerX.Practice
             cut = Press(Key.Z);
             changeView = Press(Key.C);
             changeLight = Press(Key.L);
+            changeQuality = Press(Key.G);
             replay = Press(Key.Tab);
             target = 0;
             kick = Press(Key.Space) ? Kick.Pass : Press(Key.X) ? Kick.Cross : Kick.None;
@@ -140,6 +149,11 @@ namespace PlayerX.Practice
                 Pointer(MousePointer, hud.Local(mouse.position.ReadValue()), mouse.delta.x.ReadValue() / hud.Scale,
                         mouse.leftButton.wasPressedThisFrame, mouse.leftButton.wasReleasedThisFrame);
 
+            if (changeQuality)
+            {
+                SetQuality(VisualBudget.Next(view.Requested));
+                PlayerPrefs.SetInt("PlayerX.Practice.Quality",(int)view.Requested);
+            }
             if (changeLight)
                 view.Conditions = view.Conditions == Lighting.Day ? Lighting.Sunset :
                                   view.Conditions == Lighting.Sunset ? Lighting.Floodlights : Lighting.Day;
@@ -185,6 +199,7 @@ namespace PlayerX.Practice
                 else if (hud.Replay.Contains(p)) replay = true;
                 else if (hud.Camera.Contains(p)) changeView = true;
                 else if (hud.Light.Contains(p)) changeLight = true;
+                else if (hud.Quality.Contains(p)) changeQuality = true;
                 else if (eye && !closeReplay && view.Display.Controlled >= 0 && hud.FaceGoal.Contains(p)) FaceGoal();
                 else if (hud.Map.Contains(p))
                 {

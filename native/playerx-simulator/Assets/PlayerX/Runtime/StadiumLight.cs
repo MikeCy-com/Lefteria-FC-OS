@@ -6,6 +6,30 @@ namespace PlayerX.Practice
 {
     internal enum Lighting { Day, Sunset, Floodlights }
 
+    internal enum VisualMode { Auto, Performance, Balanced, Ultra }
+
+    // One decision at startup or on explicit user input. Neither the camera
+    // nor the device budget selects a different body, hair or skeleton.
+    internal readonly struct VisualBudget
+    {
+        public const int BodyTriangles = 80800, HairTriangles = 21120;
+        public readonly VisualMode Mode;
+        public readonly int MobileFrames;
+        public bool Silhouette => Mode == VisualMode.Ultra;
+        public bool Limbs => Mode != VisualMode.Performance;
+        public static VisualMode Next(VisualMode current) => current == VisualMode.Ultra ?
+            VisualMode.Auto : (VisualMode)((int)current+1);
+
+        public VisualBudget(VisualMode requested, bool mobile, int systemMB, int videoMB)
+        {
+            // Mobile devices often share memory. Unknown RAM starts conservatively.
+            Mode = requested != VisualMode.Auto ? requested :
+                mobile ? (systemMB >= 5500 ? VisualMode.Balanced : VisualMode.Performance) :
+                videoMB >= 4096 ? VisualMode.Ultra : VisualMode.Balanced;
+            MobileFrames = !mobile ? 0 : Mode == VisualMode.Performance ? 30 : 60;
+        }
+    }
+
     // One sample per view, independent of render rate, wall time or replay seeks.
     // Key.xyz is the incident direction, Key.w enables the stadium banks.
     // Air carries cloud movement, sunset warmth, cloud cover and shadow density.

@@ -18,6 +18,9 @@ Shader "PlayerX/Athlete"
         _Trim ("Trim", Color) = (0.078,0.098,0.137,1)
         _Boot ("Boots", Color) = (0.431,0.898,0.98,1)
         _Keeper ("Goalkeeper", Float) = 0
+        _MaterialLevel ("Material budget", Float) = 3
+        _LeftArmShade ("Left elbow and radius", Vector) = (0,0,0,0)
+        _RightArmShade ("Right elbow and radius", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -25,6 +28,7 @@ Shader "PlayerX/Athlete"
         // Project the moving silhouette onto the textured pitch once per pixel.
         Pass
         {
+            Name "PROJECTED"
             Cull Off
             CGPROGRAM
             #pragma target 3.0
@@ -60,6 +64,7 @@ Shader "PlayerX/Athlete"
         }
         Pass
         {
+            Name "SURFACE"
             Cull Off
             CGPROGRAM
             #pragma target 3.0
@@ -146,7 +151,10 @@ Shader "PlayerX/Athlete"
                 hair.rgb *= _Finish.y;
                 float3 rgb = kitColour(slot, i.uv, i.surface.y, i.panel, i.normal, i.view,
                                        skin, hair, ink, shirt, trim, boot, _Keeper, _Drape.xyz, dye);
-                rgb *= selfShade(_WorldSpaceCameraPos.xyz-i.view,i.surface.y,slot,_HeadShade);
+                float3 world = _WorldSpaceCameraPos.xyz-i.view;
+                rgb *= selfShade(world,i.surface.y,slot,_HeadShade);
+                if (slot > 1.5 && slot < 2.5 && _MaterialLevel > 1.5)
+                    rgb *= armShade(world);
                 rgb = athleteLight(rgb,i.field,i.normal,i.view);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 rgb = GammaToLinearSpace(rgb);

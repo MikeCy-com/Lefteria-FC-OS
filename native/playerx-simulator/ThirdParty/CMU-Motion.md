@@ -30,8 +30,12 @@ The eight [lab recordings](https://mocap.cs.cmu.edu/faqs.php) use the existing a
 
 Use the same smoothing, sample count, phase and contact clocks as the body. Map local twist from the source arm axis to the signed Y axis of the hanging bind arm. Limit inward movement near the hip and soften large combined turns of the wrist. The lab data is distinct from the broadcast pose estimates and the authored finger controls. Custom Editor takes remain separate and do not inherit the built-in delivery's hand channels.
 
-## Reproducing the arm channels and five body tracks
+## Upper body after release
 
-Keep the original bytes of all eight linked BVH files in one local directory. From the project root run `python3 Tools/bake_runs.py /path/to/recordings --check` with Python 3.9 or newer, NumPy and SciPy installed. The tool verifies each Git blob ID and sample rate, evaluates the joint hierarchy and compares both generated C# files byte for byte. Omit `--check` to regenerate the run, two cuts, pass and cross body samples plus all 189 paired arm targets. The original walk, jog and shot body tables stay in `CapturedMotion.Samples.cs`. Neither Unity nor the player builds require Python or the BVH files.
+The shot reuses 10_03 frames 153–213, the pass reuses 10_05 frames 317–377 and the cross reuses 11_01 frames 422–482. Each starts 12 source frames after impact and ends 72 frames after impact. The exporter makes 21 samples at 40 Hz per delivery, overlapping the original end by 200 ms. The forearm crosses the chest beyond the useful range of the practice rig. A smooth limit above 46 degrees approaches 62 degrees. The body orientation, elbow, palm and wrist continue past the foot strike, with a fade to the running pose before 600 ms. The simulation owns the feet, contact, possession and ball trajectory. A reception or private delivery disables the overlay.
+
+## Reproducing the arm channels and body tracks
+
+Keep the original bytes of all eight linked BVH files in one local directory. From the project root run `python3 Tools/bake_runs.py /path/to/recordings --check` with Python 3.9 or newer, NumPy and SciPy installed. The tool verifies each Git blob ID and sample rate, evaluates the joint hierarchy and compares both generated C# files byte for byte. Omit `--check` to regenerate the run, two cuts, pass and cross body samples plus 189 paired arm targets and the 63 additional recovery samples with their arm targets. The original walk, jog and shot body tables stay in `CapturedMotion.Samples.cs`. Neither Unity nor the player builds require Python or the BVH files.
 
 Timing, lean and stride are adapted for the exercise. Finger articulation, face, keeper and ball interactions use procedural animation. There was no new capture session. The performers’ professional status is unverified.

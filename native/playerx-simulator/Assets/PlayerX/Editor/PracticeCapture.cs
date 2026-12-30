@@ -25,12 +25,14 @@ namespace PlayerX.Editor
             public string utc, unity, graphics, colourSpace;
             public string scope = "Editor camera renders only. Excludes HUD, input, device builds and FPS.";
             public List<Sample> samples = new List<Sample>();
+            public List<Sample> comparison = new List<Sample>();
         }
 
         [Serializable]
         private sealed class Sample
         {
-            public string file, moment;
+            public string file, moment, quality;
+            public int visiblePlayers, bodyTriangles, hairTriangles;
             public int width, height, tick;
             public float netSeconds, pitchFraction, contrast, centreContrast, warmFraction;
         }
@@ -91,13 +93,13 @@ namespace PlayerX.Editor
                     SceneManager.SetActiveScene(previous);
                 if (File.Exists(temporary)) File.Delete(temporary);
             }
-            Debug.Log("PlayerX captured " + report.samples.Count + " camera frames. " + zip);
+            Debug.Log("PlayerX captured " + (report.samples.Count + report.comparison.Count) + " camera frames. " + zip);
             if (!Application.isBatchMode) EditorUtility.RevealInFinder(zip);
         }
 
         internal static void VerifyShaders()
         {
-            foreach (var name in new[] { "PlayerXMatch", "PlayerXContact", "PlayerXAthlete" })
+            foreach (var name in new[] { "PlayerXMatch", "PlayerXContact", "PlayerXAthlete", "PlayerXSingle" })
             {
                 var shader = Resources.Load<Shader>(name);
                 if (!shader || !shader.isSupported || ShaderUtil.ShaderHasError(shader))
@@ -105,11 +107,38 @@ namespace PlayerX.Editor
             }
         }
 
+        internal static void VerifyViews(MatchView view)
+        {
+            var probe = new Session();
+            for (int j = 0; j < 20; j++) probe.Advance(Pitch.Step,new Controls(new Point(1,0),true));
+            void Test(bool eye, bool following, int expected)
+            {
+                view.Draw(probe,eye,0,following);
+                if (view.CloseReplay != following || view.VerifyPlayers(eye) != expected)
+                    throw new BuildFailedException("Incorrect full-detail player count.");
+            }
+            var saved = view.Requested;
+            try
+            {
+                foreach (var level in new[] { VisualMode.Performance, VisualMode.Balanced, VisualMode.Ultra, VisualMode.Auto })
+                {
+                    view.Configure(level);
+                    Test(false,false,8);
+                    Test(true,false,7);
+                    probe.ToggleReplay();
+                    Test(true,true,8);
+                    probe.ToggleReplay();
+                    Test(false,false,8);
+                }
+            }
+            finally { view.Configure(saved); }
+        }
+
         private static void Capture(MatchView view, Report report, ZipArchive archive)
         {
             var samples = new List<byte[]>();
             void Render(string name, Session s, bool eye = false, bool close = false, int portrait = -1,
-                        DetailView framing = DetailView.Head)
+                        DetailView framing = DetailView.Head, bool comparison = false)
             {
                 Camera lens = view.Lens;
                 int width = eye ? 1560 : 1600, height = eye ? 720 : 900;
@@ -128,21 +157,29 @@ namespace PlayerX.Editor
                     image = new Texture2D(width, height, TextureFormat.RGBA32, false);
                     image.ReadPixels(new Rect(0,0,width,height),0,0,false);
                     image.Apply(false, false);
+                    int visible = view.VerifyPlayers(eye);
                     var sample = new Sample {
+                        quality = view.Budget.Mode.ToString(), visiblePlayers = visible,
+                        bodyTriangles = visible*VisualBudget.BodyTriangles, hairTriangles = visible*VisualBudget.HairTriangles,
                         file = name + ".png", width = width, height = height, tick = view.Display.Tick,
                         moment = view.Display.Event.ToString(), netSeconds = s.NetTime
                     };
                     bool skin = portrait >= 0 && framing != DetailView.Stride;
                     var scan = new CaptureScan(image.GetRawTextureData(), width, height, skin);
-                    foreach (var previous in samples)
-                        if (!scan.Distinct(previous)) throw new BuildFailedException("Repeated frame " + name);
-                    samples.Add(scan.Preview);
+                    // The comparison renders the very same instant on purpose.
+                    // Keep the 20 different scene checks independent of it.
+                    if (!comparison)
+                    {
+                        foreach (var previous in samples)
+                            if (!scan.Distinct(previous)) throw new BuildFailedException("Repeated frame " + name);
+                        samples.Add(scan.Preview);
+                    }
                     sample.pitchFraction = scan.PitchFraction;
                     sample.contrast = scan.Contrast;
                     sample.centreContrast = scan.CentreContrast;
                     sample.warmFraction = scan.WarmFraction;
                     Write(archive, sample.file, image.EncodeToPNG());
-                    report.samples.Add(sample);
+                    (comparison ? report.comparison : report.samples).Add(sample);
                 }
                 finally
                 {
@@ -153,8 +190,25 @@ namespace PlayerX.Editor
                 }
             }
 
+            // Exercise the real bindings on this camera. Changing the quality
+            // or the view must never replace a mesh or lose the keeper.
+            VerifyViews(view);
             var play = new Session();
             Render("01-tv", play);
+            var fixedPlay = new Session();
+            for (int j = 0; j < 12; j++)
+                fixedPlay.Advance(Pitch.Step,new Controls(new Point(1,-1),true));
+            var userMode = view.Requested;
+            try
+            {
+                foreach (var level in new[] { VisualMode.Performance, VisualMode.Balanced, VisualMode.Ultra })
+                {
+                    view.Configure(level);
+                    Render("compare-" + level + "-tv",fixedPlay,comparison: true);
+                    Render("compare-" + level + "-face",fixedPlay,portrait: 0,comparison: true);
+                }
+            }
+            finally { view.Configure(userMode); }
             Render("02-first-person", play, true);
             foreach (bool cut in new[] { true, false })
             {

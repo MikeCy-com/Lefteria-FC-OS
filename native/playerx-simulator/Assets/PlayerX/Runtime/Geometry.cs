@@ -57,13 +57,32 @@ namespace PlayerX.Practice
         {
             if (strength < .001f) return;
             Vector3 x = Vector3.right * width, z = Vector3.forward * depth;
+            Patch(point,x,z,0,strength);
+        }
+
+        // A rounded segment in the light's ground projection. Encode the
+        // straight section in blue. A zero value is an ordinary contact disc.
+        public void Penumbra(Vector3 a, Vector3 b, float radius, float strength)
+        {
+            if (strength < .001f || radius <= 0) return;
+            Vector3 half = (b-a)*.5f;
+            half.y = 0;
+            float length = half.magnitude;
+            Vector3 axis = length < .0001f ? Vector3.forward : half/length;
+            Vector3 across = new Vector3(axis.z,0,-axis.x);
+            byte core = (byte)Mathf.RoundToInt(255*length/(length+radius));
+            Patch((a+b)*.5f,across*radius,axis*(length+radius),core,strength);
+        }
+
+        private void Patch(Vector3 point, Vector3 x, Vector3 z, byte core, float strength)
+        {
             Vector3 c = new Vector3(point.x, .006f, point.z);
             int i = vertices.Count;
             vertices.Add(c - x - z); vertices.Add(c + x - z);
             vertices.Add(c + x + z); vertices.Add(c - x + z);
             byte alpha = (byte)(255 * Mathf.Clamp01(strength));
-            colours.Add(new Color32(0, 0, 0, alpha)); colours.Add(new Color32(255, 0, 0, alpha));
-            colours.Add(new Color32(255, 255, 0, alpha)); colours.Add(new Color32(0, 255, 0, alpha));
+            colours.Add(new Color32(0, 0, core, alpha)); colours.Add(new Color32(255, 0, core, alpha));
+            colours.Add(new Color32(255, 255, core, alpha)); colours.Add(new Color32(0, 255, core, alpha));
             indices.Add(i); indices.Add(i + 1); indices.Add(i + 2);
             indices.Add(i); indices.Add(i + 2); indices.Add(i + 3);
         }

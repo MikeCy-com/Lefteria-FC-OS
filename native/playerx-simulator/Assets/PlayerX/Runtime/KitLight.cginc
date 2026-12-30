@@ -18,8 +18,28 @@ float2 portraitUV(float2 location, float4 landmarks)
     return float2(pixel.x / 1774.0, 1.0 - pixel.y / 887.0);
 }
 
+float _MaterialLevel;
+float4 _LeftArmShade, _RightArmShade;
+
+float armOcclusion(float3 position, float4 elbow)
+{
+    float3 offset = elbow.xyz - position;
+    float depth = dot(offset,_MatchKey.xyz);
+    float across = length(offset - depth*_MatchKey.xyz);
+    float blur = .019 + .16*saturate(depth);
+    float penumbra = 1.0-smoothstep(elbow.w-blur,elbow.w+blur,across);
+    float reach = smoothstep(.015,.092,depth)*(1.0-smoothstep(.32,.61,depth));
+    float bounce = 1.0-smoothstep(.072,.197,length(offset));
+    return .29*reach*penumbra + .16*bounce;
+}
+
+float armShade(float3 position)
+{
+    return 1.0-max(armOcclusion(position,_LeftArmShade),armOcclusion(position,_RightArmShade));
+}
+
 // Analytic head occluder. Project along the stadium key, widening the
-// penumbra as it falls down the shoulder. The distant mesh passes radius 0.
+// penumbra as it falls down the shoulder.
 float selfShade(float3 world, float height, float slot, float4 head)
 {
     if (head.w <= 0.0 || slot > 4.5 || height < .85) return 1.0;
@@ -32,6 +52,8 @@ float selfShade(float3 world, float height, float slot, float4 head)
     float ambient = 1.0-smoothstep(head.w,head.w+.17,length(offset));
     return (1.0-.17*ambient)*(1.0-.42*shadow*reach);
 }
+
+float3 surfaceGradient(float3 n, float3 viewDir, float value);
 
 float3 hairColour(float2 uv, float pigment, float3 normalDir, float3 viewDir, float3 dye)
 {
@@ -52,6 +74,21 @@ float3 hairColour(float2 uv, float pigment, float3 normalDir, float3 viewDir, fl
     float light = (.32 + .79*wrap + .27*fibre) * (.49 + .65*tip);
     float gloss = (.13*primary+.087*rim)*(.7 + .28*comb + .48*fibre)*tip;
     light *= .89+.29*tip+.17*fibre;
+    if (_MaterialLevel > 1.5)
+    {
+        // Root-to-tip direction follows the individual lock, even as the
+        // skull pitches. Two shifted lobes approximate reflection in fibres.
+        float3 grain = surfaceGradient(n,viewDir,uv.y);
+        float len2 = dot(grain,grain);
+        grain *= rsqrt(max(.001,len2));
+        float cosT = dot(grain,halfAngle);
+        float shift = .075 + .047*comb;
+        float first = pow(saturate(1.0-(cosT-shift)*(cosT-shift)),36.0);
+        float second = pow(saturate(1.0-(cosT+.19)*(cosT+.19)),11.0);
+        float resolved = saturate(len2*.01)*(1.0-smoothstep(.15,.55,fwidth(uv.y)));
+        float glint = (.114*first+.053*second)*tip*(.4+.6*wrap)*(.83+.17*fibre);
+        gloss = lerp(gloss,.39*gloss+glint,resolved);
+    }
     return dye * pigment * light + float3(.986,.916,.854)*gloss;
 }
 
@@ -76,6 +113,9 @@ float3 skinLight(float3 colour, float3 n, float3 eye, float ao, float oil, float
     float3 bank = normalize(float3(-key.x,.32,-key.z));
     float rim = pow(saturate(dot(n,bank)),3.0)*edge*edge;
     shine += float3(.168,.216,.259)*rim;
+    // Warm thin skin on the light boundary and soften backlit contours.
+    float softEdge = saturate(1.0-abs(facing+.14)*2.1)*(.35+.65*edge);
+    indirect += float3(.102,.034,.019)*softEdge;
     return (colour * (sky+bounce+direct+indirect) + shine) * ao;
 }
 
@@ -168,6 +208,24 @@ float3 portraitColour(float2 location, float2 gaze, float coverage, float3 norma
                    (1.0-smoothstep(.042,.18,abs(location.y+.015)));
     float lowerLip = (1.0-smoothstep(.014,.059,abs(lipY-gap-.045))) * mouth;
     wet = saturate(wet + resolved*(.39*lowerLip*(1.0-cavity)-.18*hollow));
+    // Shadow the upper lid independently of the moving eye. Preserve the
+    // source iris colour and its darker outer ring. Both vanish on closure.
+    float iris = length(float2((gaze.x-sign(location.x))/.168,gaze.y/.083));
+    float limbus = (1.0-smoothstep(.05,.24,abs(iris-1.0)));
+    float eyelight = resolved*lid*(1.0-closed)*(1.0-smoothstep(.62,.95,blink));
+    float upper = (1.0-smoothstep(-.073,.012,location.y))*saturate(1.0-socket*2.4);
+    pigment *= 1.0-eyelight*(.184*limbus+.158*upper);
+    float flush = resolved*(1.0-lid)*(.023*cheek+.013*nose)*(.6+.4*expression.y);
+    pigment *= float3(1.0+flush,1.0-.62*flush,1.0-.4*flush);
+    float3 fill = normalize(float3(-key.x,.54,-key.z));
+    float3 right = surfaceGradient(n,viewDir,location.x);
+    right *= rsqrt(max(.001,dot(right,right)));
+    float occlusion = (.55+.45*neck) * (1.0-.39*hairline) * (1.0-.081*brow);
+    occlusion *= 1.0 - resolved*hollow*(.04+.095*saturate(key.y)+.035*expression.y);
+    float ears = smoothstep(1.91,2.13,span)*(1.0-smoothstep(.4,.96,abs(location.y-.13)));
+    if (_MaterialLevel < 1.5)
+        return skinLight(pigment,n,eye,occlusion,wet,ears)
+               + corneaLight(location,gaze,n,right,eye,fill,blink,closed,expression.y,resolved);
     // Skin grain is stationary in the atlas. Suppress it before a fragment
     // spans a pore so it cannot sparkle when the camera recedes.
     float2 grainUV = location*float2(94.0,198.0);
@@ -177,8 +235,6 @@ float3 portraitColour(float2 location, float2 gaze, float coverage, float3 norma
     // The local eye axis follows head roll as well as yaw. Use the fixed
     // face registration, independent of the moving iris and skin relief.
     float3 eyeNormal = n;
-    float3 right = surfaceGradient(n,viewDir,location.x);
-    right *= rsqrt(max(.001,dot(right,right)));
     float relief = fine*blend*(1.0-lid)*(1.0-cavity);
     float3 pores = surfaceGradient(n,viewDir,grain)*.000022;
     pores *= rsqrt(max(1.0,dot(pores,pores)*156.25));
@@ -192,8 +248,6 @@ float3 portraitColour(float2 location, float2 gaze, float coverage, float3 norma
     film *= rsqrt(max(1.0,dot(film,film)*9.0));
     float coat = (1.0-smoothstep(.5,1.9,length(fwidth(poresUV))))*wet*resolved*(1.0-lid);
     n = normalize(n-film*coat);
-    float occlusion = (.55+.45*neck) * (1.0-.39*hairline) * (1.0-.081*brow);
-    occlusion *= 1.0 - resolved*hollow*(.04+.095*saturate(key.y)+.035*expression.y);
     // The brow and zygomatic arch catch the light while the side
     // of the nose, temple and underside of the jaw fall away.
     float templeShade = smoothstep(1.16,1.88,span)*(1.0-smoothstep(.22,.83,abs(location.y+.28)));
@@ -206,10 +260,8 @@ float3 portraitColour(float2 location, float2 gaze, float coverage, float3 norma
     float highlight = pow(saturate(dot(n,normalize(key+eye))),93.0);
     float moisture = (.156+.19*grain*fine)*wet*highlight*(1.0-lid)*resolved;
     moisture += .47*coat*sweat*pow(saturate(dot(n,normalize(key+eye))),33.0);
-    float ears = smoothstep(1.91,2.13,span)*(1.0-smoothstep(.4,.96,abs(location.y-.13)));
     // Broad reflection from the opposite stand. This keeps the brow,
     // bridge and cheek legible when the sun sits behind the player.
-    float3 fill = normalize(float3(-key.x,.54,-key.z));
     float bounced = saturate(dot(n,fill));
     float reflection = saturate(dot(n,normalize(fill+eye)));
     float sheen = pow(reflection,16.0)*wet;
@@ -518,7 +570,8 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
                 float inset = 1.0-smoothstep(.045,.15,abs(frac(rib)-.5));
                 base *= 1.04+.069*jacquard-.121*inset*yarn;
                 float lower = 1.0-smoothstep(.969,1.164,height-.48*side);
-                float zig = smoothstep(.13,.21,frac(vee*22.0));
+                float stitch = vee*22.0;
+                float zig = lerp(smoothstep(.13,.21,frac(stitch)),.83,smoothstep(.17,.61,fwidth(stitch)));
                 float shield = smoothstep(.039,.071,panel.y);
                 base = lerp(base,trim*(1.28+fold),shield*lower*(.38+.55*zig));
                 float trimTop = 1.413-side*.29;
