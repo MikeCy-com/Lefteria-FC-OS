@@ -35,9 +35,14 @@ namespace PlayerX.Simulation
         private double Position => Watching ? cursor : count - 1 + tail;
         private int Last => count - 1 + extra;
         private Frame Recorded(int index) => index < count ? At(index) : finish[index - count];
-        public Frame From => Watching || extra > 0 ? Recorded((int)Position) : At(Math.Max(0, count - 2));
-        public Frame To => Watching || extra > 0 ? Recorded(Math.Min(Last, (int)Position + 1)) : Live;
-        public float Blend => Watching || extra > 0 ? (float)(Position - Math.Floor(Position))
+        // An intercepted pass ends in the middle of a swing. Hold the same
+        // pair as live play at t=1 so the final pose retains the launch.
+        // Tackle, save and net continuations own their extra frames.
+        private int SampleStart => Watching && cursor >= Last && extra == 0 &&
+            Live.Event == Moment.Intercepted && Live.Tackler < 0 ? Last - 1 : (int)Position;
+        public Frame From => Watching || extra > 0 ? Recorded(SampleStart) : At(Math.Max(0, count - 2));
+        public Frame To => Watching || extra > 0 ? Recorded(Math.Min(Last, SampleStart + 1)) : Live;
+        public float Blend => Watching || extra > 0 ? (float)(Position - SampleStart)
                                        : Live.Finished ? 1f : (float)(elapsed / Pitch.Step);
         public float Progress => Watching ? (float)(cursor / Last) : 0f;
         public float NetTime => Live.Net.Active ? (float)Math.Max(0, Position - (count - 1)) * Pitch.Step : 0;

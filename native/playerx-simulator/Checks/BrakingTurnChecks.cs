@@ -173,6 +173,9 @@ internal static partial class Program
         float floor = 10;
         var game = new Session();
         var recorded = new PlayerPose();
+        var boundary = new PlayerPose();
+        float seam = 0;
+        int stops = 0;
         Kick[] actions = { Kick.Shot,Kick.Pass,Kick.Cross };
 
         bool Release(int run, int lane, Kick incoming, int number, int delay, int wait, Point direction, bool cut, Kick kick)
@@ -199,6 +202,15 @@ internal static partial class Program
                 Run(game,1,step==0 ? new Controls(default,action:kick,receiver:9) : default);
                 var b = game.Live;
                 if (step==0 && !b.TurningRelease) throw new Exception("Lost release on turn");
+                if (step > 0)
+                {
+                    boundary.Outfield(a,b,0,slot);
+                    for (int leg=0; leg<2; ++leg)
+                    {
+                        var next = BootMatrix(boundary,slot,leg==0 ? 8 : 11,a.Position(slot)).Translation;
+                        seam = Math.Max(seam,Vector3.Distance(path[leg,step*parts],next));
+                    }
+                }
                 for (int sub=1; sub<=parts; ++sub)
                 {
                     float t = sub/(float)parts;
@@ -246,6 +258,20 @@ internal static partial class Program
             if (game.From.Tick != launch || pose.Yaw != recorded.Yaw || pose.Drop != recorded.Drop ||
                 !System.Linq.Enumerable.SequenceEqual(pose.Local,recorded.Local))
                 throw new Exception("Delayed release changed when replayed");
+            if (game.Live.Event == Moment.Intercepted && game.Live.Tackler < 0)
+            {
+                // Seek past the final tick, then compare the clamped replay
+                // with the entire pose shown when live play stopped.
+                for (int i=0; i<4; ++i) game.Advance(.2f,default);
+                if (game.Progress != 1 || game.To != game.Live) throw new Exception("Short replay");
+                pose.Outfield(game.From,game.To,game.Blend,slot);
+                game.ToggleReplay();
+                boundary.Outfield(game.From,game.To,game.Blend,slot);
+                if (pose.Yaw != boundary.Yaw || pose.Drop != boundary.Drop ||
+                    !System.Linq.Enumerable.SequenceEqual(pose.Local,boundary.Local))
+                    throw new Exception("Intercepted turn changed at the end of replay");
+                ++stops;
+            }
             farthest = Math.Max(farthest,impact);
             nearest = Math.Min(nearest,closest);
             ++releases;
@@ -298,6 +324,9 @@ internal static partial class Program
             foreach (Kick kick in actions)
                 if (!Release(run,lane,incoming,number,delay,wait,direction,cut,kick)) break;
         }
+        Check(stops == 150 && seam < .00001f,
+              $"{stops} intercepted releases hold the exact live pose at replay end, " +
+              $"largest ankle difference at shared ticks {seam*1000:F3} mm");
         Check(releases==1278 && peak<=6 && floor>=-.001f && travel<.041f,
               $"{releases} varied turn releases replay at 25 ms after launch, 1200 Hz sweep, " +
               $"nearest {nearest:F5} m, impact up to {farthest:F5} m, floor {floor:F5} m, " +
