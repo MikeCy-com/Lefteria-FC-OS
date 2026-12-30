@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import cy.lefteria.member.ClubDay.Filter;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import static cy.lefteria.member.MemberApi.*;
 import cy.lefteria.member.MemberNavigation.Route;
 import cy.lefteria.member.MemberNavigation.Child;
@@ -499,6 +500,15 @@ public final class MemberActivity extends Activity {
                         && !recheck && Objects.equals(token,bearer)) {
                     hint(error==409 ? "Τα στοιχεία άλλαξαν. Ανανέωσε τις αναφορές και έλεγξε ξανά το σκορ." :
                             "Δεν επιβεβαιώθηκε το αποτέλεσμα. Ανανέωσε τις αναφορές.");
+                } else if (result==null && token!=null && !recheck && Objects.equals(token,bearer)
+                        && path.startsWith("/api/mobile/calendar/match/") &&
+                        (path.endsWith("/workspace") || path.endsWith("/rotation-clock"))) {
+                    hint(switch(error) {
+                        case 403 -> "Η ενέργεια δεν είναι διαθέσιμη για τον αγώνα ή τον ρόλο σου.";
+                        case 409 -> "Ο αγώνας άλλαξε. Ανανέωσε τα στοιχεία πριν συνεχίσεις.";
+                        case 400 -> "Έλεγξε τα στοιχεία του αγώνα και ανανέωσε.";
+                        default -> "Δεν επιβεβαιώθηκε το αποτέλεσμα. Ανανέωσε τον αγώνα.";
+                    });
                 } else if (result != null) safe(() -> show.accept(result));
                 else {
                     if (token != null && (error == 403 || error == 409)) {
@@ -1702,17 +1712,252 @@ public final class MemberActivity extends Activity {
         return String.format(Locale.ROOT,"Παρόντες · %d / %d",selected.size(),squadSize);
     }
     private void matchSheet(JSONObject item,YearMonth month,int offset,Filter filter) {
-        String owner=require(item,"organization_id"), id=require(item,"id"), date=require(item,"date");
-        String path=ClubMatch.path(ClubAgenda.responsePath(role,management,organizationFilter,
-                owner,value(item,"kind"),id,item.opt("is_cancelled"),0));
-        if (path==null || !agendaReady()) return;
-        Runnable load=() -> matchSheet(item,month,offset,filter);
-        Runnable back=() -> calendar(month,null,offset,filter);
-        matchHeader(item,back,load);
-        clubRequest(path,null,r -> {
-            ClubMatch sheet=new ClubMatch(fields(r),id,owner,date,role);
-            if (sheet.stale) { text("Η σύνθεση άλλαξε. Έλεγξε ξανά την αποστολή."); return; }
-            if (sheet.squad.isEmpty()) { text("Δεν έχει οριστεί αποστολή."); return; }
+        new MatchFlow(item,month,offset,()->calendar(month,null,offset,filter),false).load();
+    }
+
+    void teamStatistics(YearMonth month,int offset,ClubReports.Game game,Runnable back) {
+        if (!canNavigate() || !(section==Route.REPORT && "coach".equals(role) ||
+                section==Route.OVERSIGHT && "management".equals(role))) return;
+        clubRequest(ClubAgenda.path(month,offset),null,page->{
+            for (var item:calendarRows(page,month,null)) {
+                if ("match".equals(value(item,"kind")) && game.id().equals(value(item,"id")) &&
+                        game.owner().equals(value(item,"organization_id")) && game.title().equals(value(item,"title")) &&
+                        game.day().toString().equals(value(item,"date")) && !item.optBoolean("is_cancelled",true) &&
+                        ClubDay.finished("match",value(item,"status"))) {
+                    new MatchFlow(item,month,offset,back,true).load();
+                    return;
+                }
+            }
+            hint("Ο αγώνας άλλαξε. Έλεγξε ξανά τη λίστα.");
+        });
+    }
+
+    /** The path comes from one staff calendar row. The UI never supplies endpoint paths or role selectors. */
+    private final class MatchFlow {
+        final JSONObject item;
+        final YearMonth month;
+        final int offset;
+        final String id,owner,date,name,path,clockPath,actor=identity,viewer=role,filter=organizationFilter;
+        final ClubAgenda.Workspace scope=management;
+        final Runnable back;
+        final boolean statisticsOnly;
+
+        MatchFlow(JSONObject item,YearMonth month,int offset,Runnable back,boolean statisticsOnly) {
+            this.item=item;
+            this.month=month;
+            this.offset=offset;
+            this.back=back;
+            this.statisticsOnly=statisticsOnly;
+            id=require(item,"id");
+            owner=require(item,"organization_id");
+            date=require(item,"date");
+            name=require(item,"title");
+            path=ClubMatch.path(ClubAgenda.responsePath(role,scope,filter,owner,value(item,"kind"),
+                    id,item.opt("is_cancelled"),0));
+            if (path==null || !YearMonth.from(LocalDate.parse(date)).equals(month)) throw new SecurityException();
+            clockPath=path.substring(0,path.length()-"workspace".length())+"rotation-clock";
+        }
+
+        boolean current() {
+            return !SCHOOL && canNavigate() && agendaReady() && actor.equals(identity) && viewer.equals(role) &&
+                    scope==management && Objects.equals(filter,organizationFilter);
+        }
+        ClubMatch sheet(JSONObject raw) { return new ClubMatch(fields(raw),id,owner,date,viewer); }
+        ClubLineup lineup(ClubMatch sheet,JSONObject raw) {
+            try { return new ClubLineup(sheet,fields(raw)); }
+            catch (RuntimeException unavailable) { return null; } // Legacy attendance remains usable.
+        }
+        void header(Runnable destination) {
+            section("",Route.CALENDAR);
+            returnTo(destination);
+            text(ClubAgenda.dateLabel(date)+" · "+ClubAgenda.label(owner));
+            ClubDirectory.heading(MemberActivity.this,name);
+        }
+        void loading() {
+            header(back);
+            button("Ανανέωση αγώνα",this::load);
+        }
+        void load() {
+            if (!current()) return;
+            loading();
+            clubRequest(path,null,raw->{
+                if (!current()) return;
+                ClubMatch sheet=sheet(raw);
+                show(sheet,lineup(sheet,raw));
+            });
+        }
+        void show(ClubMatch sheet,ClubLineup data) {
+            if (!current()) return;
+            header(back);
+            if (sheet.stale) {
+                text("Η σύνθεση άλλαξε. Έλεγξε ξανά την αποστολή.");
+            } else if (statisticsOnly) {
+                if (sheet.completed && data!=null) edit(data,true);
+                else text("Τα στατιστικά αποστολής δεν είναι διαθέσιμα.");
+                if (sheet.completed && data!=null) return;
+            } else {
+                if (!sheet.completed && !value(item,"start_time").isEmpty())
+                    chrome.times(stack,value(item,"arrival_time"),value(item,"start_time"));
+                if (!sheet.completed && !value(item,"location").isEmpty()) text(value(item,"location"));
+                if (sheet.completed) accent("Μετά τον αγώνα");
+                LinearLayout rows=ClubDirectory.column(MemberActivity.this);
+                illustration(rows);
+                String format=sheet.format>0 ? sheet.format+" × "+sheet.format+" · "+sheet.duration+" λεπτά"
+                        : ClubAgenda.label(owner);
+                if (sheet.completed) {
+                    if (data!=null && !sheet.squad.isEmpty()) {
+                        String status=switch(sheet.state) {
+                            case "submitted" -> "Προς έλεγχο";
+                            case "approved" -> "Εγκρίθηκαν";
+                            case "rejected" -> "Για διόρθωση";
+                            case "draft" -> "Προσχέδιο";
+                            default -> "coach".equals(viewer)?"Καταχώριση ανά παίκτη":"Αναμένεται υποβολή";
+                        };
+                        row(rows,"coach".equals(viewer)?"Στατιστικά αποστολής":"Έλεγχος στατιστικών",
+                                status,R.drawable.member_report,()->edit(data,true));
+                    }
+                    var game=new ClubReports.Game(id,owner,name,LocalDate.parse(date));
+                    row(rows,"Ατομικές αναφορές","Από παίκτες και γονείς",R.drawable.member_players,
+                            ()->ClubReportUI.individual(MemberActivity.this,month,offset,game,this::load));
+                }
+                if (data!=null)
+                    row(rows,"Αποστολή και αρχική ομάδα",format+("draft".equals(sheet.state)?" · Προσχέδιο":""),
+                            R.drawable.member_shirt,()->edit(data,false));
+                else label(rows,"Η πλήρης αποστολή δεν είναι διαθέσιμη.",15,MUTED,false);
+                if (!sheet.squad.isEmpty()) {
+                    boolean editable=sheet.canEdit(Clock.systemUTC());
+                    String caption=sheet.confirmed ? sheet.present.size()+" από "+sheet.squad.size()+" στο γήπεδο" :
+                            editable?"Έλεγχος πριν από την έναρξη":sheet.squad.size()+" παίκτες στην αποστολή";
+                    row(rows,editable||sheet.confirmed?"Παρουσίες στο γήπεδο":"Κατάσταση παικτών",caption,
+                            R.drawable.member_today,()->attendance(sheet));
+                }
+                if (!sheet.completed && "coach".equals(viewer) && ClubAgenda.ACADEMY.equals(owner)) {
+                    if (ClubRotation.eligible(sheet)) row(rows,"Χρονόμετρο αλλαγών",format,R.drawable.member_alerts,
+                            ()->clock(sheet,data));
+                    else text("Το χρονόμετρο ανοίγει μετά την επιβεβαίωση παρουσιών.");
+                }
+            }
+            button("Ανανέωση αγώνα",this::load);
+        }
+        void row(LinearLayout list,String title,String caption,int icon,Runnable action) {
+            ClubDirectory.row(MemberActivity.this,list,title,caption,icon,action);
+        }
+
+        void fresh(ClubMatch before,Consumer<JSONObject> verified) {
+            loading();
+            clubRequest(ClubAgenda.path(month,offset),null,page->{
+                if (!current()) return;
+                for (var latest:calendarRows(page,month,null)) {
+                    if (!"match".equals(value(latest,"kind")) || !owner.equals(value(latest,"organization_id")) ||
+                            !id.equals(value(latest,"id")) || !date.equals(value(latest,"date")) ||
+                            !name.equals(value(latest,"title")) || latest.optBoolean("is_cancelled",true) ||
+                            !value(item,"start_time").equals(value(latest,"start_time")) ||
+                            !value(item,"status").equals(value(latest,"status")) ||
+                            Arrays.asList("postponed","abandoned","cancelled","canceled")
+                                .contains(value(latest,"status").toLowerCase(Locale.ROOT))) continue;
+                    clubRequest(path,null,raw->{
+                        if (current() && before.sameSheet(sheet(raw))) verified.accept(raw);
+                        else hint("Η αποστολή άλλαξε. Ανανέωσε τα στοιχεία του αγώνα.");
+                    });
+                    return;
+                }
+                hint("Ο αγώνας άλλαξε. Έλεγξε ξανά το πρόγραμμα.");
+            });
+        }
+
+        void edit(ClubLineup data,boolean stats) {
+            if (!current()) return;
+            ClubLineupUI.open(MemberActivity.this,data,actor,name,stats,statisticsOnly?back:this::load,change->{
+                if (!current() || !change.begin(actor,data)) return;
+                fresh(data.sheet,raw->{
+                    JSONObject body;
+                    try {
+                        var command=change.claim(actor,lineup(sheet(raw),raw));
+                        // Android JSONObject.put drops Java null. The squad API requires an explicit null position.
+                        body=new JSONObject(command);
+                        if (command.containsKey("squad")) {
+                            JSONArray picks=body.getJSONArray("squad");
+                            for (int i=0;i<picks.length();i++) {
+                                JSONObject row=picks.getJSONObject(i);
+                                if (row.isNull("position")) row.put("position",JSONObject.NULL);
+                            }
+                        }
+                    } catch (JSONException | RuntimeException changed) {
+                        hint("Τα στοιχεία άλλαξαν. Έλεγξε ξανά την αποστολή.");
+                        return;
+                    }
+                    clubRequest(path,body,response->{
+                        if (!current()) return;
+                        var saved=sheet(response);
+                        var next=lineup(saved,response);
+                        if (next==null || !change.accept(actor,next)) { uncertain(); return; }
+                        show(saved,next);
+                        hint(switch(change.action) {
+                            case "save_squad" -> "Το προσχέδιο αποθηκεύτηκε.";
+                            case "select_squad" -> "Η αποστολή επιβεβαιώθηκε.";
+                            case "submit_statistics" -> "Τα στατιστικά στάλθηκαν για έλεγχο.";
+                            case "approve" -> "Τα στατιστικά εγκρίθηκαν. Δεν έγινε δημόσια ανάρτηση.";
+                            default -> "Τα στατιστικά επιστράφηκαν για διόρθωση.";
+                        });
+                    });
+                });
+            });
+        }
+        void uncertain() { hint("Δεν επιβεβαιώθηκε το αποτέλεσμα. Ανανέωσε τον αγώνα."); }
+
+        void clock(ClubMatch sheet,ClubLineup data) {
+            if (!current() || !ClubRotation.eligible(sheet)) return;
+            loading();
+            readClock(sheet,value->showClock(value,data));
+        }
+        void readClock(ClubMatch sheet,Consumer<ClubRotation> then) {
+            clubRequest(clockPath,object("action","read"),reply->{
+                if (!current()) return;
+                ClubRotation result;
+                try { result=new ClubRotation(sheet,fields(reply),SystemClock.elapsedRealtime()); }
+                catch (RuntimeException invalid) { uncertain(); return; }
+                then.accept(result);
+            });
+        }
+        void showClock(ClubRotation shown,ClubLineup data) {
+            ClubRotationUI.show(MemberActivity.this,name,shown,data,this::load,()->clock(shown.sheet,data),action->{
+                if (!current() || !shown.allows(action,shown.seconds(SystemClock.elapsedRealtime()),
+                        LocalDate.now(ZoneId.of("Asia/Nicosia")))) return;
+                fresh(shown.sheet,raw->readClock(sheet(raw),latest->{
+                    JSONObject body;
+                    try { body=new JSONObject(shown.command(latest,action,LocalDate.now(ZoneId.of("Asia/Nicosia")))); }
+                    catch (SecurityException changed) {
+                        hint("Το χρονόμετρο άλλαξε. Ανανέωσε για να δεις την τρέχουσα φάση.");
+                        return;
+                    }
+                    clubRequest(clockPath,body,response->{
+                        if (!current()) return;
+                        ClubRotation saved;
+                        try { saved=new ClubRotation(shown.sheet,fields(response),SystemClock.elapsedRealtime()); }
+                        catch (RuntimeException invalid) { uncertain(); return; }
+                        if (!latest.accepts(saved,action)) { uncertain(); return; }
+                        if ("finish".equals(action)) {
+                            clubRequest(ClubAgenda.path(month,offset),null,page->{
+                                for (var updated:calendarRows(page,month,null)) {
+                                    if (id.equals(value(updated,"id")) && owner.equals(value(updated,"organization_id")) &&
+                                            date.equals(value(updated,"date")) && !updated.optBoolean("is_cancelled",true) &&
+                                            ClubDay.finished(value(updated,"kind"),value(updated,"status"))) {
+                                        new MatchFlow(updated,month,offset,back,false).load();
+                                        return;
+                                    }
+                                }
+                                hint("Ο αγώνας έληξε. Ανανέωσε το πρόγραμμα για τις αναφορές.");
+                            });
+                        } else showClock(saved,data);
+                    });
+                }));
+            });
+        }
+
+        void attendance(ClubMatch sheet) {
+            if (!current()) return;
+            header(this::load);
+            var ui=MemberActivity.this;
             if (!sheet.canEdit(Clock.systemUTC())) { confirmedSquad(sheet); return; }
             Set<String> selected=new LinkedHashSet<>();
             text("Επίλεξε μόνο όσους βρίσκονται στο γήπεδο. Έλεγξε την επιλογή πριν την οριστική καταχώριση.");
@@ -1721,7 +1966,7 @@ public final class MemberActivity extends Activity {
             InboxSearch search=new InboxSearch("","Αναζήτηση παίκτη ή αριθμού");
             List<CheckBox> boxes=new ArrayList<>();
             for (ClubMatch.Player player:sheet.squad) {
-                CheckBox box=new CheckBox(this);
+                CheckBox box=new CheckBox(ui);
                 box.setText(player.label()); box.setTextSize(17); box.setTextColor(PAPER);
                 box.setMinHeight(dp(52)); box.setSaveEnabled(false);
                 box.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
@@ -1735,8 +1980,8 @@ public final class MemberActivity extends Activity {
                 ClubMatch.Review review=sheet.review(selected,identity,revision,Clock.systemUTC());
                 if (review==null) { hint("Ανανέωσε την αποστολή πριν συνεχίσεις."); return; }
                 Set<String> ids=review.ids;
-                showClubDialog(new AlertDialog.Builder(this).setTitle("Οριστική καταχώριση")
-                    .setMessage(require(item,"title")+" · "+ClubAgenda.dateLabel(date)+"\n\n"+review.summary)
+                showClubDialog(new AlertDialog.Builder(ui).setTitle("Οριστική καταχώριση")
+                    .setMessage(name+" · "+ClubAgenda.dateLabel(date)+"\n\n"+review.summary)
                     .setNegativeButton("Ακύρωση",null)
                     .setPositiveButton("Καταχώριση",(d,n)->safe(()->{
                         if (clubDialog!=d || origin!=message || busy || recheck || !foreground ||
@@ -1744,13 +1989,16 @@ public final class MemberActivity extends Activity {
                         if (!review.current(sheet,selected,identity,revision,Clock.systemUTC())) {
                             hint("Ανανέωσε την αποστολή πριν συνεχίσεις."); return;
                         }
-                        JSONObject command=new JSONObject(sheet.command(ids,Clock.systemUTC()));
-                        matchHeader(item,back,load);
-                        clubRequest(path,command,reply -> {
-                            ClubMatch saved=new ClubMatch(fields(reply),id,owner,date,role);
-                            if (!sheet.accepts(saved,ids)) { text("Ανανέωσε για να ελέγξεις την τελευταία καταχώριση."); return; }
-                            accent("Οι παρουσίες καταχωρίστηκαν.");
-                            confirmedSquad(saved);
+                        if (!current()) return;
+                        fresh(sheet,raw->{
+                            if (!sheet.canEdit(Clock.systemUTC())) { hint("Η καταχώριση παρουσιών έκλεισε.");return; }
+                            JSONObject command=new JSONObject(sheet.command(ids,Clock.systemUTC()));
+                            clubRequest(path,command,reply->{
+                                var saved=sheet(reply);
+                                if (!current() || !sheet.accepts(saved,ids)) { uncertain(); return; }
+                                show(saved,lineup(saved,reply));
+                                hint("Οι παρουσίες καταχωρίστηκαν.");
+                            });
                         });
                     })));
             },true);
@@ -1763,16 +2011,9 @@ public final class MemberActivity extends Activity {
                     save.setEnabled(!selected.isEmpty()); save.setAlpha(selected.isEmpty() ? .55f : 1f);
                 });
             }
-        });
+        }
     }
-    private void matchHeader(JSONObject item,Runnable back,Runnable load) {
-        page("Αποστολή αγώνα");
-        returnToParent=back;
-        button("Πίσω στο πρόγραμμα",back);
-        title(require(item,"title"));
-        text(ClubAgenda.dateLabel(require(item,"date"))+" · "+ClubAgenda.label(require(item,"organization_id")));
-        button("Ανανέωση",load);
-    }
+
     private void confirmedSquad(ClubMatch sheet) {
         title(sheet.confirmed ? "Παρόντες · "+sheet.present.size()+" / "+sheet.squad.size() :
                 "Προβολή αποστολής · "+sheet.squad.size()+" παίκτες");
@@ -2328,7 +2569,7 @@ public final class MemberActivity extends Activity {
                 if (eventReady(item,focused,month,target,offset,currentFilter))
                     responses(item,month,offset,0,currentFilter.get());
             },focused);
-            if ("match".equals(kind)) action(card,"Αποστολή και παρουσίες",() -> {
+            if ("match".equals(kind)) action(card,ClubDay.finished(kind,value(item,"status"))?"Μετά τον αγώνα":"Διαχείριση αγώνα",() -> {
                 if (eventReady(item,focused,month,target,offset,currentFilter))
                     matchSheet(item,month,offset,currentFilter.get());
             },false);

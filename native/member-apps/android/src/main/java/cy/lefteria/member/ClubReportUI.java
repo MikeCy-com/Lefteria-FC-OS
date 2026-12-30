@@ -103,6 +103,10 @@ final class ClubReportUI {
         }
     }
 
+    static void individual(MemberActivity ui,YearMonth month,int offset,ClubReports.Game game,Runnable back) {
+        new ReportPage(ui,month,offset,game,back).load();
+    }
+
     private record ReportPage(MemberActivity ui,YearMonth month,int offset,ClubReports.Game game,Runnable back) {
         private String match() {
             return game.title()+" · "+ClubAgenda.label(game.owner())+" · "+DATE.format(game.day());
@@ -112,6 +116,7 @@ final class ClubReportUI {
             ui.returnTo(back);
             ui.label(match(),15,MUTED,true);
             ClubDirectory.heading(ui,"Ατομικές αναφορές");
+            ui.button("Στατιστικά αποστολής",()->ui.teamStatistics(month,offset,game,this::load));
         }
         void load() {
             header();

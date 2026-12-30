@@ -418,6 +418,13 @@ final class MemberSession: ObservableObject {
         squadQuery = ""
         match = nil
         matchTarget = nil
+        #if !PLAYER_X
+        lineup = nil
+        rotation = nil
+        reportReturn = nil
+        matchContext = nil
+        matchPanel = .overview
+        #endif
         matchSaved = false
         checked = []
         activeReplies = nil
@@ -479,6 +486,24 @@ final class MemberSession: ObservableObject {
                 guard sent == revision else { return }
                 busy = false
                 let reason = error as? ApiError ?? .transport
+                #if !PLAYER_X
+                if signedIn, screen == .calendar, let target = matchTarget, reason != .expired,
+                   path == ClubMatch.path(target) || path == clockPath(target) {
+                    // Every uncertain outcome retires the form. The only recovery is a fresh read.
+                    clearMatchData()
+                    matchPanel = .overview
+                    if reason == .denied {
+                        warning = "Δεν υπάρχει πρόσβαση σε αυτή την ενέργεια αγώνα."
+                    } else if reason == .changed {
+                        warning = "Η κατάσταση του αγώνα άλλαξε. Έλεγξε ξανά την αποστολή και τις αναφορές."
+                    } else if reason == .invalid {
+                        warning = "Έλεγξε τη σύνθεση, τις παρουσίες και τα στατιστικά πριν συνεχίσεις."
+                    } else {
+                        warning = "Δεν επιβεβαιώθηκε το αποτέλεσμα. Ανανέωσε τον αγώνα."
+                    }
+                    return
+                }
+                #endif
                 if reason == .denied, signedIn, method == "GET", screen == .report, path == reportGame?.path {
                     // A completed match may still lack final attendance. Do not retry under another role.
                     staffReview = nil
@@ -851,7 +876,14 @@ final class MemberSession: ObservableObject {
         #endif
         if schoolReview != nil { cancelSchoolReview(); return }
         if matchReview != nil { cancelReview(); return }
-        if matchTarget != nil { closeMatch(); return }
+        if matchTarget != nil {
+            #if PLAYER_X
+            closeMatch()
+            #else
+            matchBack()
+            #endif
+            return
+        }
         if activeReplies != nil { closeResponses(); return }
         if alertDetail != nil { closeAlert(); return }
         if screen == .announcements && fullNotice != nil { closeNotice(); return }
@@ -1342,7 +1374,7 @@ final class MemberSession: ObservableObject {
         loadReports(month,games:false)
     }
 
-    func loadReports(_ month: String,games: Bool,offset: Int = 0) {
+    func loadReports(_ month: String,games: Bool,offset: Int = 0,focus: ClubReports.Game? = nil) {
         guard agendaReady, canNavigate, !revisit, ClubAgenda.month(month) == month, month <= ClubAgenda.current(),
               [.home,.calendar,.report].contains(screen), role == "coach" || (games && role == "management"),
               (0...100000).contains(offset), offset % 200 == 0, games || offset == 0 else { return }
@@ -1358,6 +1390,7 @@ final class MemberSession: ObservableObject {
             readGames { [self] list,next in
                 gamesNext = next
                 reportGames = list
+                if let focus, list.contains(focus) { inspectGame(focus) }
             }
         } else {
             clubRequest("/api/mobile/coach/attendance/stats?month="+month) { [self] data in
@@ -1546,11 +1579,205 @@ final class MemberSession: ObservableObject {
         }
     }
 
+    #if !PLAYER_X
+    enum MatchPanel { case overview, squad, formation, attendance, clock, statistics }
+    @Published private(set) var matchPanel = MatchPanel.overview
+    @Published private(set) var lineup: ClubLineup?
+    @Published private(set) var rotation: ClubRotation?
+    private var reportReturn: (game: ClubReports.Game, origin: ReportOrigin?)?
+    private var matchContext: (actor:String,role:String,scope:ClubWorkspace?,filter:String?)?
+
+    var matchActor: String? {
+        guard screen == .calendar, signedIn, !revisit, queued == nil, !identity.isEmpty,
+              let context = matchContext, context.actor == identity, context.role == role,
+              context.scope == organization, context.filter == organizationFilter,
+              let target = matchTarget, agendaReady, result["identity_id"] == identity,
+              result["role"] == role, visibleRows("items").contains(where:{ responseTarget($0) == target })
+        else { return nil }
+        return identity
+    }
+
+    private func clearMatchData() {
+        lineup = nil
+        rotation = nil
+        match = nil
+        checked = []
+        matchReview = nil
+        matchSaved = false
+        squadQuery = ""
+        agendaRevision += 1
+    }
+
+    private func bindMatch(_ sheet: ClubMatch,_ page: Record) {
+        match = sheet
+        checked = sheet.present
+        lineup = ClubLineup(sheet:sheet,page:page)
+    }
+
+    func matchBack() {
+        guard !busy, matchTarget != nil else { return }
+        if matchReview != nil { cancelReview(); return }
+        if matchPanel == .overview || reportReturn != nil { closeMatch(); return }
+        if matchPanel == .formation && lineup?.canSelect == true {
+            matchPanel = .squad
+            agendaRevision += 1
+            return
+        }
+        rotation = nil
+        matchPanel = .overview
+        checked = match?.present ?? []
+        squadQuery = ""
+        warning = ""
+        agendaRevision += 1
+    }
+
+    func matchSection(_ panel: MatchPanel) {
+        guard !busy, matchActor != nil, let sheet = match, matchReview == nil,
+              let target = matchTarget else { return }
+        agendaRevision += 1
+        switch panel {
+        case .overview: break
+        case .squad: guard lineup != nil else { return }
+        case .formation: guard matchPanel == .squad, lineup?.canSelect == true else { return }
+        case .attendance: guard !sheet.stale, !sheet.squad.isEmpty else { return }
+        case .statistics: guard sheet.completed, lineup != nil else { return }
+        case .clock:
+            guard ClubRotation.eligible(sheet), let path = clockPath(target) else { return }
+            rotation = nil
+            readClock(sheet,path:path) { [self] value in rotation = value }
+        }
+        matchPanel = panel
+    }
+
+    /// The calendar, not a local ID, establishes the game on a staff report page.
+    func openTeamStatistics(_ game: ClubReports.Game) {
+        guard screen == .report, gamesMode, reportGame == game, canNavigate, !revisit,
+              let path = ClubAgenda.path(role,month:reportMonth,child:"",offset:gamesOffset) else { return }
+        let offset = gamesOffset, origin = reportOrigin
+        clubRequest(path) { [self] page in
+            guard reportGame == game, ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,
+                                                         month:reportMonth,child:""),
+                  try ClubReports.games(page.rows("items"),month:reportMonth,role:role,scope:organization,
+                                         filter:organizationFilter).contains(game),
+                  let row = page.rows("items").first(where:{ $0["kind"] == "match" && $0["id"] == game.id }),
+                  let target = responseTarget(row), target.owner == game.owner else { throw ApiError.changed }
+            pageOffset = offset
+            show(.calendar,page)
+            reportReturn = (game,origin)
+            openMatch(target)
+        }
+    }
+
+    func individualReports() {
+        guard !busy, let actor = matchActor, actor == identity, let sheet = match, sheet.completed,
+              let target = matchTarget, let game = try? ClubReports.games(visibleRows("items"),month:result["month"],
+                role:role,scope:organization,filter:organizationFilter).first(where:{ $0.id == target.id }),
+              game.owner == target.owner, result["month"] <= ClubAgenda.current() else { return }
+        matchTarget = nil
+        loadReports(result["month"],games:true,offset:pageOffset,focus:game)
+    }
+
+    /// Require the same calendar page, assignment, kickoff and host before each staff write.
+    private func freshMatch(_ target: ClubAgenda.ResponseTarget,before: ClubMatch,
+                            then: @escaping (ClubMatch,Record) throws -> Void) {
+        let month = result["month"]
+        guard let actor = matchActor, let path = ClubMatch.path(target),
+              let calendar = ClubAgenda.path(role,month:month,child:"",offset:pageOffset),
+              let old = visibleRows("items").first(where:{ responseTarget($0) == target }) else { return }
+        clubRequest(calendar) { [self] page in
+            guard actor == matchActor, matchTarget == target,
+                  ClubAgenda.accepts(page,role:role,identity:actor,workspace:organization,month:month,child:""),
+                  let item = page.rows("items").first(where:{ responseTarget($0) == target }),
+                  item["start_time"] == old["start_time"], item["status"] == old["status"],
+                  !["postponed","abandoned","cancelled","canceled"].contains(item["status"].lowercased())
+            else { warning = "Ο αγώνας άλλαξε. Έλεγξε ξανά το πρόγραμμα."; return }
+            clubRequest(path) { [self] current in
+                guard actor == matchActor, matchTarget == target,
+                      let sheet = ClubMatch(current,id:target.id,owner:target.owner,date:target.date,role:role),
+                      before.sameSheet(sheet) else {
+                    warning = "Η αποστολή άλλαξε. Ανανέωσε τα στοιχεία του αγώνα."
+                    return
+                }
+                try then(sheet,current)
+            }
+        }
+    }
+
+    func commitLineup(_ edit: ClubLineup.Edit) {
+        guard !busy, let actor = matchActor, let original = lineup, let target = matchTarget,
+              matchPanel == .squad || matchPanel == .formation || matchPanel == .statistics,
+              let path = ClubMatch.path(target), edit.begin(actor:actor,shown:original) else { return }
+        clearMatchData()
+        freshMatch(target,before:original.sheet) { [self] fresh,page in
+            guard let before = ClubLineup(sheet:fresh,page:page),
+                  let payload = try? edit.claim(actor:actor,fresh:before) else {
+                warning = "Τα στοιχεία άλλαξαν. Έλεγξε ξανά την αποστολή."
+                return
+            }
+            clubRequest(path,"POST",payload) { [self] response in
+                guard matchActor == actor, matchTarget == target,
+                      let saved = ClubMatch(response,id:target.id,owner:target.owner,date:target.date,role:role),
+                      let next = ClubLineup(sheet:saved,page:response), edit.accept(actor:actor,saved:next)
+                else { throw ApiError.transport }
+                bindMatch(saved,response)
+                matchPanel = reportReturn == nil ? .overview : .statistics
+                warning = ["save_squad":"Το προσχέδιο αποθηκεύτηκε.","select_squad":"Η αποστολή επιβεβαιώθηκε.",
+                           "submit_statistics":"Τα στατιστικά στάλθηκαν για έλεγχο.",
+                           "approve":"Τα στατιστικά εγκρίθηκαν. Δεν έγινε δημόσια ανάρτηση.",
+                           "reject":"Τα στατιστικά επιστράφηκαν για διόρθωση."][edit.action] ?? ""
+            }
+        }
+    }
+
+    private func clockPath(_ target: ClubAgenda.ResponseTarget) -> String? {
+        guard let path = ClubMatch.path(target), role == "coach", target.owner == "lefteria_fc_academy" else { return nil }
+        return String(path.dropLast("workspace".count))+"rotation-clock"
+    }
+    private func readClock(_ sheet: ClubMatch,path: String,then: @escaping (ClubRotation) -> Void) {
+        guard let actor = matchActor, ClubRotation.eligible(sheet) else { return }
+        clubRequest(path,"POST",["action":"read"]) { [self] data in
+            guard actor == matchActor, let clock = ClubRotation(data,sheet:sheet) else { throw ApiError.transport }
+            then(clock)
+        }
+    }
+
+    func changeClock(_ shown: ClubRotation,action: String) {
+        guard matchPanel == .clock, !busy, let actor = matchActor, rotation?.id == shown.id,
+              let target = matchTarget, let path = clockPath(target), shown.allows(action,at:shown.seconds()) else { return }
+        rotation = nil
+        freshMatch(target,before:shown.sheet) { [self] sheet,_ in
+            readClock(sheet,path:path) { [self] fresh in
+                guard let payload = shown.command(action,fresh:fresh) else {
+                    warning = "Το χρονόμετρο άλλαξε. Ανανέωσε για να δεις την τρέχουσα φάση."
+                    return
+                }
+                clubRequest(path,"POST",payload) { [self] response in
+                    guard actor == matchActor, let saved = ClubRotation(response,sheet:sheet),
+                          fresh.accepts(saved,action:action) else { throw ApiError.transport }
+                    if action == "finish" {
+                        // The whistle changes the private calendar status. Discard the pre-whistle snapshot.
+                        clearMatchData()
+                        matchTarget = nil
+                        calendar(result["month"],"",pageOffset,keepFilter:true,afterWhistle:target)
+                    } else { rotation = saved }
+                }
+            }
+        }
+    }
+    #endif
+
+
     func openMatch(_ target: ClubAgenda.ResponseTarget) {
         guard screen == .calendar, !busy, activeReplies == nil,
               result["role"] == role, result["identity_id"] == identity,
               calendarItems.contains(where:{ responseTarget($0) == target }),
               let path = ClubMatch.path(target), matchTarget != nil || currentActivity() else { return }
+        #if !PLAYER_X
+        matchContext = (identity,role,organization,organizationFilter)
+        matchPanel = reportReturn == nil ? .overview : .statistics
+        lineup = nil
+        rotation = nil
+        #endif
         matchReview = nil
         squadQuery = ""
         matchTarget = target
@@ -1562,8 +1789,12 @@ final class MemberSession: ObservableObject {
             guard matchTarget == target,
                   let verified = ClubMatch(page,id:target.id,owner:target.owner,date:target.date,role:role)
             else { throw ApiError.denied }
+            #if !PLAYER_X
+            bindMatch(verified,page)
+            #else
             match = verified
             checked = verified.present
+            #endif
         }
     }
     func togglePlayer(_ id: String) {
@@ -1595,14 +1826,20 @@ final class MemberSession: ObservableObject {
         // Discard the write affordance before sending. A lost response requires a fresh GET.
         match = nil
         checked = []
-        clubRequest(path,"POST",command) { [self] data in
-            guard matchTarget == target, let saved = ClubMatch(data,id:target.id,owner:target.owner,date:target.date,role:role),
-                  before.accepts(saved,selected) else { throw ApiError.changed }
-            match = saved
-            checked = saved.present
-            matchSaved = true
-            agendaRevision += 1
+        #if !PLAYER_X
+        lineup = nil
+        freshMatch(target,before:before) { [self] fresh,_ in
+            guard fresh.canEdit() else { warning = "Η καταχώριση παρουσιών έκλεισε."; return }
+            clubRequest(path,"POST",command) { [self] data in
+                guard matchTarget == target, let saved = ClubMatch(data,id:target.id,owner:target.owner,date:target.date,role:role),
+                      before.accepts(saved,selected) else { throw ApiError.changed }
+                bindMatch(saved,data)
+                matchSaved = true
+                matchPanel = .overview
+                agendaRevision += 1
+            }
         }
+        #endif
     }
     func closeMatch() {
         guard screen == .calendar, !busy, matchTarget != nil else { return }
@@ -1613,6 +1850,18 @@ final class MemberSession: ObservableObject {
         checked = []
         matchSaved = false
         agendaRevision += 1
+        #if !PLAYER_X
+        lineup = nil
+        rotation = nil
+        matchContext = nil
+        matchPanel = .overview
+        if let source = reportReturn {
+            reportReturn = nil
+            loadReports(result["month"],games:true,offset:pageOffset,focus:source.game)
+            reportOrigin = source.origin
+            return
+        }
+        #endif
         calendar(result["month"],"",pageOffset,keepFilter:true)
     }
 
@@ -1776,7 +2025,7 @@ final class MemberSession: ObservableObject {
 
     func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0,
                   keepFilter: Bool = false, today: Bool = false, picking: MemberNavigation.Child? = nil,
-                  unanswered: Bool = false, returning: Bool = false) {
+                  unanswered: Bool = false, returning: Bool = false, afterWhistle: ClubAgenda.ResponseTarget? = nil) {
         guard agendaReady, let path = ClubAgenda.path(role,month: month,child: child,offset: offset)
         else { return }
         let expected = picking ?? familyChoice
@@ -1815,7 +2064,11 @@ final class MemberSession: ObservableObject {
                 pinnedDay = pin
                 calendarQuery = query
                 calendarKind = kind
-                if let previousFocus {
+                if let afterWhistle {
+                    if calendarItems.contains(where:{ responseTarget($0) == afterWhistle }) {
+                        openMatch(afterWhistle)
+                    } else { warning = "Ο αγώνας έληξε. Ανανέωσε το πρόγραμμα για τις αναφορές." }
+                } else if let previousFocus {
                     focusActivity(previousFocus)
                     if let checkingReply, let focus = calendarFocus {
                         let same = ClubDay.ownReply(focus.item,selected:previousPlayer)?.rawValue == checkingReply

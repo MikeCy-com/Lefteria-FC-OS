@@ -154,6 +154,8 @@ struct ClubReportScreen: View {
                 Text(verbatim:game.title).font(reportLabel(19))
                 Text((ClubAgenda.owners[game.owner] ?? "")+" · "+ClubAgenda.label(game.day,day:true))
                     .foregroundStyle(.secondary)
+                Button("Στατιστικά αποστολής") { model.openTeamStatistics(game) }
+                    .buttonStyle(MemberButton(primary:false))
                 if let review = model.staffReview, review.game == game {
                     ReportLines(model:model,review:review).id(review.snapshot)
                 }

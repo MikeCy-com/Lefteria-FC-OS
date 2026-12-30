@@ -26,6 +26,8 @@ java --module jdk.compiler/com.sun.tools.javac.Main -d "$temp" "$temp/BuildConfi
     android/src/main/java/cy/lefteria/member/MemberForm.java checks/MemberFormChecks.java \
     android/src/main/java/cy/lefteria/member/ClubFinance.java \
     android/src/main/java/cy/lefteria/member/ClubMatch.java checks/ClubMatchChecks.java \
+    android/src/main/java/cy/lefteria/member/ClubLineup.java checks/ClubLineupChecks.java \
+    android/src/main/java/cy/lefteria/member/ClubRotation.java checks/ClubRotationChecks.java \
     android/src/main/java/cy/lefteria/member/Handoff.java checks/HandoffChecks.java \
     android/src/main/java/cy/lefteria/member/ClassroomOwner.java checks/ClassroomChecks.java
 java -cp "$temp" cy.lefteria.member.HandoffChecks
@@ -42,6 +44,8 @@ java -cp "$temp" cy.lefteria.member.MemberFormChecks
 java -cp "$temp" cy.lefteria.member.PlayerProgressChecks
 java -cp "$temp" cy.lefteria.member.NavigationChecks
 java -cp "$temp" cy.lefteria.member.ClubMatchChecks
+java -cp "$temp" cy.lefteria.member.ClubLineupChecks
+java -cp "$temp" cy.lefteria.member.ClubRotationChecks
 if command -v swiftc >/dev/null 2>&1; then
     swiftc ios/PlayerX/PlayerProgress.swift checks/PlayerProgressChecks.swift -o "$temp/playerProgress"
     "$temp/playerProgress"
@@ -79,6 +83,14 @@ if command -v swiftc >/dev/null 2>&1; then
     swiftc -whole-module-optimization ios/Sources/MemberAPI.swift ios/Sources/ClubAgenda.swift \
         ios/Sources/ClubMatch.swift checks/ClubMatchChecks.swift -o "$temp/match"
     "$temp/match"
+    swiftc -whole-module-optimization ios/Sources/MemberAPI.swift ios/Sources/ClubAgenda.swift \
+        ios/Sources/ClubAnnouncements.swift ios/Sources/ClubFinance.swift ios/Sources/ClubDay.swift \
+        ios/Sources/ClubMatch.swift ios/Sources/ClubLineup.swift checks/ClubLineupChecks.swift -o "$temp/lineup"
+    "$temp/lineup"
+    swiftc -whole-module-optimization ios/Sources/MemberAPI.swift ios/Sources/ClubAgenda.swift \
+        ios/Sources/ClubAnnouncements.swift ios/Sources/ClubFinance.swift ios/Sources/ClubDay.swift \
+        ios/Sources/ClubMatch.swift ios/Sources/ClubRotation.swift checks/ClubRotationChecks.swift -o "$temp/rotation"
+    "$temp/rotation"
 else
     echo "Swift calendar checks skipped (swiftc unavailable)"
 fi

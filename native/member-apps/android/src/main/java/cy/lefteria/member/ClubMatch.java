@@ -18,7 +18,8 @@ final class ClubMatch {
     private static final String RESPONSES="/responses?offset=0";
     private static final ZoneId CYPRUS=ZoneId.of("Asia/Nicosia");
     final String id, owner, host, date, role, state;
-    final int version, duration, format;
+    final int version, duration, format, settingsVersion;
+    final List<String> attendanceOrder;
     final boolean completed, stale, confirmed;
     final List<Player> squad;
     final Set<String> present;
@@ -99,16 +100,17 @@ final class ClubMatch {
             throw new SecurityException();
         if (timing.get("settings_version")==null) {
             if (timing.get("duration_minutes")!=null || timing.get("players_on_field")!=null) throw new SecurityException();
+            settingsVersion=0;
             duration=0;
             format=0;
         } else {
-            integer(timing.get("settings_version"),1,1000000);
+            settingsVersion=integer(timing.get("settings_version"),1,1000000);
             duration=integer(timing.get("duration_minutes"),1,180);
             format=integer(timing.get("players_on_field"),5,11);
             if (format%2==0 || !academy && format!=11) throw new SecurityException();
         }
         confirmed=timing.get("attendance_ids")!=null;
-        Set<String> marks=new HashSet<>();
+        Set<String> marks=new java.util.LinkedHashSet<>();
         if (confirmed) {
             if (!academy || !frozen || duration==0 || stale || state.equals("draft")) throw new SecurityException();
             for (Object key:rows(timing.get("attendance_ids"),60)) {
@@ -117,6 +119,21 @@ final class ClubMatch {
             if (marks.isEmpty()) throw new SecurityException();
         }
         present=Collections.unmodifiableSet(marks);
+        attendanceOrder=Collections.unmodifiableList(new ArrayList<>(marks));
+    }
+
+    boolean sameSheet(ClubMatch fresh) {
+        if (!id.equals(fresh.id) || !host.equals(fresh.host) || !owner.equals(fresh.owner) || !role.equals(fresh.role) ||
+                !date.equals(fresh.date) || !state.equals(fresh.state) || version!=fresh.version ||
+                stale || fresh.stale || completed!=fresh.completed || duration!=fresh.duration || format!=fresh.format ||
+                settingsVersion!=fresh.settingsVersion || !attendanceOrder.equals(fresh.attendanceOrder) ||
+                squad.size()!=fresh.squad.size()) return false;
+        for (int i=0;i<squad.size();i++) {
+            var a=squad.get(i);
+            var b=fresh.squad.get(i);
+            if (!a.id.equals(b.id) || !a.name.equals(b.name) || a.number!=b.number || a.starter!=b.starter) return false;
+        }
+        return true;
     }
 
     // Kickoff requires confirmed attendance. Keep all previously confirmed sheets read-only.

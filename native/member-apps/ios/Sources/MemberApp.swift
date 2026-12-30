@@ -558,12 +558,42 @@ private struct MemberView: View {
     }
 
     @ViewBuilder private func squad(_ target: ClubAgenda.ResponseTarget) -> some View {
-        heading("Αποστολή αγώνα")
-        action("Πίσω στο πρόγραμμα") { model.closeMatch() }
-        Text(target.title).font(.headline)
-        note(ClubAgenda.label(target.date,day:true)+" · "+(ClubAgenda.owners[target.owner] ?? ""))
-        action("Ανανέωση") { model.openMatch(target) }
-        if let sheet = model.match {
+        #if !PLAYER_X
+        if let sheet = model.match, let actor = model.matchActor {
+            switch model.matchPanel {
+            case .overview:
+                ClubMatchHub(model:model,game:target,sheet:sheet)
+            case .squad,.formation,.statistics:
+                if let data = model.lineup {
+                    ClubLineupScreen(data:data,actor:actor,title:target.title,statistics:model.matchPanel == .statistics,
+                                     pitch:model.matchPanel == .formation || !data.canSelect,
+                                     openPitch:{ model.matchSection(.formation) },commit:model.commitLineup).id(data.id)
+                } else if !model.busy {
+                    note("Η αποστολή δεν είναι διαθέσιμη για επεξεργασία.")
+                    action("Ανανέωση αγώνα") { model.openMatch(target) }
+                }
+            case .clock:
+                if let clock = model.rotation {
+                    ClubRotationScreen(model:model,clock:clock,title:target.title).id(clock.id)
+                } else if !model.busy {
+                    action("Ανανέωση αγώνα") { model.openMatch(target) }
+                }
+            case .attendance:
+                matchAttendance(sheet,title:target.title)
+            }
+        } else if !model.busy {
+            note("Ανανέωσε για να ελέγξεις την τελευταία καταχώριση.")
+            action("Ανανέωση αγώνα") { model.openMatch(target) }
+        }
+        #else
+        EmptyView()
+        #endif
+    }
+
+    @ViewBuilder private func matchAttendance(_ sheet: ClubMatch,title: String) -> some View {
+        VStack(alignment:.leading,spacing:14) {
+            Text(verbatim:title).font(.subheadline).foregroundStyle(.secondary)
+            heading(sheet.confirmed || sheet.canEdit() ? "Παρουσίες αγώνα" : "Κατάσταση παικτών")
             if sheet.stale { note("Η σύνθεση άλλαξε. Έλεγξε ξανά την αποστολή.") }
             else if sheet.squad.isEmpty { note("Δεν έχει οριστεί αποστολή.") }
             else if let review = model.matchReview {
@@ -585,7 +615,7 @@ private struct MemberView: View {
                     note(sheet.confirmed ? (sheet.present.contains(player.id) ? "Παρών" : "Απών") : (player.starter ? "Βασικός" : "Αναπληρωματικός"))
                 }
             }
-        } else if !model.busy { note("Ανανέωσε για να ελέγξεις την τελευταία καταχώριση.") }
+        }
     }
 
     @ViewBuilder private func squadEditor(_ sheet: ClubMatch) -> some View {
@@ -939,7 +969,7 @@ private struct MemberView: View {
         if let target = model.responseTarget(item) {
             action("Δηλώσεις συμμετοχής",focused) { model.responses(target) }
             if target.kind == "match" {
-                action("Αποστολή και παρουσίες") { model.openMatch(target) }
+                action(ClubDay.finished(item) ? "Μετά τον αγώνα" : "Διαχείριση αγώνα") { model.openMatch(target) }
             }
         }
         if ClubDay.recapPath(item,role:model.role,player:page["selected_player_id"]) != nil {

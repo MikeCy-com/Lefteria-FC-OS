@@ -2,7 +2,7 @@ import Foundation
 
 /// A staff match sheet contains the selected squad and the server's actual attendance only.
 struct ClubMatch {
-    struct Player: Identifiable {
+    struct Player: Identifiable,Equatable {
         let id, name: String
         let number: Int
         let starter: Bool
@@ -17,7 +17,8 @@ struct ClubMatch {
         }
     }
     let id, owner, host, date, role, state: String
-    let version, duration, format: Int
+    let version, duration, format, settingsVersion: Int
+    let attendanceOrder: [String]
     let stale, completed, confirmed: Bool
     let squad: [Player]
     let present: Set<String>
@@ -99,26 +100,37 @@ struct ClubMatch {
 
         if timing["settings_version"] is NSNull {
             guard timing["duration_minutes"] is NSNull, timing["players_on_field"] is NSNull else { return nil }
+            settingsVersion = 0
             duration = 0
             format = 0
         } else {
-            guard Self.integer(timing["settings_version"],1...1000000) != nil,
+            guard let setting = Self.integer(timing["settings_version"],1...1000000),
                   let minutes = Self.integer(timing["duration_minutes"],1...180),
                   let count = Self.integer(timing["players_on_field"],5...11),
                   count % 2 == 1, academy || count == 11 else { return nil }
+            settingsVersion = setting
             duration = minutes
             format = count
         }
         if timing["attendance_ids"] is NSNull {
+            attendanceOrder = []
             confirmed = false
             present = []
         } else {
             guard academy, frozen, duration > 0, !stale, state != "draft",
                   let marks = timing["attendance_ids"] as? [String], (1...60).contains(marks.count),
                   Set(marks).count == marks.count, ids.isSuperset(of: marks) else { return nil }
+            attendanceOrder = marks
             confirmed = true
             present = Set(marks)
         }
+    }
+
+    func sameSheet(_ other: ClubMatch) -> Bool {
+        id == other.id && host == other.host && owner == other.owner && role == other.role &&
+        date == other.date && state == other.state && version == other.version && !stale && !other.stale &&
+        completed == other.completed && duration == other.duration && format == other.format &&
+        settingsVersion == other.settingsVersion && attendanceOrder == other.attendanceOrder && squad == other.squad
     }
 
     // Kickoff requires confirmed attendance. Keep all previously confirmed sheets read-only.
