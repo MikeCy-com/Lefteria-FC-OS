@@ -55,6 +55,19 @@ export class BallPhysics {
 
   /** @param {Field} field */
   step(field,dt=STEP){
+    // A hard shot can move 29 cm per tick. Resolve approaches to the goal
+    // frame in increments smaller than the post radius, on the incident side.
+    const travel=this.vel.length()*dt;
+    const steps=Math.abs(this.pos.x)+travel+frameRadius>=field.x?Math.max(1,Math.ceil(travel/.03)):1;
+    for(let i=0;i<steps;i++){
+      const crossing=this.integrate(field,dt/steps);
+      if(crossing)return crossing;
+    }
+    return null;
+  }
+
+  /** @param {Field} field @param {number} dt */
+  integrate(field,dt){
     const {pos:p,vel:v,spin:w}=this;
     const x=p.x,y=p.y,z=p.z;
     if(p.y>R+.00001||v.y>0){

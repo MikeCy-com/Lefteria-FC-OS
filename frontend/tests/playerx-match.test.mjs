@@ -93,11 +93,11 @@ test('both posts and bar rebound, the whole ball must cross, a central shot is a
     b.reset(s*(f.x-.1),0);b.kick(s,0,18);
     assert.equal(b.step(f),null);
     assert.equal(b.step(f)?.kind,'goal');
-    for(const z of [-f.goal,f.goal,0]){
-      b.reset(s*(f.x-.23),z);if(z===0)b.pos.y=f.bar;
-      b.kick(s,0,18);
+    for(const z of [-f.goal,f.goal,0])for(const offset of [.17,.18,.23])for(const speed of [18,20,29]){
+      b.reset(s*(f.x-offset),z);if(z===0)b.pos.y=f.bar;
+      b.kick(s,0,speed);
       assert.equal(b.step(f),null);
-      assert.ok(b.vel.x*s<0);
+      assert.ok(b.vel.x*s<0&&s*b.pos.x<f.x);
     }
     b.reset(s*(f.x-.03),0);b.pos.y=f.bar+.5;b.kick(s,0,20);
     assert.equal(b.step(f)?.kind,'end');
