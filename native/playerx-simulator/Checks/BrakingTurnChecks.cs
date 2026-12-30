@@ -178,10 +178,11 @@ internal static partial class Program
         int stops = 0;
         Kick[] actions = { Kick.Shot,Kick.Pass,Kick.Cross };
 
-        bool Release(int run, int lane, Kick incoming, int number, int delay, int wait, Point direction, bool cut, Kick kick)
+        bool Release(int run, int lane, Kick incoming, int number, int delay, int wait, Point direction,
+                     bool cut, Kick kick, int target = 9)
         {
             game.Reset();
-            if (game.Live.TurningRelease || game.Live.TurnTouch.Length != 0)
+            if (game.Live.TurningRelease || game.Live.TurnTouch.Length != 0 || game.Live.CrossExit.Length != 0)
                 throw new Exception("Reset retained the launch point");
             game.Advance(0,default); // release held controls after reset
             Run(game,run,new Controls(new Point(1,lane),true));
@@ -199,7 +200,7 @@ internal static partial class Program
             for (int step=0; step<7 && !game.Live.Finished; ++step)
             {
                 var a = game.Live;
-                Run(game,1,step==0 ? new Controls(default,action:kick,receiver:9) : default);
+                Run(game,1,step==0 ? new Controls(default,action:kick,receiver:target) : default);
                 var b = game.Live;
                 if (step==0 && !b.TurningRelease) throw new Exception("Lost release on turn");
                 if (step > 0)
@@ -247,7 +248,7 @@ internal static partial class Program
             }
             if (!(closest >= Pitch.Radius-.002f && impact <= Pitch.Radius+.016f))
                 throw new Exception($"Run {run},{lane}, {incoming} #{number}, wait {wait}/{delay}, " +
-                    $"move {direction.X},{direction.Y}, cut {cut}, {kick}, closest {closest}, impact {impact}");
+                    $"move {direction.X},{direction.Y}, cut {cut}, {kick} to #{target}, closest {closest}, impact {impact}");
 
             // Seek back after the outgoing flight. The local ball position
             // at release must survive independently of the current bearing.
@@ -308,27 +309,41 @@ internal static partial class Program
         // real receptions where a turn is still active when the kick starts.
         // Seed 302 also covers a feint after 19 diagonal ticks, return to #7
         // and a one-tick pause before cutting across the planted left leg.
-        var tests = new Random(302);
+        // Seed 743 includes a right-footed outside pass from behind the hips
+        // and a high cross that returns across the standing leg.
         releases = 0;
         nearest = floor = 10;
         farthest = travel = peak = 0;
-        for (int i=0; i<2200; ++i)
+        foreach (var (seed, attempts) in new[] { (302,2200), (743,1400) })
         {
-            int run = tests.Next(6,21), lane = tests.Next(-1,2);
-            int delay = tests.Next(5,10), wait = tests.Next(3);
-            Kick incoming = tests.Next(2)==0 ? Kick.Pass : Kick.Cross;
-            int number = Pitch.Number(tests.Next(1,4));
-            Point direction = new Point(tests.Next(-1,2),tests.Next(-1,2));
-            bool cut = tests.Next(3)==0;
-            if (direction.Length == 0) continue;
-            foreach (Kick kick in actions)
-                if (!Release(run,lane,incoming,number,delay,wait,direction,cut,kick)) break;
+            var tests = new Random(seed);
+            for (int i=0; i<attempts; ++i)
+            {
+                int run = tests.Next(6,21), lane = tests.Next(-1,2);
+                int delay = tests.Next(5,10), wait = tests.Next(3);
+                Kick incoming = tests.Next(2)==0 ? Kick.Pass : Kick.Cross;
+                int number = Pitch.Number(tests.Next(1,4));
+                Point direction = new Point(tests.Next(-1,2),tests.Next(-1,2));
+                bool cut = tests.Next(3)==0;
+                if (direction.Length == 0) continue;
+                if (!Release(run,lane,incoming,number,delay,wait,direction,cut,Kick.Shot)) continue;
+                // Each receiver has three legal targets. A ball heading
+                // across the body can cross a different part of the boot.
+                for (int iTarget=0; iTarget<Pitch.Attackers; ++iTarget)
+                {
+                    int target = Pitch.Number(iTarget);
+                    if (target == number) continue;
+                    if (!Release(run,lane,incoming,number,delay,wait,direction,cut,Kick.Pass,target) ||
+                        !Release(run,lane,incoming,number,delay,wait,direction,cut,Kick.Cross,target))
+                        throw new Exception("Lost a valid passing lane");
+                }
+            }
         }
-        Check(stops == 150 && seam < .00001f,
+        Check(stops == 816 && seam < .00001f,
               $"{stops} intercepted releases hold the exact live pose at replay end, " +
               $"largest ankle difference at shared ticks {seam*1000:F3} mm");
-        Check(releases==1278 && peak<=6 && floor>=-.001f && travel<.041f,
-              $"{releases} varied turn releases replay at 25 ms after launch, 1200 Hz sweep, " +
+        Check(releases==4781 && peak<=6 && floor>=-.001f && travel<.041f,
+              $"{releases} turn releases across all targets replay at 25 ms after launch, 1200 Hz sweep, " +
               $"nearest {nearest:F5} m, impact up to {farthest:F5} m, floor {floor:F5} m, " +
               $"peak yaw {peak:F2} degrees at 120 Hz, largest ankle step {travel*1000:F1} mm");
     }

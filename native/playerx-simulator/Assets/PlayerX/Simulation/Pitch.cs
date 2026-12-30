@@ -83,6 +83,9 @@ namespace PlayerX.Simulation
         public Point ReleaseFacing { get; internal set; }
         public bool TurningRelease { get; internal set; }
         public Point TurnTouch { get; internal set; }
+        // Signed distance ahead of the hips and height above the turf,
+        // in metres, one tick after a cross during a turn.
+        public Point CrossExit { get; internal set; }
         public bool FirstTimeRelease => ReleaseFacing.X != 0 || ReleaseFacing.Y != 0;
         public float KeeperVelocity { get; internal set; }
         internal readonly Duel[] Duels = new Duel[Pitch.Count];

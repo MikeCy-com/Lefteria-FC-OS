@@ -101,6 +101,7 @@ namespace PlayerX.Simulation
             // The ball can cross both legs on the following tick. Retain
             // the launch point in the original facing basis for replay.
             current.TurnTouch = default;
+            current.CrossExit = default;
             if (current.TurningRelease)
             {
                 if (current.Tick == current.EventTick)
@@ -109,7 +110,19 @@ namespace PlayerX.Simulation
                     Point ball = current.Ball - current.Position(current.Controlled);
                     current.TurnTouch = new Point(Point.Dot(ball,new Point(-f.Y,f.X)),Point.Dot(ball,f));
                 }
-                else current.TurnTouch = previous.TurnTouch;
+                else
+                {
+                    current.TurnTouch = previous.TurnTouch;
+                    // Decide which side of the shin the rising cross will
+                    // clear once, in the first flight interval. Preserve this
+                    // choice even as the pelvis turns across the ball.
+                    if (current.Event == Moment.Cross && current.Tick == current.EventTick+1)
+                    {
+                        Point ball = current.Ball - current.Position(current.Controlled);
+                        current.CrossExit = new Point(Point.Dot(ball,current.ReleaseFacing),current.Height);
+                    }
+                    else current.CrossExit = previous.CrossExit;
+                }
             }
             (current.ExitSlot,current.ExitFacing) = Reception.Exit(previous,current);
             current.KeeperVelocity = (current.Keeper.Y - previous.Keeper.Y) / Pitch.Step;

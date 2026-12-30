@@ -511,7 +511,8 @@ namespace PlayerX.Practice
                         z = Mix(z,MathF.Max(z,.395f),open);
                     }
                     if (turnKick)
-                        contact.TurnExit(side,ref offset,ref z,ref height,sole,age,launch,delivery.Event == Moment.Cross,clearance);
+                        contact.TurnExit(side,ref offset,ref z,ref height,sole,age,launch,
+                            delivery.Event == Moment.Cross,delivery.CrossExit*(1/stature),clearance);
                     else contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clearance,immediate);
                 }
                 if (protect > 0 && !turnKick) contact.KeepOutside(side,ref offset,ref z,height,sin,cos,Drop,protect,immediate);

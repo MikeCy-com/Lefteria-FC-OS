@@ -30,7 +30,9 @@ namespace PlayerX.Practice
             if (MathF.Abs(launch.X) > .3f)
             {
                 if (side*launch.X < 0) return;
-                float exitTime = side < 0 ? 1.8f : 1f;
+                // A contact behind the hips needs time for the heel to
+                // clear before the instep opens back into the stride.
+                float exitTime = side < 0 ? 1.8f : launch.Y < 0 ? 1.55f : 1f;
                 if (age >= exitTime) return;
                 float hit = Smooth((age+1)*1.36f)*(1-Smooth((age/exitTime-.44f)/.56f));
                 float edge = Math.Clamp(MathF.Min(side*x,side*launch.X+.06f)-radius-.163f,-.08f,.32f);
@@ -38,8 +40,8 @@ namespace PlayerX.Practice
                 float exit = side > 0 ? .25f*Smooth(age*1.6f) : 0;
                 reach += hit*(launch.Y+exit-reach);
                 // Clear a low ball that rolls back across the trailing foot.
-                float over = side < 0 && launch.Y > 0 && age > 0 ?
-                    (1-Smooth((side*x-.15f)/.20f))*Smooth(age*4f) : 0;
+                float over = side < 0 && age > 0 ?
+                    (1-Smooth((side*x-.15f)/.20f))*Smooth(age*(launch.Y > 0 ? 4f : 2.35f)) : 0;
                 lift += hit*(.035f + over*(y+radius+.006f)-lift);
                 toe *= 1-hit;
             }
@@ -57,7 +59,7 @@ namespace PlayerX.Practice
         // than a tick. Preserve the swing in depth instead of swapping
         // from trailing to leading as the ball passes the hips.
         public void TurnExit(int side, ref float offset, ref float reach, ref float lift, float sole,
-                             float age, Point launch, bool cross, float weight)
+                             float age, Point launch, bool cross, Point exit, float weight)
         {
             // An outside touch on the left stays inside the ball. TurnContact
             // already carries that boot through the longer, trailing release.
@@ -87,11 +89,30 @@ namespace PlayerX.Practice
             }
             // The planted boot stays under a rising cross. For a low pass
             // raise the studs over the ball and let them descend gradually.
-            if (cross && side < 0) return;
+            if (cross && side < 0)
+            {
+                float sweep = Smooth((across-.26f)/.19f)*Smooth((y-.15f)/.13f);
+                offset += sweep*weight*MathF.Max(0,-.135f-offset);
+                return;
+            }
             float arc = Smooth((across+.13f)/.41f)*(1-Smooth((across-.46f)/.67f));
             float above = MathF.Min(.46f,y+radius+sole-.026f);
             float liftRate = 2.25f+.98f*Smooth((z-.065f)/.11f);
             lift += arc*action*Smooth(age*liftRate)*MathF.Max(0,above-lift);
+            if (cross && launch.X <= .3f)
+            {
+                // On an instep cross use the first flight sample to keep
+                // the toe behind a forward ball or the heel ahead of a
+                // backward one. Fade out when the ball clears the shin.
+                float up = Smooth((exit.Y-.155f)/.07f);
+                bool forward = exit.X > .18f;
+                float clear = Smooth((age-.12f)/.76f)*(1-Smooth((age-2.23f)/1.7f));
+                float line = Smooth((across+.14f)/.36f)*(1-Smooth((across-.52f)/.42f));
+                float rise = 1-Smooth((y-.53f)/.32f);
+                float room = MathF.Min(0,MathF.Min(exit.X,z)-.39f-reach);
+                float ahead = MathF.Max(0,MathF.Max(exit.X,z)+.245f-reach);
+                reach += weight*clear*up*line*rise*(forward ? room : ahead);
+            }
         }
 
         private static float Smooth(float value)
