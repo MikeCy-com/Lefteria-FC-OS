@@ -31,7 +31,8 @@ namespace PlayerX.Practice
 
         // Six rings with a tapered, triangular section. Keep a single
         // material and a fixed 16-bit index budget for each hairstyle.
-        private const int Locks = 352, Rings = 6, Sides = 3;
+        internal const int Locks = 704;
+        private const int Rings = 6, Sides = 3;
         public readonly Vector3[] Points = new Vector3[Locks*Rings*Sides];
         public readonly Vector3[] Normals = new Vector3[Locks*Rings*Sides];
         public readonly Vector3[] Strand = new Vector3[Locks*Rings*Sides];
@@ -113,15 +114,19 @@ namespace PlayerX.Practice
                 float size = (.64f + Random()*.45f)*(1 - .87f*ratio*ratio)*(.22f + .78f*taper);
                 float phase = Random()*MathF.PI*2;
                 float shade = .69f + .56f*Random();
-                float width = (.0031f+.0035f*Random())*(1 - .44f*ratio)*(.16f + .84f*taper);
+                // Finer secondary strands break up the silhouette. Compress
+                // the profile where the locks sweep into the temples.
+                float wisp = Random();
+                size *= wisp < .18f ? 1.08f : .91f;
+                float width = (.0026f+.0021f*Random())*(wisp < .18f ? .46f : 1)*(1 - .44f*ratio)*(.16f + .84f*taper);
                 for (int step = 0; step < Rings; step++)
                 {
                     float t = step/(float)(Rings-1);
                     float wave = MathF.Sin(phase + 6.7f*t);
-                    float h = cut.Rise * MathF.Sin(t*2.65f) - .005f*(1-t);
+                    float h = cut.Rise * MathF.Sin(t*2.91f) - .005f*(1-t);
                     Vector3 middle = root + size * (tangent*(cut.Length*t) +
                         normal*(h + cut.Curl*.48f*wave*t) + axis*(cut.Curl*wave*t));
-                    float r = width*(1 - .985f*t*t)*(.14f + .86f*MathF.Min(1,3.8f*t));
+                    float r = width*(1 - .98f*t*t)*(.14f + .86f*MathF.Min(1,3.8f*t));
                     for (int j = 0; j < Sides; j++)
                     {
                         float a = j*(2*MathF.PI/Sides) + .21f*wave;

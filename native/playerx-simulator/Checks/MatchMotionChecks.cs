@@ -173,6 +173,70 @@ internal static partial class Program
         Check(charged.From.Backswing == 1 && largest < 13 && charged.To.EventTick == 5,
               $"full shot stays on tick five, largest 240 Hz ankle pitch change {largest:F2} degrees");
 
+        // Check the whole upper body at 240 Hz, including the boundary
+        // between a held shot and a replacement delivery, then re-seek it.
+        foreach (var action in new[] { Kick.Pass, Kick.Cross, Kick.Shot })
+        {
+            float upper = 0, wrist = 0, lower = 0, joinDelta = 0;
+            foreach (int hold in new[] {0,4})
+            {
+                var clip = new Session();
+                Run(clip,hold,new Controls(default,preparing:true));
+                pose.Outfield(clip.Live,clip.Live,1,0);
+                var previous = (PlayerPose.Rotation[])pose.Local.Clone();
+                for (int step=0; step<9; step++)
+                {
+                    Run(clip,1,step==0 ? new Controls(default,action:action,receiver:11,aim:1.75f) : default);
+                    for (int m=0; m<=12; m++)
+                    {
+                        pose.Outfield(clip.From,clip.To,m/12f,0);
+                        for (int joint=0; joint<=14; joint++)
+                        {
+                            var r = previous[joint];
+                            var q = pose.Local[joint];
+                            float delta = MathF.Max(MathF.Abs(q.X-r.X),MathF.Max(MathF.Abs(q.Y-r.Y),MathF.Abs(q.Z-r.Z)));
+                            if (m==0) joinDelta = MathF.Max(joinDelta,delta);
+                            if (joint==4 || joint==7) wrist = MathF.Max(wrist,delta);
+                            else if (joint>=8 && joint<14) lower = MathF.Max(lower,delta);
+                            else upper = MathF.Max(upper,delta);
+                            previous[joint]=q;
+                        }
+                    }
+                    pose.Outfield(run,run,0,0);
+                    pose.Outfield(clip.From,clip.To,1,0);
+                    if (!System.Linq.Enumerable.SequenceEqual(previous,pose.Local))
+                        throw new Exception("Out-of-order seek changed release pose");
+                }
+            }
+            Check(upper<10 && wrist<4 && lower<21 && joinDelta<.001f,
+                $"{action} held and tap at 240 Hz, upper {upper:F3}, wrist {wrist:F3}, leg {lower:F3}, tick join {joinDelta:F4} degrees");
+        }
+
+        foreach (var delivery in new[] { Kick.Pass, Kick.Cross })
+        {
+            var play = new Session();
+            Run(play,18,new Controls(new Point(1,-1),true));
+            Run(play,1,new Controls(default,action:delivery,receiver:7));
+            pose.Outfield(play.From,play.To,1,0);
+            float last = pose.Yaw, peak = 0;
+            for (int step=0; step<8; step++)
+            {
+                Run(play,1);
+                for (int i=1; i<=6; i++)
+                {
+                    pose.Outfield(play.From,play.To,i/6f,0);
+                    float delta = MathF.Abs(MathF.IEEERemainder(pose.Yaw-last,360));
+                    peak = MathF.Max(peak,delta);
+                    last = pose.Yaw;
+                }
+            }
+            play.ToggleReplay();
+            Run(play,54);
+            pose.Outfield(play.From,play.To,play.Blend,0);
+            Check(peak>1 && peak<4.2f && MathF.Abs(pose.Yaw-last)<.001f,
+                $"running {delivery} to #7, peak turn {peak:F2} degrees at 120 Hz, replay matches");
+        }
+
         void SampleLayers()
         {
             pose.Outfield(run,run,.5f,0);

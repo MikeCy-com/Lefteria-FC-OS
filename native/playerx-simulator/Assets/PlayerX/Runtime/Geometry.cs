@@ -121,74 +121,19 @@ namespace PlayerX.Practice
             Quad(a + up, b + up, c + up, e + up, tint);
         }
 
-        // A truncated icosahedron. Construct panel topology once, then rotate
-        // the same 12 pentagons and 20 hexagons with the sampled ball.
-        private static readonly Vector3[][] Panels = BuildPanels();
-        private static Vector3[][] BuildPanels()
-        {
-            var points = new List<Vector3>(12);
-            const float phi = 1.618034f;
-            for (int a = -1; a <= 1; a += 2)
-            for (int b = -1; b <= 1; b += 2)
-            {
-                points.Add(new Vector3(0, a, b * phi));
-                points.Add(new Vector3(a, b * phi, 0));
-                points.Add(new Vector3(b * phi, 0, a));
-            }
-            var panels = new List<Vector3[]>(32);
-            bool Near(Vector3 a, Vector3 b) => Mathf.Abs((a - b).sqrMagnitude - 4) < .001f;
-            Vector3 Cut(Vector3 a, Vector3 b) => (2 * a + b).normalized;
-            foreach (var a in points)
-            {
-                Vector3 x = Vector3.Cross(a, Vector3.up).normalized;
-                Vector3 y = Vector3.Cross(a.normalized, x);
-                float Angle(Vector3 b) => Mathf.Atan2(Vector3.Dot(y, b), Vector3.Dot(x, b));
-                var corners = new List<Vector3>(5);
-                foreach (var b in points) if (Near(a, b)) corners.Add(Cut(a, b));
-                corners.Sort((first, second) => Angle(first).CompareTo(Angle(second)));
-                panels.Add(corners.ToArray());
-            }
-            for (int i = 0; i < points.Count; i++)
-            for (int j = i + 1; j < points.Count; j++)
-            for (int k = j + 1; k < points.Count; k++)
-            {
-                Vector3 a = points[i], b = points[j], c = points[k];
-                if (Near(a, b) && Near(a, c) && Near(b, c))
-                    panels.Add(new[] { Cut(a,b), Cut(b,a), Cut(b,c), Cut(c,b), Cut(c,a), Cut(a,c) });
-            }
-            return panels.ToArray();
-        }
-
-        // Build once in local space. The two halves of each edge share the
-        // same vertices in space and turn inwards along a millimetre-wide seam.
         public void Football()
         {
-            for (int i = 0; i < Panels.Length; i++)
+            int offset = vertices.Count;
+            MatchBall.Build((p,family,radius,seam) =>
             {
-                var panel = Panels[i];
-                Vector3 normal = Vector3.zero;
-                foreach (var v in panel) normal += v;
-                Vector3 hub = normal.normalized * Pitch.Radius;
-                int tint = i < 12 ? 0x18283a : 0xf7f6ed;
-                Vector3 prev = panel[panel.Length - 1] * Pitch.Radius;
-                foreach (var v in panel)
-                {
-                    Vector3 next = v * Pitch.Radius;
-                    Vector3 mid = (prev + next).normalized * Pitch.Radius;
-                    Sector(hub, prev, mid, tint);
-                    Sector(hub, mid, next, tint);
-                    prev = next;
-                }
-            }
-        }
-
-        private void Sector(Vector3 hub, Vector3 a, Vector3 b, int tint)
-        {
-            Vector3 x = (hub + a).normalized * Pitch.Radius, y = (hub + b).normalized * Pitch.Radius;
-            Vector3 u = (a + hub * .027f).normalized * Pitch.Radius, v = (b + hub * .027f).normalized * Pitch.Radius;
-            Quad(hub, x, y, hub, tint, 1, Leather);
-            Quad(x, u, v, y, tint, 1, Leather);
-            Quad(u, a * .991f, b * .991f, v, tint, .58f, Leather);
+                vertices.Add(new Vector3(p.X,p.Y,p.Z));
+                colours.Add(new Color32(family,radius,seam,Leather));
+            }, (a,b,c) =>
+            {
+                indices.Add(offset+a);
+                indices.Add(offset+b);
+                indices.Add(offset+c);
+            });
         }
     }
 }

@@ -14,6 +14,7 @@ namespace PlayerX.Simulation
         {
             f.Tick = f.Controlled = 0;
             Array.Clear(f.Duels, 0, Pitch.Count);
+            Array.Clear(f.FollowFacing,0,Pitch.Attackers);
             Array.Clear(f.Kits, 0, f.Kits.Length);
             f.Landing = default;
             f.Reception = default;

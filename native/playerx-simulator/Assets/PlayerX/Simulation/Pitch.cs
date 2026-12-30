@@ -95,6 +95,8 @@ namespace PlayerX.Simulation
         internal readonly Point[] Positions = new Point[Pitch.Count];
         internal readonly Point[] Velocities = new Point[Pitch.Count];
         internal readonly float[] Phases = new float[Pitch.Count];
+        // Per passer, so two quick returns can unwind independently.
+        internal readonly Point[] FollowFacing = new Point[Pitch.Attackers];
         internal readonly Point[] Headings = new Point[Pitch.Count];
         public float Phase(int slot) => Phases[slot];
         public Point Heading(int slot) => Headings[slot];
@@ -110,8 +112,19 @@ namespace PlayerX.Simulation
             float distance = travel.Length;
             if (distance < .00001f || fraction <= 0) return previous.Orientation;
             float turn = distance * fraction / Pitch.Radius;
-            if (Height > Pitch.Radius || previous.Height > Pitch.Radius) turn *= .43f;
             var axis = new Vector3(-travel.Y / distance, 0, -travel.X / distance);
+            // Rotate the cover about an inclined axis on flight, not the
+            // rolling axis. Crosses have backspin, driven shots topspin.
+            // Use the leaving frame, including a save or a receiver's
+            // final interval. Spin never steers the underlying trajectory.
+            if (previous.Event == Moment.Cross || previous.Event == Moment.Shot)
+            {
+                bool cross = previous.Event == Moment.Cross;
+                float side = Math.Clamp(travel.Y / distance * 1.8f,-.68f,.68f);
+                axis = Vector3.Normalize((cross ? -axis : axis) + Vector3.UnitY * side);
+                turn *= cross ? .36f : .25f;
+            }
+            else if (Height > Pitch.Radius || previous.Height > Pitch.Radius) turn *= .43f;
             var step = Quaternion.CreateFromAxisAngle(axis, turn);
             return Quaternion.Normalize(step * previous.Orientation);
         }

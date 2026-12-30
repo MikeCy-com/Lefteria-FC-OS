@@ -23,13 +23,20 @@ float3 hairColour(float2 uv, float pigment, float3 normalDir, float3 viewDir, fl
     float3 n = normalize(normalDir);
     float3 view = normalize(viewDir);
     float3 key = _MatchKey.xyz;
-    float strandPhase = uv.x * 32.0 + uv.y * 1.7 + pigment * 19.0;
-    float fibre = .14 * sin(strandPhase) * saturate(1.0 - fwidth(strandPhase) * .32);
-    float wrap = saturate(dot(n,key) * .75 + .25);
-    float shine = pow(saturate(dot(n,normalize(key+view))),17.0);
-    float rim = pow(1.0 - saturate(dot(n,view)),3.0);
-    float light = (.48 + .68 * wrap + fibre) * (.66 + .42 * uv.y);
-    return dye * pigment * light + float3(.97,.91,.85) * (.094*shine + .032*rim);
+    float strandPhase = uv.x * 47.0 + uv.y*1.7 + pigment * 19.0;
+    float fine = 1.0-smoothstep(1.2,3.8,fwidth(strandPhase));
+    float fibre = sin(strandPhase)*fine;
+    float wrap = saturate(dot(n,key)*.71+.29);
+    float3 halfAngle = normalize(key+view);
+    // Two bands of reflection run along the grain of each tapered
+    // lock. Keep the roots in shade and filter single-pixel fibres.
+    float primary = pow(saturate(dot(n,halfAngle)),27.0);
+    float rim = pow(1.0-saturate(dot(n,view)),2.0);
+    float comb = sin(uv.y*13.0 + pigment*5.0 + .49*fibre);
+    float tip = smoothstep(.06,.68,uv.y);
+    float light = (.32 + .79*wrap + .27*fibre) * (.49 + .65*tip);
+    float gloss = (.084*primary+.067*rim)*(.77 + .28*comb + .37*fibre)*tip;
+    return dye * pigment * light + float3(.986,.916,.854)*gloss;
 }
 
 // Approximate shallow scattering with a wider red terminator. All directions
@@ -46,10 +53,10 @@ float3 skinLight(float3 colour, float3 n, float3 eye, float ao, float oil, float
     float fresnel = edge*edge*edge*edge;
     float alignment = saturate(dot(n,normalize(key+eye)));
     float gloss = pow(alignment,24.0);
-    float coat = gloss * (.041 + .115*oil*gloss*gloss) * saturate(facing*4.0+.12);
+    float coat = gloss * (.054 + .143*oil*gloss*gloss) * saturate(facing*4.0+.12);
     float transmission = thin * saturate(-facing) * saturate(.34-dot(eye,key));
     float3 indirect = warmth * float3(.247,.103,.059) + transmission * float3(.183,.034,.014);
-    float3 shine = coat * float3(1.0,.963,.902) + fresnel * float3(.044,.058,.075);
+    float3 shine = coat * float3(1.0,.963,.902) + fresnel * float3(.066,.082,.102);
     return (colour * (sky+bounce+direct+indirect) + shine) * ao;
 }
 
@@ -87,7 +94,7 @@ float3 corneaLight(float2 location, float2 gaze, float3 n, float3 right, float3 
     float direct = pow(saturate(dot(reflected,_MatchKey.xyz)),54.0);
     float stand = pow(saturate(dot(reflected,fill)),29.0);
     float film = smoothstep(.016,.052,location.y)*(.24+.76*saturate(dot(n,eye)));
-    return visible*(direct*float3(.37,.354,.31) + stand*float3(.085,.103,.13)
+    return visible*(direct*float3(.55,.516,.465) + stand*float3(.085,.103,.13)
                     + film*float3(.026,.039,.049));
 }
 
@@ -111,11 +118,15 @@ float3 portraitColour(float2 location, float2 gaze, float coverage, float3 norma
     float span = abs(location.x);
     float mouth = saturate(1.0 - span * span * 1.42);
     float lipY = location.y - 1.0 - .024*span*span + .029*expression.z*span*span;
-    float gap = .077 * expression.x * mouth;
-    float cavity = (1.0 - smoothstep(gap,gap+.013,abs(lipY))) *
+    float gap = .063 * expression.x * mouth;
+    float cavity = (1.0 - smoothstep(gap,gap+.021,abs(lipY))) *
                    smoothstep(.015,.16,mouth) * smoothstep(.07,.22,expression.x);
-    float teeth = (1.0 - smoothstep(-.004,.012,lipY + .23*gap)) * smoothstep(.27,.75,expression.x);
-    detail = lerp(detail,lerp(float3(.101,.033,.027),float3(.74,.691,.613),teeth),cavity);
+    // Upper teeth remain behind the lip. Fade at the corners and
+    // shade the tongue below them to avoid a flat, black opening.
+    float teeth = (1.0-smoothstep(-.004,.019,lipY+.21*gap)) * smoothstep(.22,.74,expression.x);
+    teeth *= (.62+.38*mouth)*(1.0-.17*abs(sin(span*10.4)));
+    float tongue = smoothstep(.006,.069,lipY)*mouth;
+    detail = lerp(detail,lerp(float3(.126,.047,.046)+float3(.26,.108,.107)*tongue,float3(.749,.697,.601),teeth),cavity);
     float brow = (1.0 - smoothstep(.018,.19,abs(location.y+.096))) *
                  (1.0 - smoothstep(.31,.77,socket));
     detail *= 1.0 - .156*expression.y*brow;
@@ -152,6 +163,17 @@ float3 portraitColour(float2 location, float2 gaze, float coverage, float3 norma
     n = normalize(n - relief*pores);
     float occlusion = (.72+.28*neck) * (1.0-.27*hairline) * (1.0-.069*brow);
     occlusion *= 1.0 - resolved*hollow*(.04+.095*saturate(key.y)+.035*expression.y);
+    // The brow and zygomatic arch catch the light while the side
+    // of the nose, temple and underside of the jaw fall away.
+    float templeShade = smoothstep(1.16,1.88,span)*(1.0-smoothstep(.22,.83,abs(location.y+.28)));
+    float philtrum = (1.0-smoothstep(.014,.152,span))*(1.0-smoothstep(.008,.144,abs(location.y-.814)));
+    float jawShade = smoothstep(1.03,1.61,location.y);
+    float malar = 1.0-smoothstep(.03,.56,length(float2(span-1.11,1.5*(location.y-.69))));
+    occlusion *= 1.0 - blend*(.099*templeShade + .077*philtrum + .146*jawShade + .08*malar);
+    float warm = (1.0-lid)*blend*(.057*cheek+.038*nose);
+    pigment *= float3(1.0+warm,1.0-.14*warm,1.0-.46*warm);
+    float highlight = pow(saturate(dot(n,normalize(key+eye))),93.0);
+    float moisture = (.12+.17*grain*fine)*wet*highlight*(1.0-lid)*resolved;
     float ears = smoothstep(1.91,2.13,span)*(1.0-smoothstep(.4,.96,abs(location.y-.13)));
     // Broad reflection from the opposite stand. This keeps the brow,
     // bridge and cheek legible when the sun sits behind the player.
@@ -159,7 +181,7 @@ float3 portraitColour(float2 location, float2 gaze, float coverage, float3 norma
     float bounced = saturate(dot(n,fill));
     float reflection = saturate(dot(n,normalize(fill+eye)));
     float sheen = pow(reflection,16.0)*wet;
-    float3 reflected = pigment * (.109*bounced) + float3(.054,.061,.071)*sheen;
+    float3 reflected = pigment * (.109*bounced) + float3(.072,.079,.088)*sheen + float3(1.0,.963,.906)*moisture;
     return skinLight(pigment,n,eye,occlusion,wet,ears) + reflected*occlusion*blend
            + corneaLight(location,gaze,eyeNormal,right,eye,fill,blink,closed,expression.y,resolved);
 }
@@ -204,8 +226,8 @@ float3 footballBoot(float slot, float2 marker, float2 panel, float height, float
     float3 graphite = float3(.073,.092,.121);
     float3 frost = float3(.84,.885,.905);
     float dark = 1.0-smoothstep(.25,.68,boot.g);
-    float3 accent = lerp(float3(.105,.21,.296),float3(.75,.823,.87),dark);
-    float3 cord = lerp(frost,float3(.43,.51,.57),dark);
+    float3 accent = lerp(float3(.075,.212,.665),float3(.144,.886,.996),dark);
+    float3 cord = lerp(float3(.97,.989,.998),float3(.85,.96,.246),dark);
     float3 pigment;
     float shine, power;
     if (slot < 4.5)
@@ -238,7 +260,7 @@ float3 footballBoot(float slot, float2 marker, float2 panel, float height, float
         else if (marker.y > 0.0 && marker.x < 0.0)
         {
             float bevel = smoothstep(.1,1.9,marker.y);
-            pigment = lerp(graphite,accent,.15+.66*bevel);
+            pigment = lerp(graphite,float3(.31,.945,.964),.12+.78*bevel);
             shine = .15+.23*bevel;
             power = 47.0;
         }
@@ -296,7 +318,22 @@ float3 footballBoot(float slot, float2 marker, float2 panel, float height, float
         ridge *= rsqrt(max(1.0,dot(ridge,ridge)*12.25));
         n = normalize(n-fine*ridge);
         pigment = boot*(1.0-.12*toe-.12*quarter+.023*fine*grip+.036*fine*flex*flexZone);
-        pigment = lerp(pigment,accent,.87*insert+.62*heel);
+        // Curved speed lines wrap around the outer and inner quarters.
+        // Keep the forefoot light and reveal the carbon through the heel.
+        float blade = height - .046 - .25*(z-.083) - 1.86*(z-.112)*(z-.112);
+        float taper = 1.0-smoothstep(.04,.163,z);
+        float stripe = 1.0-smoothstep(.004*taper,.004*taper+.001+px,abs(blade+.006));
+        float wing = smoothstep(.016,.039,wide)*(1.0-smoothstep(.146,.164,z));
+        float flare = smoothstep(.007,.112,z);
+        float grooves = sin(702.0*(z-.42*height+.35*wide));
+        pigment = lerp(pigment,accent,.78*insert+.22*heel);
+        pigment = lerp(pigment,accent,.89*heel);
+        pigment = lerp(pigment,frost,.56*flare*(1.0-dark));
+        pigment = lerp(pigment,accent,wing*(1.0-smoothstep(.003,.005+px,abs(blade-.008*taper)-.012*taper)));
+        pigment = lerp(pigment,frost,wing*stripe);
+        float rail = abs(height-.028-.011*abs(z-.11));
+        pigment = lerp(pigment,float3(.784,.984,.187),1.0-smoothstep(.0012,.0027+px,rail));
+        pigment *= 1.0+.086*grooves*fine*flare;
         pigment = lerp(pigment,graphite,max(plate,max(collar,.79*tongue)));
         // Raised straps cast a short soft shade into the tongue. The
         // actual straps and rims have their own normals and silhouettes.
@@ -314,7 +351,7 @@ float3 footballBoot(float slot, float2 marker, float2 panel, float height, float
         }
         pigment = lerp(pigment,accent,.48*dash*fine*quarter*
                        (1.0-smoothstep(.00037,.00094+px,stitch)));
-        shine = .155+.104*heel-.086*max(collar,tongue);
+        shine = .21+.157*heel-.086*max(collar,tongue);
         power = 34.0+25.0*heel-12.0*tongue;
     }
     float light = saturate(dot(n,key));
@@ -329,7 +366,7 @@ float3 footballBoot(float slot, float2 marker, float2 panel, float height, float
 // The normal and view vectors arrive in world space. Work in the same
 // display-referred palette for linear and gamma colour-space projects.
 float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 normalDir, float3 viewDir,
-                 float4 skin, float4 hair, float ink, float3 shirt, float3 trim, float3 boot, float keeper, float3 drape, float3 dye)
+                 float4 skin, float4 hair, float2 ink, float3 shirt, float3 trim, float3 boot, float keeper, float3 drape, float3 dye)
 {
     float3 n = normalize(normalDir);
     float3 eye = normalize(viewDir);
@@ -369,7 +406,11 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
                 neckShade *= .77+.23*smoothstep(.003,.040,cuff);
                 base *= float3(1.0,1.0-.09*jointTone,1.0-.073*jointTone);
             }
-            return skinLight(base,n,eye,neckShade,.18+.12*joints+.21*jointTone,fingers);
+            float sinew = sin(47.0*height+24.0*panel.y)*sin(89.0*panel.x-5.0*height);
+            float resolved = 1.0-smoothstep(.004,.016,fwidth(height)+fwidth(panel.x));
+            float flex = smoothstep(.438,.512,height)*(1.0-smoothstep(.712,.859,height));
+            base *= 1.0+resolved*(.044*flex+.019*jointTone)*sinew;
+            return skinLight(base,n,eye,neckShade,.27+.12*joints+.21*jointTone,fingers);
         }
     }
     else if (slot < 4.5)
@@ -397,7 +438,7 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
         float weave = sin(uv.x * 864.0) * sin(uv.y * 1054.0);
         float filterWidth = length(fwidth(uv) * float2(864.0,1054.0)) * .37;
         float fibre = .032 * weave * saturate(1.0 - filterWidth);
-        float fold = .061*fineFold + ripple * (.021 + freedom*(.032+.053*abs(drape.z))) -
+        float fold = .084*fineFold + ripple * (.034 + freedom*(.049+.062*abs(drape.z))) -
                      .076*freedom*drape.y*resolved*pow(.5+.5*ripple,5.0);
         if (slot < 3.5)
         {
@@ -414,7 +455,31 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
             base += float3(.04,.04,.034) * (1.0 - smoothstep(.001,.003,abs(seam-.006)));
             if (slot < 2.5)
             {
-                if (panel.y < -.02) base = lerp(base,trim,ink);
+                // The back stays clear for the number. Shape the front
+                // band in bind space so it bends with the rib cage.
+                float aa = max(.00065,fwidth(height)+.6*fwidth(panel.x));
+                float vee = height-.38*side;
+                float jacquard = sin(vee*286.0)*(1.0-smoothstep(.002,.009,aa));
+                base *= 1.05+.042*jacquard;
+                float trimTop = 1.413-side*.29;
+                float cap = smoothstep(trimTop-aa,trimTop+aa,height);
+                base = lerp(base,trim*(1.07+fold+fibre),cap);
+                float pipingDist = abs(height-trimTop-.008);
+                base = lerp(base,shirt,.92*(1.0-smoothstep(.0016,.0016+aa,pipingDist)));
+                if (panel.y < -.02) base = lerp(base,trim,ink.x);
+                if (panel.y > .012)
+                {
+                    float d = height-1.245-.109*panel.x;
+                    float stripe = abs(d);
+                    float bandWidth = .059-.028*side;
+                    float sash = 1.0-smoothstep(bandWidth,bandWidth+aa,stripe);
+                    float pin = 1.0-smoothstep(.0025,.0025+aa,abs(stripe-bandWidth-.009));
+                    base = lerp(base,trim*(1.0+1.6*fold+fibre+.2*jacquard),max(sash,pin));
+                    float3 printDye = lerp(float3(.977,.987,1.0),shirt,1.0-smoothstep(-.096,-.09,panel.x));
+                    float blur = clamp(aa*57.0,.046,.44);
+                    float word = smoothstep(.5-blur,.5+blur,ink.y);
+                    base = lerp(base,printDye*(1.04+fold),word);
+                }
                 float neckline = 1.449 + min(.063,side * .67);
                 float tape = (1.0 - smoothstep(.03,.076,side));
                 if (abs(height - neckline + .006) < .0025)
@@ -427,22 +492,38 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
                 float bound = max(.001,fwidth(belt));
                 float thread = (1.0-smoothstep(.001,.002+bound,abs(belt+.007)))*saturate(1.0-bound*125.0);
                 base = lerp(trim*(.81+.14*thread+.45*fold),base,smoothstep(-bound,bound,belt));
-                // Two diagonal PlayerX chevrons, attached in rest space.
+                // Embroidered shield, inset border and opposing bars.
                 float u = panel.x + .086;
-                float v = height - 1.344;
-                if (panel.y > .048 && abs(u) < .022 && abs(v) < .023 &&
-                    min(abs(v + .82*u), abs(v - .82*u)) < .0045) base = trim;
+                float v = height - 1.342;
+                float edge = max(abs(u)-.0225,max(v-.026,-v-.031+.51*abs(u)));
+                float front = smoothstep(.027,.051,panel.y);
+                float badge = front*(1.0-smoothstep(-aa,aa,edge));
+                float crossbar = min(abs(v + .91*u),abs(v - .91*u));
+                float emblem = (1.0-smoothstep(.003,.003+aa,crossbar))*(1.0-smoothstep(.012,.012+aa,abs(u)));
+                float border = 1.0-smoothstep(.0008,.0008+aa,abs(edge+.0036));
+                base = lerp(base,lerp(trim,shirt,max(emblem,border)),badge);
+                float bars = max(abs(panel.x-.085)-.017,abs(abs(v-.36*(panel.x-.085))-.006)-.0026);
+                base = lerp(base,trim,front*(1.0-smoothstep(-aa,aa,bars)));
             }
             else
             {
-                if (height < 1.25 || abs(height - 1.269) < .005) base = trim;
-                if (shoulder > 1.455 && abs(panel.y - .012) < .028)
-                    base = lerp(trim,shirt,.18 + .12 * smoothstep(.014,.019,abs(panel.y - .012)));
+                float aa = max(.0007,fwidth(height));
+                float raglan = smoothstep(1.413-aa,1.413+aa,height+.29*side);
+                float cuff = 1.0-smoothstep(1.254,1.254+aa,height);
+                base = lerp(base,trim*(1.04+fold+fibre),max(raglan,cuff));
+                base = lerp(base,shirt,1.0-smoothstep(.002,.002+aa,abs(height-1.242)));
+                base = lerp(base,trim,1.0-smoothstep(.003,.003+aa,abs(height-1.266)));
+                float tape = abs(height+.29*side-1.421);
+                base = lerp(base,shirt,.92*(1.0-smoothstep(.0016,.0016+aa,tape)));
             }
         }
         else
         {
             base = trim * (1.0 + fibre + fold);
+            float aa = max(.0007,fwidth(height));
+            float pipingHeight = height-.711-.21*abs(panel.x);
+            base = lerp(base,shirt,1.0-smoothstep(.0024,.0024+aa,abs(pipingHeight)));
+            base = lerp(base,shirt,.67*(1.0-smoothstep(.0012,.0012+aa,abs(pipingHeight+.009))));
             if (height < .739 && abs(panel.x) > .148 && height > .5) base = shirt;
             if (height > .712 && abs(abs(panel.x) + .042 * (height - .75) - .169) < .005)
                 base = lerp(base, shirt,.63);
@@ -458,7 +539,11 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
         float phase = height*202.0 + 1.4*sin(panel.y*55.0+panel.x*28.0);
         float fold = sin(phase)*(1.0-stretch)*saturate(1.0-.38*fwidth(phase));
         float rib = sin(uv.x*628.0)*saturate(1.0-226.0*fwidth(uv.x));
-        base = lerp(float3(.886,.922,.906),shirt,cuff);
+        float ring = 1.0-smoothstep(.002,.003+fwidth(height),abs(abs(height-.359)-.007));
+        float chevron = abs(height-.286-.52*abs(abs(panel.x)-.101));
+        float mark = smoothstep(.031,.052,panel.y)*(1.0-smoothstep(.003,.005+fwidth(height),chevron));
+        base = lerp(float3(.915,.935,.958),shirt,cuff);
+        base = lerp(base,trim,max(ring,mark));
         base = lerp(base,trim,welt)*(.96+.043*rib+.087*fold-.089*cuffEnd);
         shine = .023;
         ao = .62 + .38 * smoothstep(.105,.27,height);
@@ -477,7 +562,7 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
     float3 sky = float3(.475,.515,.579) + n.y * .104;
     float3 bounce = float3(.098,.135,.048) * saturate(-n.y);
     float specular = pow(saturate(dot(n,normalize(key + eye))),exponent) * shine;
-    float rim = pow(1.0 - saturate(dot(n,eye)),4.0) * (.048 + .043 * light);
+    float rim = pow(1.0 - saturate(dot(n,eye)),3.0) * (.077 + .052 * light);
     return base * (sky + bounce + light * float3(.612,.56,.47)) * ao
            + float3(1.0,.977,.914) * specular + float3(.825,.908,1.0) * rim;
 }

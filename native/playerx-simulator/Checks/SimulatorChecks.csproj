@@ -27,6 +27,7 @@
     <Compile Include="../Assets/PlayerX/Runtime/PlaySequence.cs" />
     <Compile Include="../Assets/PlayerX/Editor/FootballBvh.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/CapturedMotion*.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/MatchBall.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/MatchMotion*.cs" />
     <None Include="../Assets/PlayerX/Resources/Footballer/*.json" CopyToOutputDirectory="PreserveNewest" Link="Footballer/%(Filename)%(Extension)" />
   </ItemGroup>

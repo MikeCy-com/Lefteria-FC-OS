@@ -68,18 +68,49 @@ float3 daySky(float3 viewRay,float3 cameraPos)
     return lerp(sky,dark+float3(.57,.71,.88)*banks,_MatchKey.w);
 }
 
-float3 ballColour(float3 tone, float3 radial, float3 eye)
+// Paint and embossed grain rotate with the panels, lighting stays in
+// stadium space. The vertex attributes come from MatchBall.Build.
+float3 ballColour(float3 panel, float3 radial, float3 eye, float3 objectPoint)
 {
     float3 n = normalize(radial);
+    float3 p = normalize(objectPoint);
     float3 key = _MatchKey.xyz;
+    float width = max(.002,fwidth(panel.y));
+    float detail = 1.0-smoothstep(.04,.31,width);
+    float ring = abs(panel.y-.777);
+    float rim = (1.0-smoothstep(.026,.026+width,ring))*detail;
+    float seam = saturate(panel.z+.21*smoothstep(.92,.99,panel.y));
+    float3 pearl = float3(.97,.982,.987);
+    float3 ink = float3(.031,.077,.173);
+    float3 cyan = float3(.042,.805,.969);
+    float3 gold = float3(1.0,.791,.148);
+    // Offset sweeping arcs give the spin a visible axis on either foot.
+    float arc = p.y+.33*p.x-.21*p.z+.148*sin(5.0*p.x+2.1*p.z);
+    float aa = max(.001,fwidth(arc));
+    float sweep = 1.0-smoothstep(.079,.079+aa,abs(arc-.14));
+    float pin = (1.0-smoothstep(.014,.014+aa,abs(arc-.274)))*detail;
+    float3 accent = lerp(cyan,gold,smoothstep(-.4,.32,p.x+.5*p.z));
+    float3 white = lerp(pearl,ink,.19*rim+.09*smoothstep(.83,1.0,panel.y));
+    white = lerp(white,lerp(ink,accent,smoothstep(.089,.21,arc)),sweep);
+    white = lerp(white,accent,pin);
+    float cut = smoothstep(.57,.59+width,panel.y)*(1.0-smoothstep(.81,.83+width,panel.y));
+    float3 dark = lerp(ink,accent,cut*(.49+.51*detail));
+    dark = lerp(dark,pearl,.9*rim);
+    float3 pigment = lerp(white,dark,panel.x);
+    float3 cell = p*249.0;
+    float fine = 1.0-smoothstep(1.3,4.0,length(fwidth(cell)));
+    float grain = (sin(cell.x)*sin(cell.y)+sin(cell.z)*cos(cell.y+cell.x))*.5*fine;
     float diffuse = saturate(dot(n,key));
-    float glint = pow(saturate(dot(n,normalize(key + eye))),42.0);
-    float3 sky = float3(.42,.47,.54) + float3(.06,.046,.047) * n.y;
-    float3 grass = float3(.075,.116,.032) * saturate(-n.y);
-    return tone * (sky + grass + float3(.63,.581,.495) * diffuse) + .28 * glint;
+    float spec = saturate(dot(n,normalize(key+eye)));
+    float edge = 1.0-saturate(dot(n,eye));
+    float3 sky = float3(.387,.449,.534) + n.y*.093;
+    float3 grass = float3(.069,.127,.039) * saturate(-n.y);
+    float3 lit = pigment*(sky + grass + float3(.658,.609,.514)*diffuse);
+    lit += .155*pow(spec,29.0)+.193*pow(spec,109.0)+.095*edge*edge*edge;
+    return lit*(1.0+.103*grain-.71*seam);
 }
 
-float3 venueColour(float3 world, float4 tint, float3 cameraPos, float3 centre)
+float3 venueColour(float3 world, float4 tint, float3 cameraPos, float3 centre, float3 objectPoint)
 {
     float3 direction = world - cameraPos;
     float3 ray = normalize(direction);
@@ -94,7 +125,7 @@ float3 venueColour(float3 world, float4 tint, float3 cameraPos, float3 centre)
         float3 window = pane * tint.rgb + .078 * smoothstep(.93,.999,abs(ray.z));
         return lerp(window*stadiumTint(world.xz),float3(.78,.612,.407)*tint.rgb,_MatchKey.w*.76);
     }
-    if (kind < .46) return ballColour(tint.rgb, world - centre, -ray) * stadiumTint(world.xz);
+    if (kind < .46) return ballColour(tint.rgb, world - centre, -ray, objectPoint) * stadiumTint(world.xz);
     if (kind < .58) return lerp(tint.rgb*.81,float3(.963,.992,1.0),_MatchKey.w);
     float fog = smoothstep(9.0,65.0,length(direction));
     float3 mist = lerp(float3(.671,.755,.806),float3(.069,.108,.174),_MatchKey.w);

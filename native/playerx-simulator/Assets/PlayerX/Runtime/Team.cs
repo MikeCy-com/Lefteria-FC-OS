@@ -66,7 +66,8 @@ namespace PlayerX.Practice
                 var ink = new Color32[size * size];
                 for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
-                    if (ShirtPrint.Ink(shirt, x, y)) ink[y * size + x] = new Color32(255, 255, 255, 255);
+                    ink[y * size + x] = new Color32(ShirtPrint.Ink(shirt,x,y) ? (byte)255 : (byte)0,
+                        ShirtPrint.Front(x,y),0,255);
                 Number.SetPixels32(ink);
                 Number.Apply(true, true);
                 Kit.SetTexture("_Print", Number);
@@ -76,9 +77,9 @@ namespace PlayerX.Practice
                 Portrait face = Portrait.At(slot);
                 Kit.SetVector("_Features", new Vector4(face.Centre, face.Eyes, face.HalfSpan, face.LipDistance));
                 Kit.SetVector("_Finish", new Vector4(face.Tint, face.Hair, 0, 0));
-                Kit.SetColor("_Jersey", keeper ? Tint(0x55d6fc) : attack ? Tint(Ground.Lime) : Tint(0xff654b));
-                Kit.SetColor("_Trim", keeper ? Tint(0x082b44) : attack ? Tint(0x0b231a) : Tint(0x822332));
-                Kit.SetColor("_Boot", slot % 2 == 0 ? Tint(0xecefe1) : Tint(0x162332));
+                Kit.SetColor("_Jersey", keeper ? Tint(0x55d6fc) : attack ? Tint(0xffda28) : Tint(0xf64a65));
+                Kit.SetColor("_Trim", keeper ? Tint(0x082b44) : attack ? Tint(0x141923) : Tint(0x32182d));
+                Kit.SetColor("_Boot", slot % 2 == 0 ? Tint(0x6ee5fa) : Tint(0x273881));
                 Kit.SetFloat("_Keeper", keeper ? 1 : 0);
                 Skin.sharedMaterial = Kit;
                 hair = MakeHair(slot,assets,scalp);

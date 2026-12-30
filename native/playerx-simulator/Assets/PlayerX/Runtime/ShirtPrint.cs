@@ -8,6 +8,41 @@ namespace PlayerX.Practice
     {
         public const int Size = 96;
 
+        // A signed distance field in the green channel of the existing
+        // shirt texture. Each group of four bytes describes a line segment
+        // in a glyph, from the top left. The front reads in reverse X.
+        private static readonly byte[][] Wordmark = {
+            new byte[] {0,12,0,0, 0,0,6,0, 6,0,8,2, 8,2,8,5, 8,5,6,7, 6,7,0,7},
+            new byte[] {0,0,0,12, 0,12,7,12},
+            new byte[] {0,12,4,0, 4,0,8,12, 2,8,6,8},
+            new byte[] {0,0,4,6, 8,0,4,6, 4,6,4,12},
+            new byte[] {0,0,0,12, 0,0,8,0, 0,6,6,6, 0,12,8,12},
+            new byte[] {0,12,0,0, 0,0,6,0, 6,0,8,2, 8,2,8,5, 8,5,6,7, 6,7,0,7, 4,7,8,12},
+            new byte[] {0,0,8,12, 0,12,8,0}
+        };
+
+        public static byte Front(int x, int y)
+        {
+            float v = 53.5f-y, u = 87.5f-x+.18f*(v-6);
+            if (v < -4 || v > 16 || u < -4 || u > 84) return 0;
+            float distance = 16;
+            int first = Math.Clamp((int)(u/12),0,6);
+            for (int glyph=first; glyph<=Math.Min(first+1,6); glyph++)
+            {
+                var strokes = Wordmark[glyph];
+                for (int i=0; i<strokes.Length; i+=4)
+                {
+                    float px=u-12*glyph-strokes[i], py=v-strokes[i+1];
+                    float dx=strokes[i+2]-strokes[i], dy=strokes[i+3]-strokes[i+1];
+                    float t = Math.Clamp((px*dx+py*dy)/(dx*dx+dy*dy),0,1);
+                    px -= t*dx;
+                    py -= t*dy;
+                    distance = MathF.Min(distance,px*px+py*py);
+                }
+            }
+            return (byte)Math.Clamp(128+88*(1.31f-MathF.Sqrt(distance)),0,255);
+        }
+
         public static bool Ink(int number, int x, int y)
         {
             if (number >= 10)

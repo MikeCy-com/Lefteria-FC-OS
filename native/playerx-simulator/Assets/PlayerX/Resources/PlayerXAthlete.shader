@@ -3,7 +3,7 @@ Shader "PlayerX/Athlete"
     Properties
     {
         _FieldTex ("Grass fibres", 2D) = "gray" {}
-        _Print ("Shirt number", 2D) = "black" {}
+        _Print ("Number and chest print", 2D) = "black" {}
         _Skin ("Skin", 2D) = "white" {}
         _Hair ("Hair", 2D) = "white" {}
         _Faces ("PlayerX face atlas", 2D) = "white" {}
@@ -13,9 +13,9 @@ Shader "PlayerX/Athlete"
         _HairColour ("Locks",Color) = (.12,.11,.09,1)
         _Expression ("Breath, focus, smile", Vector) = (0,0,0,0)
         _Drape ("Cross, drag, ripple", Vector) = (0,0,0,0)
-        _Jersey ("Jersey", Color) = (0.25,1,0.07,1)
-        _Trim ("Trim", Color) = (0.08,0.15,0.16,1)
-        _Boot ("Boots", Color) = (0.85,0.9,0.9,1)
+        _Jersey ("Jersey", Color) = (1,0.855,0.157,1)
+        _Trim ("Trim", Color) = (0.078,0.098,0.137,1)
+        _Boot ("Boots", Color) = (0.431,0.898,0.98,1)
         _Keeper ("Goalkeeper", Float) = 0
     }
     SubShader
@@ -132,7 +132,7 @@ Shader "PlayerX/Athlete"
                 float4 hair = tex2D(_Hair, i.uv);
                 if (slot > 5.5 && slot < 6.5) clip(hair.a - .32);
                 float2 printUV = float2(i.panel.x,i.surface.y - 1.245) / .31 + .5;
-                float ink = tex2D(_Print,printUV).r;
+                float2 ink = tex2D(_Print,printUV).rg;
                 float3 shirt = _Jersey.rgb, trim = _Trim.rgb, boot = _Boot.rgb;
                 #ifndef UNITY_COLORSPACE_GAMMA
                 skin.rgb = LinearToGammaSpace(skin.rgb);

@@ -24,18 +24,20 @@ Shader "PlayerX/Match"
                 float4 position : SV_POSITION;
                 fixed4 colour : COLOR;
                 float3 world : TEXCOORD0;
+                float3 objectPoint : TEXCOORD1;
             };
             Pixel vert(float4 vertex : POSITION, fixed4 tint : COLOR)
             {
                 Pixel o;
                 o.position = UnityObjectToClipPos(vertex);
                 o.colour = tint;
+                o.objectPoint = vertex.xyz;
                 o.world = mul(unity_ObjectToWorld, vertex).xyz;
                 return o;
             }
             fixed4 frag(Pixel i) : SV_Target
             {
-                float3 rgb = venueColour(i.world, i.colour, _WorldSpaceCameraPos, _BallCentre.xyz);
+                float3 rgb = venueColour(i.world, i.colour, _WorldSpaceCameraPos, _BallCentre.xyz, i.objectPoint);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 rgb = GammaToLinearSpace(rgb);
                 #endif

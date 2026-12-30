@@ -125,6 +125,28 @@ namespace PlayerX.Simulation
                 }
             }
             (current.ExitSlot,current.ExitFacing) = Reception.Exit(previous,current);
+            // On a running pass the boot meets the previous touch, but
+            // the steering heading may already be turning towards the
+            // receiver. Never repay both ticks of yaw in the first 50 ms.
+            // Retain a separate visual direction until steering catches up.
+            for (int i=0; i<Pitch.Attackers; i++)
+            {
+                current.FollowFacing[i] = default;
+                bool carrier = current.Controlled==i;
+                if (carrier && (!current.Flying || current.FirstTimeRelease || current.Event==Moment.Shot)) continue;
+                if (carrier && current.Tick==current.EventTick)
+                {
+                    Point touch = current.Ball-current.Position(i);
+                    if (touch.Length>.12f) current.FollowFacing[i] = touch.Unit;
+                    continue;
+                }
+                Point origin = previous.FollowFacing[i];
+                if (origin.Length<.5f) continue;
+                float limit = carrier && current.Tick==current.EventTick+1 ? .285f : .415f;
+                Point target = current.Heading(i);
+                if (Point.Dot(origin,target)<MathF.Cos(limit))
+                    current.FollowFacing[i] = Duels.Turn(origin,target,limit);
+            }
             current.KeeperVelocity = (current.Keeper.Y - previous.Keeper.Y) / Pitch.Step;
             bool released = current.Tick == current.EventTick &&
                             (current.Event == Moment.Parried || current.Event == Moment.Goal);

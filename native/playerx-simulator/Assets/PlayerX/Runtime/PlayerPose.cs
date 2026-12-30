@@ -81,6 +81,7 @@ namespace PlayerX.Practice
         {
             if (frame.Controlled == slot && frame.FirstTimeRelease) return frame.ReleaseFacing;
             if (frame.ExitSlot == slot && frame.ExitFacing.Length > .5f) return frame.ExitFacing;
+            if (slot < Pitch.Attackers && frame.FollowFacing[slot].Length > .5f) return frame.FollowFacing[slot];
             if (frame.Controlled == slot && frame.Tick == frame.EventTick &&
                 (frame.Event == Moment.Pass || frame.Event == Moment.Cross))
             {
@@ -325,11 +326,29 @@ namespace PlayerX.Practice
             float leadTurn = (pivotCue.Action == MatchMotion.Move.PivotLeft ? -1 : 1)*brakeLoad;
             float lower = 4.5f*brakeLoad;
             float bank = -4*leadTurn;
-            Local[14] = new Rotation(chest - .48f * lean + lower, turn - pelvis + 6*leadTurn,
-                                     tilt - .34f * roll + 6*pressure + bank);
+            // The ribs wind against the kicking hip, then travel over
+            // the support leg. The forearm trails the chest by about
+            // 40 ms. Use only replay time, never an integrator or dt.
+            // A cancelled wind-up belongs to the shot until release,
+            // even if the replacing delivery uses an imported clip.
+            float wind = preparation > 0 && Takes?.For(Moment.Shot) == null ? Ease(preparation) : 0;
+            float drive = releasing && Takes?.For(delivery.Event) == null
+                ? strike * Ease(Sat(age+1)) : 0;
+            bool lofted = passing && delivery.Event == Moment.Cross;
+            float effort = drive * (lofted ? .81f : passing ? .51f : 1);
+            float through = effort*Ease(Sat((age+.35f)/2.24f));
+            float trail = effort*Ease(Sat((age-.45f)/2.45f));
+            float coil = 8*wind + 3*effort - 15*through;
+            float follow = 2*wind + (lofted ? -5 : 3)*effort + 5*through;
+            float counter = 3*wind + 6*effort - 4*through;
+            // Keep the head above the ball through contact, then lift
+            // the eyes along the exit while the trunk continues to turn.
+            Local[14] = new Rotation(chest - .48f * lean + lower + follow, turn - pelvis + 6*leadTurn + coil,
+                                     tilt - .34f * roll + 6*pressure + bank + counter);
             float glance = (1 - Sat((ball.Length - .55f) / 2.1f)) * (4 + 3 * motion) + 10 * receive;
-            Local[1] = new Rotation(-lean * .79f + glance - .45f * breath - .82f*lower,
-                -turn * .78f + 13 * bend + 36 * attention + 11 * leadTurn, -.73f * roll - .8f*bank);
+            Local[1] = new Rotation(-lean * .79f + glance - .45f * breath - .82f*lower - .8f*follow + 4*wind - 6*trail,
+                -turn * .78f + 13 * bend + 36 * attention + 11 * leadTurn - .84f*coil,
+                -.73f * roll - .8f*bank - .81f*counter);
 
             // Match spreads are signed in the hip frame. Their sum is the
             // difference in outward reach. Blend continuous signals, never
@@ -569,6 +588,13 @@ namespace PlayerX.Practice
                 float flex = elbow - 12 * brace;
                 flex = Adapt(flex,-24,.64f*armReach,42);
                 flex = Adapt(flex,-83,.51f*tuck,38);
+                // The left arm opens on the plant and folds back
+                // as the right boot clears the ball. A cross stays wide.
+                float extension = side < 0 ? 13*wind + 16*effort - 11*trail : 4*wind + 7*effort;
+                forward += side*(8*wind + 5*effort - 16*through);
+                swivel += 5*wind + 9*effort - 11*trail;
+                abduction += MathF.Min(extension,MathF.Max(0,82-abduction));
+                flex += side < 0 ? 7*wind + 6*effort - 20*trail : -9*through;
                 // During recovery a bent elbow can swing the palm through
                 // the shorts as the upper arm passes the hip. Leave room
                 // only on that part of the arc, with a soft shoulder limit.
@@ -591,7 +617,7 @@ namespace PlayerX.Practice
                 guide *= 1 - acrossHip*Sat(-side*guide/5);
                 Local[arm] = new Rotation(forward, side*(swivel-8) + .27f*guide, side*abduction);
                 Local[arm + 1] = new Rotation(flex,side*(7*armReach - 6*tuck),side*3*armReach + .24f*guide);
-                float wrist = 9 + 12*jog + 9*armReach - 4*sweep - .66f*twist;
+                float wrist = 9 + 12*jog + 9*armReach - 4*sweep - .66f*twist + 4*wind + 6*effort - 8*trail;
                 if (wrist > 28) wrist = 28 + 9*MathF.Tanh((wrist-28)/9);
                 Local[arm + 2] = new Rotation(7 - 12 * jog + .10f * forward + 6*tuck - 5*armReach - .38f*palm,
                     side*wrist,

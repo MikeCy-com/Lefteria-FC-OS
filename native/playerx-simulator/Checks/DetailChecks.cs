@@ -13,7 +13,7 @@ internal static partial class Program
         Anatomy.SplitSpine(data,model.positionScale);
         var scalp = new HairMesh.Scalp(model,data);
         var cuts = Enumerable.Range(0,Pitch.Count+1).Select(slot => new HairMesh(slot,scalp)).ToArray();
-        Check(cuts.All(h => h.Points.Length < 65536 && h.Points.Length == h.Normals.Length &&
+        Check(cuts.All(h => h.Points.Length == 12672 && h.Triangles.Length == 21120*3 && h.Points.Length == h.Normals.Length &&
               h.Points.Length == h.Strand.Length && h.Triangles.Length % 3 == 0 &&
               h.Triangles.All(i => i >= 0 && i < h.Points.Length)), "bounded head meshes and valid indices");
         Check(cuts.All(h => h.Points.All(p => p.Length() < .32f && p.Y > -.02f) &&
@@ -22,7 +22,7 @@ internal static partial class Program
               "head-local locks with finite unit normals, shade and strand coordinates");
         Check(cuts.Select(h => h.Points[5]).Distinct().Count() == cuts.Length &&
               cuts[3].Points.SequenceEqual(new HairMesh(3,scalp).Points), "eight reproducible cuts");
-        var roots = Enumerable.Range(0,352).Select(i => scalp.Sample((i+.5f)/352,.37f,.73f)).ToArray();
+        var roots = Enumerable.Range(0,HairMesh.Locks).Select(i => scalp.Sample((i+.5f)/HairMesh.Locks,.37f,.73f)).ToArray();
         Check(roots.All(p => p.Y > 1.59f && p.Y < 1.76f && Math.Abs(p.X) < .085f) &&
               roots.Any(p => p.X < -.06f) && roots.Any(p => p.X > .06f) && roots.Any(p => p.Y > 1.74f),
               "cap sampling covers the crown and both temples");

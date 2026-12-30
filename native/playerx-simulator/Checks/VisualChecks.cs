@@ -8,8 +8,52 @@ using PlayerX.Simulation;
 
 internal static partial class Program
 {
+    private static void CheckCover()
+    {
+        var points = new System.Collections.Generic.List<Vector3>();
+        var join = new System.Collections.Generic.Dictionary<Vector3,int>();
+        int pentagons = 0, hexagons = 0, triangles = 0;
+        MatchBall.Build((p,family,radius,seam) =>
+        {
+            points.Add(p);
+            if (radius == 0)
+            {
+                if (family == 255) pentagons++;
+                else hexagons++;
+            }
+            if (MathF.Abs(p.Length() - Pitch.Radius + seam/255f*.00093f) > .000001f)
+                throw new Exception("Ball radius or seam depth changed");
+            if (seam == 0) return;
+            join.TryGetValue(p,out int shared);
+            join[p] = shared+1;
+        },(i,j,k) =>
+        {
+            Vector3 a = points[i], b = points[j], c = points[k];
+            if (Vector3.Dot(a,Vector3.Cross(b-a,c-a)) <= 1e-10f)
+                throw new Exception("Collapsed or inverted match panel");
+            triangles++;
+        });
+        Check(pentagons==12 && hexagons==20 && points.Count < ushort.MaxValue && triangles==8100,
+            $"match ball has {points.Count} vertices and {triangles} outward triangles on 32 panels");
+        Check(join.Values.Count(n=>n==2)==360 && join.Values.Count(n=>n==3)==60 && join.Count==420,
+              "90 recessed seams meet neighbouring panels exactly, including all 60 corners");
+        int letters = Enumerable.Range(0,96*96).Count(i=>ShirtPrint.Front(i%96,i/96)>=128);
+        Check(letters>400 && letters<800 && ShirtPrint.Front(0,44)==0 && ShirtPrint.Front(95,49)==0,
+              $"front wordmark stays inside its own channel ({letters} ink pixels)");
+        var start = new Frame { Orientation=Quaternion.Identity, Height=.24f, Event=Moment.Cross };
+        var finish = new Frame { Ball=new Point(.6f,.12f), Height=.42f, Event=Moment.Received };
+        var loft = finish.SpinFrom(start,.5f);
+        var end = finish.SpinFrom(start,1);
+        start.Event = Moment.Shot;
+        var driven = finish.SpinFrom(start,.5f);
+        Check(loft.Z>0 && driven.Z<0 && loft.Y>0 && driven.Y>0 && finish.SpinFrom(start,0)==Quaternion.Identity &&
+              MathF.Abs(Quaternion.Dot(loft*loft,end)-1)<1e-5f && MathF.Abs(driven.Length()-1)<1e-5f,
+              "backspin on the cross, forward rotation on the shot, consistent fractional replay across reception");
+    }
+
     private static void CheckVisuals()
     {
+        CheckCover();
         var tile = TurfPattern.Create();
         Check(tile.Length == 4 * TurfPattern.Size * TurfPattern.Size && tile.SequenceEqual(TurfPattern.Create()),
               "one repeatable RGBA grass tile");
