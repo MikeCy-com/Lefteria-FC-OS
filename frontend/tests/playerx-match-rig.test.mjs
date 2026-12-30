@@ -137,3 +137,35 @@ test('planted boot stays close to the same patch of turf throughout a running co
   assert.ok(pts[0].distanceTo(pts.at(-1))<.035);
   a.dispose();
 });
+
+test('decoded player textures close once on disposal, a rejected rig, and cancellation mid-parse',async()=>{
+  const saved=[globalThis.self,globalThis.createImageBitmap];
+  try{
+    globalThis.self=globalThis;
+    for(const mode of ['dispose','reject','abort']){
+      const controller=new AbortController(),images=[],textures=new Set();
+      globalThis.createImageBitmap=async()=>{
+        const image={width:1,height:1,count:0,close(){this.count++;}};
+        images.push(image);
+        if(mode==='abort')controller.abort();
+        return image;
+      };
+      const input=Buffer.from(bytes);
+      if(mode==='reject'){
+        const at=input.indexOf('"name":"neck"');
+        assert.ok(at>0);input.write('"name":"gone"',at);
+      }
+      const promise=parseHumanoid(input.buffer.slice(input.byteOffset,input.byteOffset+input.length),
+        {...resources,texture:t=>textures.add(t)},controller.signal);
+      if(mode==='dispose'){
+        await promise;assert.equal(images.length,5);
+        assert.ok(images.every(b=>b.count===0));
+        for(const t of textures)t.dispose();
+        assert.ok(images.every(b=>b.count===1));
+      }else await assert.rejects(promise,mode==='reject'?/Incomplete PlayerX rig/:{name:'AbortError'});
+      controller.abort();
+      for(const t of textures)t.dispose();
+      assert.ok(images.length>=4);assert.ok(images.every(b=>b.count===1));
+    }
+  }finally{[globalThis.self,globalThis.createImageBitmap]=saved;}
+});

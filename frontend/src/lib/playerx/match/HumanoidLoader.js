@@ -49,27 +49,68 @@ function level(group,resources,name='near'){
   return first;
 }
 
-/** @param {ArrayBuffer} bytes @param {FootballResources} resources */
-export async function parseHumanoid(bytes,resources){
+/**
+ * ImageBitmap has its own lifetime independent of a Three texture. Observe
+ * embedded images as the loader decodes them, including late completions
+ * after cancellation or an error in a different part of the asset.
+ * @param {ArrayBuffer} bytes @param {FootballResources} resources @param {AbortSignal} [signal]
+ */
+export async function parseHumanoid(bytes,resources,signal){
+  signal?.throwIfAborted();
   const manager=new THREE.LoadingManager();
   manager.setURLModifier(url=>{
     if(url.startsWith('blob:')||url.startsWith('data:'))return url;
     throw invalid();
   });
-  const data=await new GLTFLoader(manager).parseAsync(bytes,'');
-  const {scene,animations}=data;
-  if(!joints.every(name=>scene.getObjectByName(name) instanceof THREE.Bone)
-    ||!actions.every(name=>animations.some(clip=>clip.name===name&&clip.duration>0&&clip.tracks.length>=14
-      &&clip.tracks.every(t=>t instanceof THREE.QuaternionKeyframeTrack&&joints.includes(t.name.split('.')[0])))))throw invalid();
-  const near=level(scene,resources),far=level(scene,resources,'distant');
-  if(near.geometry.index.count!==17751*3||far.geometry.index.count!==5002*3)throw invalid();
-  far.visible=false;
-  const slot=data.parser.json.materials.findIndex((/** @type {{name:string}} */ m)=>m.name==='second-skin');
-  if(slot<0)throw invalid();
-  const second=await data.parser.getDependency('material',slot);
-  if(!second.map)throw invalid();
-  resources.material(second);resources.texture(second.map);
-  return {scene,animations,dark:second.map};
+  const loader=new GLTFLoader(manager);
+  const images=new Set(),seen=new WeakSet();
+  let stopped=false;
+  function release(){
+    stopped=true;
+    for(const image of images)image.close();
+    images.clear();
+  }
+  signal?.addEventListener('abort',release,{once:true});
+  loader.register(parser=>({
+    name:'PlayerXBitmapLifetime',
+    async loadTexture(index){
+      const texture=await parser.loadTexture(index);
+      const image=/** @type {ImageBitmap|undefined} */ (texture?.image);
+      if(image?.close&&!seen.has(image)){
+        seen.add(image);
+        if(stopped)image.close();
+        else{
+          images.add(image);
+          texture.addEventListener('dispose',()=>{
+            if(images.delete(image))image.close();
+          });
+        }
+      }
+      return texture;
+    }
+  }));
+  try{
+    const data=await loader.parseAsync(bytes,'');
+    signal?.throwIfAborted();
+    const {scene,animations}=data;
+    if(!joints.every(name=>scene.getObjectByName(name) instanceof THREE.Bone)
+      ||!actions.every(name=>animations.some(clip=>clip.name===name&&clip.duration>0&&clip.tracks.length>=14
+        &&clip.tracks.every(t=>t instanceof THREE.QuaternionKeyframeTrack&&joints.includes(t.name.split('.')[0])))))throw invalid();
+    const near=level(scene,resources),far=level(scene,resources,'distant');
+    if(near.geometry.index.count!==17751*3||far.geometry.index.count!==5002*3)throw invalid();
+    far.visible=false;
+    const slot=data.parser.json.materials.findIndex((/** @type {{name:string}} */ m)=>m.name==='second-skin');
+    if(slot<0)throw invalid();
+    const second=await data.parser.getDependency('material',slot);
+    signal?.throwIfAborted();
+    if(!second.map)throw invalid();
+    resources.material(second);resources.texture(second.map);
+    return {scene,animations,dark:second.map};
+  }catch(error){
+    signal?.removeEventListener('abort',release);
+    release();
+    throw error;
+  }
 }
 
 /** @param {AbortSignal} signal @param {FootballResources} resources */
@@ -79,7 +120,7 @@ export async function loadHumanoid(signal,resources){
   if(!response.ok)throw invalid();
   const bytes=await response.arrayBuffer();
   signal.throwIfAborted();
-  const model=await parseHumanoid(bytes,resources);
+  const model=await parseHumanoid(bytes,resources,signal);
   signal.throwIfAborted();
   return model;
 }
