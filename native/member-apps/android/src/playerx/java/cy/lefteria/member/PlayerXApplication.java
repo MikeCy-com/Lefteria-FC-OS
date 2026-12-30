@@ -13,8 +13,8 @@ public final class PlayerXApplication extends Application
     private IntroDialog dialog;
     private boolean listening;
 
-    @Override public void readingMenu(MemberActivity ui) {
-        ui.button(Reading.TITLE, () -> new Reading(ui).load());
+    @Override public void practice(MemberActivity ui) {
+        new Reading(ui).load();
     }
 
     @Override public void onCreate() {

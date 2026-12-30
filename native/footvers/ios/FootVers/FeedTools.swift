@@ -138,9 +138,11 @@ struct MemberTools: View {
     }
 }
 
+private let feedAccent = Color(red: 112 / 255, green: 1, blue: 40 / 255) // Stadium lime
+
 struct FeedHeader: View {
-    let signedIn, canPost: Bool
-    let signIn, compose, activity, world, discover, videos, menu: () -> Void
+    let signedIn: Bool
+    let activity, discover, menu: () -> Void
 
     private var branding: some View {
         HStack(spacing: 4) {
@@ -148,7 +150,7 @@ struct FeedHeader: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) {
                     Image("Crest").resizable().scaledToFit().frame(width: 22, height: 22)
-                    Text("powered by\nΛΕΥΤΕΡΙΑ FC").font(.caption).fixedSize()
+                    Text("powered by\nΛΕΥΤΕΡΙΑ FC").font(.caption).foregroundStyle(gold).fixedSize()
                 }
                 Image("Crest").resizable().scaledToFit().frame(width: 22, height: 22)
                 Color.clear.frame(width: 0, height: 0)
@@ -162,7 +164,7 @@ struct FeedHeader: View {
         Button(action: perform) {
             Image(systemName: symbol).font(.system(size: 20, weight: .medium))
                 .frame(width: 44, height: 44).contentShape(Rectangle())
-        }.accessibilityLabel(label)
+        }.foregroundStyle(.white).accessibilityLabel(label)
     }
 
     var body: some View {
@@ -170,50 +172,141 @@ struct FeedHeader: View {
             branding
             Spacer(minLength: 0)
             if signedIn {
-                if canPost { icon("Δημιουργία ανάρτησης", "plus.square", compose) }
+                icon("Εξερεύνηση", "magnifyingglass", discover)
                 icon("Δραστηριότητα", "bell", activity)
-            } else {
-                Button(action: signIn) {
-                    ViewThatFits(in: .horizontal) {
-                        Text("Σύνδεση").font(.subheadline.bold()).fixedSize()
-                        Image(systemName: "person.crop.circle")
-                    }.frame(minWidth: 44, minHeight: 44)
-                }.accessibilityLabel("Σύνδεση")
             }
-            Button(action: menu) {
-                HStack(spacing: 6) {
-                    Image(systemName: "line.3.horizontal").font(.system(size: 17, weight: .semibold))
-                    ViewThatFits(in: .horizontal) {
-                        Text("Μενού").font(.subheadline.bold()).fixedSize()
-                        Color.clear.frame(width: 0, height: 0)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .frame(minWidth: 44, minHeight: 44)
-                .background(gold.opacity(0.12), in: Capsule())
-            }
-            .accessibilityLabel("Μενού FootVers")
-            .accessibilityHint("Επιλογές λογαριασμού και έλεγχος για ενημέρωση")
+            icon("Μενού FootVers", "line.3.horizontal", menu)
+                .accessibilityHint("Επιλογές λογαριασμού και έλεγχος για ενημέρωση")
         }
         .padding(.horizontal, 12).padding(.vertical, 4)
-        if signedIn {
-            HStack(spacing: 4) {
-                shortcut("Εξερεύνηση", "magnifyingglass", discover)
-                shortcut("Βίντεο", "play.rectangle.fill", videos)
-                shortcut("Χάρτης 3D", "map.fill", world)
-            }.padding(.horizontal, 8)
+    }
+}
+
+/// Keep channels next to the content and leave the bottom row for app-wide actions.
+struct FeedChannels: View {
+    let channel: Channel
+    let signedIn: Bool
+    let open: (Channel) -> Void
+    let videos: () -> Void
+
+    private var choices: some View {
+        HStack(spacing: 4) {
+            ForEach(Channel.tabs, id: \.self) { tab in
+                let current = channel == tab
+                Button { open(tab) } label: {
+                    Text(tab.rawValue)
+                        .font(.subheadline.weight(current ? .bold : .medium))
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(feedAccent.opacity(current ? 0.14 : 0), in: Capsule())
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(current ? feedAccent : Color.white)
+                .accessibilityAddTraits(current ? .isSelected : [])
+                .id(tab)
+            }
+            if signedIn {
+                Button(action: videos) {
+                    Text("Βίντεο").font(.subheadline.bold()).fixedSize()
+                        .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }.foregroundStyle(.white).accessibilityLabel("Βίντεο σε πλήρη οθόνη")
+            }
+        }
+        .padding(.horizontal, 6).padding(.bottom, 6)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            choices
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) { choices }
+                    .onChange(of: channel, initial: true) { _, selected in
+                        reader.scrollTo(selected, anchor: .center)
+                    }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private extension FeedDestination {
+    var symbol: String {
+        switch self {
+        case .feed: return "house"
+        case .world: return "map"
+        case .create: return "plus"
+        case .inbox: return "bubble.left"
+        case .profile, .signIn: return "person"
+        case .stadium: return "sportscourt"
         }
     }
 
-    private func shortcut(_ label: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ViewThatFits(in: .horizontal) {
-                Label(label, systemImage: icon).fixedSize()
-                Text(label).fixedSize()
-                Image(systemName: icon)
-            }.font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
-        }.accessibilityLabel(label)
+    func title(nested: Bool) -> String {
+        switch self {
+        case .feed: return nested ? "Επιστροφή στη ροή" : "Αρχή ροής"
+        case .world: return "Χάρτης 3D · Λεμεσός"
+        case .create: return "Νέα ανάρτηση"
+        case .stadium: return "Περιήγηση στο γήπεδο"
+        default: return rawValue
+        }
+    }
+}
+
+struct FeedDock: View {
+    let destinations: [FeedDestination]
+    let nested: Bool
+    let choose: (FeedDestination) -> Void
+
+    private func item(_ destination: FeedDestination) -> some View {
+        let active = destination == .feed && !nested
+        let title = destination.title(nested: nested)
+        return Button { choose(destination) } label: {
+            Group {
+                if destination == .create {
+                    Image(systemName: destination.symbol)
+                        .font(.system(size: 20, weight: .bold)).foregroundStyle(.black)
+                        .frame(width: 46, height: 36).background(feedAccent, in: Capsule())
+                } else {
+                    VStack(spacing: 3) {
+                        Image(systemName: active ? "house.fill" : destination.symbol).font(.system(size: 21, weight: .medium))
+                            .frame(height: 24)
+                        ViewThatFits(in: .horizontal) {
+                            Text(destination.rawValue).font(.caption2.bold()).fixedSize()
+                            Color.clear.frame(width: 0, height: 0)
+                        }
+                    }
+                    .foregroundStyle(active ? feedAccent : Color.white)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: destination.symbol) }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(destinations, id: \.self) { destination in item(destination) }
+        }
+        .padding(.horizontal, 4).padding(.vertical, 2)
+        .frame(maxWidth: .infinity)
+        .background(Color(white: 18 / 255).ignoresSafeArea(edges: .bottom))
+    }
+}
+
+struct GuestStadium: View {
+    @Environment(\.dismiss) private var close
+    var body: some View {
+        NavigationStack {
+            ScrollView { Stadium().padding() }
+                .navigationTitle("FootVers").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Κλείσιμο") { close() } } }
+        }
+        .tint(gold)
     }
 }
 

@@ -31,7 +31,7 @@ Before distribution, verify portrait and landscape cold starts on both platforms
 
 ## Feed and menu
 
-The header keeps sign-in or activity and eligible posting actions within reach. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
+The header keeps discovery, activity and the menu near the channel selector. The bottom bar offers **Feed**, **Γήπεδο** and **Σύνδεση** to guests. Signed-in fans can reach **Feed**, **Χάρτης** and **Προφίλ**, plus **Ανάρτηση** and **Μηνύματα** when enabled. Tap **Feed** to scroll to the top, or to return from a collection or topic to the last primary channel. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
 
 Signed-in fans can tap the bookmark below a post and return through **Μενού → Αποθηκευμένα**. Only the current fan can see their saved list. Saving never grants permanent access to the post or downloads a copy to the phone. For an eligible public post by someone else, the repost control asks for confirmation before sharing with followers. Use **Μενού → Αναδημοσιεύσεις** to review and remove reposts. Disabling new posts leaves the removal control available. Use **•••** on the post to report it or block the author when available.
 
@@ -59,16 +59,20 @@ The portable checks run from the project root without a login or network connect
 out=$(mktemp -d)
 (cd native/footvers/android && \
   p=src/main/java/cy/lefteria/footvers && \
-  javac --release 17 -d "$out" "$p/FeedPolicy.java" "$p/DiscoveryPolicy.java" \
-    checks/FeedPolicyChecks.java checks/DiscoveryPolicyChecks.java && \
+  javac --release 17 -d "$out" "$p/FeedPolicy.java" "$p/DiscoveryPolicy.java" "$p/FeedDestination.java" \
+    checks/FeedPolicyChecks.java checks/DiscoveryPolicyChecks.java checks/FeedDestinationChecks.java && \
   java -cp "$out" cy.lefteria.footvers.FeedPolicyChecks && \
+  java -cp "$out" cy.lefteria.footvers.FeedDestinationChecks && \
   java -cp "$out" cy.lefteria.footvers.DiscoveryPolicyChecks)
 (cd native/footvers/ios && \
   swiftc -swift-version 5 FootVers/FeedData.swift checks/FeedChecks.swift -o "$out/check-feed" && \
   "$out/check-feed" && \
   swiftc -swift-version 5 FootVers/FeedData.swift FootVers/DiscoveryData.swift \
     checks/DiscoveryChecks.swift -o "$out/check-discovery" && \
-  "$out/check-discovery")
+  "$out/check-discovery" && \
+  swiftc -swift-version 5 FootVers/FeedData.swift FootVers/FeedDestination.swift \
+    checks/FeedDestinationChecks.swift -o "$out/check-dock" && \
+  "$out/check-dock")
 ```
 
 Before release, verify both phones in portrait and landscape with large text and screen readers. Follow and mute a tag on different devices. Try a three-page gap, rapid swipes, a withdrawn video and a background interruption. Confirm one audible player at most, recovery after a failed transfer and cleanup after leaving. Check hidden and visible cards against the same author timeline. Repeat a send after losing the response, refresh, then block the peer and verify the conversation closes.

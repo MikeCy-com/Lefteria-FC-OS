@@ -26,13 +26,13 @@ final class Reading {
 
     private void load(String position) {
         verify();
-        ui.page(TITLE);
+        ui.section(TITLE,MemberNavigation.Route.PRACTICE);
         ui.button("Ανανέωση μαθημάτων",() -> load(position));
         ui.get(ReadingGuide.PATH,data -> {
             verify();
             ReadingGuide guide = new ReadingGuide(data);
             if (position != null) { track(guide.track(position)); return; }
-            ui.page(TITLE);
+            ui.section(TITLE,MemberNavigation.Route.PRACTICE);
             if (guide.lessons.isEmpty()) {
                 ui.text("Η σχολή δεν έχει ανοίξει ακόμη κάποια αγωνιστική φάση.");
             } else {
@@ -59,6 +59,7 @@ final class Reading {
     private void track(Track path) {
         verify();
         ui.page(path.title());
+        ui.returnTo(this::load);
         ui.text(path.focus());
         if (path.steps().isEmpty()) ui.text("Δεν υπάρχουν διαθέσιμες φάσεις.");
         int number=0;
@@ -86,6 +87,7 @@ final class Reading {
         verify();
         ReadingLesson lesson=step.lesson();
         ui.page(lesson.title);
+        ui.returnTo(() -> load(step.position()));
         ui.accent("Ο οδηγός μου");
         ui.text(lesson.attempts==0 ? lesson.objective :
                 (lesson.lastCorrect ? "Στην τελευταία φάση επέλεξες σωστά. " :
@@ -128,6 +130,7 @@ final class Reading {
         verify();
         PitchPlan.Mark point = lesson.pitch.scan.get(index);
         ui.page(lesson.title);
+        ui.returnTo(() -> tutor(step,0));
         ui.accent("Παρατήρηση " + (index+1) + " από 3 · " + lesson.position);
         ui.text(lesson.scene);
         diagram(lesson,point.number());
@@ -147,6 +150,7 @@ final class Reading {
         ReadingLesson lesson=step.lesson();
         verify();
         ui.page(lesson.title);
+        ui.returnTo(() -> scan(step,0));
         ui.text(lesson.scene);
         diagram(lesson,0);
         ui.title(lesson.question);
@@ -174,6 +178,7 @@ final class Reading {
             verify();
             ReadingLesson.Feedback answer = lesson.feedback(data);
             ui.page(answer.correct() ? "Σωστή επιλογή" : "Δες ξανά τη φάση");
+            ui.returnTo(() -> load(step.position()));
             ui.text("Επέλεξες · " + lesson.choices.get(selected).label());
             ui.title(answer.explanation());
             diagram(lesson,answer.target().number());

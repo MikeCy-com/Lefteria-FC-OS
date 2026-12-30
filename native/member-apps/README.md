@@ -17,6 +17,21 @@ The PlayerX app plays the supplied five-second `frontend/static/playerx/intro.mp
 
 After assembling both Android debug variants, run `python3 checks/intro.py android/build/outputs/apk` from this directory. This checks both packages and compares the embedded PlayerX video with the original file. On devices, test an ordinary launch, a cold login link, a link while playing, zero and nonzero device volume, hardware volume keys, headphone disconnection, skip, reduced motion, rotation and return from the background.
 
+## Finding a task
+
+The signed-in apps keep the header and bottom tabs in reach while the content scrolls. Open **Μενού εφαρμογής** for the full list and search in Greek with or without accents. Close it to keep the current screen. **Προφίλ** holds the account details, any other club roles returned for the member, and sign-out. The club bell opens the existing inbox. Its home badge uses the verified count for the current workspace and stays unnumbered on failures or when management has narrowed the view to one organization.
+
+| App and role | Main action | Additional routes |
+| --- | --- | --- |
+| Club OS, parent | Πρόγραμμα ημέρας | Πρόγραμμα, Χρεώσεις, Νέα and Μαθήματα για γονείς |
+| Club OS, coach | Πρόγραμμα ημέρας | Team calendar, match attendance and Παρουσίες |
+| Club OS, player | Πρόγραμμα ημέρας | Personal calendar, PlayerX handoff and Νέα |
+| Club OS, management | Choose or filter organization when available | Calendar, Σήμερα, Νέα and notifications after scope resolution |
+| PlayerX, club player | Η διαδρομή μου | Εξάσκηση and Τάξεις with separate Ακαδημία and Πρώτη ομάδα actions |
+| PlayerX, external learner | Current subscription | Practice, journey and the next lesson for active subscriptions. Account notices require a valid school code. |
+
+Detail views keep a contextual Back action. Check menu dismissal, nested announcements, quizzes with unsent answers, account changes, document export, a subscription change during navigation, large type and rotation on both platforms. Opening a route must never enroll a learner, complete a lesson or mark an alert as seen. Run `sh native/member-apps/checks/run.sh` from the repository root for the portable role and route checks.
+
 ## Member journeys
 
 - In the club app, request an SMS code and select a current club role. Switch roles using the server's available roles. Management can select an assigned organization. Members can read announcements and navigate the monthly calendar. Parents can switch children. Players and parents can respond to a current activity, then see the server's refreshed record.

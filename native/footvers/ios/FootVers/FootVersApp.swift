@@ -660,6 +660,8 @@ private struct Stream: View {
     let notifications: FootVersAlertDelegate
     @StateObject private var model = StreamModel()
     @StateObject private var updates = AppStoreUpdates(bundleID: "cy.lefteria.footvers", key: "FootVersAppStoreID")
+    @State private var rootChannel = Channel.club
+    @State private var guestStadium = false
     @State private var alertsOpen = false
     @State private var exploring = false
     @State private var clipLaunch: ClipLaunch?
@@ -674,7 +676,7 @@ private struct Stream: View {
     @State private var showingMenu = false
 
     private var readyForUpdates: Bool {
-        phase == .active && !model.launching && !model.busy && !model.prompt && !model.confirmingChange &&
+        phase == .active && !guestStadium && !model.launching && !model.busy && !model.prompt && !model.confirmingChange &&
             model.challenge == nil && model.reportTarget == nil && !exploring && !videosOpen && !alertsOpen && confirmation == nil && panel == nil
     }
 
@@ -733,6 +735,7 @@ private struct Stream: View {
         }
         guard url.path == "/app/footvers/callback/ios" else { return }
         cancelMenu()
+        guestStadium = false
         Task { await model.finish(url: url) }
     }
 
@@ -745,38 +748,78 @@ private struct Stream: View {
         }
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            FeedHeader(signedIn: model.token != nil, canPost: model.features?.posts == true,
-                       signIn: { model.prompt = true },
-                       compose: {
-                           if model.token != nil && model.features?.posts == true { panel = .compose }
-                       }, activity: {
-                           if model.token != nil { panel = .activity }
-                       }, world: {
-                           if model.token != nil && readyForUpdates && menu == nil { panel = .world }
-                       }, discover: {
-                           if model.token != nil && readyForUpdates { exploring = true }
-                       }, videos: {
-                           if model.token != nil && readyForUpdates && menu == nil {
-                               clipLaunch = ClipLaunch(feedID: model.feedID, channel: model.channel)
-                           }
-                       }, menu: showMenu)
-                .disabled(model.busy || menu != nil)
-            if let collection = model.channel.collection {
-                Label(model.channel.rawValue, systemImage: collection == .save ? "bookmark.fill" : "arrow.2.squarepath")
-                    .font(.headline).foregroundStyle(gold)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            if model.channel == .topics || model.channel == .tag {
-                Button { exploring = true } label: {
-                    Label(model.topic.map { "#"+$0 } ?? "Τα θέματά μου", systemImage: "number")
-                        .font(.headline).lineLimit(1).frame(maxWidth: .infinity, minHeight: 44)
-                }.disabled(model.busy)
-            }
+    private var destinations: [FeedDestination] {
+        FeedDestination.dock(signedIn: model.token != nil, posts: model.features?.posts == true,
+                             messages: model.features?.messages == true)
+    }
+
+    private func openChannel(_ channel: Channel, source: UUID) {
+        Task { @MainActor in
+            guard readyForUpdates, menu == nil, model.feedID == source, Channel.tabs.contains(channel) else { return }
+            await model.open(channel)
+        }
+    }
+
+    private func navigate(_ destination: FeedDestination, source: UUID, reader: ScrollViewProxy) {
+        guard readyForUpdates, menu == nil, source == model.feedID, destinations.contains(destination) else { return }
+        switch destination {
+        case .feed:
+            if Channel.tabs.contains(model.channel) { reader.scrollTo("feed-top", anchor: .top) }
+            else { openChannel(rootChannel, source: source) }
+        case .world: panel = .world
+        case .create: panel = .compose
+        case .inbox: panel = .inbox
+        case .profile: panel = .profile
+        case .stadium: guestStadium = true
+        case .signIn: model.prompt = true
+        }
+    }
+
+    private func openVideos(source: UUID) {
+        guard readyForUpdates, menu == nil, model.token != nil, model.feedID == source else { return }
+        clipLaunch = ClipLaunch(feedID: source, channel: model.channel)
+    }
+
+    @ViewBuilder private func channelBar(source: UUID) -> some View {
+        if Channel.tabs.contains(model.channel) {
+            FeedChannels(channel: model.channel, signedIn: model.token != nil,
+                         open: { openChannel($0, source: source) },
+                         videos: { openVideos(source: source) })
+        } else {
+            HStack(spacing: 6) {
+                Button { openChannel(rootChannel, source: source) } label: {
+                    Image(systemName: "chevron.left").font(.headline).frame(width: 44, height: 44)
+                }.accessibilityLabel("Επιστροφή στη ροή")
+                if let collection = model.channel.collection {
+                    Label(model.channel.rawValue, systemImage: collection == .save ? "bookmark.fill" : "arrow.2.squarepath")
+                        .foregroundStyle(gold).accessibilityAddTraits(.isHeader)
+                } else {
+                    Button { if model.token != nil && model.feedID == source { exploring = true } } label: {
+                        Label(model.topic.map { "#"+$0 } ?? "Τα θέματά μου", systemImage: "number")
+                            .lineLimit(1).frame(minHeight: 44)
+                    }
+                }
+                Spacer(minLength: 0)
+                Button { openVideos(source: source) } label: {
+                    Image(systemName: "play.rectangle").frame(width: 44, height: 44)
+                }.accessibilityLabel("Βίντεο σε πλήρη οθόνη")
+            }.font(.headline)
+        }
+    }
+
+    private func layout(_ reader: ScrollViewProxy) -> some View {
+        let source = model.feedID
+        return VStack(spacing: 0) {
+            FeedHeader(signedIn: model.token != nil, activity: {
+                if model.token != nil && model.feedID == source { panel = .activity }
+            }, discover: {
+                if model.token != nil && model.feedID == source { exploring = true }
+            }, menu: showMenu)
+                .disabled(!readyForUpdates || menu != nil)
+            channelBar(source: source).disabled(!readyForUpdates || menu != nil)
             Divider()
             ScrollView {
+                Color.clear.frame(height: 1).id("feed-top").accessibilityHidden(true)
                 if readyForUpdates && updates.hasNotice {
                     AppStoreUpdatePanel(updates: updates, name: "FootVers", accent: gold)
                         .padding(.horizontal).padding(.top, 8).frame(maxWidth: 680)
@@ -796,10 +839,13 @@ private struct Stream: View {
                             Text(item.title).font(.headline)
                             if let image = item.image { Cover(path: image, token: nil) }
                             if let summary = item.summary { Text(summary) }
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding().background(surface)
-                        if model.channel == .club && item.key == model.news.first?.key { StadiumDisclosure() }
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                            .background(surface, in: RoundedRectangle(cornerRadius: 16))
+                        if model.token != nil && model.channel == .club && item.key == model.news.first?.key {
+                            StadiumDisclosure()
+                        }
                     }
-                    if model.channel == .club && model.news.isEmpty && !model.busy { StadiumDisclosure() }
+                    if model.token != nil && model.channel == .club && model.news.isEmpty && !model.busy { StadiumDisclosure() }
                     ForEach(model.posts) { post in
                         let source = model.feedID
                         FeedCard(model: model, post: post, feedID: source,
@@ -836,20 +882,15 @@ private struct Stream: View {
                 }.padding().frame(maxWidth: 680)
             }.businessViewport().id(model.channel).refreshable { await model.open(model.channel) }
             Divider()
-            HStack {
-                ForEach(Channel.tabs, id: \.self) { tab in
-                    Button(tab.rawValue) { Task { await model.open(tab) } }
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .foregroundStyle(model.channel == tab ? gold : Color.white)
-                        .overlay(alignment: .top) {
-                            if model.channel == tab {
-                                Capsule().fill(gold).frame(width: 32, height: 3).accessibilityHidden(true)
-                            }
-                        }
-                        .accessibilityAddTraits(model.channel == tab ? .isSelected : [])
-                }
-            }.disabled(model.busy)
+            FeedDock(destinations: destinations, nested: !Channel.tabs.contains(model.channel)) {
+                navigate($0, source: source, reader: reader)
+            }
+            .disabled(!readyForUpdates || menu != nil)
         }
+    }
+
+    var body: some View {
+        ScrollViewReader { reader in layout(reader) }
         .disabled(model.launching)
         .accessibilityHidden(model.launching)
         .overlay {
@@ -857,6 +898,10 @@ private struct Stream: View {
         }
         .background(ink.ignoresSafeArea()).tint(gold).preferredColorScheme(.dark)
         .modifier(AppStoreUpdateLifecycle(updates: updates, name: "FootVers", enabled: readyForUpdates))
+        .sheet(isPresented: $guestStadium) { GuestStadium() }
+        .onChange(of: model.channel, initial: true) { _, selected in
+            rootChannel = FeedDestination.root(signedIn: model.token != nil, selected: selected, previous: rootChannel)
+        }
         .sheet(isPresented: $showingMenu, onDismiss: finishMenu) {
             if let menu {
                 MemberTools(model: model, updates: updates, account: menu.account, select: select)
@@ -894,7 +939,10 @@ private struct Stream: View {
                 NativeAlertPreferences(model: model, token: token, notifications: notifications)
             }
         }
-        .onChange(of: model.token) { _, _ in
+        .onChange(of: model.token) { _, account in
+            rootChannel = FeedDestination.root(signedIn: account != nil, selected: model.channel, previous: .club)
+            guestStadium = false
+            panel = nil
             alertsOpen = false; exploring = false; clipLaunch = nil
             pendingTopic = nil; pendingChannel = nil
             confirmation = nil
@@ -936,6 +984,7 @@ private struct Stream: View {
         .task { model.launch() }
         .onOpenURL(perform: receive)
         .onChange(of: phase) { _, value in
+            if value != .active { guestStadium = false }
             if value == .background {
                 wasBackgrounded = true; confirmation = nil; clipLaunch = nil; model.background()
             }

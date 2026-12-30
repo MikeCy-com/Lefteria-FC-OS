@@ -6,7 +6,7 @@ import UIKit
 final class MemberSession: ObservableObject {
     enum Screen: Equatable {
         case signIn, register, sms, identities, consent, home, checking, blocked
-        case alerts, finance, report, schoolNotices
+        case alerts, finance, report, schoolNotices, account, classes
         case calendar, announcements, subscription, lesson, classroom, weekly, enrollment, unit, questions, score
         #if PLAYER_X
         case reading(ReadingPage)
@@ -18,6 +18,7 @@ final class MemberSession: ObservableObject {
     let film = ReadingFilm()
     #endif
     private var token: String?
+    private var subscriptionActive = false
     private var handoff: Handoff?
     private var consent: Consent?
     private var queued: URL?
@@ -60,6 +61,8 @@ final class MemberSession: ObservableObject {
     @Published private(set) var childFilter: String?
     @Published private(set) var receiptData: Data?
     @Published private(set) var dailySummary = ""
+    @Published private(set) var homeUnread = 0
+    private var badgeTask: Task<Void,Never>?
     private var summaryTask: Task<Void,Never>?
     private var summarySequence = 0
 
@@ -101,6 +104,8 @@ final class MemberSession: ObservableObject {
     #endif
 
     private func show(_ view: Screen, _ page: Record = Record([:])) {
+        if view == .checking || view == .blocked || view == .signIn { subscriptionActive = false }
+        if view == .subscription { subscriptionActive = external && page["status"] == "active" }
         #if PLAYER_X
         if case .reading(.video) = screen { film.close() }
         #endif
@@ -112,6 +117,9 @@ final class MemberSession: ObservableObject {
         summarySequence += 1
         summaryTask?.cancel()
         summaryTask = nil
+        badgeTask?.cancel()
+        badgeTask = nil
+        homeUnread = 0
         dailySummary = ""
         report = nil
         postgame = nil
@@ -325,10 +333,128 @@ final class MemberSession: ObservableObject {
     }
     func home() {
         consent = nil
-        if external {
-            show(.checking)
-            send(MemberAPI.playerx+"subscription") { [self] r in show(.subscription,r) }
-        } else { show(.home); if !Client.school { glance() } }
+        if external { subscription() }
+        else { show(.home); if !Client.school { glance() } }
+    }
+
+    private func subscription(continuing destination: MemberNavigation.Route? = nil) {
+        guard external, signedIn, !busy, !revisit else { return }
+        let actor = identity
+        show(.checking)
+        send(MemberAPI.playerx+"subscription") { [self] r in
+            guard actor == identity, external, signedIn, !revisit, screen == .checking else { return }
+            show(.subscription,r)
+            if let destination, subscriptionActive || destination == .updates { navigate(destination) }
+        }
+    }
+
+    var navigation: MemberNavigation {
+        MemberNavigation(school:Client.school,role:role,agendaReady:agendaReady,
+                         active:subscriptionActive,hasCode:!schoolCode.isEmpty)
+    }
+    var hasHeader: Bool {
+        guard signedIn, !identity.isEmpty, !revisit, consent == nil else { return false }
+        switch screen {
+        case .signIn,.register,.sms,.identities,.consent,.checking,.blocked: return false
+        default: return true
+        }
+    }
+    /// Detail and confirmation views keep a contextual Back action, without tab shortcuts.
+    var section: MemberNavigation.Route? {
+        guard hasHeader, receiptData == nil, schoolReview == nil, matchTarget == nil,
+              activeReplies == nil, alertDetail == nil, answers.isEmpty else { return nil }
+        switch screen {
+        case .home,.subscription: return .home
+        case .account: return .account
+        case .calendar: return dayOnly ? .today : .calendar
+        case .alerts: return .alerts
+        case .finance: return .finance
+        case .report: return .report
+        case .announcements: return .news
+        case .schoolNotices: return .updates
+        case .enrollment,.unit: return .journey
+        case .classes: return .classes
+        case .lesson:
+            if external { return .lesson }
+            return role == "parent" ? .parents : nil
+        #if PLAYER_X
+        case .reading(.waiting),.reading(.list): return .practice
+        #endif
+        default: return nil
+        }
+    }
+    var canNavigate: Bool { section != nil && !busy && queued == nil }
+    func navigate(_ destination: MemberNavigation.Route) {
+        guard canNavigate, navigation.menu.contains(destination), section != destination else { return }
+        // No client-side subscription cache can authorize a different learning task.
+        if external && screen != .subscription && [.journey,.practice,.lesson,.updates].contains(destination) {
+            subscription(continuing:destination)
+            return
+        }
+        // Home-only API handlers keep their original ownership and screen checks.
+        if !external && screen != .home && [.news,.alerts,.finance,.report,.parents,.practice].contains(destination) {
+            show(.home)
+        }
+        switch destination {
+        case .home: home()
+        case .account: show(.account)
+        case .calendar: calendar()
+        case .today: calendar(today:true)
+        case .finance: finances()
+        case .report: attendanceReport()
+        case .news: announcements()
+        case .alerts: alerts()
+        case .parents,.lesson: article(.academy)
+        case .playerX: launchSchool()
+        case .journey: journey()
+        case .classes: show(.classes)
+        case .practice:
+            #if PLAYER_X
+            readingList()
+            #else
+            return
+            #endif
+        case .updates: schoolUpdates()
+        }
+    }
+
+    enum ClassTask { case classroom, lesson, quiz }
+    func openClass(_ owner: ClassroomOwner, _ task: ClassTask) {
+        guard canNavigate, screen == .classes, owner.allowsClassroom(role) else { return }
+        show(.home)
+        switch task {
+        case .classroom: classroom(owner)
+        case .lesson: article(owner)
+        case .quiz: weekly(owner)
+        }
+    }
+
+    func back(discard: Bool = false) {
+        guard hasHeader, !busy, queued == nil, receiptData == nil, answers.isEmpty || discard else { return }
+        if schoolReview != nil { cancelSchoolReview(); return }
+        if matchReview != nil { cancelReview(); return }
+        if matchTarget != nil { closeMatch(); return }
+        if activeReplies != nil { closeResponses(); return }
+        if alertDetail != nil { closeAlert(); return }
+        if screen == .announcements && fullNotice != nil { closeNotice(); return }
+        if screen == .calendar && postgame != nil { postgame = nil; return }
+        if Client.school && role == "player" && [.classroom,.lesson,.weekly].contains(screen) {
+            show(.classes)
+            return
+        }
+        #if PLAYER_X
+        if case .reading(let page) = screen {
+            switch page {
+            case .track: readingList()
+            case .tutor(let step),.feedback(let step,_,_),.video(let step): readingList(step.position)
+            case .scan(let step,_): readingStep(.tutor(step))
+            case .decide(let step): readingStep(.scan(step,0))
+            default: home()
+            }
+            return
+        }
+        #endif
+        home()
     }
     func selectRole(_ choice: String) {
         guard !Client.school, available.contains(choice) else { return }
@@ -351,7 +477,9 @@ final class MemberSession: ObservableObject {
     func glance() {
         summarySequence += 1
         summaryTask?.cancel()
-        dailySummary = ""
+        badgeTask?.cancel()
+        homeUnread = 0
+        dailySummary = "Έλεγχος προγράμματος…"
         guard screen == .home, agendaReady, !revisit, let token, !identity.isEmpty,
               let path = ClubAgenda.path(role,month:ClubAgenda.current(),child:"",offset:0) else { return }
         let sequence = summarySequence, actor = identity, viewer = role
@@ -361,6 +489,17 @@ final class MemberSession: ObservableObject {
             return self.screen == .home && self.summarySequence == sequence && !self.revisit &&
                 self.identity == actor && self.role == viewer && self.token == token &&
                 self.organization == scope && self.organizationFilter == filter && ClubDay.today() == day
+        }
+        // A filtered workspace cannot use a combined unread total.
+        if filter == nil {
+            badgeTask = Task { [weak self] in
+                guard let self,
+                      let page = try? await transport.send("/api/mobile/app/notifications?offset=0","GET",nil,token),
+                      current(), !Task.isCancelled,
+                      let inbox = ClubDay.Inbox(page,offset:0,role:viewer,scope:scope,filter:nil), inbox.enabled
+                else { return }
+                homeUnread = inbox.unread
+            }
         }
         summaryTask = Task { [weak self] in
             guard let self else { return }
