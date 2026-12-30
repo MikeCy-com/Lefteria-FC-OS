@@ -536,8 +536,30 @@ public final class FootVersActivity extends Activity {
 
     private boolean enabled(String flag) { return settings != null && settings.optBoolean(flag, false); }
 
+    private static void guide(Runnable render, EditText... fields) {
+        android.text.TextWatcher watcher = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            public void onTextChanged(CharSequence value, int start, int before, int count) {}
+            public void afterTextChanged(android.text.Editable value) { render.run(); }
+        };
+        for (EditText field : fields) field.addTextChangedListener(watcher);
+        render.run();
+    }
+
+    private static String birthHint(String date) {
+        try {
+            if (!java.time.LocalDate.parse(date).isAfter(java.time.LocalDate.now())) return "";
+        } catch (java.time.DateTimeException invalid) { /* Partial or impossible date. */ }
+        return "Γράψε την ημερομηνία γέννησης στη μορφή ΕΕΕΕ-ΜΜ-ΗΗ.";
+    }
+
     private EditText registrationField(LinearLayout fields, String hint, int max) {
         EditText field = new EditText(this);
+        TextView caption = new TextView(this);
+        caption.setText(hint);
+        field.setId(View.generateViewId());
+        caption.setLabelFor(field.getId());
+        fields.addView(caption);
         field.setHint(hint);
         field.setSingleLine();
         field.setSaveEnabled(false);
@@ -555,21 +577,32 @@ public final class FootVersActivity extends Activity {
         EditText birthday = registrationField(form, "Γέννηση · ΕΕΕΕ-ΜΜ-ΗΗ", 10);
         birthday.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         form.addView(text("Η ημερομηνία γέννησης καθορίζει την πρόσβαση στις λειτουργίες της κοινότητας.", 14, WHITE, Typeface.NORMAL));
+        TextView guidance = new TextView(this);
+        guidance.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        form.addView(guidance);
         android.widget.ScrollView content = new android.widget.ScrollView(this);
         content.addView(form);
         dialog = new AlertDialog.Builder(this).setTitle("Δημιουργία λογαριασμού")
                 .setView(content).setPositiveButton("Αποστολή SMS", null).setNegativeButton("Ακύρωση", null).show();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        Button submit = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        guide(() -> {
+            String hint = first.getText().toString().trim().isEmpty() ? "Συμπλήρωσε το όνομά σου." :
+                last.getText().toString().trim().isEmpty() ? "Συμπλήρωσε το επώνυμό σου." :
+                phone.getText().toString().trim().isEmpty() ? "Συμπλήρωσε το κινητό σου." :
+                birthHint(birthday.getText().toString().trim());
+            guidance.setText(hint);
+            guidance.setVisibility(hint.isEmpty() ? View.GONE : View.VISIBLE);
+            submit.setEnabled(hint.isEmpty());
+        }, first, last, phone, birthday);
+        submit.setOnClickListener(v -> {
+            if (busy || !v.isAttachedToWindow()) return;
             String name = first.getText().toString().trim(), family = last.getText().toString().trim();
             String number = phone.getText().toString().trim(), date = birthday.getText().toString().trim();
             if (name.isEmpty()) { first.setError("Συμπλήρωσε το όνομα."); return; }
             if (family.isEmpty()) { last.setError("Συμπλήρωσε το επώνυμο."); return; }
             if (number.isEmpty()) { phone.setError("Συμπλήρωσε το κινητό σου."); return; }
-            try {
-                if (java.time.LocalDate.parse(date).isAfter(java.time.LocalDate.now()))
-                    throw new IllegalArgumentException();
-            } catch (RuntimeException invalid) { birthday.setError("Χρησιμοποίησε τη μορφή ΕΕΕΕ-ΜΜ-ΗΗ."); return; }
+            if (!birthHint(date).isEmpty()) { birthday.setError(birthHint(date)); return; }
             dialog.dismiss();
             vault.cancel();
             perform(() -> {
@@ -589,13 +622,32 @@ public final class FootVersActivity extends Activity {
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(initial ? 24 : 6)});
         field.setHint(initial ? "Κινητό τηλέφωνο" : "6 ψηφία");
+        field.setSaveEnabled(false);
+        field.setSingleLine();
+        LinearLayout form = group(LinearLayout.VERTICAL);
+        form.setPadding(dp(20),dp(8),dp(20),0);
+        form.addView(field);
+        TextView guidance = new TextView(this);
+        guidance.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        form.addView(guidance);
         dialog = new AlertDialog.Builder(this).setTitle(initial ? "Σύνδεση φιλάθλου" : "Κωδικός SMS")
-                .setView(field)
+                .setView(form)
                 .setPositiveButton(initial ? "Αποστολή SMS" : "Επιβεβαίωση", null)
                 .setNegativeButton("Ακύρωση", (d, index) -> challengedPhone = null).show();
         dialog.setOnDismissListener(ignored -> updateVisibility());
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        Button submit = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        guide(() -> {
+            String value = field.getText().toString().trim();
+            boolean ready = initial ? !value.isEmpty() : value.matches("[0-9]{6}");
+            submit.setEnabled(ready);
+            guidance.setText(initial ? (ready ? "" : "Συμπλήρωσε το κινητό σου.") :
+                ready ? "Ο κωδικός συμπληρώθηκε. Πάτησε «Επιβεβαίωση»." :
+                "Κωδικός SMS · " + value.length() + " από 6 ψηφία");
+            guidance.setVisibility(initial && ready ? View.GONE : View.VISIBLE);
+        }, field);
+        submit.setOnClickListener(v -> {
+            if (busy || !v.isAttachedToWindow()) return;
             String input = field.getText().toString().trim();
             if (input.isEmpty() || (!initial && !input.matches("[0-9]{6}"))) {
                 field.setError(initial ? "Συμπλήρωσε τον αριθμό σου." : "Χρειάζονται 6 ψηφία.");
@@ -996,7 +1048,10 @@ public final class FootVersActivity extends Activity {
             section(rows, "Λογαριασμός");
             menuRow(rows, "Το προφίλ μου", null, () -> member("profile", null));
             menuRow(rows, "Οι σαρώσεις μου", null, () -> member("scans", null));
-            menuRow(rows, "Ειδοποιήσεις", null, () -> alerts.open(token));
+            menuRow(rows, "Ειδοποιήσεις", null, () -> alerts.open(token, enabled("messages"), destination -> {
+                if ("activity".equals(destination) || ("inbox".equals(destination) && enabled("messages")))
+                    member(destination, null);
+            }));
         } else {
             section(rows, "Κοινότητα");
             menuRow(rows, "Σύνδεση στο FootVers", null, this::chooseLogin);

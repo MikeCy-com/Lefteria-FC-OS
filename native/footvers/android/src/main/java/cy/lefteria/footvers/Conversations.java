@@ -196,6 +196,34 @@ final class Conversations {
         });
     }
 
+    private void guideMessage(EditText field, Button send, boolean optional) {
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        field.setMaxLines(5);
+        // Reject a long paste as a whole instead of silently sending a truncated draft.
+        field.setFilters(new android.text.InputFilter[]{(source,start,end,dest,from,to) -> {
+            if (dest.length() - (to - from) + end - start <= DiscoveryPolicy.MESSAGE_LIMIT) return null;
+            field.setError("Το κείμενο ξεπερνά το όριο. Δοκίμασε μικρότερο κείμενο.");
+            return dest.subSequence(from,to);
+        }});
+        TextView budget = page.label("", 14, CommunityActivity.GOLD);
+        page.fields.addView(budget, page.fields.indexOfChild(field) + 1);
+        Runnable update = () -> {
+            String draft = field.getText().toString();
+            boolean ready = DiscoveryPolicy.messageReady(draft, optional);
+            send.setEnabled(ready);
+            send.setAlpha(ready ? 1f : .55f);
+            String prefix = !ready ? "Γράψε ένα μήνυμα · " : "";
+            budget.setText(prefix + draft.length() + " / " + DiscoveryPolicy.MESSAGE_LIMIT);
+        };
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void afterTextChanged(Editable value) { update.run(); }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
+        });
+        update.run();
+    }
+
     private void share(UUID member, String label) {
         ProfilePages screen = new ProfilePages(page);
         screen.begin("Αποστολή σε φίλο", () -> friends(0), () -> friends(0));
@@ -204,13 +232,15 @@ final class Conversations {
             page.paragraph(label);
             page.paragraph(source.headline);
             page.paragraph(source.body);
-            EditText note = page.input("Σχόλιο (προαιρετικό)", "", 1000);
+            EditText note = page.input("Σχόλιο (προαιρετικό)", "", DiscoveryPolicy.MESSAGE_LIMIT);
             String path = "/posts/" + post + "/messages/" + member;
-            page.button("Αποστολή στον χρήστη " + label, () ->
+            Button send = page.action("Αποστολή στον χρήστη " + label, () ->
                 sendReference(path, path, member, revision, note.getText().toString().trim(), Long.MAX_VALUE, () -> {
                     page.page("Αποστολή σε φίλο", () -> friends(0));
                     page.paragraph("Το μήνυμα στάλθηκε στον χρήστη " + label + ".");
                 }));
+            page.fields.addView(send);
+            guideMessage(note, send, true);
         });
     }
     private static final class Note {
@@ -277,6 +307,12 @@ final class Conversations {
         screen.begin("Συνομιλία", parent, () -> thread(member, label, 0, draft));
         screen.heading(page.fields, label, CommunityActivity.WHITE);
         EditText search = page.input("Αναζήτηση σε αυτή τη σελίδα", "", 80);
+        search.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING |
+                android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        Button clearSearch = page.action("Καθαρισμός αναζήτησης", () -> search.setText(""));
+        clearSearch.setVisibility(View.GONE);
+        page.fields.addView(clearSearch);
         TextView matches = page.label("", 14, CommunityActivity.GOLD);
         matches.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         matches.setVisibility(View.GONE);
@@ -285,7 +321,7 @@ final class Conversations {
         messages.setOrientation(LinearLayout.VERTICAL);
         page.fields.addView(messages, -1, -2);
         if (data.notes.isEmpty()) page.paragraph("Ξεκίνα τη συνομιλία.");
-        EditText composer = page.input("Ιδιωτικό μήνυμα", draft, 1000);
+        EditText composer = page.input("Ιδιωτικό μήνυμα", draft, DiscoveryPolicy.MESSAGE_LIMIT);
         composer.setMaxLines(5);
         composer.setSelection(draft.length());
         composer.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
@@ -299,19 +335,20 @@ final class Conversations {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void afterTextChanged(Editable value) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                String query = DiscoveryPolicy.fold(value.toString().trim());
+                String query = value.toString().trim();
+                clearSearch.setVisibility(value.length() == 0 ? View.GONE : View.VISIBLE);
                 int found = 0;
                 for (int i = 0; i < data.notes.size(); i++) {
-                    boolean show = DiscoveryPolicy.fold(data.notes.get(i).text).contains(query);
+                    boolean show = DiscoveryPolicy.messageMatches(data.notes.get(i).text, query);
                     messages.getChildAt(i).setVisibility(show ? View.VISIBLE : View.GONE);
                     if (show) found++;
                 }
-                matches.setText(found == 0 ? "Κανένα αποτέλεσμα σε αυτή τη σελίδα." : "Αποτελέσματα · " + found);
+                matches.setText(found == 0 ? "Κανένα αποτέλεσμα σε αυτή τη σελίδα." : "Αποτελέσματα · " + found + " από " + data.notes.size());
                 matches.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
             }
         });
         if (before == 0) {
-            screen.primary(page.fields, "Αποστολή", () -> {
+            Button send = screen.primary(page.fields, "Αποστολή", () -> {
                 String text = composer.getText().toString().trim();
                 if (text.isEmpty()) { composer.setError("Γράψε ένα μήνυμα."); return; }
                 pending = DiscoveryPolicy.Attempt.begin(pending, member, text, data.latest);
@@ -329,6 +366,7 @@ final class Conversations {
                     page.message("Το μήνυμα στάλθηκε.");
                 });
             });
+            guideMessage(composer, send, false);
         } else composer.setEnabled(false);
         page.button(before == 0 ? "Ανανέωση" : "Νεότερα μηνύματα", latest);
         if (before == 0) page.scroll.post(() -> {
@@ -425,15 +463,17 @@ final class Conversations {
                 page.paragraph(row.getString("body"));
                 if (page.settings.getBoolean("messages") && source.getBoolean("can_reply") && !row.getBoolean("own")) {
                     UUID member = UUID.fromString(author.getString("member_id"));
-                    EditText answer = page.input("Ιδιωτική απάντηση", "", 1000);
+                    EditText answer = page.input("Ιδιωτική απάντηση", "", DiscoveryPolicy.MESSAGE_LIMIT);
                     String route = "/stories/" + id + "/replies";
-                    page.button("Αποστολή", () -> {
+                    Button send = page.action("Αποστολή", () -> {
                         String body = answer.getText().toString().trim();
                         if (body.isEmpty()) { answer.setError("Γράψε μια απάντηση."); return; }
                         sendReference(route, route, member, version, body, deadline, () -> {
                             answer.setText(""); page.message("Η ιδιωτική απάντηση στάλθηκε.");
                         });
                     });
+                    page.fields.addView(send);
+                    guideMessage(answer, send, false);
                 }
             } else {
                 if (!"public".equals(row.getString("audience")) || !source.isNull("expires_at")

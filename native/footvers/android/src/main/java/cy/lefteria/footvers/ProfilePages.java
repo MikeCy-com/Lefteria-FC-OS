@@ -115,11 +115,12 @@ final class ProfilePages {
         card.addView(view);
     }
 
-    void primary(LinearLayout parent, String label, Runnable action) {
+    Button primary(LinearLayout parent, String label, Runnable action) {
         Button button = page.action(label, action);
         button.setTextColor(INK);
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GOLD));
         parent.addView(button);
+        return button;
     }
 
     private static int option(String[] keys, Object key) throws IOException {

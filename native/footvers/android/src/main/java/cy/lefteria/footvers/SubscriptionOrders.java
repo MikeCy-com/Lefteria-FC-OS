@@ -19,6 +19,7 @@ import static cy.lefteria.footvers.CommunityActivity.INK;
 import static cy.lefteria.footvers.CommunityActivity.WHITE;
 import static cy.lefteria.footvers.SubscriptionOrderPolicy.Change;
 import static cy.lefteria.footvers.SubscriptionOrderPolicy.Order;
+import static cy.lefteria.footvers.SubscriptionOrderPolicy.HistoryFilter;
 import static cy.lefteria.footvers.SubscriptionPlanPolicy.Plan;
 
 /** Authenticated, local to the current fan screen. Never a system or push notification. */
@@ -165,33 +166,45 @@ final class SubscriptionOrders {
         } else {
             page.fields.addView(page.label(history.unread > 0 ? "Αδιάβαστες: " + history.unread
                     : "Δεν έχεις νέες ειδοποιήσεις.", 17, GOLD));
-            int older = 0;
-            for (Order row : history.orders) {
-                if (row.unread || row.current()) entry(page.fields, row);
-                else older++;
+            Order current = history.currentOrder();
+            if (current != null) {
+                screen.heading(page.fields, "Τρέχον αίτημα ή συνδρομή", WHITE);
+                entry(page.fields, current);
             }
+            int older = history.history(HistoryFilter.ALL).size();
             if (older > 0) {
+                screen.heading(page.fields, "Παλαιότερα αιτήματα (" + older + ")", WHITE);
                 LinearLayout archive = page.column();
                 archive.setPadding(0, 0, 0, 0);
-                String olderTitle = "Παλαιότερα αιτήματα (" + older + ")";
-                Button toggle = page.action(olderTitle, () -> {});
-                toggle.setOnClickListener(v -> {
-                    if (!fresh.getAsBoolean()) { refresh.run(); return; }
-                    boolean collapsed = archive.getVisibility() == android.view.View.GONE;
-                    archive.setVisibility(collapsed ? android.view.View.VISIBLE : android.view.View.GONE);
-                    toggle.setText(collapsed ? "Απόκρυψη ιστορικού" : olderTitle);
-                });
-                page.fields.addView(toggle);
                 page.fields.addView(archive);
-                archive.setVisibility(android.view.View.GONE);
-                for (Order row : history.orders) {
-                    if (row.unread || row.current()) continue;
-                    entry(archive, row);
-                }
+                showHistory(archive, HistoryFilter.UNREAD);
+            } else if (current == null) {
+                page.paragraph("Δεν έχεις υποβάλει ακόμη αίτημα.");
             }
             page.fields.addView(page.label("Τα 20 πιο πρόσφατα αιτήματα. Οι ώρες είναι Κύπρου.", 14, WHITE));
         }
         page.button("Ανανέωση ειδοποιήσεων", refresh);
+    }
+
+    private void showHistory(LinearLayout host, HistoryFilter selected) {
+        host.removeAllViews();
+        var rows = history.history(selected);
+        LinearLayout choices = page.column();
+        choices.setPadding(0, 0, 0, 0);
+        choices.setVisibility(android.view.View.GONE);
+        String label = selected.label + " (" + rows.size() + ")";
+        Button filter = guarded(host, label, () -> choices.setVisibility(
+                choices.getVisibility() == android.view.View.VISIBLE ? android.view.View.GONE : android.view.View.VISIBLE));
+        filter.setContentDescription("Φίλτρο ιστορικού · " + label);
+        host.addView(choices);
+        for (HistoryFilter option : HistoryFilter.values()) {
+            if (option == selected) continue;
+            int count = history.history(option).size();
+            if (count > 0 || option == HistoryFilter.UNREAD)
+                guarded(choices, option.label + " (" + count + ")", () -> showHistory(host, option));
+        }
+        if (rows.isEmpty()) host.addView(page.label("Δεν υπάρχουν αδιάβαστες ενημερώσεις στο ιστορικό.", 15, WHITE));
+        for (Order row : rows) entry(host, row);
     }
 
     private void entry(LinearLayout parent, Order row) {

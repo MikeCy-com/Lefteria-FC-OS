@@ -1,9 +1,14 @@
 <script lang="ts">
+  import {orderRecords,type ListOrder} from './records-table.ts';
   import {createApiClient} from '../api/client.ts';
   import {asCatalog,contentKinds,contentStates,countFor,type CatalogPage,type CatalogFilter,type Selection} from './playerx-catalog.ts';
   import type {HubOrganization,HubEditorialItem} from './hub-editorial.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
   import PlayerXProgress from './PlayerXProgress.svelte';
+  import type {PublicIconName} from '../public/icon-types';
+  import AdminDashboardSummary from './AdminDashboardSummary.svelte';
+  import AdminStatTile from './AdminStatTile.svelte';
+  import AdminProgress from './AdminProgress.svelte';
 
   let {organization,overview=false,initial='all',busy,canWrite,selected,onOpen,onFilter,onExpired,onRevoked,onCreate}:{
     organization:HubOrganization;overview?:boolean;initial?:Selection;busy:boolean;canWrite:boolean;
@@ -18,9 +23,20 @@
   const selection=$derived(overview?'review_required':status??initial);
   const count=$derived(page?countFor(page,selection):0);
   const options=Object.keys(contentStates) as (keyof typeof contentStates)[];
+  const stateIcons:Record<keyof typeof contentStates,PublicIconName>={
+    ai_draft:'pencil',review_required:'eye',approved:'shield',published:'academy',rejected:'ban'
+  };
+  const orders:ListOrder<HubEditorialItem>[]=[
+    {label:'Τίτλος Α–Ω',by:item=>item.title},
+    {label:'Τύπος',by:item=>contentKinds[item.kind as keyof typeof contentKinds]},
+    {label:'Ηλικία από',by:item=>item.age_min??Number.MAX_SAFE_INTEGER}
+  ];
+  let order=$state(-1);
+  const items=$derived(overview?page?.items.slice(0,5)??[]:orderRecords(page?.items??[],orders[order]));
+  const pending=$derived(query.trim()!==submitted);
   const filtered=$derived(submitted!==''||kind!=='all'||audience!=='all'||selection!=='all');
   function reset(){
-    query=submitted='';kind=audience='all';status='all';offset=0;
+    order=-1;query=submitted='';kind=audience='all';status='all';offset=0;
   }
   $effect(()=>{
     const filter:CatalogFilter={organization_id:organization,q:submitted,kind,audience,status:selection,offset};
@@ -51,49 +67,67 @@
   <PlayerXProgress {onExpired}/>
 {/if}
 {#if overview&&page}
-  <section class="summary" aria-label="Κατάσταση περιεχομένου">
-    {#each options as key}
-      <button type="button" class:pending={key==='review_required'&&page.review>0} disabled={busy} onclick={()=>onFilter(key)}>
-        <span>{contentStates[key]}</span><strong>{countFor(page,key).toLocaleString('el-CY')}</strong>
-      </button>
+  {@const catalog=page}
+  <AdminDashboardSummary title="Κατάσταση περιεχομένου">
+    {#snippet progress()}
+      <AdminProgress label="Δημοσιευμένο υλικό" value={catalog.published} total={catalog.total}/>
+    {/snippet}
+    <AdminStatTile icon="file" label="Όλο το υλικό" value={catalog.total.toLocaleString('el-CY')}
+      disabled={busy} onclick={()=>onFilter('all')}/>
+    {#each options as key (key)}
+      <AdminStatTile icon={stateIcons[key]} label={contentStates[key]} value={countFor(catalog,key).toLocaleString('el-CY')}
+        highlight={key==='review_required'&&catalog.review>0} disabled={busy} onclick={()=>onFilter(key)}/>
     {/each}
-  </section>
+  </AdminDashboardSummary>
 {/if}
 <section class="catalog" aria-busy={loading} aria-label={overview?'Πρόσφατο υλικό για έλεγχο':'Βιβλιοθήκη σχολής'}>
   <header>
     <h2>{overview?'Περιμένουν έλεγχο':'Βιβλιοθήκη'}</h2>
     <div class="commands">
-      {#if overview}<button type="button" onclick={()=>onFilter('all')} disabled={busy}>Όλο το υλικό <PublicIcon name="arrow" size={16}/></button>{/if}
+      {#if overview&&!page}<button type="button" onclick={()=>onFilter('all')} disabled={busy}>Όλο το υλικό <PublicIcon name="arrow" size={16}/></button>{/if}
       <button type="button" onclick={()=>revision++} disabled={busy||loading}>Ανανέωση</button>
     </div>
   </header>
   {#if !overview}
-    <form onsubmit={event=>{event.preventDefault();submitted=query.trim();offset=0;revision++;}}>
-      <label>Τίτλος<input type="search" maxlength="100" placeholder="Αναζήτηση υλικού" bind:value={query}/></label>
-      <label>Τύπος<select bind:value={kind} onchange={()=>offset=0}>
-        <option value="all">Όλοι οι τύποι</option>
+    <form onsubmit={event=>{event.preventDefault();if(busy)return;submitted=query.trim();offset=0;revision++;}}>
+      <label>Τίτλος<input type="search" maxlength="100" placeholder="Αναζήτηση υλικού" bind:value={query} disabled={busy}/></label>
+      <label>Τύπος<select bind:value={kind} disabled={busy} onchange={()=>offset=0}>
+        <option value="all">Όλοι</option>
         {#each Object.entries(contentKinds) as [key,title]}<option value={key}>{title}</option>{/each}
       </select></label>
-      <label>Κοινό<select bind:value={audience} onchange={()=>offset=0}>
+      <label>Κοινό<select bind:value={audience} disabled={busy} onchange={()=>offset=0}>
         <option value="all">Όλοι</option><option value="player">Αθλητές</option><option value="parent">Γονείς</option>
       </select></label>
-      <label>Κατάσταση<select value={selection} onchange={event=>{status=event.currentTarget.value as Selection;offset=0;}}>
+      <label>Κατάσταση<select value={selection} disabled={busy} onchange={event=>{status=event.currentTarget.value as Selection;offset=0;}}>
         <option value="all">Όλες</option>
         {#each options as key}<option value={key}>{contentStates[key]}</option>{/each}
       </select></label>
+      <label>Σειρά στη σελίδα<select bind:value={order} disabled={busy}>
+        <option value={-1}>Αρχική σειρά</option>
+        {#each orders as item,index}<option value={index}>{item.label}</option>{/each}
+      </select></label>
       <button type="submit" class="find" disabled={busy}>Αναζήτηση</button>
-      {#if filtered||query}<button type="button" onclick={reset}>Καθαρισμός</button>{/if}
+      {#if filtered||query||order!==-1}<button type="button" disabled={busy} onclick={reset}>Καθαρισμός</button>{/if}
     </form>
+    {#if pending}
+      <div class="pending">
+        <span role="status">Η νέα αναζήτηση δεν έχει εφαρμοστεί. {submitted?'Ενεργή αναζήτηση «'+submitted+'».':'Χωρίς φίλτρο τίτλου.'}</span>
+        <button type="button" disabled={busy} onclick={()=>query=submitted}>Αναίρεση αλλαγής</button>
+      </div>
+    {/if}
   {/if}
   {#if loading}<p role="status">Φόρτωση υλικού…</p>
   {:else if issue}<p role="alert">{issue}</p>
   {:else if page}
+    {#if overview&&count>5}
+      <p class="limit">5 πιο πρόσφατες καταχωρίσεις από {count.toLocaleString('el-CY')}</p>
+    {/if}
     {#if !page.items.length}
       <p role="status">{overview?'Δεν εκκρεμεί έλεγχος.':filtered?'Δεν βρέθηκε υλικό με αυτά τα φίλτρα.':'Δεν υπάρχει ακόμη υλικό.'}</p>
       {#if canWrite&&!filtered}<button type="button" onclick={onCreate}>Δημιουργία μαθήματος</button>{/if}
     {:else}
       <ul>
-        {#each page.items.slice(0,overview?5:20) as item (item.id)}
+        {#each items as item (item.id)}
           <li><button type="button" class="row" aria-current={selected===item.id?'true':undefined}
             disabled={busy} onclick={event=>onOpen(item,event.currentTarget)}>
             <span class="icon"><PublicIcon name={item.kind==='video'?'play':item.kind==='course'?'academy':'file'} size={21}/></span>
@@ -107,7 +141,7 @@
       </ul>
     {/if}
     {#if overview&&count>5}
-      <button type="button" onclick={()=>onFilter('review_required')}>Όλα για έλεγχο ({count})</button>
+      <button type="button" disabled={busy} onclick={()=>onFilter('review_required')}>Όλα για έλεγχο ({count})</button>
     {:else if !overview&&count+offset>0}
       <footer>
         <span role="status">{page.items.length?offset+1+'–'+(offset+page.items.length)+' από '+count:'Τέλος λίστας'}</span>
@@ -118,23 +152,23 @@
   {/if}
 </section>
 <style>
-  .summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:24px}
   button,input,select{min-height:44px;color:var(--admin-text);background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:var(--admin-radius);font:inherit;padding:8px 12px;max-width:100%;min-width:0}
   button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;cursor:pointer}
   button:enabled:hover,button[aria-current]{border-color:var(--playerx-green);color:var(--playerx-green)}
   button:disabled{opacity:.55;cursor:default}
-  .summary button{display:grid;align-content:space-between;justify-content:stretch;justify-items:start;text-align:start;padding:16px;background:var(--admin-surface);overflow-wrap:anywhere;font-weight:500;color:var(--admin-muted)}
-  .summary strong{font:800 1.65rem/1 var(--admin-display);color:var(--admin-text)}
-  button.pending{background:var(--admin-tint);border-color:var(--playerx-edge)}
-  .pending strong,.live,.icon{color:var(--playerx-green)}
+  .icon{color:var(--playerx-green)}
+  .pending{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px;color:var(--playerx-green);font-size:.875rem;overflow-wrap:anywhere}
+  .limit{color:var(--admin-muted);font-size:.875rem}
   .catalog{padding:clamp(14px,2vw,24px);background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:var(--admin-radius);min-width:0}
   header,.commands,footer,form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   header{justify-content:space-between}
   h2{margin:0;font:750 1.35rem/1.2 var(--admin-display)}
   form{align-items:flex-end;margin-top:18px}
   label{display:grid;gap:5px;color:var(--admin-muted);font-size:.875rem;flex:1 1 124px;min-width:0}
-  label:first-child{flex-basis:190px}
-  input,select{width:100%;border-color:var(--admin-border);font-size:1rem}
+  label:first-child{flex-basis:180px}
+  label:nth-of-type(4){flex-basis:154px}
+  label:last-of-type{flex-basis:142px}
+  input,select{min-width:0;width:100%;border-color:var(--admin-border);font-size:1rem}
   .find{background:var(--admin-accent);color:var(--admin-ink)}
   button.find:enabled:hover{background:var(--admin-tint)}
   ul{padding:0;margin:16px 0 0;list-style:none}
@@ -144,11 +178,7 @@
   small,.state,footer{font-weight:400;font-size:.875rem;color:var(--admin-muted)}
   .live{color:var(--playerx-green)}
   footer{margin-top:16px}footer span{margin-right:auto}
-  @media(max-width:980px){.summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
   @media(max-width:600px){
-    .summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:16px}
-    .summary button{padding:12px;display:flex;justify-content:space-between;font-size:.875rem}
-    .summary button:last-child{grid-column:span 2}
     .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding-block:12px}
     .state{grid-area:2/1}.icon{display:none}label:first-child{flex-basis:100%}
     header{gap:12px}.commands{gap:6px}button{padding-inline:10px}

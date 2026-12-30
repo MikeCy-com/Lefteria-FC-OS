@@ -196,6 +196,22 @@ struct MessageReceipt: Decodable {
     }
 }
 
+enum MessageForm {
+    static let limit = 1000
+    static func ready(_ draft: String, optional: Bool = false) -> Bool {
+        draft.utf16.count <= limit && (optional || !draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+    }
+
+    static func matches(_ text: String, query: String) -> Bool {
+        let locale = Locale(identifier:"el_CY")
+        func fold(_ value: String) -> String {
+            value.folding(options:[.diacriticInsensitive],locale:locale).uppercased(with:locale)
+        }
+        let body = fold(text)
+        return fold(query).split(whereSeparator:\.isWhitespace).allSatisfy { body.contains(String($0)) }
+    }
+}
+
 struct MessageAttempt {
     let id = UUID()
     let text: String

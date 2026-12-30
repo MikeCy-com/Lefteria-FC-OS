@@ -5,6 +5,8 @@
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../lib/admin/controller.ts';
   import {hasAdminPermission} from '../../../lib/admin/permissions.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
+  import AdminProgress from '../../../lib/admin/AdminProgress.svelte';
+  import AdminFilterBar from '../../../lib/admin/AdminFilterBar.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminScopedTrainingProgress from '../../../lib/admin/AdminScopedTrainingProgress.svelte';
   import {isAcademyScheduleGroupList as validGroups,isAcademyTrainingList as validSessions,
@@ -45,7 +47,7 @@
   let progressPlayer=$state<string|null>(null);
   const summary=$derived(register?summarizeAcademyAttendance(register.players):null);
   let athlete=$state('');
-  let actual=$state('all');
+  let actual=$state<'all'|'pending'|'present'|'absent'>('all');
   let responseFilter=$state('all');
   let athleteInput=$state<HTMLInputElement>();
   const normalize=(text:string)=>text.normalize('NFD').replace(/\p{M}/gu,'').toLocaleUpperCase('el').trim();
@@ -372,16 +374,19 @@
             </div>
             {#if summary}
               <section class="attendance-summary" aria-label="Σύνοψη συμμετοχής και πραγματικής παρουσίας" data-testid="attendance-rsvp-summary">
-                <div><h3>Απαντήσεις συμμετοχής (RSVP)</h3>
-                  <p>Θα έρθει: <strong>{summary.responses.going}</strong></p>
-                  <p>Δεν θα έρθει: <strong>{summary.responses.not_going}</strong></p>
-                  <p>Ίσως: <strong>{summary.responses.maybe}</strong></p>
-                  <p>Χωρίς απάντηση: <strong>{summary.responses.no_response}</strong></p>
-                </div>
-                <div><h3>Πραγματική παρουσία</h3>
-                  <p>Παρόντες: <strong>{summary.actual.present}</strong></p>
-                  <p>Απόντες: <strong>{summary.actual.absent}</strong></p>
-                  <p>Χωρίς καταχώριση: <strong>{summary.actual.not_recorded}</strong></p>
+                <AdminProgress label="Καταχωρίσεις παρουσίας" value={summary.actual.present+summary.actual.absent} total={summary.total}/>
+                <AdminFilterBar label="Πραγματική παρουσία" selected={actual} disabled={!summary.total||!!saving}
+                  items={[{id:'all',label:'Όλοι',count:summary.total},
+                    {id:'pending',label:'Εκκρεμούν',count:summary.actual.not_recorded},
+                    {id:'present',label:'Παρόντες',count:summary.actual.present},
+                    {id:'absent',label:'Απόντες',count:summary.actual.absent}] as const}
+                  onSelect={id=>actual=id}/>
+                <div class="answers">
+                  <strong>Δηλώσεις συμμετοχής</strong>
+                  <span>Θα έρθει · {summary.responses.going}</span>
+                  <span>Δεν θα έρθει · {summary.responses.not_going}</span>
+                  <span>Ίσως · {summary.responses.maybe}</span>
+                  <span>Χωρίς απάντηση · {summary.responses.no_response}</span>
                 </div>
               </section>
               <p class="attendance-summary-note">Η δήλωση συμμετοχής δεν υποκαθιστά την επιβεβαιωμένη φυσική παρουσία.</p>
@@ -404,20 +409,16 @@
                     {/each}
                   </select>
                 </label>
-                <label>Πραγματική παρουσία
-                  <select bind:value={actual}>
-                    <option value="all">Όλοι οι αθλητές</option>
-                    <option value="pending">Χωρίς καταχώριση</option>
-                    <option value="present">Παρόντες</option>
-                    <option value="absent">Απόντες</option>
-                  </select>
-                </label>
                 {#if athlete||actual!=='all'||responseFilter!=='all'}
                   <button type="button" class="admin-secondary"
                     onclick={()=>{athlete='';actual='all';responseFilter='all';athleteInput?.focus();}}>Καθαρισμός</button>
                 {/if}
               </div>
-              <p role="status" class="attendance-count">{visiblePlayers.length?visiblePlayers.length+' από '+register.players.length+' στη λίστα':'Δεν βρέθηκαν αθλητές με αυτά τα φίλτρα.'}</p>
+              <p role="status" class="attendance-count">
+                {visiblePlayers.length?visiblePlayers.length+' από '+register.players.length+' στη λίστα':
+                  actual==='pending'&&summary?.actual.not_recorded===0?'Η καταχώριση ολοκληρώθηκε για όλους.':
+                  'Δεν βρέθηκαν αθλητές με αυτά τα φίλτρα.'}
+              </p>
             {:else}
               <p role="status">Δεν υπάρχουν διαθέσιμοι αθλητές στο παρουσιολόγιο.</p>
             {/if}
@@ -496,13 +497,10 @@
   .attendance-register-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
   .attendance-register-head h2{margin:0}.attendance-register-head p{font-size:13px;color:var(--admin-muted)}
   .attendance-warning{color:var(--admin-warning-ink)}
-  .attendance-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
-  .attendance-summary>div{padding:15px;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:3px}
-  .attendance-summary h3{margin:0 0 12px;color:var(--admin-accent);font-size:15px}
-  .attendance-summary p{font-size:12px;color:var(--admin-muted);margin:7px 0;display:flex;justify-content:space-between;gap:10px}
-  .attendance-summary strong{color:var(--admin-text)}
-  .attendance-summary-note{font-size:12px;color:var(--admin-muted)}
-  @media(max-width:580px){.attendance-summary{grid-template-columns:1fr}}
+  .attendance-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:14px 0 6px}
+  .answers{display:flex;gap:4px 16px;flex-wrap:wrap;font-size:.875rem;font-variant-numeric:tabular-nums}
+  .answers strong{color:var(--admin-accent)}
+  .attendance-summary-note{font-size:.8125rem;color:var(--admin-muted);margin:0}
   .attendance-players{list-style:none;margin:0;padding:0}
   .attendance-players li{display:flex;justify-content:space-between;flex-wrap:wrap;
     gap:12px;align-items:center;border-top:1px solid var(--admin-line);padding:16px 0}
@@ -514,11 +512,21 @@
   .attendance-actions button.chosen{background:var(--admin-tint);border-color:var(--admin-accent-border);color:var(--admin-accent)}
   .attendance-actions button:disabled{opacity:.55;cursor:not-allowed}
   @media(max-width:620px){
+    .answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+    .answers strong,.attendance-player{grid-column:1/-1}
+    .attendance-players li{display:grid;grid-template-columns:auto 1fr;gap:8px}
+    .attendance-actions{justify-self:end;flex-wrap:nowrap}
+    .attendance-actions button{padding-inline:10px}
+    .attendance-players li>button{padding-inline:6px;max-width:100%;overflow-wrap:anywhere}
     .attendance-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .attendance-filters label:first-child{grid-column:1/-1}
     .attendance-filters button{min-width:0;min-height:44px;padding-inline:6px;overflow-wrap:anywhere}
     .attendance-filters input{padding-inline:6px}
     .athlete-filter button{flex-grow:1}
   }
-  @media(max-width:374px){.attendance-filters{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:374px){
+    .attendance-filters{grid-template-columns:minmax(0,1fr)}
+    .attendance-actions{grid-column:1/-1;justify-self:stretch}
+    .attendance-actions button{flex:1}
+  }
 </style>

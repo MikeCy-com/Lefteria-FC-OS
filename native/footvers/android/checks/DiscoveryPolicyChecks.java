@@ -119,6 +119,12 @@ public final class DiscoveryPolicyChecks {
         rejects(() -> sequence(1.0, 0, 0));
         rejects(() -> sequence("4", 0, 0));
         expect(fold("Κόσμος").equals(fold("ΚΌΣΜΟΣ")));
+        String full = "😀".repeat(500);
+        expect(messageReady(full, false) && !messageReady(full + "α", false));
+        expect(!messageReady("  \n\u00a0", false) && messageReady("", true));
+        expect(!messageReady(full + "x", true));
+        expect(messageMatches("Αγώνας στην Πάφο", "παφο αγωνας"));
+        expect(!messageMatches("Αγώνας στην Πάφο", "παφο Λευκωσία"));
         Attempt first = Attempt.begin(null, MEMBER, "Γεια", 33);
         Attempt retry = Attempt.begin(first, MEMBER, first.body, 45);
         expect(first == retry && first.id.equals(retry.id) && retry.watermark == 33);

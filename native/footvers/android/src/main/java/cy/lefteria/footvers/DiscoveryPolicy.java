@@ -127,6 +127,25 @@ final class DiscoveryPolicy {
     }
 
     /** Reuse one client id and original watermark after timeouts, including across an explicit refresh. */
+    // Java String.length and Swift utf16.count measure the same message budget.
+    static final int MESSAGE_LIMIT = 1000;
+
+    static boolean messageReady(String draft, boolean optional) {
+        return draft.length() <= MESSAGE_LIMIT && (optional || draft.codePoints().anyMatch(c ->
+                !Character.isWhitespace(c) && !Character.isSpaceChar(c)));
+    }
+
+    private static String messageFold(String text) {
+        return Normalizer.normalize(fold(text), Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+    }
+
+    static boolean messageMatches(String text, String query) {
+        String body = messageFold(text);
+        for (String word : messageFold(query).trim().split("\\s+"))
+            if (!body.contains(word)) return false;
+        return true;
+    }
+
     static final class Attempt {
         final UUID member, id;
         final String body;

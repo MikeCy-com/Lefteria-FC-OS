@@ -54,6 +54,10 @@ struct ClubDayChecks {
         for group in ClubFinance.Bucket.allCases { precondition(wallet.items(nil,group,day).count == 1) }
         precondition(wallet.items("b",.due,day).isEmpty)
         precondition(ClubFinance.money(wallet.items("a",.due,day)[0].cents) == "60,25 €")
+        precondition(wallet.count(nil,.all,day) == 5 && wallet.count("a",.due,day) == 1)
+        precondition(wallet.count("a",.upcoming,day) == 1 && wallet.count(nil,.processing,day) == 2)
+        precondition(wallet.count("a",.receipts,day) == 0 && wallet.count("b",.receipts,day) == 1)
+        precondition(wallet.items(nil,.due,day).count == 1)
         let paid = wallet.fees[4]
         precondition(wallet.allows(paid,"b") && !wallet.allows(paid,"a") && !wallet.allows(wallet.fees[0],"a"))
         precondition(paid.receipt == "/api/mobile/finance/invoices/"+paid.id+".pdf" && read("coach") == nil)

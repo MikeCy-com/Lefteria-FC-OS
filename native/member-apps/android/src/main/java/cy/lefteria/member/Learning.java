@@ -1,5 +1,8 @@
 package cy.lefteria.member;
 
+import android.view.View;
+import android.widget.Button;
+import android.widget.TextView;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -35,6 +38,7 @@ final class Learning {
                 ui.text(String.format(Locale.forLanguageTag("el-CY"),"%.2f € / μήνα",r.optInt("monthly_price_cents")/100.0));
             if ("active".equals(state)) menu(true);
             else ui.text("Για ενεργοποίηση ή ανανέωση επικοινώνησε με τη σχολή.");
+            ui.schoolNoticesEntry();
             ui.button("Ανανέωση κατάστασης",this::subscription);
             ui.button("Αποσύνδεση",ui::logout);
         });
@@ -134,22 +138,49 @@ final class Learning {
         JSONArray questions = array(quiz,"questions");
         if (questions.length()==0 || questions.length()>50) throw new SecurityException();
         Map<String,Integer> choices = new LinkedHashMap<>();
+        List<String> keys=new ArrayList<>();
+        List<TextView> headings=new ArrayList<>();
         ui.markQuiz();
-        for (int i=0;i<questions.length();i++) {
-            JSONObject q = questions.optJSONObject(i);
-            String key = require(q,"id");
-            ui.title(require(q,"prompt"));
-            ui.choices(array(q,"choices"),index -> choices.put(key,index));
-        }
-        ui.primary("Υποβολή απαντήσεων",() -> {
-            if (questions.length()!=choices.size()) { ui.hint("Απάντησε σε όλες τις ερωτήσεις."); return; }
-            JSONArray answers = new JSONArray();
-            for (int i=0;i<questions.length();i++) {
-                String id = require(questions.optJSONObject(i),"id");
-                answers.put(object("question_id",id,"selected_index",choices.get(id)));
+        TextView progress=ui.title("");
+        progress.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        class Progress {
+            Button next,send;
+            void update() {
+                List<Integer> missing=MemberForm.unanswered(keys,choices);
+                progress.setText("Απαντήσεις · "+(keys.size()-missing.size())+" / "+keys.size());
+                next.setVisibility(missing.isEmpty() ? View.GONE : View.VISIBLE);
+                if (!missing.isEmpty()) next.setText("Πρώτη αναπάντητη ερώτηση · "+missing.get(0));
+                send.setEnabled(missing.isEmpty());
+                send.setAlpha(missing.isEmpty() ? 1f : .55f);
             }
+        }
+        Progress state=new Progress();
+        for (int i=0;i<questions.length();i++) {
+            JSONObject q=questions.optJSONObject(i);
+            String key=require(q,"id");
+            JSONArray options=array(q,"choices");
+            if (options.length()==0) throw new SecurityException();
+            keys.add(key);
+            TextView heading=ui.title((i+1)+". "+require(q,"prompt"));
+            heading.setFocusableInTouchMode(true);
+            headings.add(heading);
+            ui.choices(options,index -> {
+                choices.put(key,index);
+                state.update();
+            });
+        }
+        state.next=ui.button("Πρώτη αναπάντητη ερώτηση",() -> {
+            List<Integer> missing=MemberForm.unanswered(keys,choices);
+            if (!missing.isEmpty()) ui.revealQuestion(headings.get(missing.get(0)-1));
+        });
+        state.send=ui.primary("Υποβολή απαντήσεων",() -> {
+            if (keys.size()!=choices.size() || !MemberForm.unanswered(keys,choices).isEmpty()) return;
+            JSONArray answers=new JSONArray();
+            for (String id:keys)
+                answers.put(object("question_id",id,"selected_index",choices.get(id)));
             submit.accept(answers);
         });
+        state.update();
     }
     private void score(JSONObject result, String classroom) {
         ui.page("Αποτέλεσμα");

@@ -33,6 +33,20 @@ struct ClubMatchChecks {
         }
         var current = page(11)
         let m = sheet(current)!
+        var marks: Set<String> = ["p1","p6"]
+        let review = m.review(marks,actor:"coach-1",request:8,now:today)!
+        precondition(m.squad[5].matches("αλεξης 6") && !m.squad[0].matches("6"))
+        precondition(review.here.map(\.label) == ["1 · Αλέξης","6 · Αλέξης"])
+        precondition(review.away.map(\.id) == ["p2","p3","p4","p5"])
+        precondition(m.current(review,checked:marks,actor:"coach-1",request:8,now:today))
+        precondition(!m.current(review,checked:marks,actor:"other",request:8,now:today))
+        precondition(!m.current(review,checked:marks,actor:"coach-1",request:9,now:today))
+        precondition(!sheet(current)!.current(review,checked:marks,actor:"coach-1",request:8,now:today))
+        precondition(!m.current(review,checked:marks,actor:"coach-1",request:8,now:today.addingTimeInterval(-1)))
+        marks.remove("p6")
+        precondition(!m.current(review,checked:marks,actor:"coach-1",request:8,now:today) && review.ids.contains("p6"))
+        precondition(m.review([],actor:"coach-1",request:8,now:today) == nil)
+        precondition(m.review(["p7"],actor:"coach-1",request:8,now:today) == nil)
         precondition(m.canEdit(today) && !m.canEdit(today.addingTimeInterval(-1)))
         precondition(!m.confirmed && m.present.isEmpty && m.squad.count == 6 && !m.squad[5].starter)
         precondition(sheet(current,"management")?.canEdit(today) == false && sheet(current,"player") == nil)

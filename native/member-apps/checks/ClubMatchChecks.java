@@ -45,6 +45,18 @@ final class ClubMatchChecks {
         expect(ClubMatch.path(source.replace("/match/","/training/"))==null);
         Map<String,Object> current=page(11,null);
         ClubMatch m=sheet(current);
+        Set<String> marks=new java.util.HashSet<>(Set.of("p1","p6"));
+        ClubMatch.Review review=m.review(marks,"coach-1",8,TODAY);
+        expect(m.squad.get(5).matches("αλεξης 6") && !m.squad.get(0).matches("6"));
+        expect(review.summary.equals("Παρόντες · 2\n1 · Αλέξης\n6 · Αλέξης\n\nΑπόντες · 4"+
+                "\n2 · Αλέξης\n3 · Αλέξης\n4 · Αλέξης\n5 · Αλέξης"));
+        expect(review.current(m,marks,"coach-1",8,TODAY));
+        expect(!review.current(m,marks,"other",8,TODAY) && !review.current(m,marks,"coach-1",9,TODAY));
+        expect(!review.current(sheet(current),marks,"coach-1",8,TODAY));
+        expect(!review.current(m,marks,"coach-1",8,Clock.offset(TODAY,java.time.Duration.ofDays(1))));
+        marks.remove("p6");
+        expect(!review.current(m,marks,"coach-1",8,TODAY) && review.ids.contains("p6"));
+        expect(m.review(Set.of(),"coach-1",8,TODAY)==null && m.review(Set.of("p7"),"coach-1",8,TODAY)==null);
         expect(m.canEdit(TODAY) && !m.canEdit(Clock.offset(TODAY,java.time.Duration.ofSeconds(-1))));
         expect(!m.confirmed && m.present.isEmpty() && m.squad.size()==6 && !m.squad.get(5).starter);
         expect(!new ClubMatch(current,"fixture",OWNER,DATE,"management").canEdit(TODAY));

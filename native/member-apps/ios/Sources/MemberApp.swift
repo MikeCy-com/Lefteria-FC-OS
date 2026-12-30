@@ -50,7 +50,7 @@ private struct MemberView: View {
     #endif
     @Environment(\.scenePhase) private var lifecycle
     @State private var leave = false
-    @State private var confirmAttendance = false
+    @State private var jumpToQuestion: Int?
     @FocusState private var typing: Bool
     #if PLAYER_X
     @StateObject private var intro = PlayerXIntro()
@@ -110,6 +110,12 @@ private struct MemberView: View {
                          .disabled(model.busy)
                     }.scrollDismissesKeyboard(.interactively)
                      .onChange(of:model.screen) { _,_ in reader.scrollTo("header",anchor:.top) }
+                     .onChange(of:jumpToQuestion) { _,number in
+                         guard let number else { return }
+                         reader.scrollTo("question-\(number)",anchor:.top)
+                         jumpToQuestion = nil
+                     }
+                     .onChange(of:model.matchReview?.id) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.agendaRevision) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.warning) { _,message in
                          if !message.isEmpty { reader.scrollTo("header",anchor:.top) }
@@ -186,6 +192,7 @@ private struct MemberView: View {
         case .finance: finance
         case .announcements: announcements
         case .subscription: subscription
+        case .schoolNotices: schoolNotices
         #if PLAYER_X
         case .reading(let step): ReadingView(model:model,step:step)
         #endif
@@ -209,7 +216,9 @@ private struct MemberView: View {
                 field("Επώνυμο",$model.last)
                 field("Ημερομηνία γέννησης (ΕΕΕΕ-ΜΜ-ΗΗ)",$model.birthday,.numbersAndPunctuation)
             }
+            if let hint = model.signInHint { note(hint) }
             action("Αποστολή κωδικού SMS",true) { model.sms() }
+                .disabled(model.signInHint != nil)
             #if !PLAYER_X
             if model.clubAppActions { FootVersLauncher(model: model, visit: $visit) }
             #endif
@@ -229,7 +238,9 @@ private struct MemberView: View {
             SecureField("Εξαψήφιος κωδικός SMS",text:$model.code)
                 .textContentType(.oneTimeCode).keyboardType(.numberPad).focused($typing)
                 .padding(12).frame(minHeight:52).background(raised)
+            note(MemberForm.codeHint(model.code))
             action("Σύνδεση",true) { model.verify() }
+                .disabled(!MemberForm.codeReady(model.code))
             action("Άλλος αριθμός ή νέος κωδικός") { model.form() }
         case .identities:
             heading("Επίλεξε ρόλο")
@@ -353,6 +364,15 @@ private struct MemberView: View {
             }
         }
     }
+    @ViewBuilder private func inboxSearch(_ label: String, _ count: Int) -> some View {
+        TextField(label,text:Binding(get:{model.inboxQuery}, set:{model.inboxQuery = String($0.prefix(120))}))
+            .focused($typing).autocorrectionDisabled().textInputAutocapitalization(.never)
+            .padding(12).frame(minHeight:52).background(raised)
+        if !model.inboxQuery.isEmpty {
+            note("Αποτελέσματα · \(count)")
+            action("Καθαρισμός αναζήτησης") { model.inboxQuery = "" }
+        }
+    }
     @ViewBuilder private var alerts: some View {
         heading("Ειδοποιήσεις")
         filterLabel
@@ -363,6 +383,7 @@ private struct MemberView: View {
                 Text(item.title).font(.title3.bold())
                 note((ClubAgenda.owners[item.owner] ?? "")+" · "+item.name)
                 note(item.dateLabel)
+                note(page.unseen.contains(item.id) ? "Αδιάβαστη · Η κατάσταση αλλάζει μόνο με σήμανση." : "Αναγνωσμένη")
                 Text(detail.text).lineSpacing(4)
                 if page.unseen.contains(item.id) {
                     action("Σήμανση ως αναγνωσμένη",true) { model.markSeen() }
@@ -375,8 +396,18 @@ private struct MemberView: View {
                     Text("Αδιάβαστες · \(page.unread)"+(model.organizationFilter == nil ? "" : " σε αυτή τη σελίδα"))
                         .font(.headline).foregroundStyle(accent)
                     note("Σελίδα \(page.offset/30+1) · Ώρα Κύπρου")
-                    if page.visible.isEmpty { note("Δεν υπάρχουν ειδοποιήσεις σε αυτή τη σελίδα.") }
-                    ForEach(page.visible) { item in
+                    note("Αναγνωσμένες σε αυτή τη σελίδα · \(page.visible.count-page.unseen.count) από \(page.visible.count)")
+                    Toggle("Μόνο αδιάβαστες · \(page.unseen.count) σε αυτή τη σελίδα", isOn: $model.unreadOnly)
+                    let rows = page.visible.filter {
+                        (!model.unreadOnly || page.unseen.contains($0.id)) && $0.matches(model.inboxQuery)
+                    }
+                    inboxSearch("Αναζήτηση σε αυτή τη σελίδα",rows.count)
+                    if rows.isEmpty {
+                        note(!model.inboxQuery.isEmpty ? "Δεν βρέθηκε ειδοποίηση σε αυτή τη σελίδα." :
+                             model.unreadOnly ? "Δεν υπάρχουν αδιάβαστες ειδοποιήσεις σε αυτή τη σελίδα." :
+                             "Δεν υπάρχουν ειδοποιήσεις σε αυτή τη σελίδα.")
+                    }
+                    ForEach(rows) { item in
                         note((ClubAgenda.owners[item.owner] ?? "")+" · "+item.name+" · "+item.dateLabel)
                         action((page.unseen.contains(item.id) ? "Νέα · " : "")+item.title) { model.openAlert(item) }
                     }
@@ -418,36 +449,59 @@ private struct MemberView: View {
         if let sheet = model.match {
             if sheet.stale { note("Η σύνθεση άλλαξε. Έλεγξε ξανά την αποστολή.") }
             else if sheet.squad.isEmpty { note("Δεν έχει οριστεί αποστολή.") }
-            else {
-                let editable = sheet.canEdit()
+            else if let review = model.matchReview {
+                heading("Έλεγχος παρουσιών")
+                Text("Παρόντες · \(review.here.count)").font(.headline).foregroundStyle(accent)
+                ForEach(review.here) { Text($0.label) }
+                Text("Απόντες · \(review.away.count)").font(.headline)
+                ForEach(review.away) { Text($0.label) }
+                action("Οριστική καταχώριση",true) { model.confirmPlayers(review) }
+                action("Ακύρωση") { model.cancelReview() }
+            } else if sheet.canEdit() {
+                squadEditor(sheet)
+            } else {
                 if model.matchSaved { Text("Οι παρουσίες καταχωρίστηκαν.").foregroundStyle(accent) }
-                if sheet.confirmed || editable {
-                    Text("Παρόντες · \(model.checked.count) / \(sheet.squad.count)").font(.headline)
-                    if editable { note("Επίλεξε μόνο όσους βρίσκονται στο γήπεδο. Έλεγξε την επιλογή πριν την οριστική καταχώριση.") }
-                } else { note("Προβολή αποστολής · \(sheet.squad.count) παίκτες") }
+                if sheet.confirmed { Text("Παρόντες · \(sheet.present.count) / \(sheet.squad.count)").font(.headline) }
+                else { note("Προβολή αποστολής · \(sheet.squad.count) παίκτες") }
                 ForEach(sheet.squad) { player in
-                    let label = (player.number > 0 ? "\(player.number) · " : "")+player.name
-                    let present = model.checked.contains(player.id)
-                    if editable {
-                        Button { model.togglePlayer(player.id) } label: {
-                            Label(label,systemImage:present ? "checkmark.square.fill" : "square")
-                                .frame(maxWidth:.infinity,minHeight:48,alignment:.leading)
-                        }.accessibilityValue(present ? "Παρών" : "Χωρίς επιλογή")
-                    } else {
-                        Text(label).font(.headline)
-                        note(sheet.confirmed ? (present ? "Παρών" : "Απών") : (player.starter ? "Βασικός" : "Αναπληρωματικός"))
-                    }
-                }
-                if editable {
-                    action("Επιβεβαίωση παρουσιών · \(model.checked.count)",true) { confirmAttendance = true }
-                        .disabled(model.checked.isEmpty)
-                        .confirmationDialog("Οριστική καταχώριση \(model.checked.count) παρόντων από \(sheet.squad.count);",isPresented:$confirmAttendance,titleVisibility:.visible) {
-                            Button("Καταχώριση") { model.confirmPlayers() }
-                            Button("Ακύρωση",role:.cancel) {}
-                        }
+                    Text(player.label).font(.headline)
+                    note(sheet.confirmed ? (sheet.present.contains(player.id) ? "Παρών" : "Απών") : (player.starter ? "Βασικός" : "Αναπληρωματικός"))
                 }
             }
         } else if !model.busy { note("Ανανέωσε για να ελέγξεις την τελευταία καταχώριση.") }
+    }
+
+    @ViewBuilder private func squadEditor(_ sheet: ClubMatch) -> some View {
+        let visible = sheet.squad.filter { $0.matches(model.squadQuery) }
+        Text("Παρόντες · \(model.checked.count) / \(sheet.squad.count)").font(.headline)
+        note("Επίλεξε μόνο όσους βρίσκονται στο γήπεδο. Ο έλεγχος περιλαμβάνει όλη την αποστολή.")
+        field("Αναζήτηση παίκτη ή αριθμού",Binding(get:{ model.squadQuery },set:{ model.squadQuery = String($0.prefix(120)) }))
+            .submitLabel(.search)
+        if !model.squadQuery.isEmpty {
+            note("Αποτελέσματα · \(visible.count) από \(sheet.squad.count)")
+            action("Καθαρισμός αναζήτησης") { model.squadQuery = "" }
+        }
+        ForEach(visible) { player in
+            let present = model.checked.contains(player.id)
+            Button { model.togglePlayer(player.id) } label: {
+                Label(player.label,systemImage:present ? "checkmark.square.fill" : "square")
+                    .frame(maxWidth:.infinity,minHeight:48,alignment:.leading)
+            }.accessibilityValue(present ? "Παρών" : "Χωρίς επιλογή")
+        }
+        action("Έλεγχος παρουσιών · \(model.checked.count)",true) { model.reviewPlayers() }
+            .disabled(model.checked.isEmpty)
+    }
+
+    private func listFilter<T: Hashable>(_ title: String, options: [T], selected: Binding<T>,
+                                         label: @escaping (T) -> String) -> some View {
+        Menu {
+            Picker(title, selection: selected) {
+                ForEach(options, id: \.self) { option in Text(label(option)).tag(option) }
+            }
+        } label: {
+            Label(label(selected.wrappedValue), systemImage: "line.3.horizontal.decrease.circle")
+                .frame(maxWidth:.infinity,minHeight:48,alignment:.leading)
+        }.accessibilityLabel(title).accessibilityValue(label(selected.wrappedValue))
     }
 
     @ViewBuilder private var finance: some View {
@@ -472,10 +526,15 @@ private struct MemberView: View {
                 }
             }
             action("Ανανέωση") { model.finances(child) }
-            if !wallet.fees.contains(where:{ child == nil || child == $0.child }) {
-                note("Δεν υπάρχουν χρεώσεις στην τρέχουσα προβολή.")
+            let filter = model.feeFilter
+            listFilter("Προβολή χρεώσεων",options:ClubFinance.Filter.allCases,selected:$model.feeFilter) { option in
+                option.rawValue+" (\(wallet.count(child,option,today)))"
             }
-            ForEach(ClubFinance.Bucket.allCases,id:\.self) { bucket in
+            if wallet.count(child,filter,today) == 0 {
+                note(filter == .receipts ? "Δεν υπάρχουν αποδείξεις στην τρέχουσα προβολή." :
+                     "Δεν υπάρχουν χρεώσεις στην τρέχουσα προβολή.")
+            }
+            ForEach(ClubFinance.Bucket.allCases.filter { filter.includes($0) },id:\.self) { bucket in
                 let rows = wallet.items(child,bucket,today)
                 if !rows.isEmpty {
                     let total = rows.reduce(0) { $0 + $1.cents }
@@ -649,8 +708,41 @@ private struct MemberView: View {
         }
         if page["status"] == "active" { menu }
         else { note("Για ενεργοποίηση ή ανανέωση επικοινώνησε με τη σχολή.") }
+        if model.external && !model.schoolCode.isEmpty {
+            action("Ενημερώσεις συνδρομής") { model.schoolUpdates() }
+        }
         action("Ανανέωση κατάστασης") { model.home() }
         action("Αποσύνδεση") { model.logout() }
+    }
+    @ViewBuilder private var schoolNotices: some View {
+        heading("Ενημερώσεις συνδρομής")
+        if let review = model.schoolReview {
+            Text("Αδιάβαστες στις πρόσφατες · \(review.count)").font(.headline).foregroundStyle(accent)
+            note("Τελευταία ενημέρωση · "+review.date+" · Ώρα Κύπρου")
+            note("Θα σημειωθούν ως αναγνωσμένες και τυχόν παλαιότερες ενημερώσεις εκτός λίστας. Όσες φτάσουν αργότερα θα μείνουν αδιάβαστες.")
+            action("Ακύρωση") { model.cancelSchoolReview() }
+            action("Σήμανση όλων ως αναγνωσμένων",true) { model.schoolUpdates(mark:true) }
+        } else if let page = model.schoolInbox {
+            note("Έως 30 πρόσφατες ενημερώσεις · Ώρα Κύπρου")
+            Toggle("Μόνο αδιάβαστες · \(page.unread) από \(page.items.count)", isOn: $model.unreadOnly)
+            action("Ανανέωση") { model.schoolUpdates() }
+            listFilter("Κατηγορία ενημερώσεων",options:SchoolNotices.Topic.allCases,selected:$model.schoolTopic) { topic in
+                topic.rawValue+" (\(page.filtered(topic,unreadOnly:model.unreadOnly).count))"
+            }
+            let rows = page.filtered(model.schoolTopic,unreadOnly:model.unreadOnly,query:model.inboxQuery)
+            inboxSearch("Αναζήτηση στις πρόσφατες ενημερώσεις",rows.count)
+            if rows.isEmpty {
+                note(!model.inboxQuery.isEmpty || model.schoolTopic != .all ? "Δεν βρέθηκε ενημέρωση με αυτά τα φίλτρα." :
+                     model.unreadOnly ? "Δεν υπάρχουν αδιάβαστες ενημερώσεις." : "Δεν υπάρχουν ακόμη ενημερώσεις.")
+            }
+            ForEach(rows) { row in
+                note((row.seen ? "" : "Νέα · ")+row.date)
+                Text(row.text).lineSpacing(4)
+            }
+            if page.readThrough(model.schoolTopic,query:model.inboxQuery) != nil {
+                action("Έλεγχος πριν από τη σήμανση όλων") { model.reviewSchoolUpdates() }
+            }
+        } else if !model.busy { action("Νέα προσπάθεια") { model.schoolUpdates() } }
     }
     @ViewBuilder private var classroom: some View {
         if let owner = model.classroomOwner {
@@ -688,23 +780,35 @@ private struct MemberView: View {
     }
 
     @ViewBuilder private func questions(_ quiz: Record, owner: ClassroomOwner? = nil) -> some View {
-        rows(quiz.rows("questions")) { question in
-            Text(question["prompt"]).font(.headline)
-            let options = question.options("choices")
-            let key = question["id"]
-            ForEach(options.indices,id:\.self) { index in
-                let selected = model.answers[key] == index
-                Button { model.answers[key] = index } label: {
-                    HStack {
-                        Image(systemName:selected ? "checkmark.circle.fill" : "circle")
-                        Text(options[index]).foregroundStyle(.white).multilineTextAlignment(.leading)
-                        Spacer()
-                    }.frame(minHeight:48).contentShape(Rectangle())
-                }.accessibilityAddTraits(selected ? .isSelected : [])
+        let items = quiz.rows("questions")
+        if let missing = MemberForm.unanswered(items.map { $0["id"] },answers:model.answers),
+           items.allSatisfy({ !$0.options("choices").isEmpty }) {
+            Text("Απαντήσεις · \(items.count-missing.count) / \(items.count)").font(.headline)
+            ProgressView(value:Double(items.count-missing.count),total:Double(items.count))
+                .accessibilityLabel("Απαντήσεις")
+            ForEach(items.indices,id:\.self) { i in
+                let question = items[i]
+                Text("\(i+1). "+question["prompt"]).font(.headline).id("question-\(i+1)")
+                let options = question.options("choices")
+                let key = question["id"]
+                ForEach(options.indices,id:\.self) { index in
+                    let selected = model.answers[key] == index
+                    Button { model.answers[key] = index } label: {
+                        HStack {
+                            Image(systemName:selected ? "checkmark.circle.fill" : "circle")
+                            Text(options[index]).foregroundStyle(.white).multilineTextAlignment(.leading)
+                            Spacer()
+                        }.frame(minHeight:48).contentShape(Rectangle())
+                    }.accessibilityAddTraits(selected ? .isSelected : [])
+                }
+                Divider()
             }
-            Divider()
-        }
-        action("Υποβολή απαντήσεων",true) { model.submit(quiz,owner:owner) }
+            if let first = missing.first {
+                action("Πρώτη αναπάντητη ερώτηση · \(first)") { jumpToQuestion = first }
+            }
+            action("Υποβολή απαντήσεων",true) { model.submit(quiz,owner:owner) }
+                .disabled(!missing.isEmpty)
+        } else { note("Δεν φορτώθηκαν σωστά οι ερωτήσεις. Άνοιξε ξανά την ενότητα.") }
     }
     @ViewBuilder private var journey: some View {
         switch model.screen {

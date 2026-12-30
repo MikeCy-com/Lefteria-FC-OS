@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static cy.lefteria.footvers.SubscriptionOrderPolicy.Order;
+import static cy.lefteria.footvers.SubscriptionOrderPolicy.HistoryFilter;
 import static cy.lefteria.footvers.SubscriptionPlanPolicy.Plan;
 
 public final class SubscriptionOrderChecks {
@@ -50,6 +51,20 @@ public final class SubscriptionOrderChecks {
         check(!request.confirms(empty));
         Order pending = row(request.id, "pending", null, true);
         var booked = history(pending, NOW);
+        Order earlier = row(K,"reversed",TERM,false);
+        var mixed = new SubscriptionOrderPolicy(false,false,false,1,List.of(earlier,pending),NOW);
+        check(mixed.currentOrder()==pending && mixed.history(HistoryFilter.ALL).equals(List.of(earlier)));
+        check(mixed.history(HistoryFilter.REVERSED).equals(List.of(earlier)) && mixed.history(HistoryFilter.UNREAD).isEmpty());
+        check(mixed.history(HistoryFilter.FINISHED).isEmpty() && mixed.history(HistoryFilter.CANCELLED).isEmpty());
+        check(mixed.unread==1 && mixed.allows(mixed.update(pending,"cancel"),null));
+        var cancelled = history(row(K,"cancelled",null,true),NOW);
+        check(cancelled.currentOrder()==null && cancelled.history(HistoryFilter.UNREAD).equals(cancelled.history(HistoryFilter.CANCELLED)));
+        check(cancelled.history(HistoryFilter.ALL).size()==1 && cancelled.history(HistoryFilter.REVERSED).isEmpty());
+        for (String status:List.of("active","verifying","expiring")) {
+            String until=status.equals("expiring") ? "2026-12-30T12:00:00Z" : TERM;
+            var inbox=history(row(K,status,until,false),NOW);
+            check(inbox.currentOrder().id.equals(K) && inbox.history(HistoryFilter.ALL).isEmpty());
+        }
         check(booked.transition.equals(Instant.parse(END)) && booked.unread == 1 && request.confirms(booked));
         check(!booked.allows(request, catalog));
         check(booked.update(pending, "request") == null && booked.update(pending, "wrong") == null);

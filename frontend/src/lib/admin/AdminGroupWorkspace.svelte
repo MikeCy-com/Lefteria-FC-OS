@@ -29,7 +29,7 @@
     canCreate:boolean;canReadAttendance:boolean;
     onExpired:()=>void;onRevoked:()=>void;onChanged:()=>void;
   }=$props();
-  let matchRevision=$state(0);
+  let matchRevision=$state(0),seriesWriting=$state(false);
   let month=$state(new Intl.DateTimeFormat('en-CA',{
     timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit'
   }).format(new Date()).slice(0,7));
@@ -108,9 +108,9 @@
           <a href="/admin/drills">Βιβλιοθήκη ασκήσεων · Κεντρική Ακαδημίας</a>
         {/if}
         <label class="group-month">Μήνας προπονήσεων
-          <input type="month" bind:value={month} min="2024-01" max="2032-12"/>
+          <input type="month" bind:value={month} disabled={seriesWriting} min="2024-01" max="2032-12"/>
         </label>
-        <AdminAcademyTrainingPlans groupId={group.id} groupName={group.name}
+        <AdminAcademyTrainingPlans onSeriesWrite={active=>seriesWriting=active} groupId={group.id} groupName={group.name}
           from={range.start} to={range.end} actor={user.id}
           allowed={access.training} canWrite={canTrainingWrite}/>
       {:else if tab==='attendance' && access.attendance}

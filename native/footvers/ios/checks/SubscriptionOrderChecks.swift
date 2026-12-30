@@ -51,6 +51,20 @@ struct SubscriptionOrderChecks {
         let pending = row(request.id, "pending")
         let current = parse([pending])!
         let order = current.orders[0]
+        let earlier = row(other,"reversed",term,unread:false)
+        let mixed = parse([earlier,pending])!
+        check(mixed.currentOrder == order && mixed.history(.all).count == 1)
+        check(mixed.history(.reversed).first?.id == other && mixed.history(.unread).isEmpty)
+        check(mixed.history(.finished).isEmpty && mixed.history(.cancelled).isEmpty)
+        check(mixed.unread_count == 1 && mixed.allows(.init(order:order,action:.cancel),catalog:nil))
+        let cancelled = parse([row(other,"cancelled")])!
+        check(cancelled.currentOrder == nil && cancelled.history(.unread) == cancelled.history(.cancelled))
+        check(cancelled.history(.all).count == 1 && cancelled.history(.reversed).isEmpty)
+        for status in ["active","verifying","expiring"] {
+            let until = status == "expiring" ? "2026-12-30T12:00:00Z" : term
+            let inbox = parse([row(other,status,until,unread:false)],0)!
+            check(inbox.currentOrder?.id == other && inbox.history(.all).isEmpty)
+        }
         check(request.confirms(current) && current.methods.isEmpty && current.transition == order.expires_at)
         check(!current.allows(request, catalog: catalog))
         let edits: Wire = ["order_id": other, "plan_id": other, "name": "Ακαδημία Α", "revision": 3,

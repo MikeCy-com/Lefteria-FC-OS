@@ -4,6 +4,8 @@
   import type { AdminAuthController } from './controller';
   import { canOperateFootVers } from './permissions';
   import AdminStatTile from './AdminStatTile.svelte';
+  import AdminListControls from './AdminListControls.svelte';
+  import {clearOnLeave,orderRecords,type ListOrder} from './records-table.ts';
   import { coverage, filterRevisions, readHistory, requestStatus, revisionLimit, statuses,
     type SubscriptionHistory } from './footvers-subscription-history';
 
@@ -20,13 +22,31 @@
   let data=$state.raw<SubscriptionHistory|null>(null);
   let denied=$state(false), busy=$state(false), error=$state('');
   let query=$state(''), status=$state('all'), activity=$state('all'), limit=$state(pageSize);
+  const orders:ListOrder<SubscriptionHistory['history'][number]>[]=[
+    {label:'Όνομα · Α–Ω',by:r=>r.name},
+    {label:'Υψηλότερη τιμή',by:r=>r.amount_cents,descending:true},
+    {label:'Περισσότερα εκκρεμή',by:r=>r.pending_count,descending:true},
+    {label:'Περισσότεροι αντιλογισμοί',by:r=>r.reversed_count,descending:true},
+    {label:'Μεγαλύτερο καθαρό ποσό',by:r=>r.net_cents,descending:true}
+  ];
+  let order=$state(-1);
   const filtered=$derived(query!=='' || status!=='all' || activity!=='all');
-  const rows=$derived(filterRevisions(data?.history??[],query,status,activity));
+  const rows=$derived(orderRecords(filterRevisions(data?.history??[],query,status,activity),orders[order]));
+  let recordsHeading=$state<HTMLHeadingElement>();
+  const canShow=(kind:string)=>filterRevisions(data?.history??[],'','all',kind).length>0;
+  function showRecent(kind:string){
+    if(!actor||busy||denied||!canShow(kind))return;
+    clearFilters();
+    activity=kind;
+    recordsHeading?.focus();
+    recordsHeading?.scrollIntoView({block:'start'});
+  }
   const methods=$derived([data?.card && 'Κάρτα',data?.bank_transfer && 'Τραπεζική μεταφορά'].filter(Boolean).join(' · '));
 
   function clearFilters() {
-    query=''; status='all'; activity='all'; limit=pageSize;
+    query=''; status='all'; activity='all'; order=-1; limit=pageSize;
   }
+  onMount(()=>clearOnLeave(clearFilters));
 
   async function load() {
     if (!actor || denied || busy || scope.signal.aborted) return;
@@ -87,12 +107,16 @@
     <section class="summary">
       <h2>Σύνολα όλων των εκδόσεων</h2>
       <div class="metrics">
-        <AdminStatTile icon="clock" label="Εκκρεμή αιτήματα" value={count.format(data.pending_count)}/>
-        <AdminStatTile icon="file" label="Πληρωμές" hint="Μαζί με τους αντιλογισμούς" value={count.format(data.settled_count)}/>
-        <AdminStatTile icon="ban" label="Αντιλογισμοί" value={count.format(data.reversed_count)}/>
+        <AdminStatTile icon="clock" label="Εκκρεμή αιτήματα" value={count.format(data.pending_count)}
+          highlight={data.pending_count>0} onclick={canShow('pending')?()=>showRecent('pending'):undefined}/>
+        <AdminStatTile icon="file" label="Πληρωμές" hint="Μαζί με τους αντιλογισμούς" value={count.format(data.settled_count)}
+          onclick={canShow('settled')?()=>showRecent('settled'):undefined}/>
+        <AdminStatTile icon="ban" label="Αντιλογισμοί" value={count.format(data.reversed_count)}
+          onclick={canShow('reversed')?()=>showRecent('reversed'):undefined}/>
         <AdminStatTile icon="scale" label="Ποσό μετά τους αντιλογισμούς" value={price(data.net_cents)}/>
       </div>
       <p>Τα σύνολα αφορούν μόνο αιτήματα για πλάνα Dedicated. Οι πληρωμές περιλαμβάνουν και περιόδους που έχουν λήξει.</p>
+      {#if canShow('pending')||canShow('settled')}<p>Επίλεξε μια κάρτα με βέλος για να δεις τις σχετικές πρόσφατες εκδόσεις.</p>{/if}
     </section>
 
     <section class="admin-panel readiness">
@@ -117,14 +141,12 @@
 
     <section class="admin-panel records">
       <div class="heading">
-        <h2>Εκδόσεις πλάνων</h2>
+        <h2 bind:this={recordsHeading} tabindex="-1">Εκδόσεις πλάνων</h2>
         <span>Έως {revisionLimit} πρόσφατες εκδόσεις · Ώρα Κύπρου</span>
       </div>
       {#if data.history.length}
-        <div class="filters">
-          <label>Όνομα πλάνου
-            <input type="search" autocomplete="off" maxlength="48" placeholder="Αναζήτηση" bind:value={query} oninput={()=>limit=pageSize}/>
-          </label>
+        <AdminListControls label="Φίλτρα εκδόσεων" searchLabel="Όνομα πλάνου" max={48}
+          bind:query bind:order {orders} {filtered} reset={clearFilters} change={()=>limit=pageSize}>
           <label>Κατάσταση έκδοσης
             <select bind:value={status} onchange={()=>limit=pageSize}>
               <option value="all">Όλες οι καταστάσεις</option>
@@ -139,8 +161,7 @@
               <option value="reversed">Με αντιλογισμούς</option>
             </select>
           </label>
-          <button type="button" class="admin-secondary" disabled={!filtered} onclick={clearFilters}>Καθαρισμός</button>
-        </div>
+        </AdminListControls>
         <p role="status">
           {#if !rows.length}
             Δεν βρέθηκαν εκδόσεις με αυτά τα φίλτρα.
@@ -193,7 +214,8 @@
   .heading{justify-content:space-between}
   .summary,.records,.readiness{display:grid;gap:10px;min-width:0}
   .history .records{margin-block-start:0}
-  .metrics,.filters,.readiness dl,.volume,li{display:grid;gap:12px;min-width:0}
+  .records h2{scroll-margin-block-start:calc(var(--admin-header-height,64px) + 16px)}
+  .metrics,.readiness dl,.volume,li{display:grid;gap:12px;min-width:0}
   .metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
   .readiness dl{grid-template-columns:1.3fr 1fr 1fr}
   dd{font-weight:650}
@@ -202,9 +224,6 @@
   summary{cursor:pointer;line-height:1.5;padding:10px 0;color:var(--admin-gold);font-weight:600;min-height:44px}
   details[open] summary{margin-bottom:8px}
   details p+p{margin-top:6px}
-  .filters{grid-template-columns:1.25fr 1fr 1fr auto;align-items:end}
-  .filters label{display:grid;gap:4px;min-width:0}
-  .filters select{max-width:100%}
   ol{padding:0;list-style:none}
   li{padding:14px 0;border-top:1px solid var(--admin-line);align-items:center;
     grid-template-columns:minmax(0,1fr) minmax(6rem,auto) minmax(25rem,1.3fr)}
@@ -224,13 +243,12 @@
     .volume div:last-child{text-align:end}
   }
   @media(max-width:860px){
-    .filters,.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
     .readiness dl{grid-template-columns:1fr 1fr}
     .readiness dl div:first-child{grid-column:1/-1}
   }
   @media(max-width:540px){
-    .readiness dl,.filters{grid-template-columns:minmax(0,1fr)}
-    .filters button{justify-self:start}
+    .readiness dl{grid-template-columns:minmax(0,1fr)}
     .volume{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
     .volume div:nth-child(even){text-align:end}
     li{gap:10px}

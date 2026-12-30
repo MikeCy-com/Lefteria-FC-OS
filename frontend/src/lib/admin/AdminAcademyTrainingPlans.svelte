@@ -16,9 +16,9 @@
   import type {TrainingPlanDraft,TrainingPlanForm,TrainingDistributionPreview,
     TrainingPublicationRecord} from './academy-training-plans.ts';
 
-  let {groupId,groupName='',from,to,actor,allowed,canWrite,coachMode=false,onTaskChange}:{
+  let {groupId,groupName='',from,to,actor,allowed,canWrite,coachMode=false,onTaskChange,onSeriesWrite}:{
     groupId:string;groupName?:string;from:string;to:string;actor:string;
-    allowed:boolean;canWrite:boolean;coachMode?:boolean;onTaskChange?:(busy:boolean)=>void;
+    allowed:boolean;canWrite:boolean;coachMode?:boolean;onTaskChange?:(busy:boolean)=>void;onSeriesWrite?:(active:boolean)=>void;
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const org='lefteria_fc_academy';
@@ -558,7 +558,7 @@
     </section>
   {/if}
   {#if canManage && allowed && seriesOpen}
-    <AdminTrainingSeriesPanel {groupId} {actor} {from} {to} allowed={canManage&&allowed}
+    <AdminTrainingSeriesPanel {groupId} {groupName} {actor} onWriting={onSeriesWrite} {from} {to} allowed={canManage&&allowed}
       onSaved={()=>refreshNonce++} onClose={()=>seriesOpen=false}/>
   {/if}
   {#if canWrite && editorOpen && !drillTarget}
