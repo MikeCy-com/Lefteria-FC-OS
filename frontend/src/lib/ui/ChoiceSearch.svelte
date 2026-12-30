@@ -11,9 +11,9 @@
   let dialog = $state<HTMLDialogElement>(), search = $state<HTMLInputElement>(), list = $state<HTMLDivElement>();
   let available = $state(false), disabled = $state(false), query = $state('');
   type Choice = { node: HTMLOptionElement; label: string; key: string; selected: boolean; value: string };
-  let choices = $state.raw<Choice[]>([]);
+  let choices = $state.raw<Choice[] | null>(null);
   const words = $derived(searchKey(query).split(/\s+/));
-  const results = $derived(choices.filter(row => words.every(word => row.key.includes(word))));
+  const results = $derived((choices ?? []).filter(row => words.every(word => row.key.includes(word))));
 
   function selectable(option: HTMLOptionElement) {
     return !option.matches(':disabled, [hidden], [hidden] option') && !!option.label.trim();
@@ -22,7 +22,7 @@
   function refresh() {
     // Drop the snapshot when an account, dependent field or page changes.
     if (dialog?.open) dialog.close();
-    choices = [];
+    choices = null;
     available = !select.multiple && select.size <= 1 && select.options.length >= 8;
     disabled = select.matches(':disabled');
   }
@@ -48,7 +48,7 @@
       node, label: node.label, key: searchKey(node.label), selected: node.selected, value: node.value
     }));
     await tick();
-    if (!search || !list || !dialog?.isConnected || !select.isConnected || select.matches(':disabled')) return;
+    if (!choices || !search || !list || !dialog?.isConnected || !select.isConnected || select.matches(':disabled')) return;
     dialog.showModal();
     search.focus();
     list.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' });
@@ -89,14 +89,16 @@
 <div class="choice-search" class:available bind:this={field}>
   {@render children()}
   {#if available}
-    <button class="find" type="button" aria-haspopup="dialog" aria-controls={id}
+    <button class="find" type="button" aria-haspopup="dialog" aria-controls={choices ? id : undefined}
       aria-label={'Αναζήτηση · ' + title} title={'Αναζήτηση · ' + title} {disabled} onclick={open}>
       <Icon name="search" size={19}/>
     </button>
+  {/if}
+  {#if available && choices}
     <dialog {id} bind:this={dialog} aria-labelledby={id+'-heading'} onkeydown={move}
-      onclose={() => { if (!dialog?.open) { choices = []; query = ''; } }}>
+      onclose={() => { if (!dialog?.open) { choices = null; query = ''; } }}>
       <div class="top">
-        <strong id={id+'-heading'}>{title}</strong>
+        <strong id={id+'-heading'}>Επιλογή · {title}</strong>
         <button type="button" class="close" onclick={() => dialog?.close()}>Ακύρωση</button>
       </div>
       <label class="filter">Αναζήτηση στη λίστα

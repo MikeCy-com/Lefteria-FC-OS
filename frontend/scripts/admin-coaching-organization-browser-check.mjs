@@ -144,10 +144,14 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       await page.goto(base+'/admin/schedule?group_id=unavailable',{waitUntil:'domcontentloaded'});
       const groupField=page.getByRole('combobox',{name:'Τμήμα',exact:true});
       const findGroup=page.getByRole('button',{name:'Αναζήτηση · Τμήμα',exact:true});
+      await findGroup.waitFor();
+      const namedField=page.getByLabel('Τμήμα',{exact:true});
+      assert.equal(await namedField.count(),1,'Closed search must leave a unique field label');
       await findGroup.click();
-      const picker=page.getByRole('dialog',{name:'Τμήμα',exact:true});
+      const picker=page.getByRole('dialog',{name:'Επιλογή · Τμήμα',exact:true});
       const query=picker.getByRole('searchbox',{name:'Αναζήτηση στη λίστα'});
       await query.fill('ΛΕΜΕΣΟΣ 8');
+      assert.equal(await namedField.count(),1,'The dialog must have its own accessible name');
       await query.press('Enter');
       await picker.getByRole('button',{name:'Τμήμα 8 · Λεμεσός'}).waitFor();
       assert.equal(await groupField.inputValue(),'','Typing in the filter must never commit a choice');
@@ -156,6 +160,7 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       assert.equal(await query.inputValue(),'');
       await query.fill('Λεμεσός');
       await query.press('Escape');
+      await page.getByRole('dialog',{name:'Επιλογή · Τμήμα',includeHidden:true}).waitFor({state:'detached'});
       assert.ok(await findGroup.evaluate(el=>el===document.activeElement));
       assert.equal(new URL(page.url()).searchParams.get('group_id'),'unavailable');
       await findGroup.click();
