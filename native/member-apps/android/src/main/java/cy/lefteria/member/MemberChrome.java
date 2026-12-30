@@ -69,7 +69,7 @@ final class MemberChrome {
             case CHILDREN, PLAYERS -> R.drawable.member_players;
             case TEAM, KIT -> R.drawable.member_shirt;
             case MESSAGES -> R.drawable.member_messages;
-            case OVERSIGHT -> R.drawable.member_overview;
+            case OVERSIGHT, POLLS -> R.drawable.member_overview;
             case MENU -> R.drawable.member_grid;
         };
     }

@@ -65,6 +65,8 @@ struct NavigationChecks {
                             precondition(Set(n.shortcuts).count == n.shortcuts.count)
                             if valid && !school && !ready { precondition(n.menu == [.home,.account]) }
                             let studies = school && (role == "player" || role == "fan" && active)
+                            precondition(n.visibleMenu.contains(.polls) == (valid && !school && ready))
+                            precondition(!n.tabs.contains(.polls) && Route.polls.matches("ψηφος"))
                             precondition(n.menu.contains(.awards) == studies && n.menu.contains(.progress) == studies)
                             if studies {
                                 precondition(n.tabs == [.home,.journey,.practice,.progress,.awards])
@@ -137,7 +139,7 @@ struct NavigationChecks {
             let n = MemberNavigation(school:false,role:role,agendaReady:true,active:true,hasCode:true)
             let sections: [String:MemberNavigation.Route] = ["parent":.children,"player":.team,"coach":.players,"management":.oversight]
             precondition(n.tabs == [.home,.calendar,sections[role]!, .messages,.more])
-            precondition(n.roleTab == sections[role] && n.visibleMenu == [.today,.account])
+            precondition(n.roleTab == sections[role] && n.visibleMenu == [.today,.polls,.account])
             precondition(Set(n.visibleMenu).isDisjoint(with:n.tabs))
             precondition(!n.visibleMenu.contains(.news) && !n.visibleMenu.contains(.finance))
             precondition(Set(n.tabs + [.news,.calendar,.today,.alerts]).isSubset(of:n.menu))

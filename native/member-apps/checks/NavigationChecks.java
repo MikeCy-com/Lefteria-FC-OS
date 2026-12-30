@@ -103,6 +103,8 @@ public final class NavigationChecks {
             check(new HashSet<>(n.shortcuts).size()==n.shortcuts.size());
             if (valid && !school && !ready) check(n.allowed.equals(Arrays.asList(HOME,ACCOUNT)));
             boolean studies=school && ("player".equals(role) || "fan".equals(role) && active);
+            check(n.menu.contains(POLLS)==(valid && !school && ready));
+            check(!n.tabs.contains(POLLS) && POLLS.matches("ψηφος"));
             check(n.allowed.contains(AWARDS)==studies && n.allowed.contains(PROGRESS)==studies);
             if (studies) {
                 check(n.tabs.equals(Arrays.asList(HOME,JOURNEY,PRACTICE,PROGRESS,AWARDS)));
@@ -146,7 +148,7 @@ public final class NavigationChecks {
                 default -> OVERSIGHT;
             };
             check(n.tabs.equals(Arrays.asList(HOME,CALENDAR,middle,MESSAGES,MENU)));
-            check(n.menu.equals(Arrays.asList(TODAY,KIT)) && java.util.Collections.disjoint(n.tabs,n.menu));
+            check(n.menu.equals(Arrays.asList(TODAY,POLLS,KIT)) && java.util.Collections.disjoint(n.tabs,n.menu));
             check(n.allowed.contains(ACCOUNT) && n.allowed.containsAll(n.menu));
             for (var option:Arrays.asList(CHILDREN,PLAYERS,TEAM,OVERSIGHT)) check(n.allowed.contains(option)==(option==middle));
             check(n.allowed.containsAll(n.tabs) && n.allowed.containsAll(Arrays.asList(NEWS,CALENDAR,TODAY,ALERTS)));

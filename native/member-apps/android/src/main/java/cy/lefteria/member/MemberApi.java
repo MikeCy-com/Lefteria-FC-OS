@@ -64,7 +64,11 @@ final class MemberApi {
 
     static JSONObject send(String method, String path, JSONObject body, String bearer) throws Exception {
         byte[] response=exchange(method,path,body,bearer,"application/json",false);
-        return new JSONObject(new String(response, StandardCharsets.UTF_8));
+        String json = new String(response, StandardCharsets.UTF_8);
+        // Only this collection has a top-level array. Other member endpoints must return an object.
+        if ("GET".equals(method) && path.startsWith("/api/mobile/polls?organization_id="))
+            return object("polls",new JSONArray(json));
+        return new JSONObject(json);
     }
 
     /** A home glance must not consume lesson, assessment or day-six notices. */
@@ -81,7 +85,7 @@ final class MemberApi {
         return pdf;
     }
 
-    /** Only this one denied channel can be recovered by returning to the shared conversation. */
+    /** The server can require fresh sign-in specifically for private chat and player channels. */
     private static boolean needsChannelLogin(HttpsURLConnection http) {
         try (InputStream input=http.getErrorStream(); ByteArrayOutputStream body=new ByteArrayOutputStream()) {
             if (input==null || http.getContentLengthLong()>8192) return false;
@@ -127,8 +131,9 @@ final class MemberApi {
                 http.getOutputStream().close();
             }
             int status = http.getResponseCode();
-            if (status==403 && path.startsWith("/api/mobile/chat/groups/") &&
-                    path.contains("/messages?channel=players") && needsChannelLogin(http))
+            if (status==403 && (path.startsWith("/api/mobile/private/") ||
+                    path.startsWith("/api/mobile/chat/groups/") && path.contains("/messages?channel=players"))
+                    && needsChannelLogin(http))
                 throw new ChannelSignIn();
             if (status != 200) throw new Failure(status);
             if (http.getContentType() == null ||

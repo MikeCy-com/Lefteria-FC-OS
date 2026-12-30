@@ -311,7 +311,7 @@ struct ClubHome: View {
 
             if parent { quick("Μαθήματα","book") { choose(.parents) } }
             else if coach { quick("Παρουσίες","checklist") { choose(.report) } }
-            else if management { quick("Τμήματα","person.3") { admin = "groups" } }
+            else if management { quick("Τμήματα","person.3") { model.openTeams() } }
             else if let card = model.homeAgenda, card.goalTarget != nil {
                 quick("Στόχοι","target") { model.openGoals(sequence:card.sequence) }
             } else { quick("Στολή","tshirt") { model.openKit() } }

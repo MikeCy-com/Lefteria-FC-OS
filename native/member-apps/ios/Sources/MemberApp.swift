@@ -236,6 +236,8 @@ private struct MemberView: View {
         case .home: home
         #if !PLAYER_X
         case .directory: ClubDirectory(model:model)
+        case .polls: ClubPollScreen(model:model)
+        case .clubGroups: ClubTeams(model:model)
         case .kit: ClubKit()
         #endif
         case .account: account

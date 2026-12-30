@@ -73,7 +73,7 @@ struct MemberNavigation {
     }
 
     enum Route: CaseIterable, Hashable {
-        case children, team, players, oversight, messages, more
+        case children, team, players, oversight, messages, polls, more
         case home, today, calendar, news, alerts, finance, report, parents, playerX
         case journey, practice, classes, lesson, updates, account, progress, awards
 
@@ -85,6 +85,7 @@ struct MemberNavigation {
             case .players: return "Παίκτες"
             case .oversight: return "Εποπτεία"
             case .messages: return "Μηνύματα"
+            case .polls: return "Δημοσκοπήσεις"
             case .more: return "Μενού"
             case .today: return "Σήμερα"
             case .calendar: return "Πρόγραμμα"
@@ -142,6 +143,7 @@ struct MemberNavigation {
             case .players: return "person.2"
             case .oversight: return "chart.bar"
             case .messages: return "bubble.left.and.bubble.right"
+            case .polls: return "chart.bar.xaxis"
             case .more: return "square.grid.2x2"
             case .today: return "calendar.badge.clock"
             case .calendar: return "calendar"
@@ -167,6 +169,7 @@ struct MemberNavigation {
             case .players: return "players roster παίκτες"
             case .oversight: return "oversight διοίκηση εποπτεία"
             case .messages: return "messages chat συνομιλίες"
+            case .polls: return "polls votes ψηφοφορία ψήφος"
             case .more: return "menu μενού"
             case .today: return "today ημερήσιο"
             case .calendar: return "calendar schedule αγώνες αγώνας προπόνηση προπονήσεις ημερολόγιο"
@@ -294,7 +297,7 @@ struct MemberNavigation {
         }
         menu = tabs
         if !school && agendaReady {
-            menu += [.today,.news,.alerts]
+            menu += [.today,.news,.alerts,.polls]
             if role == "parent" { menu += [.finance,.parents] }
             if role == "coach" { menu.append(.report) }
             if role == "player" { menu.append(.playerX) }

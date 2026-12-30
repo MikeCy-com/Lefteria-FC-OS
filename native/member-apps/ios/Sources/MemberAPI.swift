@@ -52,7 +52,7 @@ enum ApiError: Error {
     var explanation: String {
         switch self {
         case .invalid: return "Έλεγξε τα στοιχεία σου ή ζήτησε νέο κωδικό."
-        case .channelSignIn: return "Συνδέσου ξανά για το κανάλι παικτών ή επίλεξε την κοινή συζήτηση."
+        case .channelSignIn: return "Συνδέσου ξανά για αυτή τη συνομιλία. Μπορείς να επιστρέψεις στις ομάδες σου."
         case .denied: return "Δεν έχεις πρόσβαση σε αυτή την επιλογή."
         case .expired: return "Η σύνδεσή σου έληξε."
         case .throttled: return "Περίμενε λίγο πριν δοκιμάσεις ξανά."
@@ -71,7 +71,12 @@ final class MemberAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
                     completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
     func send(_ path: String, _ method: String, _ data: Payload?, _ token: String?) async throws -> Record {
         let bytes = try await request(path,method,data,token,"application/json")
-        guard let object = try JSONSerialization.jsonObject(with:bytes) as? Payload else { throw ApiError.transport }
+        let root = try JSONSerialization.jsonObject(with:bytes)
+        if method == "GET", path.hasPrefix("/api/mobile/polls?organization_id=") {
+            guard let list = root as? [Payload] else { throw ApiError.transport }
+            return Record(["polls":list])
+        }
+        guard let object = root as? Payload else { throw ApiError.transport }
         return Record(object)
     }
     #if PLAYER_X
@@ -123,7 +128,8 @@ final class MemberAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         case 200: break
         case 401: throw token == nil ? ApiError.invalid : ApiError.expired
         case 403:
-            if path.hasPrefix("/api/mobile/chat/groups/"), path.contains("/messages?channel=players"),
+            if path.hasPrefix("/api/mobile/private/") ||
+                (path.hasPrefix("/api/mobile/chat/groups/") && path.contains("/messages?channel=players")),
                bytes.count <= 8192,
                let error = try? JSONSerialization.jsonObject(with:bytes) as? Payload,
                error["code"] as? String == "communication_session_required" {

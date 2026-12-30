@@ -90,7 +90,7 @@ final class MemberNavigation {
         PRACTICE("Γήπεδο","Διάβασε το παιχνίδι"), CLASSES("Τάξεις","Οι τάξεις μου"),
         LESSON("Μάθημα","Επόμενο μάθημα"), UPDATES("Νέα","Ενημερώσεις συνδρομής"),
         CHILDREN("Παιδιά"), TEAM("Ομάδα"), PLAYERS("Παίκτες"), OVERSIGHT("Εποπτεία"),
-        MESSAGES("Μηνύματα"), MENU("Μενού"), KIT("Στολή","Επίσημη εμφάνιση"),
+        MESSAGES("Μηνύματα"), POLLS("Δημοσκοπήσεις"), MENU("Μενού"), KIT("Στολή","Επίσημη εμφάνιση"),
         ACCOUNT("Προφίλ","Ο λογαριασμός μου");
 
         final String label, title;
@@ -116,6 +116,7 @@ final class MemberNavigation {
                 case PLAYERS -> "players";
                 case OVERSIGHT -> "oversight management διοίκηση";
                 case MESSAGES -> "chat messages";
+                case POLLS -> "polls votes ψηφοφορία ψήφος";
                 case MENU -> "menu";
                 case KIT -> "kit shirt";
                 case TODAY -> "today ημερήσιο";
@@ -252,7 +253,7 @@ final class MemberNavigation {
         allowed=Collections.unmodifiableList(menu);
         // Keep Home and header actions addressable without listing them twice in the drawer.
         this.menu=tabs.contains(Route.MENU)
-                ? Collections.unmodifiableList(Arrays.asList(Route.TODAY,Route.KIT)) : allowed;
+                ? Collections.unmodifiableList(Arrays.asList(Route.TODAY,Route.POLLS,Route.KIT)) : allowed;
     }
     static MemberNavigation forMember(boolean school, String role, boolean agendaReady,
                                        boolean active, boolean hasCode) {
@@ -277,7 +278,7 @@ final class MemberNavigation {
         }
         menu.addAll(tabs);
         if (!school && agendaReady) {
-            Collections.addAll(menu,Route.TODAY,Route.ALERTS,Route.NEWS,Route.KIT);
+            Collections.addAll(menu,Route.TODAY,Route.ALERTS,Route.NEWS,Route.POLLS,Route.KIT);
             switch (role) {
                 case "parent" -> Collections.addAll(menu,Route.FINANCE,Route.PARENTS);
                 case "coach" -> menu.add(Route.REPORT);

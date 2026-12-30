@@ -12,7 +12,7 @@ final class MemberSession: ObservableObject {
         case reading(ReadingPage)
         case progress, awards, learned, checkingUnit, checkingLesson
         #else
-        case directory, kit
+        case directory, kit, polls, clubGroups
         #endif
     }
     static let clubRoles = ["player":"Παίκτης", "parent":"Γονέας", "coach":"Προπονητής", "management":"Διοίκηση"]
@@ -307,6 +307,10 @@ final class MemberSession: ObservableObject {
 
     private func show(_ view: Screen, _ page: Record = Record([:])) {
         menuPage += 1
+        #if !PLAYER_X
+        directoryLanding = nil
+        if screen == .polls || view == .polls { clearBallots() }
+        #endif
         inboxOffset = 0
         if view == .checking || view == .blocked || view == .signIn { subscriptionActive = false }
         if view == .subscription { subscriptionActive = external && page["status"] == "active" }
@@ -623,6 +627,8 @@ final class MemberSession: ObservableObject {
         case .subscription: return .home
         #if !PLAYER_X
         case .directory: return .messages
+        case .polls: return .polls
+        case .clubGroups: return .oversight
         #endif
         case .account: return .account
         case .calendar: return dayOnly ? .today : .calendar
@@ -710,6 +716,13 @@ final class MemberSession: ObservableObject {
             #else
             return
             #endif
+        case .polls:
+            #if !PLAYER_X
+            show(.polls)
+            loadPolls()
+            #else
+            return
+            #endif
         case .more: return  // Presentation belongs to the dock.
         case .account: show(.account)
         case .calendar,.today:
@@ -751,6 +764,12 @@ final class MemberSession: ObservableObject {
 
     func back(discard: Bool = false) {
         guard hasHeader, !busy, queued == nil, receiptData == nil, answers.isEmpty || discard else { return }
+        #if !PLAYER_X
+        if screen == .directory, directoryLanding != nil, role == "management" {
+            show(.clubGroups)
+            return
+        }
+        #endif
         if schoolReview != nil { cancelSchoolReview(); return }
         if matchReview != nil { cancelReview(); return }
         if matchTarget != nil { closeMatch(); return }
@@ -940,6 +959,139 @@ final class MemberSession: ObservableObject {
         }
     }
 
+    // The local team filter can narrow the current management workspace only.
+    var managedClubs: [String] {
+        guard role == "management", signedIn, agendaReady, !revisit, let organization else { return [] }
+        return ["lefteria_fc_academy","lefteria_fc"].filter {
+            organization.allows($0) && (organizationFilter == nil || organizationFilter == $0)
+        }
+    }
+
+    func openTeams() {
+        guard canNavigate, !managedClubs.isEmpty, screen == .home || screen == .clubGroups else { return }
+        show(.clubGroups)
+    }
+
+    func loadTeams(_ then: @escaping ([ClubChat.Room]) -> Void) {
+        guard canNavigate, screen == .clubGroups, !managedClubs.isEmpty else { return }
+        clubRequest(ClubChat.groups) { [self] data in
+            let rooms = try ClubChat.rooms(data) { managedClubs.contains($0) }
+            then(rooms)
+        }
+    }
+
+    func openTeamChat(_ room: ClubChat.Room) {
+        guard managedClubs.contains(room.owner), navigation.tabs.contains(.messages) else { return }
+        loadTeams { [self] rooms in
+            guard let fresh = rooms.first(where:{ $0.id == room.id && $0.name == room.name }) else {
+                warning = "Η ομάδα άλλαξε. Ανανέωσε τη λίστα."
+                return
+            }
+            show(.directory)
+            directoryLanding = fresh
+        }
+    }
+
+    @Published private(set) var pollOwners: [String] = []
+    @Published private(set) var pollOwner = ""
+    @Published private(set) var ballots: [ClubPolls.Poll]?
+    @Published private(set) var pollRevision = 0
+    @Published private(set) var pollMessage = ""
+
+    private func clearBallots() {
+        pollRevision += 1
+        pollOwners = []
+        pollOwner = ""
+        ballots = nil
+        pollMessage = ""
+    }
+
+    private func scopesForPolls(_ then: @escaping ([String]) throws -> Void) {
+        guard screen == .polls, canNavigate, agendaReady else { return }
+        if role == "management" {
+            do { try then(managedClubs) } catch { warning = ApiError.changed.explanation }
+        } else if role == "coach" {
+            clubRequest(ClubChat.groups) { data in
+                let rooms = try ClubChat.rooms(data) { _ in true }
+                let owners = Set(rooms.map(\.owner))
+                try then(["lefteria_fc_academy","lefteria_fc"].filter { owners.contains($0) })
+            }
+        } else if role == "parent" || role == "player" {
+            let child = familyChoice?.id ?? "", month = ClubAgenda.current()
+            guard let path = ClubAgenda.path(role,month:month,child:child,offset:0) else { return }
+            clubRequest(path) { [self] data in
+                guard ClubAgenda.accepts(data,role:role,identity:identity,workspace:organization,
+                                        month:month,child:child),
+                      role != "parent" || MemberNavigation.Family(data.values,expected:familyChoice) != nil
+                else { throw ApiError.changed }
+                let owner = data["organization_id"]
+                try then(ClubAgenda.owners[owner] == nil ? [] : [owner])
+            }
+        }
+    }
+
+    func loadPolls(_ preferred: String? = nil) {
+        guard screen == .polls, canNavigate, agendaReady else { return }
+        let requested = preferred ?? pollOwner
+        clearBallots()
+        let revision = pollRevision
+        scopesForPolls { [self] owners in
+            guard screen == .polls, revision == pollRevision else { return }
+            guard let first = owners.first else { ballots = []; return }
+            let owner = owners.contains(requested) ? requested : first
+            guard let path = ClubPolls.listPath(owner) else { throw ApiError.changed }
+            pollOwners = owners
+            pollOwner = owner
+            clubRequest(path) { [self] data in
+                guard revision == pollRevision, owner == pollOwner else { return }
+                ballots = try ClubPolls.page(data,owner:owner,role:role,now:Date())
+            }
+        }
+    }
+
+    func confirmVote(_ shown: ClubPolls.Poll,picks: Set<UUID>,revision: Int) {
+        guard screen == .polls, canNavigate, revision == pollRevision, pollOwner == shown.owner,
+              let source = ballots?.first(where:{ $0.id == shown.id }),
+              shown.sameQuestion(source), source.previous == shown.previous,
+              let path = ClubPolls.listPath(shown.owner) else { return }
+        // Retire controls before any request. An uncertain reply can only be checked by reading.
+        ballots = nil
+        pollMessage = "Αν η σύνδεση διακοπεί, έλεγξε πρώτα την καταχωρισμένη ψήφο σου."
+        pollRevision += 1
+        let attempt = pollRevision
+        scopesForPolls { [self] owners in
+            guard screen == .polls, attempt == pollRevision else { return }
+            guard owners.contains(shown.owner) else { loadPolls(); return }
+            pollOwners = owners
+            clubRequest(path) { [self] data in
+                guard attempt == pollRevision, shown.owner == pollOwner else { return }
+                let now = Date()
+                var latest = try ClubPolls.page(data,owner:shown.owner,role:role,now:now)
+                guard let position = latest.firstIndex(where:{ $0.id == shown.id }),
+                      shown.canSubmit(latest[position],picks,at:now),
+                      let choices = shown.command(picks,at:now) else {
+                    ballots = latest
+                    pollMessage = "Η δημοσκόπηση ή η ψήφος άλλαξε. Έλεγξε ξανά τις επιλογές."
+                    return
+                }
+                clubRequest(shown.votePath,"POST",["option_ids":choices]) { [self] reply in
+                    guard attempt == pollRevision, shown.owner == pollOwner else { return }
+                    let received = try ClubPolls.read(reply.values,owner:shown.owner,role:role)
+                    guard shown.sameQuestion(received), received.previous == picks else {
+                        pollMessage = "Δεν επιβεβαιώθηκε το αποτέλεσμα. Έλεγξε την καταχωρισμένη ψήφο."
+                        return
+                    }
+                    latest[position] = received
+                    ballots = latest
+                    pollMessage = "Η ψήφος σου καταχωρίστηκε."
+                }
+            }
+        }
+    }
+
+
+    private(set) var directoryLanding: ClubChat.Room?
+    var directoryActor: String? { directoryIdentity == nil ? nil : identity }
     var directoryIdentity: String? {
         guard screen == .directory, agendaReady, signedIn, !identity.isEmpty, !revisit else { return nil }
         let scopes = organization?.options.sorted().joined(separator:",") ?? ""
@@ -955,7 +1107,8 @@ final class MemberSession: ObservableObject {
 
     func directoryRequest(_ path: String, body: Payload? = nil, then: @escaping (Record) throws -> Void) {
         let root = "/api/mobile/chat/groups"
-        guard let actor = directoryIdentity, path == root || path.hasPrefix(root+"/"),
+        guard let actor = directoryIdentity,
+              path == root || path.hasPrefix(root+"/") || path.hasPrefix("/api/mobile/private/"),
               !path.contains(".."), !path.contains("#") else { return }
         clubRequest(path,body == nil ? "GET" : "POST",body) { [self] data in
             guard directoryIdentity == actor else { return }

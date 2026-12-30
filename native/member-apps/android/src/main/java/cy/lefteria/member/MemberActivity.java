@@ -488,7 +488,7 @@ public final class MemberActivity extends Activity {
                 if (error == 401 && token != null) { clear(); hint("Η σύνδεση έληξε."); return; }
                 if (channelLogin) {
                     if (section==Route.MESSAGES && !recheck && Objects.equals(token,bearer))
-                        hint("Συνδέσου ξανά για το κανάλι παικτών ή επίλεξε την κοινή συζήτηση.");
+                        hint("Συνδέσου ξανά για αυτή τη συνομιλία. Μπορείς να επιστρέψεις στις ομάδες σου.");
                 } else if (result != null) safe(() -> show.accept(result));
                 else {
                     if (token != null && (error == 403 || error == 409)) {
@@ -891,6 +891,7 @@ public final class MemberActivity extends Activity {
             case ACCOUNT -> account();
             case MENU -> directory();
             case MESSAGES -> ClubDirectory.open(this);
+            case POLLS -> ClubPollScreen.open(this);
             case CHILDREN, TEAM, PLAYERS, OVERSIGHT -> roleHub(destination);
             case KIT -> kit();
         }
@@ -2447,6 +2448,10 @@ public final class MemberActivity extends Activity {
         text("Κίτρινη φανέλα · Μαύρο παντελονάκι · Κίτρινες κάλτσες");
     }
 
+    String directoryActor() {
+        return section==Route.MESSAGES && bearer!=null && !recheck && agendaReady() && !identity.isEmpty()
+                ? identity : null;
+    }
     boolean directoryOwner(String organization) {
         return section==Route.MESSAGES && agendaReady() && ClubAgenda.known(organization)
                 && (!"management".equals(role) || management.allows(organization))
@@ -2461,9 +2466,118 @@ public final class MemberActivity extends Activity {
     private void directoryRequest(String path,JSONObject command,Consumer<JSONObject> consume) {
         String base="/api/mobile/chat/groups";
         if (section!=Route.MESSAGES || !navigation().allowed.contains(Route.MESSAGES)
-                || !(base.equals(path) || path.startsWith(base+"/")) || path.contains("..")) return;
+                || directoryActor()==null || path.contains("..") || path.contains("#")
+                || !(base.equals(path) || path.startsWith(base+"/") || path.startsWith("/api/mobile/private/"))) return;
         clubRequest(path,command,consume);
     }
+
+    private boolean manages(String owner) {
+        return "management".equals(role) && agendaReady() && management.allows(owner)
+                && (organizationFilter==null || owner.equals(organizationFilter));
+    }
+
+    private void teamDirectory() {
+        if (!canNavigate() || !"management".equals(role) || !agendaReady()) return;
+        section("Ομάδες και τμήματα",Route.OVERSIGHT);
+        EditText search=input("Αναζήτηση ομάδας",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setSingleLine(true);
+        var filters=new LinearLayout(this);
+        filters.setOrientation(LinearLayout.VERTICAL);
+        stack.addView(filters,-1,-2);
+        var list=new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        stack.addView(list,-1,-2);
+        button("Διαχείριση τμημάτων  ↗",()->admin(Office.GROUPS));
+        button("Ανανέωση λίστας",this::teamDirectory);
+        clubRequest(ClubChat.GROUPS,null,raw->{
+            var rooms=ClubChat.rooms(fields(raw),this::manages);
+            class Teams {
+                String selected;
+                void choose(String owner) {
+                    selected=owner;
+                    filters.removeAllViews();
+                    if (manages(ClubAgenda.ACADEMY) && manages(ClubAgenda.TEAM)) {
+                        List<Button> pills=new ArrayList<>();
+                        for (String id:new String[]{null,ClubAgenda.ACADEMY,ClubAgenda.TEAM}) {
+                            boolean picked=Objects.equals(id,selected);
+                            Button pill=action(filters,id==null?"Όλα":ClubAgenda.label(id),()->choose(id),picked);
+                            pill.setTextSize(13);
+                            pill.setSelected(picked);
+                            pill.setPadding(dp(4),dp(8),dp(4),dp(8));
+                            pills.add(pill);
+                        }
+                        group(filters,pills.toArray(new Button[0]));
+                    }
+                    render();
+                }
+                void render() {
+                    list.removeAllViews();
+                    String query=ClubAnnouncements.folded(search.getText().toString());
+                    for (var room:rooms) {
+                        if (selected!=null && !room.owner().equals(selected)) continue;
+                        String detail=ClubAgenda.label(room.owner());
+                        if (!ClubAnnouncements.folded(room.name()+" "+detail).contains(query)) continue;
+                        Button row=action(list,room.name()+"  ·  "+detail,()->{
+                            if (section!=Route.OVERSIGHT || !canNavigate() || !manages(room.owner())) return;
+                            clubRequest(ClubChat.GROUPS,null,page->{
+                                var live=ClubChat.rooms(fields(page),MemberActivity.this::manages);
+                                if (!live.contains(room)) { teamDirectory(); return; }
+                                ClubDirectory.fromTeams(MemberActivity.this,room,MemberActivity.this::teamDirectory);
+                            });
+                        },false);
+                        row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                        row.setCompoundDrawablePadding(dp(12));
+                        row.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.member_shirt,0,R.drawable.member_arrow,0);
+                        row.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+                        row.setContentDescription(room.name()+" · "+detail+" · Κοινή συζήτηση");
+                    }
+                    if (list.getChildCount()==0) label(list,"Δεν βρέθηκαν ομάδες.",16,MUTED,false);
+                }
+            }
+            Teams directory=new Teams();
+            directory.choose(null);
+            watch(search,directory::render);
+        });
+    }
+
+    /** Resolve the child's club or the staff member's assigned workspaces before loading polls. */
+    void pollOwners(Consumer<List<String>> ready) {
+        if (section!=Route.POLLS || !canNavigate() || !agendaReady()) return;
+        if ("management".equals(role)) {
+            var owners=new ArrayList<String>();
+            for (String owner:organizationOptions) if (manages(owner)) owners.add(owner);
+            ready.accept(owners);
+        } else if ("coach".equals(role)) {
+            clubRequest(ClubChat.GROUPS,null,page->{
+                var owners=new LinkedHashSet<String>();
+                for (var room:ClubChat.rooms(fields(page),ClubAgenda::known)) owners.add(room.owner());
+                ready.accept(new ArrayList<>(owners));
+            });
+        } else if (ClubAgenda.member(role)) {
+            String id=calendarChild();
+            Child child=familyChoice;
+            YearMonth month=ClubAgenda.current(Clock.systemUTC());
+            clubRequest(calendarPath(month,id,0),null,page->{
+                calendarRows(page,month,id);
+                var player=roster(page,child).selected();
+                ready.accept(player==null?Collections.emptyList():Collections.singletonList(player.child().organization()));
+            });
+        }
+    }
+
+    void pollRequest(String owner,UUID id,List<String> picks,Consumer<JSONObject> consume) {
+        if (section!=Route.POLLS || !canNavigate() || !agendaReady() || !ClubAgenda.known(owner) ||
+                ("management".equals(role) && !manages(owner))) return;
+        if (id==null) clubRequest(ClubPolls.listPath(owner),null,consume);
+        else if (picks!=null && !picks.isEmpty()) {
+            clubRequest(ClubPolls.votePath(owner,id),object("option_ids",new JSONArray(picks)),consume);
+        }
+    }
+
+    void pollHeader(String owner) {
+        chrome.clubHero(stack,"parent","",null,ClubAgenda.label(owner),"Η γνώμη σου μετράει",null);
+    }
+
 
     private enum Office {
         DASHBOARD("Πλήρης διαχείριση",""), PEOPLE("Παίκτες και χρήστες","users"),
@@ -2681,7 +2795,7 @@ public final class MemberActivity extends Activity {
             }
             case "management" -> {
                 first=chrome.quick(Route.FINANCE,"Χρεώσεις",true,()->admin(Office.FINANCE));
-                last=chrome.quick(Route.PLAYERS,"Τμήματα",false,()->admin(Office.GROUPS));
+                last=chrome.quick(Route.PLAYERS,"Τμήματα",false,this::teamDirectory);
             }
             default -> { return; }
         }
