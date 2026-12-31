@@ -43,11 +43,11 @@
     }finally{if(alive)installing=false;}
   }
   function changeLanguage(){session?.stop();void check();}
-  function start(){if(canStart){session?.setBlocked(blocked);session?.start(lang);}}
+  function start(){if(canStart&&!document.hidden){session?.setBlocked(blocked);session?.start(lang);}}
   export function beginTurn(){session?.beginTurn();}
   export function reply(text:string,kind:VoiceReplyKind='result'){session?.reply(text,kind,readAnswer);}
   export function stop(){session?.stop();}
-  $effect(()=>{session?.setBlocked(blocked);});
+  $effect(()=>{const value=blocked;session?.setBlocked(value);});
   onMount(()=>{
     alive=true;host=browserVoiceHost(window);supported=!!host;
     if(host){
@@ -71,7 +71,7 @@
 <section class="voice" aria-label="Φωνητική συνομιλία ZEV" data-testid="zev-voice-panel">
   <header>
     <div><strong>Φωνή ZEV</strong><small>Τοπική συνομιλία · προαιρετική</small></div>
-    <span class="status" class:live={state.active} role="status">{state.active?labels[state.phase]:'Μικρόφωνο κλειστό'}</span>
+    <span class="status" class:live={state.active} role="status">{state.active?labels[state.phase]:'Φωνή ανενεργή'}</span>
   </header>
   {#if !supported}
     <p>Η συσκευή ή ο browser δεν υποστηρίζει επιβεβαιωμένη τοπική αναγνώριση. Συνέχισε γραπτώς. Δεν χρησιμοποιείται απομακρυσμένη αναγνώριση ως εναλλακτική.</p>
@@ -96,7 +96,7 @@
     {#if blocked&&!state.active}<p>Ολοκλήρωσε πρώτα την ανοιχτή εργασία.</p>{/if}
     {#if state.detail}<p role="status">{state.detail}</p>{/if}
     <p>Ξεκίνα μία συνεδρία έως 5 λεπτά και μίλα χωρίς κουμπί για κάθε μήνυμα. Το μικρόφωνο κλείνει όταν ο ZEV μιλά ή περιμένει έλεγχο. Πες «σταμάτα» ή «stop» για διακοπή. Η αλλαγή καρτέλας ή η αποσύνδεση σταματά τη συνεδρία. Οι αλλαγές επιβεβαιώνονται στην οθόνη.</p>
-    <p>Η φωνή επεξεργάζεται στη συσκευή. Το αναγνωρισμένο κείμενο χρησιμοποιεί την υπάρχουσα συνομιλία. Αν επιλέξεις πλήρη εκφώνηση, τα στοιχεία μπορεί να ακουστούν από παρευρισκόμενους.</p>
+    <p>Η φωνή επεξεργάζεται στη συσκευή. Το αναγνωρισμένο κείμενο χρησιμοποιεί την υπάρχουσα συνομιλία και τους δικούς της κανόνες επεξεργασίας. Αν επιλέξεις πλήρη εκφώνηση, τα στοιχεία μπορεί να ακουστούν από παρευρισκόμενους.</p>
   {/if}
 </section>
 <style>

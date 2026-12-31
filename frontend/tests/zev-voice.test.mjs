@@ -70,3 +70,20 @@ test('speech is short by default and actual answers use only a verified local vo
   assert.ok(stopVoicePhrase('Σταμάτα!'));assert.ok(stopVoicePhrase('stop voice'));
   assert.equal(stopVoicePhrase('stop payment'),false);
 });
+
+test('typed input pauses recognition and waits for disconnect before speaking',()=>{
+  const {session,capture,speech,commands,states}=fixture();
+  try{
+    session.start('en-US');
+    session.beginTurn();session.setBlocked(true);
+    session.reply('Verified result','result',true);
+    assert.equal(capture[0].cancelled,1);assert.equal(speech.length,0);
+    capture[0].callbacks.result('late microphone text');
+    capture[0].callbacks.end();
+    assert.deepEqual(commands,[]);assert.equal(speech.length,1);
+    assert.equal(speech[0].text,'Verified result');
+    assert.equal(states.at(-1).phase,'speaking');
+    session.stop();speech[0].callbacks.end();
+    assert.equal(states.at(-1).active,false);
+  }finally{session.stop();}
+});
