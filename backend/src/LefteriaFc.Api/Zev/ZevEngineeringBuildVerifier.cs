@@ -37,6 +37,7 @@ public sealed class ZevEngineeringBuildVerifier
         catch(Exception){/* Invalid configuration remains unavailable. */}
     }
     public bool Available=>publicKey is not null&&signer is not null;
+    public bool Trusts(string hash)=>Available&&string.Equals(signer,hash,StringComparison.Ordinal);
 
     public ZevVerifiedBuild? Verify(ZevCycleBuildCommand input)
     {

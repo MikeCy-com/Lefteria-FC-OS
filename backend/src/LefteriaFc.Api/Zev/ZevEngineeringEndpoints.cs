@@ -101,6 +101,28 @@ public static class ZevEngineeringEndpoints
                 throw new WebAdminException(409,"zev_build_evidence_stale","The build evidence does not match the current repair job.");
             return TypedResults.Ok(await ZevEngineeringStore.RecordCycleBuildAsync(db,digest,verified,ct));
         }),"RecordZevEngineeringBuild").Produces<ZevCycleBuildResult>();
+        Register(group.MapGet("/cycles/publications",async (HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
+            ZevEngineeringSettings settings,ZevEngineeringBuildVerifier verifier,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            return TypedResults.Ok(new ZevCyclePublicationBoard(settings.PublicationEvidenceEnabled&&verifier.Available,
+                await ZevEngineeringStore.ReadCyclePublicationsAsync(db,digest,ct)));
+        }),"ReadZevEngineeringPublications").Produces<ZevCyclePublicationBoard>();
+        Register(group.MapPost("/cycles/publications",async (ZevCyclePublicationCommand input,HttpContext http,WebAdminConnections db,
+            IWebAdminSecrets secrets,ZevEngineeringSettings settings,ZevEngineeringBuildVerifier verifier,IZevEngineeringProvider provider,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            if(!ZevEngineeringPublicationPolicy.Valid(input))throw Invalid();
+            if(!settings.PublicationEvidenceEnabled||!verifier.Available)
+                throw new WebAdminException(409,"zev_publication_disabled","Publication evidence verification is not configured.");
+            var cycle=(await ZevEngineeringStore.ReadCyclesAsync(db,digest,ct)).SingleOrDefault(c=>c.Id==input.CycleId&&c.Revision==input.Revision);
+            var build=(await ZevEngineeringStore.ReadCycleBuildsAsync(db,digest,ct)).SingleOrDefault(b=>b.CycleId==input.CycleId&&b.Revision==input.Revision);
+            if(cycle is null||build is null||!verifier.Trusts(build.SignerSha256))throw Invalid();
+            var target=new ZevPublicationTarget(cycle,build,input.DraftPullNumber);
+            if(!ZevEngineeringPublicationPolicy.Valid(target))throw Invalid();
+            var remote=await provider.VerifyPublicationAsync(target,ct);
+            if(remote is null||!ZevEngineeringPublicationPolicy.Valid(remote,target))
+                throw new WebAdminException(503,"zev_publication_unverified","The exact signed candidate draft could not be verified.");
+            return TypedResults.Ok(await ZevEngineeringStore.RecordCyclePublicationAsync(db,digest,target,remote,ct));
+        }),"RecordZevEngineeringPublication").Produces<ZevCyclePublicationResult>();
         Register(group.MapPost("/cycles/control",async (ZevCycleControl input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,IConfiguration configuration,ZevEngineeringSettings settings,ZevEngineeringRepairModel repair,CancellationToken ct)=>{
             var digest=Require(http,secrets);

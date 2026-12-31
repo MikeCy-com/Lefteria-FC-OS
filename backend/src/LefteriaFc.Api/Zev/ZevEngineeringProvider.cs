@@ -13,6 +13,7 @@ public sealed class ZevEngineeringSettings
     public bool Enabled=>Token is not null;
     public bool SourceEnabled { get; }
     public bool DiagnosticsEnabled { get; }
+    public bool PublicationEvidenceEnabled { get; }
     public ZevEngineeringSettings(IConfiguration configuration)
     {
         if(!string.Equals(configuration["Zev:Engineering:Enabled"],"true",StringComparison.OrdinalIgnoreCase))return;
@@ -21,6 +22,7 @@ public sealed class ZevEngineeringSettings
             token.All(c=>char.IsAsciiLetterOrDigit(c)||c=='_'))Token=token;
         SourceEnabled=Enabled&&string.Equals(configuration["Zev:Engineering:SourceEnabled"],"true",StringComparison.OrdinalIgnoreCase);
         DiagnosticsEnabled=Enabled&&string.Equals(configuration["Zev:Engineering:DiagnosticsEnabled"],"true",StringComparison.OrdinalIgnoreCase);
+        PublicationEvidenceEnabled=Enabled&&string.Equals(configuration["Zev:Engineering:PublicationEvidenceEnabled"],"true",StringComparison.OrdinalIgnoreCase);
     }
 }
 
@@ -30,6 +32,7 @@ public interface IZevEngineeringProvider
     Task<ZevEngineeringSourceExcerpt?> ReadSourceAsync(ZevEngineeringSourceTarget target,CancellationToken ct);
     Task<ZevEngineeringRepairEvidence?> ReadRepairEvidenceAsync(ZevEngineeringRepairTarget target,CancellationToken ct);
     Task<ZevEngineeringDiagnostic?> DiagnoseAsync(ZevEngineeringDiagnosticTarget target,CancellationToken ct);
+    Task<ZevVerifiedPublication?> VerifyPublicationAsync(ZevPublicationTarget target,CancellationToken ct);
 }
 
 /// <summary>Fixed repository GETs only. Bounded check evidence and explicit source preview.
@@ -109,6 +112,72 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
         catch(Exception){return null;}
         finally{Interlocked.Decrement(ref inFlight);}
+    }
+
+    // Observe only; never invoke publication or mutate GitHub. All identities and
+    // the one-file candidate are independently checked against the signed build.
+    public async Task<ZevVerifiedPublication?> VerifyPublicationAsync(ZevPublicationTarget target,CancellationToken ct)
+    {
+        if(!settings.PublicationEvidenceEnabled||settings.Token is not { } token||!ZevEngineeringPublicationPolicy.Valid(target))return null;
+        if(Interlocked.Increment(ref inFlight)>1){Interlocked.Decrement(ref inFlight);return null;}
+        try
+        {
+            if(!ReserveSourceRead())return null;
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            using var client=clients.CreateClient("zev-engineering");
+            var sourcePath="/pulls/"+target.Cycle.PullNumber.ToString(CultureInfo.InvariantCulture);
+            var draftPath="/pulls/"+target.DraftPullNumber.ToString(CultureInfo.InvariantCulture);
+            using var source=await ReadAsync(client,token,sourcePath,timeout.Token);
+            if(source is null||!CurrentSource(source.RootElement,target,out var sourceBranch))return null;
+            using var draft=await ReadAsync(client,token,draftPath,timeout.Token);
+            if(draft is null||!CurrentDraft(draft.RootElement,target,sourceBranch,out var candidate))return null;
+            using var commit=await ReadAsync(client,token,"/git/commits/"+candidate.DraftHeadSha,timeout.Token);
+            if(commit is null||Field(commit.RootElement,"sha")!=candidate.DraftHeadSha||
+                !commit.RootElement.TryGetProperty("parents",out var parents)||parents.ValueKind!=JsonValueKind.Array||
+                parents.GetArrayLength()!=1||Field(parents[0],"sha")!=target.Cycle.HeadSha)return null;
+            using var files=await ReadAsync(client,token,draftPath+"/files?per_page=2&page=1",timeout.Token);
+            if(files is null||files.RootElement.ValueKind!=JsonValueKind.Array||files.RootElement.GetArrayLength()!=1)return null;
+            var file=files.RootElement[0];
+            if(Field(file,"filename")!=target.Cycle.Location.Path||Field(file,"status")!="modified"||
+                Field(file,"sha")!=target.Build.CandidateBlobSha)return null;
+            using var finalSource=await ReadAsync(client,token,sourcePath,timeout.Token);
+            using var finalDraft=await ReadAsync(client,token,draftPath,timeout.Token);
+            return finalSource is not null&&CurrentSource(finalSource.RootElement,target,out var currentBranch)&&
+                currentBranch==sourceBranch&&finalDraft is not null&&CurrentDraft(finalDraft.RootElement,target,sourceBranch,out var current)&&
+                current==candidate?candidate:null;
+        }
+        catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+        catch(Exception){return null;}
+        finally{Interlocked.Decrement(ref inFlight);}
+    }
+
+    private static bool PublicationRepoRef(JsonElement pull,string name,out string branch,out string sha)
+    {
+        branch=sha="";
+        if(pull.ValueKind!=JsonValueKind.Object||!pull.TryGetProperty(name,out var r)||r.ValueKind!=JsonValueKind.Object||
+            !r.TryGetProperty("repo",out var repo)||!string.Equals(Field(repo,"full_name"),ZevEngineeringPolicy.Repository,StringComparison.OrdinalIgnoreCase)||
+            Field(r,"ref") is not {Length:>0 and <=120} b||Field(r,"sha") is not { } h||!ZevEngineeringPolicy.Sha(h))return false;
+        branch=b;sha=h;return true;
+    }
+    private static bool CurrentSource(JsonElement p,ZevPublicationTarget t,out string branch)
+    {
+        branch="";
+        return Id(p,"number")==t.Cycle.PullNumber.ToString(CultureInfo.InvariantCulture)&&Field(p,"state")=="open"&&
+            p.TryGetProperty("merged",out var merged)&&merged.ValueKind==JsonValueKind.False&&
+            PublicationRepoRef(p,"base",out var baseBranch,out _)&&baseBranch=="main"&&
+            PublicationRepoRef(p,"head",out branch,out var sha)&&sha==t.Cycle.HeadSha&&ZevEngineeringPublicationPolicy.Branch(branch);
+    }
+    private static bool CurrentDraft(JsonElement p,ZevPublicationTarget t,string baseBranch,out ZevVerifiedPublication candidate)
+    {
+        candidate=null!;
+        if(Id(p,"number")!=t.DraftPullNumber.ToString(CultureInfo.InvariantCulture)||Field(p,"state")!="open"||
+            !p.TryGetProperty("draft",out var draft)||draft.ValueKind!=JsonValueKind.True||
+            !p.TryGetProperty("merged",out var merged)||merged.ValueKind!=JsonValueKind.False||Id(p,"changed_files")!="1"||
+            !PublicationRepoRef(p,"base",out var b,out var baseSha)||b!=baseBranch||baseSha!=t.Cycle.HeadSha||
+            !PublicationRepoRef(p,"head",out var h,out var headSha)||!ZevEngineeringPublicationPolicy.BodyMatches(Field(p,"body"),t))return false;
+        candidate=new(t.DraftPullNumber,headSha,b,h);
+        return ZevEngineeringPublicationPolicy.Valid(candidate,t);
     }
 
     private static string? Id(JsonElement row,string key)=>row.ValueKind==JsonValueKind.Object&&

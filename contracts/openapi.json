@@ -24379,6 +24379,127 @@
         ],
         "type": "object"
       },
+      "ZevCyclePublicationBoard": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "publications": {
+            "items": {
+              "$ref": "#/components/schemas/ZevCyclePublicationResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "publications"
+        ],
+        "type": "object"
+      },
+      "ZevCyclePublicationCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "cycle_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "draft_pull_number": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "cycle_id",
+          "revision",
+          "draft_pull_number"
+        ],
+        "type": "object"
+      },
+      "ZevCyclePublicationResult": {
+        "properties": {
+          "attestation_sha256": {
+            "type": "string"
+          },
+          "base_branch": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "bundle_sha256": {
+            "type": "string"
+          },
+          "candidate_blob_sha": {
+            "type": "string"
+          },
+          "cycle_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "draft_head_sha": {
+            "type": "string"
+          },
+          "draft_pull_number": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "source_head_sha": {
+            "type": "string"
+          },
+          "source_pull_number": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "cycle_id",
+          "revision",
+          "bundle_sha256",
+          "source_pull_number",
+          "source_head_sha",
+          "draft_pull_number",
+          "draft_head_sha",
+          "base_branch",
+          "branch",
+          "candidate_blob_sha",
+          "attestation_sha256",
+          "recorded_at"
+        ],
+        "type": "object"
+      },
       "ZevDebtorReport": {
         "properties": {
           "currency": {
@@ -44389,6 +44510,184 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ZevCycleDispatch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Engineering"
+        ]
+      }
+    },
+    "/api/admin/zev/engineering/cycles/publications": {
+      "get": {
+        "operationId": "ReadZevEngineeringPublications",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevCyclePublicationBoard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Engineering"
+        ]
+      },
+      "post": {
+        "operationId": "RecordZevEngineeringPublication",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZevCyclePublicationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevCyclePublicationResult"
                 }
               }
             },

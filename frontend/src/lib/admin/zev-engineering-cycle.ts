@@ -126,3 +126,32 @@ export function cycleBuildHandoff(preview:CycleDispatch|null):string|null{
     (c.revision!==2&&c.revision!==5)||!hex(c.bundle_sha256,64))return null;
   return JSON.stringify({schema_version:1,cycle_id:c.id,revision:c.revision,bundle_sha256:c.bundle_sha256,bundle_json:preview.bundle_json},null,2)+'\n';
 }
+
+export type CyclePublicationCommand={cycle_id:string;revision:number;draft_pull_number:number};
+export type CyclePublicationResult={cycle_id:string;revision:number;bundle_sha256:string;source_pull_number:number;source_head_sha:string;
+  draft_pull_number:number;draft_head_sha:string;base_branch:string;branch:string;candidate_blob_sha:string;attestation_sha256:string;recorded_at:string};
+export type CyclePublicationBoard={enabled:boolean;publications:CyclePublicationResult[]};
+const baseBranch=(v:unknown):v is string=>typeof v==='string'&&v.length<=120&&['feat/','fix/','rewrite/'].some(p=>v.startsWith(p))&&
+  !v.startsWith('fix/zev-repair/')&&!v.includes('..')&&v.split('/').every(s=>s.length>0&&!s.startsWith('.')&&!s.endsWith('.')&&!s.endsWith('.lock')&&!/[^A-Za-z0-9._-]/.test(s));
+export function engineeringPublicationResult(v:unknown):CyclePublicationResult|null{
+  if(!rec(v,['cycle_id','revision','bundle_sha256','source_pull_number','source_head_sha','draft_pull_number','draft_head_sha','base_branch',
+    'branch','candidate_blob_sha','attestation_sha256','recorded_at'])||!guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||
+    !hex(v.bundle_sha256,64)||!number(v.source_pull_number,1,2147483647)||!number(v.draft_pull_number,1,2147483647)||
+    v.source_pull_number===v.draft_pull_number||!hex(v.source_head_sha,40)||!hex(v.draft_head_sha,40)||v.source_head_sha===v.draft_head_sha||
+    !baseBranch(v.base_branch)||!hex(v.candidate_blob_sha,40)||!hex(v.attestation_sha256,64)||!date(v.recorded_at)||
+    v.branch!=='fix/zev-repair/pr-'+v.source_pull_number+'-'+v.source_head_sha.slice(0,12)+'-'+v.candidate_blob_sha.slice(0,12))return null;
+  return v as unknown as CyclePublicationResult;
+}
+export function engineeringPublicationBoard(v:unknown):CyclePublicationBoard|null{
+  if(!rec(v,['enabled','publications'])||typeof v.enabled!=='boolean'||!Array.isArray(v.publications)||v.publications.length>50||
+    !v.publications.every(p=>engineeringPublicationResult(p)!==null)||new Set(v.publications.map(p=>p.cycle_id)).size!==v.publications.length||
+    new Set(v.publications.map(p=>p.draft_pull_number)).size!==v.publications.length)return null;
+  return v as unknown as CyclePublicationBoard;
+}
+export function matchingPublication(board:CyclePublicationBoard|null,row:EngineeringCycle,build:CycleBuildResult|null):CyclePublicationResult|null{
+  return board?.publications.find(p=>p.cycle_id===row.id&&p.source_pull_number===row.pull_number&&p.source_head_sha===row.head_sha&&
+    (row.state==='cancelled'&&row.revision===p.revision+1||
+     row.state==='awaiting_build'&&row.revision===p.revision&&row.bundle_sha256===p.bundle_sha256&&build?.state==='profile_passed'&&
+     build.cycle_id===row.id&&build.revision===p.revision&&build.bundle_sha256===p.bundle_sha256&&
+     build.candidate_blob_sha===p.candidate_blob_sha&&build.attestation_sha256===p.attestation_sha256))??null;
+}

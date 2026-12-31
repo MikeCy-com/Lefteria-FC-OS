@@ -76,7 +76,7 @@ test('ZEV engineering exposes only the exact authenticated history, inspection, 
 });
 test('ZEV engineering cycle queue exposes only exact authenticated operations',()=>{
   const base='/api/admin/zev/engineering/cycles';
-  for(const [suffix,verbs] of [['',['GET','POST']],['/builds',['GET','POST']],['/control',['POST']],['/dispatch',['POST']]]){
+  for(const [suffix,verbs] of [['',['GET','POST']],['/builds',['GET','POST']],['/control',['POST']],['/dispatch',['POST']],['/publications',['GET','POST']]]){
     const path=base+suffix;
     for(const verb of ['GET','POST','PUT','PATCH','DELETE'])assert.equal(permitted(verb,path),verbs.includes(verb));
     for(const verb of verbs){

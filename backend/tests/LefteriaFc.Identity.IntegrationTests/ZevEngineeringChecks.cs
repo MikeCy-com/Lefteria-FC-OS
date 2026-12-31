@@ -193,6 +193,42 @@ internal static class ZevEngineeringChecks
             Check.True((await Read<ZevCycleBuildResult[]>(buildReadSql,("digest",owner.Digest))).Single()==recorded&&
                 (await Read<ZevCycleBuildResult[]>(buildReadSql,("digest",other.Digest))).Length==0,
                 "Build evidence crossed actor scope.");
+            // Test durable publication without affecting the existing retry fixture.
+            await transaction.SaveAsync("publication_fixture");
+            const string publicationSql="SELECT zev.admin_record_cycle_publication(@digest,@job,@rev,@draft,@head,@base,@branch,@attestation)::text";
+            const string publicationsSql="SELECT zev.admin_read_cycle_publications(@digest)::text";
+            var publicationTarget=new ZevPublicationTarget(drafted,recorded,1079);
+            var repairBranch=ZevEngineeringPublicationPolicy.RepairBranch(drafted.PullNumber,drafted.HeadSha,recorded.CandidateBlobSha);
+            var remote=new ZevVerifiedPublication(1079,new string('d',40),"feat/example",repairBranch);
+            Check.True(ZevEngineeringPublicationPolicy.Valid(remote,publicationTarget)&&
+                !ZevEngineeringPublicationPolicy.Valid(remote,publicationTarget with{Build=recorded with{State="profile_failed",ExitCode=1}}),
+                "Publication accepted failed build evidence.");
+            string Evidence(string payloadHash)=>"Signed runner evidence: "+JsonSerializer.Serialize(new{
+                cycle_id=normal,revision=2,bundle_sha256=hash,signer_sha256=recorded.SignerSha256,
+                attestation_file_sha256=new string('a',64),signed_payload_sha256=payloadHash,receipt_sha256=recorded.ReceiptSha256});
+            Check.True(ZevEngineeringPublicationPolicy.BodyMatches(Evidence(recorded.AttestationSha256),publicationTarget)&&
+                !ZevEngineeringPublicationPolicy.BodyMatches(Evidence(new string('f',64)),publicationTarget)&&
+                !ZevEngineeringPublicationPolicy.BodyMatches(Evidence(recorded.AttestationSha256)+"\n"+Evidence(recorded.AttestationSha256),publicationTarget),
+                "Publication evidence line was not bound to the verified build.");
+            var publicationArgs=new (string Name,object Value)[]{("job",normal),("rev",2),("draft",1079),("head",remote.DraftHeadSha),
+                ("base",remote.BaseBranch),("branch",remote.Branch),("attestation",recorded.AttestationSha256)};
+            await Refuse("42501",publicationSql,[("digest",other.Digest),..publicationArgs]);
+            await Refuse("42501",publicationsSql,("digest",manager.Digest));
+            var wrongArgs=publicationArgs.Select(a=>a.Name=="attestation"?("attestation",(object)new string('0',64)):a).ToArray();
+            await Refuse("40001",publicationSql,[("digest",owner.Digest),..wrongArgs]);
+            var published=await Read<ZevCyclePublicationResult>(publicationSql,[("digest",owner.Digest),..publicationArgs]);
+            Check.True(ZevEngineeringPublicationPolicy.Matches(published,publicationTarget,remote)&&
+                await Read<ZevCyclePublicationResult>(publicationSql,[("digest",owner.Digest),..publicationArgs])==published,
+                "Publication was not durably and idempotently recorded.");
+            Check.True((await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",owner.Digest))).Single()==published&&
+                (await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",other.Digest))).Length==0,
+                "Publication history crossed owner scope.");
+            await Refuse("55000",controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","retry"));
+            var stopped=await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","cancel"));
+            Check.True(stopped.State=="cancelled"&&(await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",owner.Digest))).Single()==published,
+                "Cancellation erased remote publication history.");
+            await transaction.RollbackAsync("publication_fixture");
+            await transaction.ReleaseAsync("publication_fixture");
             var retry=await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","retry"));
             Check.True((await Read<ZevCycleBuildResult[]>(buildReadSql,("digest",owner.Digest))).Length==0,
                 "Previous build evidence remained current after retry.");
@@ -222,7 +258,9 @@ internal static class ZevEngineeringChecks
                   NOT has_function_privilege(@role,'zev.admin_read_cycles(text)','EXECUTE') AND
                   NOT has_table_privilege(@role,'zev.engineering_cycles','SELECT') AND
                   NOT has_function_privilege(@role,'zev.admin_read_cycle_builds(text)','EXECUTE') AND
-                  NOT has_table_privilege(@role,'zev.engineering_build_evidence','SELECT')
+                  NOT has_table_privilege(@role,'zev.engineering_build_evidence','SELECT') AND
+                  NOT has_function_privilege(@role,'zev.admin_read_cycle_publications(text)','EXECUTE') AND
+                  NOT has_table_privilege(@role,'zev.engineering_publication_evidence','SELECT')
                 """,("role",fixture.AppUsername)) is true,"Mobile role gained engineering authority.");
         }
         finally{await transaction.RollbackAsync();}

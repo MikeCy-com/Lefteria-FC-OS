@@ -628,6 +628,8 @@ BEGIN
                   'zev.admin_control_cycle(text,uuid,integer,text)'::regprocedure,
                   'zev.admin_read_cycle_builds(text)'::regprocedure,
                   'zev.admin_record_cycle_build(text,text,text,text,text)'::regprocedure,
+                  'zev.admin_read_cycle_publications(text)'::regprocedure,
+                  'zev.admin_record_cycle_publication(text,uuid,integer,integer,text,text,text,text)'::regprocedure,
                   'hub.read_playerx_agents(text,text)'::regprocedure,
                   'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,

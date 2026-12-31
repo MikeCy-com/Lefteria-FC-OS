@@ -77,6 +77,18 @@ public static class ZevEngineeringStore
             r.SignerSha256==verified.SignerSha256&&r.AttestationSha256==verified.AttestationSha256&&
             r.FinishedAt==verified.Payload.FinishedAt,ct);
 
+    public static Task<ZevCyclePublicationResult[]> ReadCyclePublicationsAsync(WebAdminConnections db,string digest,CancellationToken ct)=>
+        ExecuteAsync<ZevCyclePublicationResult[]>(db,digest,"SELECT zev.admin_read_cycle_publications(@digest)::text",null,ZevEngineeringPublicationPolicy.Valid,ct);
+
+    public static Task<ZevCyclePublicationResult> RecordCyclePublicationAsync(WebAdminConnections db,string digest,
+        ZevPublicationTarget target,ZevVerifiedPublication remote,CancellationToken ct)=>
+        ExecuteAsync<ZevCyclePublicationResult>(db,digest,"SELECT zev.admin_record_cycle_publication(@digest,@id,@rev,@draft,@head,@base,@branch,@attestation)::text",cmd=>{
+            cmd.Parameters.AddWithValue("id",target.Cycle.Id);cmd.Parameters.AddWithValue("rev",target.Cycle.Revision);
+            cmd.Parameters.AddWithValue("draft",remote.DraftPullNumber);cmd.Parameters.AddWithValue("head",remote.DraftHeadSha);
+            cmd.Parameters.AddWithValue("base",remote.BaseBranch);cmd.Parameters.AddWithValue("branch",remote.Branch);
+            cmd.Parameters.AddWithValue("attestation",target.Build.AttestationSha256);
+        },r=>ZevEngineeringPublicationPolicy.Matches(r,target,remote),ct);
+
     private static async Task<T> ExecuteAsync<T>(WebAdminConnections db,string digest,string sql,
         Action<NpgsqlCommand>? bind,Func<T,bool> valid,CancellationToken ct) where T:class
     {

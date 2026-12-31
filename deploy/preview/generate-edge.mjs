@@ -197,6 +197,8 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/zev/engineering/cycles/builds'],
   ['post','/api/admin/zev/engineering/cycles/control'],
   ['post','/api/admin/zev/engineering/cycles/dispatch'],
+  ['get','/api/admin/zev/engineering/cycles/publications'],
+  ['post','/api/admin/zev/engineering/cycles/publications'],
   ['post','/api/admin/zev/engineering/diagnose'],
   ['post','/api/admin/zev/engineering/inspect'],
   ['post','/api/admin/zev/engineering/repair'],

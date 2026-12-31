@@ -4,27 +4,29 @@
   import type {AdminAuthController} from './controller.ts';
   import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleStates,cycleNext,cycleCanCancel,cycleCanRetry,
     engineeringBuildBoard,engineeringBuildResult,matchingBuild,buildImport,cycleBuildHandoff,buildStates,
+    engineeringPublicationBoard,engineeringPublicationResult,matchingPublication,type CyclePublicationBoard,type CyclePublicationCommand,
     type CycleBuildBoard,type CycleBuildCommand,type EngineeringCycle,type CycleBoard,type CycleSelection,type CycleControl,type CycleDispatchCommand,type CycleDispatch,type CycleEnqueue} from './zev-engineering-cycle.ts';
 
   let {auth,selection,onClear}:{auth:AdminAuthController;selection:CycleSelection|null;onClear:()=>void}=$props();
   let board=$state.raw<CycleBoard|null>(null),preview=$state.raw<CycleDispatch|null>(null);
   let builds=$state.raw<CycleBuildBoard|null>(null),buildError=$state('');
+  let publications=$state.raw<CyclePublicationBoard|null>(null),publicationError=$state('');
   let priority=$state<0|1>(0),consent=$state(false),busy=$state(false),error=$state(''),notice=$state('');
   let active:AbortController|undefined;
   let next=$derived(cycleNext(board));
   const dates=new Intl.DateTimeFormat('el-CY',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Nicosia'});
   function clearDraft(){preview=null;consent=false;}
   function stop(){
-    active?.abort();active=undefined;busy=false;clearDraft();builds=null;
+    active?.abort();active=undefined;busy=false;clearDraft();builds=null;publications=null;
   }
   function deny(status:number){
     stop();board=null;notice='';error='Η πρόσβαση στην ουρά χρειάζεται επαλήθευση.';onClear();
     if(status===401)auth.invalidateSession();else void auth.bootstrap();
   }
-  type Action={kind:'read'}|{kind:'enqueue';body:CycleEnqueue}|{kind:'dispatch';body:CycleDispatchCommand}|{kind:'control';body:CycleControl}|{kind:'build';body:CycleBuildCommand};
+  type Action={kind:'read'}|{kind:'enqueue';body:CycleEnqueue}|{kind:'dispatch';body:CycleDispatchCommand}|{kind:'control';body:CycleControl}|{kind:'build';body:CycleBuildCommand}|{kind:'publication';body:CyclePublicationCommand};
   async function perform(action:Action={kind:'read'}){
     if(busy||document.hidden)return;
-    clearDraft();busy=true;notice='';error='';buildError='';
+    clearDraft();busy=true;notice='';error='';buildError='';publicationError='';
     const c=new AbortController();active=c;
     const live=()=>active===c&&!c.signal.aborted&&!document.hidden;
     const api=createApiClient({baseUrl:location.origin});
@@ -36,6 +38,7 @@
         const r=action.kind==='enqueue'?await api.POST('/api/admin/zev/engineering/cycles',{...options,body:action.body}):
           action.kind==='dispatch'?await api.POST('/api/admin/zev/engineering/cycles/dispatch',{...options,body:action.body}):
           action.kind==='build'?await api.POST('/api/admin/zev/engineering/cycles/builds',{...options,body:action.body}):
+          action.kind==='publication'?await api.POST('/api/admin/zev/engineering/cycles/publications',{...options,body:action.body}):
           await api.POST('/api/admin/zev/engineering/cycles/control',{...options,body:action.body});
         if(!live())return;
         if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
@@ -50,6 +53,10 @@
           const recorded=engineeringBuildResult(r.data);
           if(!recorded||!board?.cycles.some(row=>row.id===recorded.cycle_id&&row.revision===recorded.revision&&row.bundle_sha256===recorded.bundle_sha256))throw Error();
           notice='Η υπογεγραμμένη αναφορά έγινε δεκτή. Δεν αποτελεί έγκριση release.';
+        }else if(action.kind==='publication'){
+          const recorded=engineeringPublicationResult(r.data);
+          if(!recorded||recorded.cycle_id!==action.body.cycle_id||recorded.revision!==action.body.revision||recorded.draft_pull_number!==action.body.draft_pull_number)throw Error();
+          notice='Το draft PR επαληθεύτηκε και καταγράφηκε. Δεν αποτελεί ολοκλήρωση CI ή έγκριση release.';
         }else{
           const updated=engineeringCycle(r.data);
           if(!updated||updated.id!==(action.kind==='enqueue'?action.body.request_id:action.body.id))throw Error();
@@ -75,6 +82,15 @@
         builds=br.response.ok?engineeringBuildBoard(br.data):null;
         if(!builds)buildError='Δεν επιβεβαιώθηκαν οι αναφορές δοκιμής.';
       }catch{if(live())buildError='Δεν επιβεβαιώθηκαν οι αναφορές δοκιμής.';}
+      if(!live())return;
+      publications=null;
+      try{
+        const pr=await api.GET('/api/admin/zev/engineering/cycles/publications',options);
+        if(!live())return;
+        if(pr.response.status===401||pr.response.status===403){deny(pr.response.status);return;}
+        publications=pr.response.ok?engineeringPublicationBoard(pr.data):null;
+        if(!publications)publicationError='Δεν επιβεβαιώθηκε το ιστορικό draft PR.';
+      }catch{if(live())publicationError='Δεν επιβεβαιώθηκε το ιστορικό draft PR.';}
       if(!live())return;
       if(dispatched?.bundle_json&&dispatched.draft&&dispatched.cycle&&verified.cycles.some(row=>
         row.id===dispatched?.cycle?.id&&row.revision===dispatched?.cycle?.revision&&row.state==='awaiting_build'&&row.bundle_sha256===dispatched?.cycle?.bundle_sha256))
@@ -119,6 +135,14 @@
       void perform({kind:'build',body});
     }catch{buildError='Δεν ήταν δυνατή η ανάγνωση της αναφοράς.';}
   }
+  function recordPublication(event:SubmitEvent,row:EngineeringCycle){
+    event.preventDefault();
+    if(busy||!publications?.enabled||!event.currentTarget||row.state!=='awaiting_build')return;
+    const value=new FormData(event.currentTarget as HTMLFormElement).get('draft_pull_number');
+    const n=Number(value);
+    if(typeof value!=='string'||!/^[1-9][0-9]{0,9}$/.test(value)||!Number.isSafeInteger(n)||n>2147483647||n===row.pull_number){publicationError='Μη έγκυρος αριθμός draft PR.';return;}
+    void perform({kind:'publication',body:{cycle_id:row.id,revision:row.revision,draft_pull_number:n}});
+  }
   function stopWaiting(){stop();void perform();}
   onMount(()=>{
     const visibility=()=>{if(document.hidden)stop();else void perform();};
@@ -131,7 +155,7 @@
 
 <section class="cycle-panel" id="zev-cycle-panel" aria-labelledby="zev-cycle-title" aria-busy={busy}>
   <header class="heading"><div><h3 id="zev-cycle-title">Ουρά εργασιών Engineering</h3>
-    <p>Μόνιμη καταγραφή προσπαθειών και υπογεγραμμένων δοκιμών. Ο runner και η δημιουργία draft PR παραμένουν εξωτερικά βήματα.</p></div>
+    <p>Μόνιμη καταγραφή προσπαθειών, υπογεγραμμένων δοκιμών και επαληθευμένων draft PR. Η εκτέλεση runner και δημοσίευσης παραμένει εξωτερική.</p></div>
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void perform()}>Ανανέωση ουράς</button>
     {#if busy}<button class="admin-secondary" type="button" onclick={stopWaiting}>Διακοπή αναμονής</button>{/if}
   </header>
@@ -140,6 +164,7 @@
   {#if board}
     <small>{board.enabled?'Ενεργή χειροκίνητη εκκίνηση':'Η εκκίνηση είναι απενεργοποιημένη στον host'}</small>
     {#if buildError}<p class="admin-error" role="alert">{buildError}</p>{/if}
+    {#if publicationError}<p class="admin-error" role="alert">{publicationError}</p>{/if}
     {#if builds}
       <small>{builds.enabled?'Διαθέσιμη επαλήθευση υπογραφών runner':'Η εισαγωγή αναφορών είναι απενεργοποιημένη στον host'}</small>
       {#if builds.enabled}
@@ -184,8 +209,9 @@
     {#if !board.cycles.length}<p>Δεν υπάρχουν εργασίες. Επίλεξε επιλέξιμη αποτυχία στο ιστορικό επιθεώρησης.</p>{/if}
     {#each board.cycles as row (row.id)}
       {@const evidence=matchingBuild(builds,row)}
+      {@const published=matchingPublication(publications,row,evidence)}
       <div class="job">
-        <strong>PR #{row.pull_number} · {evidence?buildStates[evidence.state]:cycleStates[row.state]}</strong>
+        <strong>PR #{row.pull_number} · {published&&row.state!=='cancelled'?'Draft PR επαληθευμένο':evidence?buildStates[evidence.state]:cycleStates[row.state]}</strong>
         <code>{row.location.path}:{row.location.start_line} · {row.head_sha.slice(0,12)}</code>
         <small>{row.priority?'Υψηλή':'Κανονική'} προτεραιότητα · {row.attempts}/2 προσπάθειες · {dates.format(new Date(row.updated_at))}</small>
         {#if row.state==='drafting'}<small>Κράτηση έως {dates.format(new Date(row.lease_until!))}. Ανανέωσε για την πραγματική κατάσταση.</small>{/if}
@@ -196,9 +222,19 @@
           <small>Runner key: <code>{evidence.signer_sha256}</code></small>
           <p>Η αναφορά συνδέεται με το τρέχον patch. Απαιτούνται ανεξάρτητος έλεγχος και πλήρες CI πριν από release.</p>
         {/if}
+        {#if published}
+          <small>Καταγεγραμμένο draft: <a href={"https://github.com/MikeCy-com/Lefteria-FC-OS/pull/"+published.draft_pull_number} target="_blank" rel="noopener noreferrer">PR #{published.draft_pull_number}</a> · {dates.format(new Date(published.recorded_at))}</small>
+          <small>Επαληθευμένο head: <code>{published.draft_head_sha}</code></small>
+          <p>Ιστορική επιβεβαίωση του συγκεκριμένου draft. Απαιτείται νέος έλεγχος CI και έγκριση πριν από release. Η ακύρωση δεν κλείνει το GitHub PR.</p>
+        {:else if evidence?.state==='profile_passed'&&publications?.enabled}
+          <form class="actions" onsubmit={event=>recordPublication(event,row)}>
+            <label>Αριθμός δημοσιευμένου draft PR <input name="draft_pull_number" type="number" min="1" max="2147483647" step="1" required disabled={busy}/></label>
+            <button type="submit" class="admin-secondary" disabled={busy}>Επαλήθευση στο GitHub</button>
+          </form>
+        {/if}
         <div class="actions">
           {#if cycleCanCancel(row)}<button type="button" class="admin-secondary" disabled={busy} onclick={()=>control(row,'cancel')}>Ακύρωση εργασίας</button>{/if}
-          {#if board.enabled&&cycleCanRetry(row)}<button type="button" class="admin-secondary" disabled={busy} onclick={()=>control(row,'retry')}>Επιστροφή στην ουρά</button>{/if}
+          {#if board.enabled&&publications&&!publications.publications.some(p=>p.cycle_id===row.id&&p.revision===row.revision)&&cycleCanRetry(row)}<button type="button" class="admin-secondary" disabled={busy} onclick={()=>control(row,'retry')}>Επιστροφή στην ουρά</button>{/if}
         </div>
       </div>
     {/each}
