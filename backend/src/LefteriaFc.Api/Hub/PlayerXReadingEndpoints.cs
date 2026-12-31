@@ -43,6 +43,52 @@ public static class PlayerXReadingEndpoints
 
         var staff = endpoints.MapGroup("/api/admin/playerx/reading").WithTags("PlayerX")
             .RequireAuthorization(WebAdminServices.Policy).WithMetadata(PlayerXAdminAction.Allowed);
+        staff.MapPost("/studio", (StudioRequest body, HttpContext http, WebAdminConnections db,
+            IWebAdminSecrets secrets, HubAiEducationSettings settings, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl="private, no-store";
+            if (http.Request.QueryString.HasValue || !body.Valid()) throw Invalid();
+            var digest=Authorize(http,secrets,body.OrganizationId,body.Action!="read");
+            return PlayerXStudioStore.ManageAsync(db,digest,body,settings.StudioEnabled,ct);
+        }).WithName("ManagePlayerXStudio").Produces<StudioBoard>()
+            .Produces<WebAdminError>(400).Produces<WebAdminError>(401).Produces<WebAdminError>(403)
+            .Produces<WebAdminError>(409).Produces<WebAdminError>(503);
+        learner.MapPost("/assignment", (StudioAssignmentRequest body, HttpContext http, LefteriaDbContext db,
+            PlayerXRegistration registration, IConfiguration config, MobileFanPayablStore billing,
+            TimeProvider time, CancellationToken ct) => MobileIdentityEndpoints.Execute(async () =>
+        {
+            http.Response.Headers.CacheControl="private, no-store";
+            if(http.Request.QueryString.HasValue) throw PlayerXReading.Invalid();
+            var actor=MobilePrincipal.Read(http.User);
+            if(!TrainingHubAvailability.CanReadDelivery(config,actor.Role) ||
+                actor.Role==MobileRole.Fan && !PlayerXIdentity.ActivePlayerTrack(
+                    await billing.StatusAsync(actor,OrganizationIds.Academy,ct),time.GetUtcNow()))
+                throw PlayerXRegistration.Denied();
+            return await PlayerXStudioStore.AssignAsync(db,registration.Audience,
+                PlayerXSignIn.TokenDigest(PlayerXIdentity.Token(http.Request)!),
+                config["TrainingHub:AcademyAdultPathwayReadEnabled"]=="true",
+                TrainingHubAvailability.CanReadDelivery(config,MobileRole.Player),
+                TrainingHubAvailability.CanReadDelivery(config,MobileRole.Fan),body,ct);
+        },http)).WithName("ReadPlayerXAssignment").Produces<StudioAssignment>().WithMobileErrors();
+
+        // Unity gets no bearer credential. A redemption is bound to the session that issued it.
+        endpoints.MapPost("/api/playerx/reading/unity", (StudioRedemption body, HttpContext http,
+            LefteriaDbContext db, PlayerXRegistration registration, IConfiguration config, CancellationToken ct) =>
+            MobileIdentityEndpoints.Execute(async () =>
+            {
+                http.Response.Headers.CacheControl="private, no-store";
+                using var permit=Transfers.AttemptAcquire();
+                if(!permit.IsAcquired || !registration.Enabled || http.Request.QueryString.HasValue ||
+                   http.Request.Headers.ContainsKey("Authorization") || http.Request.Headers.ContainsKey("Cookie"))
+                    throw PlayerXRegistration.Denied();
+                return await PlayerXStudioStore.RedeemAsync(db,registration.Audience,
+                    config["TrainingHub:AcademyAdultPathwayReadEnabled"]=="true",
+                    TrainingHubAvailability.CanReadDelivery(config,MobileRole.Player),
+                    TrainingHubAvailability.CanReadDelivery(config,MobileRole.Fan),body.Code,ct);
+            },http)).WithTags("PlayerX").WithName("RedeemPlayerXUnityScene")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(256))
+            .Produces<StudioScene>().WithMobileErrors();
+
         Register(staff.MapGet("", (string? organization_id, HttpContext http, WebAdminConnections db,
             IWebAdminSecrets secrets, CancellationToken ct) =>
         {
@@ -75,6 +121,9 @@ public static class PlayerXReadingEndpoints
             return PlayerXReadingStore.BoardAsync(db, digest, body.OrganizationId, body, ct);
         }), "ConfigurePlayerXReading").Produces<WebAdminError>(409);
     }
+
+    private static readonly System.Threading.RateLimiting.FixedWindowRateLimiter Transfers=new(new()
+        {PermitLimit=240,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true});
 
     private static async Task<PlayerXReadingPage> ReadAsync(HttpContext http, LefteriaDbContext db,
         PlayerXRegistration registration, IConfiguration config, MobileFanPayablStore billing,

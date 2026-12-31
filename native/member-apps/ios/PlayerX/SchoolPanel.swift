@@ -1,4 +1,6 @@
 import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
 
 private let lime = Color(red:0.64,green:1,blue:0.18)
 private let surface = Color(red:0.09,green:0.105,blue:0.10)
@@ -195,6 +197,7 @@ struct SchoolUnit: View {
 struct SchoolPanel: View {
     @ObservedObject var model: MemberSession
     @State private var shelf = PlayerProgress.Shelf.all
+    @State private var weeklySource: MemberSession.MenuSource?
     @Environment(\.dynamicTypeSize) private var largeType
     private let gold = Color(red:1,green:0.83,blue:0.47)
     var body: some View {
@@ -232,6 +235,24 @@ struct SchoolPanel: View {
             } else if model.awardsFinished {
                 link("Η συλλογή μου","trophy",.awards)
             } else { ProgressView("Φορτώνουμε τη συλλογή σου…") }
+            Button {
+                guard let source = model.openMenu(), source.section == .home else { return }
+                weeklySource = source
+            } label: {
+                HStack(spacing:12) {
+                    VStack(alignment:.leading,spacing:4) {
+                        Text("PLAYERX  /  UNITY").font(.caption.bold()).foregroundStyle(lime)
+                        Text("Άσκηση εβδομάδας").font(.headline)
+                        Text("Δες την αποστολή σου και παίξε στο γήπεδο.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }.multilineTextAlignment(.leading)
+                    Spacer(minLength:0)
+                    Image(systemName:"chevron.right").foregroundStyle(lime)
+                }.padding(15).background(surface,in:RoundedRectangle(cornerRadius:17))
+            }.buttonStyle(.plain)
+            .sheet(item:$weeklySource) { source in
+                WeeklyExercise(model:model,source:source)
+            }
             if let position = model.lastPosition {
                 Text("Συνέχισε την εξάσκηση · "+position.label).font(.headline)
                 Button("Προτεινόμενη φάση") { model.resumePractice(.next) }.buttonStyle(SchoolAction(primary:false))
@@ -642,3 +663,166 @@ struct SchoolCelebration: View {
     }
 }
 
+
+/// Only this sheet receives the single-use transfer. Every issue requires
+/// a fresh button press on the exact exercise the learner just previewed.
+@MainActor private struct WeeklyExercise: View {
+    private struct Request {
+        let id = UUID()
+        var position: WeeklyAssignment.Position? = nil
+        var issue: WeeklyAssignment? = nil
+    }
+    @ObservedObject var model: MemberSession
+    let source: MemberSession.MenuSource
+    @Environment(\.scenePhase) private var lifecycle
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var request: Request? = Request()
+    @State private var begun: UUID?
+    @State private var preview: WeeklyAssignment?
+    @State private var pass: WeeklyAssignment.Pass?
+    @State private var message = ""
+    @State private var seconds = 0
+    @State private var copied = false
+
+    private var active: Bool {
+        lifecycle == .active && model.acceptsMenu(source) && model.schoolPopup == nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment:.leading,spacing:16) {
+                    if active {
+                        if let request {
+                            ProgressView(request.issue == nil ? "Ελέγχουμε την άσκηση της σχολής…" : "Ετοιμάζουμε τον κωδικό μιας χρήσης…")
+                                .padding(.vertical,24)
+                        } else {
+                            if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
+                            if let pass {
+                                transfer(pass)
+                            } else {
+                                if let preview { details(preview) }
+                                Button("Ανανέωση άσκησης") { start(Request()) }
+                                    .buttonStyle(SchoolAction(primary:false))
+                            }
+                        }
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(20)
+            }
+            .navigationTitle("Άσκηση εβδομάδας").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Κλείσιμο") { close() } } }
+        }
+        .preferredColorScheme(.dark).tint(lime)
+        .task(id:request?.id) { await perform() }
+        .task(id:pass?.expires) { await countdown() }
+        .onChange(of:active) { _,ready in if !ready { close() } }
+        .onDisappear { invalidate() }
+    }
+
+    private func start(_ next: Request) {
+        guard active, request == nil, pass == nil, next.issue == nil || next.issue == preview else { return }
+        preview = nil
+        message = ""
+        request = next
+    }
+
+    @MainActor private func perform() async {
+        guard let item = request, begun != item.id, active else { return }
+        begun = item.id
+        defer { if request?.id == item.id { request = nil } }
+        do {
+            let reply = try await model.weeklyExercise(from:source,position:item.position,version:item.issue?.version)
+            guard !Task.isCancelled, active, request?.id == item.id else { return }
+            if let expected = item.issue {
+                guard let verified = expected.verify(reply.values) else { throw ApiError.changed }
+                copied = false
+                seconds = verified.remaining
+                pass = verified
+            } else {
+                guard let verified = WeeklyAssignment.preview(reply.values,selected:item.position) else { throw ApiError.changed }
+                preview = verified
+            }
+        } catch {
+            guard !Task.isCancelled, active, request?.id == item.id else { return }
+            message = (error as? ApiError) == .throttled ? ApiError.throttled.explanation :
+                "Δεν επιβεβαιώθηκε η άσκηση. Ανανέωσε τα στοιχεία πριν συνεχίσεις."
+        }
+    }
+
+    @ViewBuilder private func details(_ item: WeeklyAssignment) -> some View {
+        Text("PLAYERX  /  UNITY     ·     "+item.date).font(.caption.bold()).foregroundStyle(lime)
+        if let position = item.position {
+            VStack(alignment:.leading,spacing:8) {
+                Text(position.label + (item.size.map { "   ·   \($0)v\($0)" } ?? ""))
+                    .font(.subheadline.bold()).foregroundStyle(lime)
+                Text(verbatim:item.title ?? "Χωρίς άσκηση αυτή την εβδομάδα")
+                    .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            }.shadow(radius:4).padding(16).frame(maxWidth:.infinity,minHeight:155,alignment:.bottomLeading)
+                .background { FieldArt(name:position.art) }.clipShape(RoundedRectangle(cornerRadius:18))
+            if let goal = item.objective, item.version != nil {
+                Text("Ο στόχος σου").font(.headline)
+                Text(verbatim:goal).fixedSize(horizontal:false,vertical:true)
+                Button("Δημιουργία κωδικού") { start(Request(position:position,issue:item)) }
+                    .buttonStyle(SchoolAction(primary:true))
+                Text("Μία χρήση, έως 5 λεπτά. Ο νέος κωδικός αντικαθιστά τον προηγούμενο.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Text("Η σχολή δεν έχει προγραμματίσει άσκηση για αυτή τη θέση.").foregroundStyle(.secondary)
+            }
+        }
+        if !item.fixed {
+            Text(item.position == nil ? "Διάλεξε θέση" : "Άλλη θέση")
+                .font(.headline).accessibilityAddTraits(.isHeader)
+            let columns = textSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum:142),spacing:8)]
+            LazyVGrid(columns:columns,spacing:8) {
+                ForEach(WeeklyAssignment.Position.allCases,id:\.self) { position in
+                    let selected = position == item.position
+                    Button((selected ? "✓ " : "") + position.label) { start(Request(position:position)) }
+                        .buttonStyle(SchoolAction(primary:selected))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .disabled(selected)
+                }
+            }
+        }
+    }
+
+    private func transfer(_ current: WeeklyAssignment.Pass) -> some View {
+        VStack(spacing:15) {
+            Image(systemName:"gamecontroller.fill").font(.largeTitle).foregroundStyle(lime)
+            Text("Κωδικός μιας χρήσης").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text(verbatim:current.grouped).font(.title3.monospaced().bold()).privacySensitive()
+                .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+            Text(String(format:"Λήγει σε %d:%02d",seconds / 60,seconds % 60))
+                .font(.headline.monospacedDigit()).foregroundStyle(lime)
+            Button(copied ? "Αντιγράφηκε ✓" : "Αντιγραφή κωδικού") {
+                guard active, pass?.expires == current.expires, !copied, current.remaining > 0 else { return }
+                UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier:current.code]],
+                    options:[.localOnly:true,.expirationDate:current.expires])
+                copied = true
+            }.buttonStyle(SchoolAction(primary:true)).disabled(copied || seconds == 0)
+            Text("Άνοιξε το PlayerX Unity, πάτησε «Άσκηση εβδομάδας» και βάλε τον κωδικό. Μην τον μοιραστείς.")
+                .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
+        }.padding(18).background(surface,in:RoundedRectangle(cornerRadius:19))
+    }
+
+    @MainActor private func countdown() async {
+        while let current = pass, active, !Task.isCancelled {
+            seconds = current.remaining
+            if seconds == 0 {
+                pass = nil
+                message = "Ο κωδικός έληξε. Ανανέωσε την άσκηση για να δημιουργήσεις νέο."
+                return
+            }
+            do { try await Task.sleep(nanoseconds:500_000_000) } catch { return }
+        }
+    }
+    private func invalidate() {
+        request = nil
+        preview = nil
+        pass = nil
+        copied = false
+        seconds = 0
+    }
+    private func close() { invalidate(); dismiss() }
+}

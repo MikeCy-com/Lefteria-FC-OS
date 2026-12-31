@@ -9,6 +9,7 @@ namespace LefteriaFc.Api.Hub;
 public sealed class HubAiEducationSettings
 {
     public bool Enabled { get; }
+    public bool StudioEnabled { get; }
     public bool TrainingDraftGenerationEnabled { get; }
     public string ApiKey { get; }
     public string Model { get; }
@@ -20,6 +21,7 @@ public sealed class HubAiEducationSettings
             "true",StringComparison.OrdinalIgnoreCase);
         TrainingDraftGenerationEnabled=Enabled&&string.Equals(configuration["TrainingHub:DraftGenerationEnabled"],
             "true",StringComparison.OrdinalIgnoreCase);
+        StudioEnabled=TrainingDraftGenerationEnabled && configuration["PlayerX:StudioAiEnabled"]=="true";
         ApiKey=configuration["LEFTERIA_AI_API_KEY"]??"";
         Model=configuration["LEFTERIA_AI_MODEL"]??"";
         WorkerConnection=configuration["LEFTERIA_AI_WORKER_CONNECTION"]??"";

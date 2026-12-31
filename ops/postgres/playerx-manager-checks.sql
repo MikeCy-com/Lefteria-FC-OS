@@ -225,10 +225,105 @@ BEGIN
     END;
 
 
+    -- The Unity week is independent of the curriculum clock. Exercise both handoffs with an isolated paid learner.
+    DECLARE
+      monday date:=hub.playerx_school_monday(); rev integer; row_state jsonb; out_scene jsonb; next_slot jsonb;
+      transfer bytea:=sha256(convert_to(gen_random_uuid()::text,'UTF8')); lease uuid:=gen_random_uuid(); job jsonb;
+      source jsonb:='{"title":"Το κενό στον άξονα","objective":"Κοίτα πίσω και παίξε στον ελεύθερο συμπαίκτη.","size":5,"controlled":2,"owner":1,"players":[{"x":4,"y":50},{"x":23,"y":58},{"x":46,"y":38},{"x":42,"y":78},{"x":71,"y":57},{"x":96,"y":50},{"x":79,"y":52},{"x":54,"y":41},{"x":60,"y":68},{"x":30,"y":37}],"pack":{"unit":23,"topic":"passing","age_min":6,"age_max":12,"lesson":"Έλεγξε πρώτα τον χώρο πίσω σου. Δες ποιος συμπαίκτης έχει χώρο και μείνε σε γωνία που ανοίγει τη γραμμή πάσας.","questions":[{"prompt":"Πώς βρίσκεις τον ελεύθερο συμπαίκτη;","choices":["Ελέγχω τον χώρο","Την πίεση","Μετακινούμαι πλάγια","Κλείνω τα μάτια"],"correct_index":0,"explanation":"Βλέπω όλο το γήπεδο πριν αποφασίσω."},{"prompt":"Τι κοιτάς πριν από την υποδοχή;","choices":["Ελέγχω τον χώρο","Την πίεση","Μετακινούμαι πλάγια","Κλείνω τα μάτια"],"correct_index":1,"explanation":"Βλέπω όλο το γήπεδο πριν αποφασίσω."},{"prompt":"Πώς αλλάζεις γωνία για την πάσα;","choices":["Ελέγχω τον χώρο","Την πίεση","Μετακινούμαι πλάγια","Κλείνω τα μάτια"],"correct_index":2,"explanation":"Βλέπω όλο το γήπεδο πριν αποφασίσω."}]}}';
+      slot jsonb:=jsonb_build_object('week_start',monday,'position','midfielder');
+      request jsonb:=jsonb_build_object('action','queue','week_start',monday+14,'position','all',
+         'batch',jsonb_build_object('size',5,'topic','passing','weeks',2,'unit',23));
+    BEGIN
+      BEGIN
+        PERFORM hub.admin_playerx_studio(staff_token,'lefteria_fc',slot||'{"action":"read"}');
+        RAISE EXCEPTION 'studio_cross_school';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_playerx_studio(staff_token,academy,request);
+        RAISE EXCEPTION 'studio_disabled';
+      EXCEPTION WHEN SQLSTATE 'PX005' THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_playerx_studio(staff_token,academy,slot||jsonb_build_object('action','save','version',0,
+          'material',jsonb_set(source,'{players,0,x}','75')));
+        RAISE EXCEPTION 'studio_invalid_keeper';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      row_state:=hub.admin_playerx_studio(staff_token,academy,slot||jsonb_build_object('action','save','version',0,'material',source));
+      rev:=(row_state#>>'{items,0,version}')::integer;
+      row_state:=hub.admin_playerx_studio(staff_token,academy,slot||jsonb_build_object('action','submit','version',rev));
+      IF row_state#>>'{items,0,lesson_id}' IS NULL OR NOT EXISTS(
+        SELECT FROM hub.player_quizzes WHERE id=(row_state#>>'{items,0,quiz_id}')::uuid AND position='midfielder'
+        AND week_number=23 AND status='review_required') THEN RAISE EXCEPTION 'missing_private_drafts'; END IF;
+      BEGIN
+        PERFORM hub.admin_playerx_studio(owner_token,academy,slot||jsonb_build_object('action','approve','version',rev));
+        RAISE EXCEPTION 'studio_stale_approve';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      rev:=(row_state#>>'{items,0,version}')::integer;
+      BEGIN
+        PERFORM hub.admin_playerx_studio(staff_token,academy,slot||jsonb_build_object('action','approve','version',rev));
+        RAISE EXCEPTION 'studio_self_approval';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      row_state:=hub.admin_playerx_studio(owner_token,academy,slot||jsonb_build_object('action','approve','version',rev));
+      IF hub.playerx_studio_access(audience,digest,true,'midfielder',NULL,NULL,true,true)->>'version' IS NOT NULL
+         THEN RAISE EXCEPTION 'studio_early'; END IF;
+      row_state:=hub.admin_playerx_studio(staff_token,academy,slot||jsonb_build_object('action','publish','version',row_state#>'{items,0,version}'));
+      rev:=(row_state#>>'{items,0,version}')::integer;
+      IF hub.playerx_studio_access(audience,digest,true,'winger',NULL,NULL,true,true)->>'version' IS NOT NULL
+         THEN RAISE EXCEPTION 'studio_position_leak'; END IF;
+      PERFORM hub.playerx_studio_access(audience,digest,true,'midfielder',rev,transfer,true,true);
+      out_scene:=hub.playerx_studio_access(audience,NULL,true,NULL,NULL,transfer,true,true);
+      IF out_scene IS DISTINCT FROM (source-'pack')||slot||jsonb_build_object('schema',1,'version',rev)
+        THEN RAISE EXCEPTION 'studio_payload'; END IF;
+      BEGIN
+        PERFORM hub.playerx_studio_access(audience,NULL,true,NULL,NULL,transfer,true,true);
+        RAISE EXCEPTION 'studio_replay';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      PERFORM hub.playerx_studio_access(audience,digest,true,'midfielder',rev,transfer,true,true);
+      UPDATE hub.playerx_studio_codes SET expires_at=clock_timestamp()-interval '1 second' WHERE code_hash=transfer;
+      BEGIN
+        PERFORM hub.playerx_studio_access(audience,NULL,true,NULL,NULL,transfer,true,true);
+        RAISE EXCEPTION 'studio_expired';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      next_slot:=slot||jsonb_build_object('week_start',monday+7);
+      row_state:=hub.admin_playerx_studio(staff_token,academy,next_slot||jsonb_build_object('action','save','version',0,
+        'material',jsonb_set(source,'{title}','"Another name"')));
+      BEGIN
+        PERFORM hub.admin_playerx_studio(staff_token,academy,next_slot||jsonb_build_object('action','submit','version',row_state#>'{items,0,version}'));
+        RAISE EXCEPTION 'studio_duplicate';
+      EXCEPTION WHEN SQLSTATE 'PX004' THEN NULL; END;
+      PERFORM hub.playerx_studio_access(audience,digest,true,'midfielder',rev,transfer,true,true);
+      PERFORM hub.admin_playerx_studio(owner_token,academy,slot||jsonb_build_object('action','withdraw','version',rev));
+      BEGIN
+        PERFORM hub.playerx_studio_access(audience,NULL,true,NULL,NULL,transfer,true,true);
+        RAISE EXCEPTION 'studio_withdrawn';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+      PERFORM hub.configure_playerx_agent(staff_token,academy,'learning',0,true,6::smallint,12::smallint,'el');
+      row_state:=hub.admin_playerx_studio(staff_token,academy,request);
+      IF (row_state->>'added')::int<>12 OR hub.admin_playerx_studio(staff_token,academy,request)->>'added'<>'0'
+        THEN RAISE EXCEPTION 'non_idempotent_batch'; END IF;
+      job:=hub.playerx_studio_worker(lease,NULL,NULL,NULL,NULL);
+      IF job#>>'{brief,position}'<>'goalkeeper' OR job::text LIKE '%digest%' THEN RAISE EXCEPTION 'studio_claim'; END IF;
+      BEGIN
+        PERFORM hub.playerx_studio_worker(gen_random_uuid(),(job->>'version')::int,source,'test-model',NULL);
+        RAISE EXCEPTION 'studio_wrong_lease';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      PERFORM hub.playerx_studio_worker(lease,(job->>'version')::int,source,'test-model',NULL);
+      IF NOT EXISTS(SELECT FROM hub.playerx_studio WHERE status='failed' AND error='invalid_output')
+        THEN RAISE EXCEPTION 'studio_bad_role'; END IF;
+      job:=hub.playerx_studio_worker(lease,NULL,NULL,NULL,NULL);
+      PERFORM hub.playerx_studio_worker(lease,(job->>'version')::int,jsonb_set(source,'{controlled}','1'),'test-model',NULL);
+      IF NOT EXISTS(SELECT FROM hub.playerx_studio WHERE status='draft' AND position='defender' AND origin='ai'
+        AND lesson_id IS NULL AND quiz_id IS NULL AND publisher IS NULL) THEN RAISE EXCEPTION 'studio_worker_draft'; END IF;
+    END;
+
     PERFORM finance.apply_payabl_notification(pay,nonce,'991221','refund',0,1794260001,
       'LFC'||left(replace(pay::text,'-',''),27),'refunded',1200,'EUR');
     result:=hub.playerx_membership(audience,digest,true,'read',NULL,NULL,NULL,NULL,NULL);
     IF result#>>'{notices,0,kind}' IS DISTINCT FROM 'inactive' THEN RAISE EXCEPTION 'refund_notice'; END IF;
+    BEGIN
+      PERFORM hub.playerx_studio_access(audience,digest,true,'midfielder',NULL,NULL,true,true);
+      RAISE EXCEPTION 'refunded_studio_access';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     PERFORM identity.revoke_playerx_session(audience,digest);
     BEGIN
       PERFORM hub.playerx_membership(audience,digest,true,'read',NULL,NULL,NULL,NULL,NULL);

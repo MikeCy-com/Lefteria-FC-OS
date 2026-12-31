@@ -7,6 +7,26 @@ internal static class PlayerXReadingWeekChecks
 {
     internal static void Run()
     {
+        // The signed-off wire sample also runs in PlayerX Simulator's WeeklyChecks.
+        const string example = """{"schema":1,"version":21,"week_start":"2027-01-04","position":"midfielder","title":"Το κενό στον άξονα","objective":"Κοίτα πίσω και παίξε στον ελεύθερο συμπαίκτη.","size":5,"controlled":2,"owner":1,"players":[{"x":4,"y":50},{"x":23,"y":58},{"x":46,"y":38},{"x":42,"y":78},{"x":71,"y":57},{"x":96,"y":50},{"x":79,"y":52},{"x":54,"y":41},{"x":60,"y":68},{"x":30,"y":37}]}""";
+        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+        var transfer = JsonSerializer.Deserialize<StudioScene>(example, options)!;
+        var placement = new StudioMaterial(transfer.Title, transfer.Objective, transfer.Size,
+            transfer.Controlled, transfer.Owner, transfer.Players, null);
+        var save = new StudioRequest("lefteria_fc_academy", "save", transfer.WeekStart,
+            transfer.Position, 0, placement, null);
+        var queue = save with { Action = "queue", Version = null, Position = "all", Material = null,
+            Batch = new StudioBatch(4, 517, 11, "transition") };
+        if (transfer.Schema != 1 || !save.Valid() || !queue.Valid()
+            || (queue with { Batch = queue.Batch! with { Unit = 518 } }).Valid()
+            || (queue with { Batch = queue.Batch! with { Weeks = 3 } }).Valid()
+            || (save with { WeekStart = transfer.WeekStart.AddDays(1) }).Valid()
+            || (save with { Position = "goalkeeper" }).Valid()
+            || (save with { Material = placement with { Owner = -1 } }).Valid()
+            || (save with { Action = "approve" }).Valid()
+            || JsonSerializer.Serialize(transfer, options).Contains("pack", StringComparison.Ordinal))
+            throw new InvalidOperationException("The private school plan and the Unity transfer diverged.");
+
         var template = PlayerXReadingContent.Scenes[0];
         var hints = new PlayerXReadingHints("Goalkeeper cue", "Defender cue", "Midfielder cue",
             "Forward cue", "New question", "New challenge", "New video observation");

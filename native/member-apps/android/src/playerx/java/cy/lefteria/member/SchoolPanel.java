@@ -431,6 +431,13 @@ final class SchoolPanel {
             Award goal=data.goal();
             awardPreview(target,goal==null ? data.items.get(6) : goal);
         });
+        LinearLayout weekly=add(stack,false,14);
+        surface(weekly,PANEL,BORDER,17);
+        weekly.setPadding(dp(15),dp(10),dp(15),dp(12));
+        text(weekly,"PLAYERX  /  UNITY",12,ACCENT,true);
+        text(weekly,"Άσκηση εβδομάδας  ›",19,PAPER,true);
+        text(weekly,"Δες την αποστολή σου και παίξε στο γήπεδο.",14,MUTED,false);
+        clickable(weekly,"Άσκηση εβδομάδας στο PlayerX Unity",()->new WeeklyExercise(ui).open());
         Practice previous=ui.lastPractice();
         if (previous!=null) {
             LinearLayout resume=add(stack,false,15);

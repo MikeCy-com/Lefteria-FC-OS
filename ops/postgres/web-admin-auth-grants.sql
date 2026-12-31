@@ -812,6 +812,7 @@ BEGIN
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,
                   'hub.read_admin_playerx_reading(text,text)'::regprocedure,
                   'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)'::regprocedure,
+                  'hub.admin_playerx_studio(text,text,jsonb)'::regprocedure,
                   'hub.admin_playerx_reading_week(text,text,text,date,text,integer,jsonb)'::regprocedure,
                   'hub.playerx_catalog(text,text,text,text,text,text,integer)'::regprocedure,
                   'hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean)'::regprocedure,

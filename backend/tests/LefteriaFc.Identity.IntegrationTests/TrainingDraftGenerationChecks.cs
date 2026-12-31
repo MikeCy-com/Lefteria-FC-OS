@@ -40,6 +40,7 @@ internal static class TrainingDraftGenerationChecks
 
     public static async Task RunAsync()
     {
+        await PlayerXStudioChecks.RunAsync();
         var scopeRows=new TrainingDraftCoverage[]{
             new(School with {AgeBand="U6"},"review_pending"),
             new(School with {AgeBand="U10"},"available"),

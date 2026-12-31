@@ -16,6 +16,7 @@
   import MembershipCenter from '../../lib/playerx/MembershipCenter.svelte';
   import ExternalLessons from '../../lib/playerx/ExternalLessons.svelte';
   import PracticePitch from '../../lib/playerx/PracticePitch.svelte';
+  import StudioAssignment from '../../lib/playerx/StudioAssignment.svelte';
   import ReadingSchool from '../../lib/playerx/ReadingSchool.svelte';
   import {SESSION,validSession,member,schoolOpen,type Member,type Subscription} from '../../lib/playerx/access.ts';
   import '../../lib/mobile/components/mobile-theme.css';
@@ -27,7 +28,7 @@
   let busy=$state(true),error=$state(''),session=$state('');
   let opening=$state(false);
   let controller=$state.raw<ReturnType<typeof createMobileAuthController>|null>(null);
-  type SchoolView='journey'|'classroom'|'first'|'lessons'|'reading'|'practice';
+  type SchoolView='journey'|'classroom'|'first'|'lessons'|'reading'|'unity'|'practice';
   let view=$state<SchoolView>('journey');
   let previous:SchoolView='journey';
   let practiceButton=$state<HTMLButtonElement>();
@@ -208,6 +209,7 @@
           <nav aria-label="Σχολή PlayerX">
             <button aria-pressed={view==='journey'} onclick={()=>choose('journey')}>Η διαδρομή μου</button>
             <button aria-pressed={view==='reading'} onclick={()=>choose('reading')}>Διάβασε το παιχνίδι</button>
+            <button aria-pressed={view==='unity'} onclick={()=>choose('unity')}>Άσκηση Unity</button>
             <button aria-pressed={view==='practice'} onclick={()=>choose('practice')} bind:this={practiceButton} data-testid="playerx-practice-open">Ελεύθερο παιχνίδι</button>
             {#if identity.role==='player'}
               <button aria-pressed={view==='classroom'} onclick={()=>choose('classroom')}>Η τάξη μου</button>
@@ -230,6 +232,8 @@
         {/snippet}
         {#if view==='practice'}
           {#key session}<PracticePitch onExit={exitPractice}/>{/key}
+        {:else if view==='unity'}
+          {#key session}<StudioAssignment {session} onExpired={()=>void validate()}/>{/key}
         {:else if view==='reading'}
           {#key session}
             <ReadingSchool bind:this={reading} {session} onExpired={()=>void validate()}/>

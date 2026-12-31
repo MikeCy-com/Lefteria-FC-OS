@@ -2536,6 +2536,34 @@ final class MemberSession: ObservableObject {
         }
     }
 
+    /// One scoped request for the weekly sheet. Keep the transient code out of
+    /// the published session, quiz data, sign-in form and navigation history.
+    func weeklyExercise(from source: MenuSource, position: WeeklyAssignment.Position?, version: Int?) async throws -> Record {
+        guard let token, source.section == .home, acceptsMenu(source), readingAllowed, canStudy,
+              schoolPopup == nil, !Task.isCancelled, UIApplication.shared.applicationState == .active,
+              version == nil || position != nil && (version ?? 0) > 0 else { throw ApiError.changed }
+        let actor = identity, currentRole = role
+        func current() -> Bool {
+            !Task.isCancelled && self.token == token && identity == actor && role == currentRole &&
+                acceptsMenu(source) && readingAllowed && canStudy && schoolPopup == nil &&
+                UIApplication.shared.applicationState == .active
+        }
+        let body: Payload = ["position":position?.rawValue as Any? ?? NSNull(), "version":version as Any? ?? NSNull()]
+        do {
+            let reply = try await transport.send(MemberAPI.playerx+"reading/assignment","POST",body,token)
+            guard current() else { throw ApiError.changed }
+            return reply
+        } catch {
+            guard current() else { throw ApiError.changed }
+            switch error as? ApiError {
+            case .expired: clear()
+            case .denied, .changed: show(.blocked)
+            default: break
+            }
+            throw error
+        }
+    }
+
     func resumePractice(_ target: PracticeTarget) {
         guard readingAllowed, section == .home, canNavigate, let lastPosition,
               target == .track || target == .next else { return }

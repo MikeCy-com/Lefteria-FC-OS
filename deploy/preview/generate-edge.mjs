@@ -83,6 +83,7 @@ export const reviewedAdminEntries = [
   ['get','/api/admin/playerx/reading'],
   ['put','/api/admin/playerx/reading'],
   ['post','/api/admin/playerx/reading/weeks'],
+  ['post','/api/admin/playerx/reading/studio'],
   ['post','/api/admin/playerx/catalog/search'],
   ['post','/api/admin/playerx/learners/search'],
   ['get','/api/admin/playerx/learners/{learner_id}'],

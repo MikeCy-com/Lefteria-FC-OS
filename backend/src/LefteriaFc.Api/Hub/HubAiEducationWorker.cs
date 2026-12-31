@@ -35,6 +35,12 @@ public sealed class HubAiEducationWorker(
                 // connection strings, names or account IDs from logs.
                 logger.LogWarning("Education AI cycle failed closed; next lease will be rechecked.");
             }
+            if(settings.StudioEnabled)
+            {
+                try {await StudioGeneration.CycleAsync(settings,provider,stoppingToken);}
+                catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested){break;}
+                catch(Exception){logger.LogWarning("School studio unavailable. Pending leases will be checked later.");}
+            }
             try {await Task.Delay(TimeSpan.FromSeconds(30),stoppingToken);}
             catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested) {break;}
         }

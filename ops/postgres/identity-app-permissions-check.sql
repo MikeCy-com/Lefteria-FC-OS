@@ -215,6 +215,9 @@ BEGIN
         'hub.playerx_reading_topics',
         'hub.playerx_reading_events',
         'hub.playerx_reading_progress',
+        'hub.playerx_studio',
+        'hub.playerx_studio_events',
+        'hub.playerx_studio_codes',
         'hub.playerx_reading_weeks',
         'hub.playerx_agent_events']) AS r(name)
     WHERE NOT row_security_active(r.name)
@@ -236,6 +239,7 @@ BEGIN
         'hub.run_playerx_agent(text,text,text,bigint,uuid)',
         'hub.read_admin_playerx_reading(text,text)',
         'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)',
+        'hub.admin_playerx_studio(text,text,jsonb)',
         'hub.admin_playerx_reading_week(text,text,text,date,text,integer,jsonb)',
         'hub.playerx_catalog(text,text,text,text,text,text,integer)',
         'hub.playerx_subject(text,text,text)',
@@ -245,6 +249,11 @@ BEGIN
         'hub.playerx_current_offer()',
         'hub.approved_playerx_reading(text,text)',
         'hub.playerx_school_monday()',
+        'hub.playerx_studio_worker(uuid,integer,jsonb,text,text)',
+        'hub.playerx_studio_valid(text,jsonb)',
+        'hub.playerx_studio_signature(jsonb)',
+        'hub.playerx_studio_questions(jsonb)',
+        'hub.playerx_studio_fresh(hub.playerx_studio)',
         'hub.playerx_week_staff(text,uuid[])',
         'hub.playerx_problem(jsonb)',
         'hub.playerx_normalize(text)',
@@ -254,6 +263,7 @@ BEGIN
         'hub.playerx_learner_row(uuid)']) f(name)
       WHERE has_function_privilege(current_user,f.name,'EXECUTE'))
     OR NOT has_function_privilege(current_user,'hub.playerx_membership(text,bytea,boolean,text,uuid,uuid,integer,bigint,bigint)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.playerx_studio_access(text,bytea,boolean,text,integer,bytea,boolean,boolean)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.playerx_school_code(text,bytea)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.playerx_checkout_enabled()','EXECUTE')
