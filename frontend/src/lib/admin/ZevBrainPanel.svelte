@@ -5,7 +5,9 @@
   import {assistedAvailable,brainBoard,goals,knowledgeRow,knowledgeStates,planStates,planView,
     scopes,validKnowledgeCommand,type BrainBoard,type Knowledge,type KnowledgeCommand,type PlanCommand,type PlanView} from './zev-brain.ts';
 
-  let {auth}:{auth:AdminAuthController}=$props();
+  import {actionForGoal,type ActionSelection} from './zev-actions.ts';
+
+  let {auth,onExecute}:{auth:AdminAuthController;onExecute:(selection:ActionSelection)=>void}=$props();
   let board=$state.raw<BrainBoard|null>(null),tab=$state<'plans'|'knowledge'>('plans');
   let goal=$state('platform_health'),priority=$state('balanced'),mode=$state('local');
   let pending=$state.raw<PlanCommand|null>(null),selected=$state.raw<PlanView|null>(null);
@@ -158,6 +160,7 @@
               {#each view.plan.knowledge_refs as ref (ref.id)}<p>{ref.current?ref.title:'Παρωχημένη αναφορά · απαιτεί νέο έλεγχο'}</p>{/each}
             </div>
           {/if}
+          {#if actionForGoal(view.plan.goal)}<div class="actions"><a class="admin-primary" href="#zev-actions-title" onclick={()=>onExecute({goal:view.plan.goal,planId:view.plan.id})}>Άνοιγμα εργαλείου εκτέλεσης</a></div>{/if}
           <p>Το σχέδιο είναι πρόταση· δεν εκτελεί ενέργειες μόνο του.</p>
         </article>
       {/snippet}

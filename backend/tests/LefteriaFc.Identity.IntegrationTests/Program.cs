@@ -196,7 +196,8 @@ internal static class TestRunner
                 await ZevMonitorChecks.RunAsync(fixture);
                 await ZevMonitorAdminChecks.RunAsync(fixture);
                 await ZevBrainChecks.RunAsync(fixture);
-                Console.WriteLine("PASS ZEV durable monitor, audited administrator commands, curated knowledge, model budgets and live scope.");
+                await ZevActionChecks.RunAsync(fixture);
+                Console.WriteLine("PASS ZEV durable monitor, curated knowledge, model budgets, typed execution receipts and live scope.");
             }
             catch(Exception error)
             {
