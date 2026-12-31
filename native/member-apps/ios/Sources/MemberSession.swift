@@ -12,7 +12,7 @@ final class MemberSession: ObservableObject {
         case reading(ReadingPage)
         case progress, awards, learned, checkingUnit, checkingLesson
         #else
-        case directory, kit, polls, clubGroups, coachRoster, coachNotes
+        case directory, kit, polls, clubGroups, coachRoster, coachNotes, clubAwards
         #endif
     }
     static let clubRoles = ["player":"Παίκτης", "parent":"Γονέας", "coach":"Προπονητής", "management":"Διοίκηση"]
@@ -353,6 +353,9 @@ final class MemberSession: ObservableObject {
         menuPage += 1
         #if !PLAYER_X
         directoryLanding = nil
+        awardTarget = nil
+        clubAwards = nil
+        awardOffset = 0
         notesTarget = nil
         coachNotes = nil
         notesOffset = 0
@@ -396,6 +399,9 @@ final class MemberSession: ObservableObject {
         reportOrigin = nil
         calendarQuery = ""
         calendarKind = .all
+        #if !PLAYER_X
+        clearVisit()
+        #endif
         postgame = nil
         inbox = nil
         alertDetail = nil
@@ -487,6 +493,17 @@ final class MemberSession: ObservableObject {
                 busy = false
                 let reason = error as? ApiError ?? .transport
                 #if !PLAYER_X
+                if signedIn, reason != .expired,
+                   (screen == .calendar && visit != nil || screen == .clubAwards || path.hasSuffix("/matchday/open")) {
+                    if reason == .changed {
+                        warning = "Τα στοιχεία άλλαξαν. Ανανέωσε πριν συνεχίσεις."
+                    } else if path.hasSuffix("/training-clock"), reason == .denied || reason == .invalid {
+                        warning = "Δεν υπάρχει διαθέσιμο δημοσιευμένο πλάνο για τη σημερινή προπόνηση."
+                    } else if reason == .denied {
+                        warning = "Η ενέργεια δεν είναι διαθέσιμη για τον ρόλο σου."
+                    } else { warning = "Δεν επιβεβαιώθηκε το αποτέλεσμα. Ανανέωσε τα στοιχεία." }
+                    return
+                }
                 if signedIn, screen == .calendar, let target = matchTarget, reason != .expired,
                    path == ClubMatch.path(target) || path == clockPath(target) {
                     // Every uncertain outcome retires the form. The only recovery is a fresh read.
@@ -712,6 +729,9 @@ final class MemberSession: ObservableObject {
     }
     /// Detail and confirmation views keep a contextual Back action, without tab shortcuts.
     var section: MemberNavigation.Route? {
+        #if !PLAYER_X
+        if visit != nil { return nil }
+        #endif
         guard hasHeader, receiptData == nil, schoolReview == nil, matchTarget == nil,
               activeReplies == nil, alertDetail == nil, answers.isEmpty else { return nil }
         switch screen {
@@ -722,7 +742,7 @@ final class MemberSession: ObservableObject {
         case .polls: return .polls
         case .clubGroups: return .oversight
         case .coachRoster: return .players
-        case .coachNotes: return role == "parent" ? .children : .team
+        case .coachNotes,.clubAwards: return role == "parent" ? .children : .team
         #endif
         case .account: return .account
         case .calendar: return dayOnly ? .today : .calendar
@@ -860,11 +880,12 @@ final class MemberSession: ObservableObject {
     func back(discard: Bool = false) {
         guard hasHeader, !busy, queued == nil, receiptData == nil, answers.isEmpty || discard else { return }
         #if !PLAYER_X
+        if visit != nil { exitVisit(); return }
         if screen == .report, reportGame != nil {
             loadReports(reportMonth,games:true,offset:gamesOffset)
             return
         }
-        if screen == .coachRoster || screen == .coachNotes || (screen == .report && role == "management") {
+        if screen == .coachRoster || screen == .coachNotes || screen == .clubAwards || (screen == .report && role == "management") {
             home()
             homePanel = true
             return
@@ -1320,7 +1341,11 @@ final class MemberSession: ObservableObject {
     @Published private(set) var coachNotes: [ClubReports.Note]?
     private(set) var notesOffset = 0
 
-    func openCoachingNotes(sequence: Int) {
+    @Published private(set) var awardTarget: NoteTarget?
+    @Published private(set) var clubAwards: ClubAwards?
+    private(set) var awardOffset = 0
+
+    func openPlayerDetail(sequence: Int,awards: Bool) {
         guard screen == .home, homePanel, !revisit, canNavigate, agendaReady,
               role == "parent" || role == "player", let card = homeAgenda, card.sequence == sequence,
               !card.selected.isEmpty, ClubAgenda.owners[card.owner] != nil else { return }
@@ -1331,20 +1356,50 @@ final class MemberSession: ObservableObject {
         }
         let target = NoteTarget(actor:identity,role:role,player:card.selected,owner:card.owner,
                                 name:profile?.label ?? name)
+        if awards {
+            show(.clubAwards)
+            awardTarget = target
+            loadAwards(0)
+            return
+        }
         show(.coachNotes)
         notesTarget = target
         loadCoachingNotes(0)
     }
 
-    func loadCoachingNotes(_ offset: Int) {
-        guard screen == .coachNotes, canNavigate, !revisit, let target = notesTarget,
-              identity == target.actor, role == target.role,
-              let path = ClubReports.notesPath(role,player:target.player,owner:target.owner,offset:offset)
+    func acknowledgeAwards(_ page: ClubAwards) {
+        guard role == "player", clubAwards?.id == page.id, !page.notices.isEmpty else { return }
+        loadAwards(0,acknowledging:page)
+    }
+
+    func loadAwards(_ offset: Int,acknowledging: ClubAwards? = nil) {
+        guard screen == .clubAwards, canNavigate, !revisit, let target = awardTarget,
+              identity == target.actor, role == target.role, let path = ClubAwards.path(offset),
+              acknowledging == nil || (role == "player" && clubAwards?.id == acknowledging?.id)
         else { return }
+        clubAwards = nil
+        awardOffset = offset
+        agendaRevision += 1
+        verifyProfile(target) { [self] in
+            clubRequest(path) { [self] page in
+                guard screen == .clubAwards, identity == target.actor, role == target.role,
+                      role != "parent" || familyChoice == MemberNavigation.Child(target.player,target.owner)
+                else { throw ApiError.changed }
+                let fresh = try ClubAwards(actor:identity,role:role,player:target.player,owner:target.owner,
+                                           offset:offset,page:page)
+                guard let acknowledging else { clubAwards = fresh; return }
+                let body = try acknowledging.acknowledge(fresh)
+                clubRequest(ClubAwards.base+"/acknowledge","POST",body) { [self] reply in
+                    guard fresh.accepts(reply) else { throw ApiError.transport }
+                    loadAwards(0)
+                }
+            }
+        }
+    }
+
+    private func verifyProfile(_ target: NoteTarget,then: @escaping () -> Void) {
         let month = ClubAgenda.current(), child = role == "parent" ? target.player : ""
         guard let calendar = ClubAgenda.path(role,month:month,child:child,offset:0) else { return }
-        coachNotes = nil
-        notesOffset = offset
         clubRequest(calendar) { [self] page in
             guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,month:month,child:child),
                   target.player == page["selected_player_id"], target.owner == page["organization_id"]
@@ -1354,6 +1409,18 @@ final class MemberSession: ObservableObject {
                       let active = MemberNavigation.Family(page.values,expected:choice)?.current,
                       active.label == target.name else { throw ApiError.changed }
             }
+            then()
+        }
+    }
+
+    func loadCoachingNotes(_ offset: Int) {
+        guard screen == .coachNotes, canNavigate, !revisit, let target = notesTarget,
+              identity == target.actor, role == target.role,
+              let path = ClubReports.notesPath(role,player:target.player,owner:target.owner,offset:offset)
+        else { return }
+        coachNotes = nil
+        notesOffset = offset
+        verifyProfile(target) { [self] in
             clubRequest(path) { [self] data in
                 guard role != "parent" || familyChoice == MemberNavigation.Child(target.player,target.owner)
                 else { throw ApiError.changed }
@@ -1444,6 +1511,35 @@ final class MemberSession: ObservableObject {
               organization?.allows(game.owner) == true, organizationFilter == nil || organizationFilter == game.owner
         else { return nil }
         return identity
+    }
+
+    func openWindow(_ shown: ClubReports.Review,time: String,proposal: ClubReports.Window) {
+        let actor = identity, viewer = role, filter = organizationFilter, game = shown.game
+        guard screen == .report, gamesMode, signedIn, !revisit, canNavigate, agendaReady,
+              !actor.isEmpty, viewer == "coach" || reportActor == actor, reportGame == game,
+              staffReview?.snapshot == shown.snapshot, shown.unopened(), let start = proposal.finished,
+              ClubReports.Window.propose(day:game.day,time:time) == proposal else { return }
+        staffReview = nil
+        readReport(game) { [self] fresh in
+            guard shown.host == fresh.host, fresh.unopened() else {
+                warning = "Το χρονικό όριο άλλαξε. Ανανέωσε τις αναφορές."
+                return
+            }
+            let base = String(game.path.dropLast("matchday/staff".count))
+            clubRequest(base+"workspace") { [self] raw in
+                guard canNavigate, agendaReady, actor == identity, role == viewer, filter == organizationFilter,
+                      reportGame == game, let sheet = ClubMatch(raw,id:game.id,owner:game.owner,date:game.day,role:role),
+                      sheet.host == shown.host, sheet.completed, sheet.confirmed, !sheet.stale, !sheet.present.isEmpty,
+                      ClubReports.Window.propose(day:game.day,time:time) == proposal else {
+                    warning = "Έλεγξε ξανά την ώρα λήξης και τις παρουσίες του αγώνα."
+                    return
+                }
+                clubRequest(base+"matchday/open","POST",["finished_at":ISO8601DateFormatter().string(from:start)]) { [self] reply in
+                    guard reportGame == game, proposal.accepts(reply,game:game) else { throw ApiError.transport }
+                    inspectGame(game)
+                }
+            }
+        }
     }
 
     /// Keep a potentially stale decision off screen during revalidation and after any lost reply.
@@ -1561,23 +1657,238 @@ final class MemberSession: ObservableObject {
         }
     }
 
-    func recap(_ item: Record) {
-        let player = result["selected_player_id"]
-        guard screen == .calendar, !busy, activeReplies == nil, !revisit, result["identity_id"] == identity,
-              result["role"] == role, let path = ClubDay.recapPath(item,role:role,player:player),
-              calendarItems.contains(where:{
-                  $0["organization_id"] == item["organization_id"] &&
-                  ClubDay.recapPath($0,role:role,player:player) == path
-              }) else { return }
-        let closing = postgame?.id == item["id"] && postgame?.owner == item["organization_id"]
-        postgame = nil
-        if closing { return }
-        clubRequest(path) { [self] data in
-            guard player == result["selected_player_id"],
-                  let lines = ClubDay.recap(data,item:item,role:role,player:player) else { throw ApiError.denied }
-            postgame = (item["id"],item["organization_id"],lines)
+    #if !PLAYER_X
+    struct FieldVisit: Identifiable {
+        let id = UUID()
+        let event: Record
+        let actor,role,player,path: String
+        let sheet: ClubMatch?
+        var training: Bool { event["kind"] == "training" }
+        var title: String { event["title"] }
+        var today: Bool { event["date"] == ClubDay.today() }
+        var watchPath: String { path + (training ? "training-watch" : "rotation-watch") }
+
+        func matches(_ row: Record) -> Bool {
+            ClubAgenda.boolean(row.values["is_cancelled"]) == false &&
+                !["cancelled","canceled","postponed","abandoned"].contains(row["status"].lowercased()) &&
+                ["id","kind","organization_id","title","date","end_date","start_time","status"]
+                    .allSatisfy { event[$0] == row[$0] }
+        }
+        func participant(_ raw: Record) -> ClubParticipation? {
+            ClubParticipation(actor:actor,role:role,match:event["id"],owner:event["organization_id"],
+                              player:player,date:event["date"],page:raw)
         }
     }
+
+    @Published private(set) var visit: FieldVisit?
+    @Published private(set) var participation: ClubParticipation?
+    @Published private(set) var workout: ClubTraining?
+    @Published private(set) var watchLink: ClubTraining.Watch?
+    @Published private(set) var linking = false
+    private(set) var pairingAllowed = false
+
+    private func clearVisit() {
+        visit = nil
+        participation = nil
+        workout = nil
+        watchLink = nil
+        linking = false
+        pairingAllowed = false
+        postgame = nil
+    }
+    private func exitVisit() {
+        if linking, let item = visit, item.training {
+            linking = false
+            reloadVisit()
+            return
+        }
+        clearVisit()
+        warning = ""
+        agendaRevision += 1
+    }
+    func canTrain(_ event: Record) -> Bool {
+        role == "coach" && event["organization_id"] == "lefteria_fc_academy" &&
+            event["kind"] == "training" && event["date"] == ClubDay.today() &&
+            !["postponed","abandoned","cancelled","canceled"].contains(event["status"].lowercased()) &&
+            responseTarget(event) != nil
+    }
+
+    func openVisit(_ event: Record) {
+        guard screen == .calendar, canNavigate, !revisit, activeReplies == nil,
+              result["identity_id"] == identity, result["role"] == role,
+              let original = calendarItems.first(where:{ $0["id"] == event["id"] &&
+                  $0["kind"] == event["kind"] && $0["organization_id"] == event["organization_id"] })
+        else { return }
+        let player = result["selected_player_id"]
+        let base: String
+        if canTrain(original), let target = responseTarget(original) {
+            base = String(target.path.dropLast("responses?offset=0".count))
+        } else if let path = ClubDay.recapPath(original,role:role,player:player),
+                  original["organization_id"] == result["organization_id"] {
+            base = String(path.dropLast("matchday".count))
+        } else { return }
+        let next = FieldVisit(event:original,actor:identity,role:role,player:player,path:base,sheet:nil)
+        guard next.matches(event) else { return }
+        clearVisit()
+        visit = next
+        reloadVisit()
+    }
+    func openMatchWatch() {
+        guard !busy, matchActor != nil, let sheet = match, ClubRotation.eligible(sheet),
+              matchPanel == .overview, let target = matchTarget, let path = ClubMatch.path(target),
+              let row = calendarItems.first(where:{ responseTarget($0) == target }) else { return }
+        clearVisit()
+        visit = FieldVisit(event:row,actor:identity,role:role,player:"",
+                           path:String(path.dropLast("workspace".count)),sheet:sheet)
+        openWatch()
+    }
+    private func currentVisit(_ item: FieldVisit) -> Bool {
+        guard screen == .calendar, signedIn, !revisit, queued == nil, !identity.isEmpty,
+              visit?.id == item.id, identity == item.actor, role == item.role, result["role"] == role,
+              result["identity_id"] == identity, result["selected_player_id"] == item.player,
+              calendarItems.contains(where:item.matches) else { return false }
+        if item.training { return canTrain(item.event) }
+        if let sheet = item.sheet { return matchActor == item.actor && match?.sameSheet(sheet) == true }
+        return !item.player.isEmpty && (role == "player" ||
+            (role == "parent" && familyChoice?.id == item.player && familyChoice?.organization == item.event["organization_id"]))
+    }
+    private func verifyVisit(_ item: FieldVisit,_ then: @escaping () throws -> Void) {
+        guard currentVisit(item), !busy else { return }
+        if let sheet = item.sheet, let target = matchTarget {
+            freshMatch(target,before:sheet) { [self] _,_ in if currentVisit(item) { try then() } }
+            return
+        }
+        let month = result["month"]
+        guard let path = ClubAgenda.path(role,month:month,child:item.player,offset:pageOffset) else { return }
+        clubRequest(path) { [self] page in
+            guard currentVisit(item),
+                  ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,month:month,child:item.player),
+                  page["selected_player_id"] == item.player,
+                  item.training || page["organization_id"] == item.event["organization_id"],
+                  page.rows("items").filter(item.matches).count == 1 else {
+                warning = "Η δραστηριότητα άλλαξε. Έλεγξε ξανά το πρόγραμμα."
+                return
+            }
+            try then()
+        }
+    }
+    func reloadVisit() {
+        guard let item = visit, !busy else { return }
+        if linking { openWatch(); return }
+        if item.training && !item.today { warning = "Το πλάνο είναι διαθέσιμο την ημέρα της προπόνησης.";return }
+        participation = nil
+        workout = nil
+        watchLink = nil
+        postgame = nil
+        agendaRevision += 1
+        verifyVisit(item) { [self] in
+            if item.training {
+                readPlan(item) { [self] clock in workout = clock }
+            } else {
+                clubRequest(item.path+"matchday") { [self] page in
+                    guard currentVisit(item) else { return }
+                    if page.values["open"] == nil && page.values["closes_at"] == nil,
+                       let lines = ClubDay.recap(page,item:item.event,role:role,player:item.player) {
+                        postgame = (item.event["id"],item.event["organization_id"],lines)
+                        return
+                    }
+                    guard let view = item.participant(page) else { throw ApiError.denied }
+                    participation = view
+                }
+            }
+        }
+    }
+
+    func commitParticipation(_ edit: ClubParticipation.Edit) {
+        guard let item = visit, currentVisit(item), !busy, let view = participation,
+              edit.begin(actor:identity,shown:view) else { return }
+        participation = nil
+        verifyVisit(item) { [self] in
+            let path = item.path+"matchday"
+            clubRequest(path) { [self] page in
+                guard currentVisit(item), let current = item.participant(page),
+                      let payload = try? edit.claim(actor:identity,fresh:current) else { throw ApiError.changed }
+                clubRequest(path,"POST",payload) { [self] reply in
+                    guard currentVisit(item), let saved = item.participant(reply),
+                          edit.accept(actor:identity,saved:saved) else { throw ApiError.transport }
+                    participation = saved
+                    warning = edit.action == "vote" ? "Η ψήφος καταχωρίστηκε." : "Η αναφορά υποβλήθηκε για έλεγχο."
+                }
+            }
+        }
+    }
+
+    private func readPlan(_ item: FieldVisit,_ done: @escaping (ClubTraining) -> Void) {
+        guard item.training, currentVisit(item) else { return }
+        clubRequest(item.path+"training-clock","POST",["action":"read"]) { [self] page in
+            guard currentVisit(item), let plan = ClubTraining(page) else { throw ApiError.changed }
+            done(plan)
+        }
+    }
+    func controlPlan(_ shown: ClubTraining,action: String) {
+        guard let item = visit, currentVisit(item), !busy, !linking, workout?.id == shown.id else { return }
+        workout = nil
+        verifyVisit(item) { [self] in
+            readPlan(item) { [self] fresh in
+                guard let payload = shown.command(action,fresh:fresh) else {
+                    workout = fresh
+                    warning = "Το χρονόμετρο άλλαξε. Έλεγξε την τρέχουσα άσκηση."
+                    return
+                }
+                clubRequest(item.path+"training-clock","POST",payload) { [self] reply in
+                    guard currentVisit(item), let saved = ClubTraining(reply),
+                          fresh.accepts(saved,action:action) else { throw ApiError.transport }
+                    workout = saved
+                    agendaRevision += 1
+                }
+            }
+        }
+    }
+    func openWatch() {
+        guard let item = visit, role == "coach", item.training || item.sheet != nil,
+              !busy, currentVisit(item) else { return }
+        linking = true
+        watchLink = nil
+        workout = nil
+        agendaRevision += 1
+        verifyVisit(item) { [self] in
+            readWatch(item) { [self] state,available in
+                pairingAllowed = available
+                watchLink = state
+            }
+        }
+    }
+    private func readWatch(_ item: FieldVisit,_ done: @escaping (ClubTraining.Watch,Bool) -> Void) {
+        let status: (Bool) -> Void = { [self] allowed in
+            clubRequest(item.watchPath,"POST",["action":"status"]) { [self] reply in
+                guard currentVisit(item), linking, let state = ClubTraining.Watch(reply) else { throw ApiError.transport }
+                done(state,allowed && item.today)
+            }
+        }
+        if item.training { readPlan(item) { status($0.status != "finished") } }
+        else { status(item.sheet?.completed == false && item.sheet?.state == "selected") }
+    }
+    func changeWatch(_ link: ClubTraining.Watch,action: String,code: String?) {
+        guard let item = visit, currentVisit(item), linking, !busy, watchLink?.id == link.id,
+              action != "pair" || pairingAllowed else { return }
+        watchLink = nil
+        verifyVisit(item) { [self] in
+            readWatch(item) { [self] fresh,available in
+                guard let body = link.command(action,code:code,fresh:fresh,canPair:available) else {
+                    warning = "Η σύνδεση άλλαξε. Ανανέωσε την κατάσταση."
+                    return
+                }
+                clubRequest(item.watchPath,"POST",body) { [self] reply in
+                    guard currentVisit(item), linking, let saved = ClubTraining.Watch(reply),
+                          fresh.accepts(saved,action:action) else { throw ApiError.transport }
+                    pairingAllowed = available
+                    watchLink = saved
+                    warning = saved.paired ? "Το ρολόι συνδέθηκε." : "Η σύνδεση ανακλήθηκε."
+                }
+            }
+        }
+    }
+    #endif
 
     #if !PLAYER_X
     enum MatchPanel { case overview, squad, formation, attendance, clock, statistics }

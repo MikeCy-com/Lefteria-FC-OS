@@ -241,6 +241,7 @@ private struct MemberView: View {
         case .polls: ClubPollScreen(model:model)
         case .clubGroups: ClubTeams(model:model)
         case .coachRoster: ClubCoachFeedbackUI(model:model)
+        case .clubAwards: ClubAwardsScreen(model:model)
         case .coachNotes: ClubNotesScreen(model:model)
         case .kit: ClubKit()
         #endif
@@ -252,10 +253,11 @@ private struct MemberView: View {
             action("Αποσύνδεση") { model.logout() }
             action("Διαγραφή σύνδεσης μόνο από αυτή τη συσκευή") { model.clear() }
         case .calendar:
-            if let target = model.matchTarget { squad(target) }
-            else if let target = model.activeReplies { participation(target) }
-            else if let focus = model.calendarFocus { activity(focus.item) }
-            else { calendar }
+            #if !PLAYER_X
+            if let visit = model.visit { fieldVisit(visit) } else { calendarBody }
+            #else
+            calendarBody
+            #endif
         case .alerts: alerts
         case .report:
             #if PLAYER_X
@@ -966,18 +968,49 @@ private struct MemberView: View {
         } else { eventActions(item,focused:false) }
     }
 
+    @ViewBuilder private var calendarBody: some View {
+        if let target = model.matchTarget { squad(target) }
+        else if let target = model.activeReplies { participation(target) }
+        else if let focus = model.calendarFocus { activity(focus.item) }
+        else { calendar }
+    }
+
+    #if !PLAYER_X
+    @ViewBuilder private func fieldVisit(_ visit: MemberSession.FieldVisit) -> some View {
+        if model.linking, let link = model.watchLink {
+            ClubWatchScreen(title:visit.title,training:visit.training,state:link,canPair:model.pairingAllowed,
+                            refresh:model.openWatch,command:{ action,code in
+                model.changeWatch(link,action:action,code:code)
+            }).id(link.id)
+        } else if let clock = model.workout {
+            ClubTrainingScreen(title:visit.title,clock:clock,refresh:model.reloadVisit,watch:model.openWatch,
+                               command:{ model.controlPlan(clock,action:$0) }).id(clock.id)
+        } else if let data = model.participation {
+            ClubParticipationScreen(data:data,title:visit.title,refresh:model.reloadVisit,
+                                    commit:model.commitParticipation).id(data.id)
+        } else if !model.busy {
+            if let legacy = model.postgame {
+                ForEach(legacy.lines,id:\.self) { line in note(line) }
+            }
+            action("Ανανέωση") { model.reloadVisit() }
+        }
+    }
+    #endif
+
     @ViewBuilder private func eventActions(_ item: Record,focused: Bool) -> some View {
         if let target = model.responseTarget(item) {
             action("Δηλώσεις συμμετοχής",focused) { model.responses(target) }
+            #if !PLAYER_X
+            if model.canTrain(item) { action("Πλάνο προπόνησης") { model.openVisit(item) } }
+            #endif
             if target.kind == "match" {
                 action(ClubDay.finished(item) ? "Μετά τον αγώνα" : "Διαχείριση αγώνα") { model.openMatch(target) }
             }
         }
         if ClubDay.recapPath(item,role:model.role,player:page["selected_player_id"]) != nil {
-            if let details = model.postgame, details.id == item["id"], details.owner == item["organization_id"] {
-                ForEach(details.lines,id:\.self) { line in note(line) }
-                action("Σύμπτυξη") { model.recap(item) }
-            } else { action("Στοιχεία αγώνα") { model.recap(item) } }
+            #if !PLAYER_X
+            action("Στοιχεία αγώνα") { model.openVisit(item) }
+            #endif
         } else if ClubAgenda.canReply(item,role:model.role,selected:page["selected_player_id"]) {
             if let reply = ClubDay.ownReply(item,selected:page["selected_player_id"]) {
                 if focused {

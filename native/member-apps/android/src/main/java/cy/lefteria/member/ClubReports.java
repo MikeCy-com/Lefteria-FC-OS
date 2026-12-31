@@ -114,8 +114,40 @@ final class ClubReports {
             return new Line(id,player,name,approve?"approved":"rejected",minutes,goals,assists,proposed,reason,true,true);
         }
     }
+    /** Missing fields come from an older server. Only two explicit nulls mean unopened. */
+    record Window(Instant finished,Instant closes) {
+        static Window read(Map<String,Object> page) {
+            if (!page.containsKey("finished_at") || !page.containsKey("closes_at")) return null;
+            if (page.get("finished_at")==null && page.get("closes_at")==null) return new Window(null,null);
+            try {
+                Instant start=OffsetDateTime.parse((String)page.get("finished_at")).toInstant();
+                Instant end=OffsetDateTime.parse((String)page.get("closes_at")).toInstant();
+                return start.plusSeconds(172800).equals(end) ? new Window(start,end) : null;
+            } catch (RuntimeException invalid) { return null; }
+        }
+        static Window propose(LocalDate day,String time,Instant now) {
+            if (!time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) return null;
+            var local=day.atTime(LocalTime.parse(time));
+            var offsets=ClubDay.CYPRUS.getRules().getValidOffsets(local);
+            if (offsets.size()!=1) return null;
+            var start=local.toInstant(offsets.get(0));
+            var end=start.plusSeconds(172800);
+            return start.isAfter(now) || !now.isBefore(end) ? null : new Window(start,end);
+        }
+        boolean accepts(Game game,Map<String,Object> reply) {
+            return finished!=null && game.id.equals(reply.get("match_id")) && equals(read(reply));
+        }
+    }
+
     record Review(Game game,String host,String approved,List<Line> lines,boolean scoreKnown,
-                  Set<String> ambiguous,Set<String> approvedPlayers) {
+                  Set<String> ambiguous,Set<String> approvedPlayers,Window window) {
+        boolean unopened(Instant now) {
+            LocalDate today=now.atZone(ClubDay.CYPRUS).toLocalDate();
+            return host!=null && scoreKnown && approved.isEmpty() && lines.isEmpty() &&
+                    window!=null && window.finished==null && ClubAgenda.ACADEMY.equals(game.owner) &&
+                    !game.day.isAfter(today) && !game.day.isBefore(today.minusDays(2)) &&
+                    game.day.plusDays(1).atStartOfDay(ClubDay.CYPRUS).toInstant().plusSeconds(172800).isAfter(now);
+        }
         int pending() { return (int)lines.stream().filter(Line::pending).count(); }
         boolean canReview(Line line) {
             return host!=null && scoreKnown && line.scoreKnown && line.pending() && line.reasonKnown && line.reason.isEmpty()
@@ -164,7 +196,7 @@ final class ClubReports {
                     row.containsKey("home_score") && row.containsKey("away_score"),row.get("review_reason")!=null));
         }
         return new Review(game,host,confirmed,Collections.unmodifiableList(result),data.containsKey("approved_score"),
-                Collections.unmodifiableSet(ambiguous),Collections.unmodifiableSet(approvedPlayers));
+                Collections.unmodifiableSet(ambiguous),Collections.unmodifiableSet(approvedPlayers),Window.read(data));
     }
 
     /** A single confirmed management action. The API has neither a version nor an idempotency key. */

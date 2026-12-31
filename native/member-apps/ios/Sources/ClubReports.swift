@@ -111,6 +111,38 @@ enum ClubReports {
         }
     }
 
+    /// Distinguish two explicit nulls (unopened) from missing or inconsistent data.
+    struct Window: Equatable {
+        let finished,closes: Date?
+        static func read(_ page: Record) -> Window? {
+            guard let start = page.values["finished_at"], let end = page.values["closes_at"] else { return nil }
+            if start is NSNull, end is NSNull { return Window(finished:nil,closes:nil) }
+            func stamp(_ value: Any) -> Date? {
+                guard let text = value as? String else { return nil }
+                let format = ISO8601DateFormatter()
+                format.formatOptions = text.contains(".") ? [.withInternetDateTime,.withFractionalSeconds] : [.withInternetDateTime]
+                return format.date(from:text)
+            }
+            guard let first = stamp(start), let last = stamp(end), last == first.addingTimeInterval(172800) else { return nil }
+            return Window(finished:first,closes:last)
+        }
+        static func propose(day: String,time: String,now: Date = Date()) -> Window? {
+            let f = DateFormatter()
+            f.timeZone = TimeZone(identifier:"Asia/Nicosia")
+            f.locale = Locale(identifier:"en_US_POSIX")
+            f.dateFormat = "yyyy-MM-dd HH:mm"
+            let raw = day+" "+time
+            guard time.utf8.count == 5, let date = f.date(from:raw), f.string(from:date) == raw,
+                  f.string(from:date.addingTimeInterval(3600)) != raw,
+                  f.string(from:date.addingTimeInterval(-3600)) != raw,
+                  date <= now, now < date.addingTimeInterval(172800) else { return nil }
+            return Window(finished:date,closes:date.addingTimeInterval(172800))
+        }
+        func accepts(_ reply: Record,game: Game) -> Bool {
+            finished != nil && reply["match_id"] == game.id && Self.read(reply) == self
+        }
+    }
+
     struct Review {
         let snapshot = UUID()
         let game: Game
@@ -119,6 +151,12 @@ enum ClubReports {
         let hasApprovedScore: Bool
         let lines: [Line]
         let ambiguous,approvedPlayers: Set<String>
+        let window: Window?
+        func unopened(now: Date = Date()) -> Bool {
+            host != nil && hasApprovedScore && approved.isEmpty && lines.isEmpty &&
+                window != nil && window?.finished == nil && game.owner == "lefteria_fc_academy" &&
+                game.day <= ClubDay.today(now) && game.day >= ClubDay.today(now.addingTimeInterval(-172800))
+        }
         var pending: Int { lines.filter(\.pending).count }
 
         func canReview(_ line: Line) -> Bool {
@@ -187,7 +225,7 @@ enum ClubReports {
                         hasScore:row["home_score"] != nil,hasReason:row["review_reason"] is String)
         }
         return Review(game:game,host:host,approved:approved,hasApprovedScore:data.values["approved_score"] != nil,
-                      lines:lines,ambiguous:ambiguous,approvedPlayers:approvedPlayers)
+                      lines:lines,ambiguous:ambiguous,approvedPlayers:approvedPlayers,window:Window.read(data))
     }
 
     /// The API accepts a report ID without a revision. Keep exactly what the

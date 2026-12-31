@@ -125,8 +125,42 @@ final class ClubReportUI {
                 if (retry.isAttachedToWindow()) show(data,ui.reportActor()!=null && data.pending()>0);
             });
         }
+        private void window(ClubReports.Review data) {
+            var window=data.window();
+            if (window==null) return;
+            var stamp=DateTimeFormatter.ofPattern("dd/MM HH:mm",Locale.ROOT).withZone(ClubDay.CYPRUS);
+            if (window.closes()!=null) {
+                ui.accent((Instant.now().isBefore(window.closes())?"Υποβολή έως ":"Οι αναφορές έκλεισαν στις ")+
+                        stamp.format(window.closes())+" · ώρα Κύπρου");
+                return;
+            }
+            if (!data.unopened(Instant.now())) return;
+            ui.accent("Έναρξη υποβολής αναφορών");
+            ui.text("Συμπλήρωσε την πραγματική ώρα λήξης του αγώνα στην Κύπρο. Οι αναφορές κλείνουν 48 ώρες μετά τη λήξη.");
+            EditText field=ui.input("Ώρα λήξης · ΩΩ:ΛΛ",InputType.TYPE_CLASS_DATETIME|InputType.TYPE_DATETIME_VARIATION_TIME);
+            field.setSaveEnabled(false);
+            ui.button("Έλεγχος ώρας λήξης",()->{
+                String time=field.getText().toString();
+                var proposal=ClubReports.Window.propose(game.day(),time,Instant.now());
+                if (proposal==null) {
+                    field.setError("Βάλε ώρα όπως 18:30. Η λήξη πρέπει να είναι εντός του τελευταίου 48ώρου.");
+                    return;
+                }
+                String summary=match()+"\nΛήξη αγώνα · "+stamp.format(proposal.finished())+
+                        "\nΥποβολή έως "+stamp.format(proposal.closes())+" · ώρα Κύπρου\n\nΗ ώρα οριστικοποιείται και δεν αλλάζει.";
+                ui.showClubDialog(new AlertDialog.Builder(ui).setTitle("Άνοιγμα αναφορών;").setMessage(summary)
+                        .setNegativeButton("Ακύρωση",null).setPositiveButton("Άνοιγμα",(dialog,index)->{
+                            if (!ui.dialogOpen() || !((AlertDialog)dialog).isShowing() || !field.isAttachedToWindow() ||
+                                    !field.isShown() || !time.equals(field.getText().toString())) return;
+                            header();
+                            ui.button("Ανανέωση αναφορών",this::load);
+                            ui.openWindow(month,offset,data,time,proposal,this::load);
+                        }));
+            });
+        }
         private void show(ClubReports.Review data,boolean pending) {
             header();
+            window(data);
             if (!data.approved().isEmpty()) ui.accent("Επιβεβαιωμένο σκορ · "+data.approved());
             if (data.lines().isEmpty()) ui.text("Δεν έχουν υποβληθεί αναφορές.");
             else {

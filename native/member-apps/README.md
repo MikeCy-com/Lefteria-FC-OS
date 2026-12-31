@@ -108,6 +108,20 @@ The dock holds **Αρχική**, **Πρόγραμμα**, the role tab, **Μην�
 
 Each decision checks the calendar and staff record again. A new approved score, changed player, changed host or competing review requires a fresh decision. Conflicting scores block approval while allowing rejection. The server checks the manager's grants, roster and self-review restrictions. After a lost reply, refresh to read the outcome. The app does not resubmit. Verify that another manager's decision, an unbound older record or a change of workspace cannot cause a second write.
 
+### V4 training, individual reports and awards
+
+| Entry | Who can use it | What to verify on both devices |
+| --- | --- | --- |
+| Πρόγραμμα → Πλάνο προπόνησης | Academy coach on the training day in Cyprus | Open a published plan. Start the server clock, pause, resume, advance at a break and review a skip or finish. Change the step from another device during confirmation. The phone must refresh before sending another command. |
+| Ρολόι προπονητή | Eligible coach from the plan or a confirmed Academy match | Read status, confirm a code from the watch and revoke the link. Verify a finished session cannot start a pairing. Background the app with the code entered and confirm it is gone on return. |
+| Πρόγραμμα → Στοιχεία αγώνα | Player or parent linked to a confirmed participant | Choose the child first. Submit minutes, goals and assists with or without a score. A submitted 0–0 differs from an omitted score. The ballot is per account and match across siblings. Confirm any replacement. Check joint winners after close. |
+| Μετά τον αγώνα → Ατομικές αναφορές | Authorized coach or management | Verify the existing deadline. Only when the server explicitly reports an unopened window, confirm the actual end time in Cyprus for a completed Academy match with frozen attendance. This fixes the deadline at 48 hours after the finish. No extensions. Test missing and repeated local times at daylight saving transitions. |
+| Παιδιά or Ομάδα → Διακρίσεις | Parent with a selected child or the linked player | Inspect the collection, match evidence, ties, verified attendance periods and paged history. The server pages the whole family. Each page shows only the selected profile. Only the player can acknowledge the exact new awards shown with **Τα είδα**. |
+
+Management keeps the club-wide or single-organization view granted by the server, including team statistics and individual review. Personal ballots, child-specific awards and coach clock credentials stay with the relevant accounts. The mobile app uses existing endpoints. No new permissions or background notification delivery are required for these flows.
+
+Use test accounts and disposable fixtures for writes. Interrupt the network after posting, then refresh and verify that the application reads the result without sending the operation again. Switch roles or children during a delayed read and check that no stale result survives.
+
 ### V4 matchday on Android and iOS
 
 | Entry | Who can use it | What to verify |

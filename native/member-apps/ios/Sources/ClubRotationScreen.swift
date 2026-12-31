@@ -103,6 +103,11 @@ struct ClubMatchHub: View {
                                 .font(.footnote).foregroundStyle(.secondary).padding(.vertical,15)
                         }
                     }
+                    if ClubRotation.eligible(sheet), sheet.date == ClubDay.today() ||
+                        (sheet.completed && sheet.date == ClubDay.today(Date().addingTimeInterval(-86400))) {
+                        Divider()
+                        row("Ρολόι προπονητή","Σύνδεση για τον αγώνα","applewatch") { model.openMatchWatch() }
+                    }
                 }
             }
             Button("Ανανέωση αγώνα") { model.openMatch(game) }.buttonStyle(MemberButton(primary:false))

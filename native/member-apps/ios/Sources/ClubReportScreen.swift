@@ -157,6 +157,7 @@ struct ClubReportScreen: View {
                 Button("Στατιστικά αποστολής") { model.openTeamStatistics(game) }
                     .buttonStyle(MemberButton(primary:false))
                 if let review = model.staffReview, review.game == game {
+                    ClubWindowEditor(model:model,review:review).id(review.snapshot)
                     ReportLines(model:model,review:review).id(review.snapshot)
                 }
                 Button("Ανανέωση") { model.inspectGame(game) }.buttonStyle(MemberButton(primary:false))
@@ -176,6 +177,54 @@ struct ClubReportScreen: View {
 }
 
 @MainActor
+private struct ClubWindowEditor: View {
+    @ObservedObject var model: MemberSession
+    let review: ClubReports.Review
+    @State private var time = ""
+    @State private var confirming = false
+    @State private var proposed: ClubReports.Window?
+
+    private func stamp(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.timeZone = TimeZone(identifier:"Asia/Nicosia")
+        f.locale = Locale(identifier:"el_GR")
+        f.dateFormat = "dd/MM HH:mm"
+        return f.string(from:date)
+    }
+    var body: some View {
+        if let end = review.window?.closes {
+            Text((Date() < end ? "Υποβολή έως " : "Οι αναφορές έκλεισαν στις ")+stamp(end)+" · ώρα Κύπρου")
+                .font(reportLabel(15)).foregroundStyle(reportGold)
+        } else if review.unopened() {
+            let current = ClubReports.Window.propose(day:review.game.day,time:time)
+            VStack(alignment:.leading,spacing:10) {
+                Text("Έναρξη υποβολής αναφορών").font(reportLabel(17))
+                Text("Συμπλήρωσε την πραγματική ώρα λήξης του αγώνα στην Κύπρο. Οι αναφορές κλείνουν 48 ώρες μετά τη λήξη.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                TextField("Ώρα λήξης · ΩΩ:ΛΛ",text:$time).keyboardType(.numbersAndPunctuation)
+                    .padding(12).background(Color.black,in:RoundedRectangle(cornerRadius:12))
+                if !time.isEmpty && current == nil {
+                    Text("Βάλε ώρα όπως 18:30. Η λήξη πρέπει να είναι εντός του τελευταίου 48ώρου.")
+                        .font(.footnote).foregroundStyle(reportGold)
+                }
+                Button("Έλεγχος ώρας λήξης") { proposed = current; confirming = current != nil }
+                    .buttonStyle(MemberButton(primary:false)).disabled(current == nil || model.busy)
+                    .alert("Άνοιγμα αναφορών;",isPresented:$confirming) {
+                        Button("Ακύρωση",role:.cancel) {}
+                        Button("Άνοιγμα") {
+                            if let proposed { model.openWindow(review,time:time,proposal:proposed) }
+                        }
+                    } message: {
+                        if let first = proposed?.finished, let last = proposed?.closes {
+                            Text(review.game.title+"\nΛήξη αγώνα · "+stamp(first)+"\nΥποβολή έως "+stamp(last) +
+                                 " · ώρα Κύπρου\n\nΗ ώρα οριστικοποιείται και δεν αλλάζει.")
+                        }
+                    }
+            }.padding(16).background(reportPanel,in:RoundedRectangle(cornerRadius:18))
+        }
+    }
+}
+
 private struct ReportLines: View {
     @ObservedObject var model: MemberSession
     let review: ClubReports.Review

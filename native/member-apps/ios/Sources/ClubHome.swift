@@ -452,9 +452,12 @@ struct ClubHome: View {
             }
             if player || (parent && card.family?.current != nil) {
                 if !card.selected.isEmpty {
+                    row("Διακρίσεις","trophy",detail:parent ? card.family?.current?.label : "Συλλογή και ιστορικό") {
+                        model.openPlayerDetail(sequence:card.sequence,awards:true)
+                    }
                     row(parent ? "Αναφορές προπονητή" : "Καθοδήγηση προπονητή","text.bubble",
                         detail:parent ? card.family?.current?.label : "Προσωπικά μηνύματα") {
-                        model.openCoachingNotes(sequence:card.sequence)
+                        model.openPlayerDetail(sequence:card.sequence,awards:false)
                     }
                 }
             }
