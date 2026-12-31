@@ -2,7 +2,7 @@
   import {onMount} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
-  import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,
+  import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,
     type EngineeringBoard,type EngineeringInspection,type EngineeringCommand} from './zev-engineering.ts';
 
   let {auth}:{auth:AdminAuthController}=$props();
@@ -90,6 +90,7 @@
           <div class="commit"><small>Παρατηρημένο main commit</small><a href={mainCommitLink(result.main_sha)??undefined} target="_blank" rel="noopener noreferrer"><code>{result.main_sha}</code></a></div>
           <p>Επιστράφηκαν {result.pulls.length} παλαιότερα ανοικτά PRs προς main{result.pulls.length===5?' (περιορισμένη πρώτη σελίδα)':''}.</p>
           {#each result.pulls as pull (pull.number)}
+            {@const assessment=engineeringTriage(pull)}
             <div class="pull">
               <strong>#{pull.number} · {pull.title}</strong>
               <small>{pull.draft?'Προσχέδιο':'Ανοικτό'} · Δημιουργία {dates.format(new Date(pull.created_at))}</small>
@@ -103,6 +104,11 @@
                 </div>
               {/if}
               <p>{checksSummary(pull.checks)}</p>
+              <div class="triage" data-kind={assessment.kind}>
+                <strong>{assessment.label}</strong>
+                <p>{assessment.next}</p>
+                <small>Πρόταση βάσει της καταγεγραμμένης επιθεώρησης, όχι αυτόματη ενέργεια.</small>
+              </div>
               <div class="actions">
                 <a href={pullLink(pull.number)??undefined} target="_blank" rel="noopener noreferrer">Άνοιγμα PR</a>
                 <a href={checkLink(pull.head_sha)??undefined} target="_blank" rel="noopener noreferrer">Checks συγκεκριμένου commit</a>
@@ -135,6 +141,8 @@
   code{overflow-wrap:anywhere;font-size:.8rem}
   .counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   .counts>div{display:grid;gap:4px;padding:8px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);min-width:0}
+  .triage{display:grid;gap:4px;padding:10px;border:1px solid var(--admin-line);border-radius:var(--admin-radius)}
+  .triage[data-kind='failed']{border-inline-start:3px solid var(--admin-gold)}
   .actions{justify-content:flex-start;align-items:center}.notice{color:var(--admin-success-ink)}
   details{border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px}summary{cursor:pointer;min-height:32px}
   @media(max-width:600px){.counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
