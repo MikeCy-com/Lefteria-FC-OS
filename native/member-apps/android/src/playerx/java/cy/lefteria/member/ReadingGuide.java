@@ -33,8 +33,23 @@ final class ReadingGuide {
         }
     }
 
+    /** Where a learner explicitly chose to go after seeing feedback. Never carry an answer. */
+    record Follow(String topic,long revision,int version,boolean repeat) {}
     record Track(String position, String title, String focus, List<Step> steps) {
         Step recommendation() { return steps.isEmpty() ? null : steps.get(0); }
+        int reviewCount() {
+            return (int)steps.stream().filter(Filter.REVIEW::includes).count();
+        }
+        Step resolve(Follow request,Filter filter) {
+            for (Step step:steps) {
+                ReadingLesson item=step.lesson();
+                boolean same=request.topic().equals(item.topic);
+                if (request.repeat()) {
+                    if (same && item.revision==request.revision() && item.version==request.version()) return step;
+                } else if (!same && filter.includes(step)) return step;
+            }
+            return null;
+        }
     }
 
     final List<Track> tracks = new ArrayList<>();

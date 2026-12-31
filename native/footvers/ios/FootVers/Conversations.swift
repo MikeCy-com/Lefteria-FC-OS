@@ -1,86 +1,146 @@
 import SwiftUI
 
-struct Friend: Decodable, Identifiable, Hashable {
-    let member_id: UUID
-    let name, handle: String
-    var last_message_at, last_kind: String?
-    var outgoing: Bool?
-    var id: UUID { member_id }
-}
-struct FriendPage: Decodable {
-    let enabled: Bool
-    let items: [Friend]
-    let next_offset: Int?
-
-    func valid(at offset: Int) -> Bool {
-        guard enabled, items.count <= 20, Set(items.map(\.id)).count == items.count,
-              items.allSatisfy({ !$0.name.trimmed.isEmpty && !$0.handle.trimmed.isEmpty }) else { return false }
-        guard let next_offset else { return true }
-        return items.count == 20 && next_offset == offset + 20 && next_offset <= 10_000
+private extension FriendPage {
+    static func read(_ query: ContactQuery, token: String) async throws -> FriendPage {
+        var url = URLComponents()
+        url.path = API.social + "/share-friends"
+        url.queryItems = [URLQueryItem(name: "offset", value: String(query.offset)),
+                          URLQueryItem(name: "query", value: query.text)]
+        guard let route = url.string else { throw ClientFailure.invalidInput }
+        let page: FriendPage = try await API.request(route, token: token)
+        guard page.enabled else { throw ClientFailure.unauthorised }
+        guard page.valid(at: query.offset) else { throw ClientFailure.unavailable }
+        return page
     }
 }
+
 struct Friends: View {
     let token: String
     let sharing: Post?
-    @StateObject private var job = RequestState()
-    @State private var members = [Friend]()
-    @State private var next: Int?
+    @EnvironmentObject private var account: StreamModel
+    @Environment(\.scenePhase) private var phase
+    @State private var page: FriendPage?
+    @State private var selected: Friend?
     @State private var search = ""
-    @State private var applied = ""
-    @State private var enabled = false
+    @State private var applied = ContactQuery.all
+    @State private var generation = UUID()
+    @State private var notice: String?
 
-    private func load(_ offset: Int = 0) async {
-        await job.run {
-            if offset == 0 { applied = search.trimmed; members = []; next = nil; enabled = false }
+    private var active: Bool { phase == .active && account.token == token }
+    private var current: Bool { applied.matches(search) }
+    private var scope: String { applied.text.isEmpty ? "Όλοι οι φίλοι" : "«\(applied.text)»" }
+
+    private func request(_ query: ContactQuery) {
+        guard active, selected == nil else { return }
+        applied = query
+        search = query.text
+        invalidate()
+    }
+
+    private func invalidate() {
+        generation = UUID()
+        page = nil
+        notice = nil
+    }
+
+    private func reload() async {
+        let ticket = generation
+        let query = applied
+        func live() -> Bool { ticket == generation && active && !Task.isCancelled && selected == nil }
+        guard live() else { return }
+        page = nil
+        notice = nil
+        do {
             guard try await API.settings().messages else { throw ClientFailure.unauthorised }
-            guard var query = URLComponents(string: API.social + "/share-friends") else { throw ClientFailure.unavailable }
-            query.queryItems = [URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "query", value: applied)]
-            guard let url = query.string else { throw ClientFailure.unavailable }
-            let page: FriendPage = try await API.request(url, token: token)
-            enabled = page.enabled
-            guard enabled else { members = []; next = nil; job.notice = "Τα μηνύματα δεν είναι διαθέσιμα."; return }
-            guard page.valid(at: offset) else {
-                enabled = false; members = []; next = nil
-                throw ClientFailure.unavailable
+            guard live() else { return }
+            let verified = try await FriendPage.read(query, token: token)
+            guard live() else { return }
+            page = verified
+        } catch {
+            guard live() else { return }
+            if case ClientFailure.invalidSession = error { account.failure(error) }
+            else { notice = communityNotice(error) }
+        }
+    }
+
+    private func choose(_ friend: Friend, origin: UUID) -> some View {
+        Button {
+            guard active, current, generation == origin, selected == nil, page?.items.contains(friend) == true else { return }
+            selected = friend
+        } label: {
+            HStack(spacing: 12) {
+                Text(String(friend.name.prefix(1)).uppercased()).font(.headline)
+                    .foregroundStyle(gold).frame(width: 44, height: 44)
+                    .background(gold.opacity(0.14), in: Circle()).accessibilityHidden(true)
+                VStack(alignment: .leading) {
+                    Text(friend.name).font(.headline)
+                    Text("@\(friend.handle)").foregroundStyle(.secondary)
+                    if sharing == nil, let date = friend.last_message_at?.instant {
+                        Text(date, format: .dateTime.day().month().hour().minute())
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Image(systemName: sharing == nil ? "bubble.left" : "paperplane").foregroundStyle(gold)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        .accessibilityHint(sharing == nil ? "Άνοιγμα συνομιλίας" : "Έλεγχος πριν από την αποστολή")
+    }
+
+    private var searchBox: some View {
+        Section("Φίλοι με ενεργά μηνύματα") {
+            TextField("Όνομα ή όνομα χρήστη", text: $search)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
+                .onSubmit { if let query = ContactQuery(search) { request(query) } }
+            Button { if let query = ContactQuery(search) { request(query) } } label: {
+                Label("Αναζήτηση", systemImage: "magnifyingglass").frame(minHeight: 44)
+            }.disabled(ContactQuery(search) == nil)
+            if applied != .all || !search.isEmpty {
+                Button("Όλοι οι φίλοι") { request(.all) }
             }
-            var seen = Set(members.map(\.id))
-            members += page.items.filter { seen.insert($0.id).inserted }
-            next = page.next_offset
+            if !current {
+                Text(search.utf16.count > 60 ? "Χρησιμοποίησε έως 60 χαρακτήρες."
+                     : "Πάτησε «Αναζήτηση» για τα νέα αποτελέσματα.").font(.callout)
+                Button("Επιστροφή στα αποτελέσματα") { search = applied.text }
+            } else {
+                Text("Απαιτείται αμοιβαία ακολούθηση και συναίνεση για μηνύματα.").font(.caption)
+            }
         }
     }
 
     var body: some View {
         List {
-            Section("Φίλοι με ενεργά μηνύματα") {
-                TextField("Όνομα ή όνομα χρήστη", text: $search)
-                Button("Αναζήτηση") { Task { await load() } }.disabled(search.utf16.count > 60)
-                Text("Για ιδιωτικά μηνύματα χρειάζεται αμοιβαία ακολούθηση και συναίνεση.").font(.caption)
-            }
-            Status(job: job)
-            if enabled && members.isEmpty && !job.working { Text("Δεν βρέθηκαν διαθέσιμοι φίλοι.") }
-            ForEach(members) { friend in
-                NavigationLink {
-                    Conversation(token: token, friend: friend, sharing: sharing)
-                } label: {
-                    HStack(spacing: 12) {
-                        Text(String(friend.name.prefix(1)).uppercased()).font(.headline)
-                            .foregroundStyle(gold).frame(width: 44, height: 44)
-                            .background(gold.opacity(0.14), in: Circle()).accessibilityHidden(true)
-                        VStack(alignment: .leading) {
-                            Text(friend.name).font(.headline)
-                            Text("@\(friend.handle)").foregroundStyle(.secondary)
-                            if let date = friend.last_message_at?.instant {
-                                Text(date, format: .dateTime.day().month().hour().minute())
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
+            searchBox
+            if active && current {
+                Section("\(scope) · Σελίδα \(applied.number)") {
+                    if let page {
+                        Button("Ανανέωση") { request(applied) }
+                        if let previous = applied.previous {
+                            Button("Προηγούμενη σελίδα") { request(previous) }
                         }
+                        if page.items.isEmpty { Text("Δεν βρέθηκαν διαθέσιμοι φίλοι.") }
+                        ForEach(page.items) { friend in choose(friend, origin: generation) }
+                        if page.next_offset != nil, let next = applied.next {
+                            Button("Επόμενη σελίδα") { request(next) }
+                        }
+                    } else if let notice {
+                        Text(notice).foregroundStyle(gold)
+                        Button("Δοκίμασε ξανά") { request(applied) }
+                    } else {
+                        ProgressView("Αναζήτηση φίλων…")
                     }
                 }
             }
-            if let next { Button("Περισσότερα") { Task { await load(next) } } }
         }
-        .disabled(job.working)
-        .task { await load() }
+        .disabled(!active)
+        .navigationDestination(item: $selected) { friend in
+            Conversation(token: token, friend: friend, sharing: sharing, selection: applied)
+        }
+        .task(id: generation) { await reload() }
+        .onDisappear { invalidate() }
+        .onChange(of: selected) { _, value in if value == nil { invalidate() } }
+        .onChange(of: phase) { _, _ in invalidate() }
+        .onChange(of: account.token) { _, _ in invalidate() }
     }
 }
 
@@ -103,16 +163,74 @@ private struct MessageBudget: View {
     }
 }
 
+// Protect the sheet as well as the navigation stack. Session loss and backgrounding
+// still clear private content immediately in MemberScreen.
+struct HoldMessageSheet: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+private struct MessageNavigation: ViewModifier {
+    let token: String
+    let decision: MessageExit
+    @ObservedObject var job: RequestState
+    var holdingParent = false
+    @EnvironmentObject private var account: StreamModel
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.dismiss) private var back
+    @State private var asking = false
+
+    private var held: Bool { job.working || decision != .leave }
+    private var canLeave: Bool { phase == .active && !job.working && account.token == token }
+    private var uncertain: Bool { decision == .uncertain }
+
+    func body(content: Content) -> some View {
+        content
+            .preference(key: HoldMessageSheet.self, value: held || holdingParent)
+            .interactiveDismissDisabled(held || holdingParent)
+            .navigationBarBackButtonHidden(held)
+            .toolbar {
+                if held {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { if canLeave { asking = true } } label: {
+                            Label("Πίσω", systemImage: "chevron.backward")
+                        }.disabled(!canLeave)
+                    }
+                }
+            }
+            .alert(uncertain ? "Η αποστολή δεν επιβεβαιώθηκε" : "Απόρριψη πρόχειρου;", isPresented: $asking) {
+                Button("Παραμονή", role: .cancel) {}
+                Button(uncertain ? "Έξοδος" : "Απόρριψη", role: .destructive) {
+                    if canLeave { back() }
+                }
+            } message: {
+                Text(uncertain ? "Το μήνυμα μπορεί να στάλθηκε. Δεν θα γίνει νέα αποστολή."
+                               : "Το κείμενό σου θα χαθεί.")
+            }
+            .onDisappear { asking = false }
+            .onChange(of: phase) { _, _ in asking = false }
+    }
+}
+
+private struct ChatAttachment: Hashable {
+    let number: Int64
+    let kind: String
+}
+
 struct Conversation: View {
     let token: String
     let friend: Friend
     let sharing: Post?
+    var selection: ContactQuery? = nil
     @StateObject private var job = RequestState()
     @State private var messages = [Note]()
     @State private var before: Int64?
     @State private var draft = ""
     @State private var attempt: MessageAttempt?
     @State private var shared = false
+    @State private var cancelAttempt = false
+    @State private var attachment: ChatAttachment?
+    @State private var verifiedShare: Post?
     @State private var search = ""
     @State private var ready = false
     @State private var generation = UUID()
@@ -129,22 +247,48 @@ struct Conversation: View {
     }
 
     private func clear() {
-        ready = false; before = nil; messages = []
+        ready = false; before = nil; messages = []; verifiedShare = nil
+    }
+
+    private func verify(_ current: UUID) async throws {
+        guard live(current), let query = ContactQuery(friend.handle), !query.text.isEmpty,
+              try await API.settings().messages, live(current) else { throw ClientFailure.unauthorised }
+        let picker = try await FriendPage.read(query, token: token)
+        guard live(current) else { throw CancellationError() }
+        switch picker.recipientCheck(friend, selection: selection) {
+        case .verified: return
+        case .denied: throw ClientFailure.unauthorised
+        case .checkSelection:
+            guard let selection else { throw ClientFailure.unauthorised }
+            let refreshed = try await FriendPage.read(selection, token: token)
+            guard live(current), refreshed.contains(friend, at: selection.offset)
+            else { throw ClientFailure.unauthorised }
+        }
     }
 
     private func load(_ cursor: Int64? = nil) async {
-        guard sharing == nil, !job.working, cursor == nil || cursor == before else { return }
+        guard !job.working, !shared, cursor == nil || cursor == before, attachment == nil else { return }
         let current = generation
         await job.run {
             do {
-                guard live(current), try await API.settings().messages, live(current)
-                else { throw ClientFailure.unauthorised }
-                let page: History = try await API.request(path + (cursor.map { "?before=\($0)" } ?? ""), token: token)
-                guard live(current) else { return }
-                guard page.valid(before: cursor), page.items.allSatisfy({ $0.created_at.instant != nil })
-                else { throw ClientFailure.unavailable }
-                messages = cursor == nil ? page.items : page.items + messages
-                before = page.next_before
+                try await verify(current)
+                if let sharing {
+                    guard sharing.regularPost, sharing.audience == "public", sharing.signals?.can_share == true
+                    else { throw ClientFailure.unauthorised }
+                    let post: Post = try await API.request(API.social + "/posts/\(sharing.id)", token: token)
+                    guard live(current) else { return }
+                    guard post.id == sharing.id, post.revision == sharing.revision, post.regularPost,
+                          post.audience == "public", post.signals?.can_share == true
+                    else { throw ClientFailure.unauthorised }
+                    verifiedShare = post
+                } else {
+                    let page: History = try await API.request(path + (cursor.map { "?before=\($0)" } ?? ""), token: token)
+                    guard live(current) else { return }
+                    guard page.valid(before: cursor), page.items.allSatisfy({ $0.created_at.instant != nil })
+                    else { throw ClientFailure.unavailable }
+                    messages = cursor == nil ? page.items : page.items + messages
+                    before = page.next_before
+                }
                 ready = true
             } catch {
                 if live(current) { clear(); throw error }
@@ -152,27 +296,29 @@ struct Conversation: View {
         }
     }
 
-    private func send() async {
-        let current = generation
-        guard !job.working, !shared, live(current), ready || sharing != nil,
+    private func send(_ current: UUID) async {
+        guard !job.working, !shared, live(current), ready, attachment == nil,
               MessageForm.ready(draft,optional:sharing != nil) else { return }
         let pending = attempt ?? MessageAttempt(text: draft.trimmed, latest: messages.last?.number ?? 0)
-        attempt = pending
         await job.run {
             do {
-                guard try await API.settings().messages, live(current) else { throw ClientFailure.unauthorised }
+                try await verify(current)
+                guard live(current), ready, pending.text == draft.trimmed else { return }
                 var payload: [String: Any] = ["client_id": pending.id.uuidString, "body": pending.text]
                 if let post = sharing {
-                    guard post.regularPost, post.audience == "public", post.signals?.can_share == true
+                    guard post.regularPost, post.audience == "public", post.signals?.can_share == true,
+                          verifiedShare?.id == post.id, verifiedShare?.revision == post.revision
                     else { throw ClientFailure.unauthorised }
                     payload["expected_revision"] = post.revision
                     let route = API.social + "/posts/\(post.id)/messages/\(friend.id)"
+                    attempt = pending
                     let receipt: MessageReceipt = try await API.request(route, "POST", token: token, body: payload)
                     guard live(current), attempt?.id == pending.id else { return }
                     guard receipt.confirms(attempt: pending.id, recipient: friend.id)
                     else { throw ClientFailure.unavailable }
                     shared = true
                 } else {
+                    attempt = pending
                     let page: History = try await API.request(path, "POST", token: token, body: payload)
                     guard live(current), attempt?.id == pending.id else { return }
                     guard page.confirms(text: pending.text, after: pending.latest),
@@ -185,11 +331,12 @@ struct Conversation: View {
                 guard live(current) else { return }
                 switch error {
                 case ClientFailure.invalidSession, ClientFailure.unauthorised:
-                    clear(); attempt = nil; throw error
+                    clear(); throw error
                 case ClientFailure.invalidInput, ClientFailure.conflict:
-                    attempt = nil
+                    clear()
                     job.notice = "Έλεγξε το μήνυμα και την ανάρτηση πριν συνεχίσεις."
                 default:
+                    if attempt == nil { clear(); throw error }
                     job.notice = "Η αποστολή δεν επιβεβαιώθηκε. Δοκίμασε ξανά με το ίδιο μήνυμα."
                 }
             }
@@ -202,8 +349,9 @@ struct Conversation: View {
             VStack(alignment: .leading, spacing: 6) {
                 if let file = note.attachment {
                     if file.available && ["post", "story"].contains(file.kind) {
-                        NavigationLink {
-                            SourceViewer(token: token, story: nil, attachment: (friend.id, note.number, file.kind))
+                        Button {
+                            guard ready, live(generation), !job.working else { return }
+                            attachment = ChatAttachment(number: note.number, kind: file.kind)
                         } label: {
                             Label(file.kind == "story" ? "Ιστορία" : "Ανάρτηση", systemImage: "rectangle.stack.fill")
                                 .frame(minHeight: 44)
@@ -228,11 +376,14 @@ struct Conversation: View {
     private var composer: some View {
         VStack(spacing: 6) {
             Status(job: job)
-            if !shared && (sharing != nil || ready) {
+            if !shared && ready {
                 HStack(alignment: .bottom) {
                     TextField(sharing == nil ? "Μήνυμα" : "Σχόλιο (προαιρετικό)", text: $draft, axis: .vertical)
                         .lineLimit(1...4).textFieldStyle(.roundedBorder).disabled(attempt != nil)
-                    Button { Task { await send() } } label: {
+                    Button {
+                        let current = generation
+                        Task { await send(current) }
+                    } label: {
                         Image(systemName: attempt == nil ? "paperplane.fill" : "arrow.clockwise")
                             .frame(width: 44, height: 44).foregroundStyle(.black).background(gold, in: Circle())
                     }
@@ -241,7 +392,15 @@ struct Conversation: View {
                 }
                 MessageBudget(draft:draft,optional:sharing != nil)
                 if attempt != nil && !job.working {
-                    Button("Ακύρωση προσπάθειας") { attempt = nil; draft = ""; job.notice = nil }
+                    Button("Ακύρωση προσπάθειας") { cancelAttempt = true }
+                        .confirmationDialog("Το μήνυμα μπορεί να στάλθηκε. Η ακύρωση δεν το αποσύρει.",
+                                            isPresented: $cancelAttempt, titleVisibility: .visible) {
+                            Button("Απόρριψη πρόχειρου", role: .destructive) {
+                                guard live(generation), !job.working else { return }
+                                attempt = nil; draft = ""; job.notice = nil
+                            }
+                            Button("Παραμονή", role: .cancel) {}
+                        }
                 }
             }
         }.padding(.horizontal).padding(.vertical, 8).background(.ultraThinMaterial)
@@ -283,20 +442,29 @@ struct Conversation: View {
 
     var body: some View {
         Group {
-            if let sharing {
+            if sharing != nil {
                 List {
-                    Section("Κοινοποίηση στον χρήστη @\(friend.handle)") {
-                        Text(sharing.author.display_name).font(.headline)
-                        Text(sharing.body).lineLimit(4)
+                    if let post = verifiedShare {
+                        Section("Κοινοποίηση στον χρήστη @\(friend.handle)") {
+                            Text(post.author.display_name).font(.headline)
+                            Text(post.body).lineLimit(4)
+                        }
+                    } else if !job.working {
+                        Button("Δοκίμασε ξανά") { Task { await load() } }
                     }
                 }
             } else { thread }
         }
         .safeAreaInset(edge: .bottom) { composer }
-        .navigationTitle(friend.name)
+        .navigationTitle(ready ? friend.name : "Μηνύματα")
         .disabled(job.working || phase != .active || account.token != token)
-        .task { if sharing == nil { await load() } }
-        .onDisappear { generation = UUID() }
+        .modifier(MessageNavigation(token: token, decision: MessageExit(draft: draft, attempted: attempt != nil), job: job))
+        .navigationDestination(item: $attachment) { link in
+            SourceViewer(token: token, story: nil, attachment: (friend.id, link.number, link.kind),
+                         holdingParent: !draft.isEmpty || attempt != nil)
+        }
+        .task(id: attachment) { if attachment == nil { await load() } }
+        .onDisappear { generation = UUID(); cancelAttempt = false; clear() }
         .onChange(of: phase) { _, value in
             if value == .background { generation = UUID(); clear(); search = ""; draft = ""; attempt = nil }
         }
@@ -375,18 +543,29 @@ private struct SourceViewer: View {
     let token: String
     let story: Story?
     let attachment: (UUID, Int64, String)?
+    var holdingParent = false
+    @EnvironmentObject private var account: StreamModel
+    @Environment(\.scenePhase) private var phase
+    @State private var generation = UUID()
     @StateObject private var job = RequestState()
     @State private var value: Source?
     @State private var end: ContinuousClock.Instant?
     @State private var reply = ""
     @State private var canReply = false
-    @State private var attempt = UUID()
+    @State private var attempt: MessageAttempt?
     @State private var expiry: Task<Void, Never>?
 
+    private func live(_ request: UUID) -> Bool {
+        request == generation && phase == .active && !Task.isCancelled && account.token == token
+    }
+
     private func load() async {
+        let current = generation
+        guard live(current) else { return }
         await job.run {
             value = nil; end = nil; expiry?.cancel()
             let settings = try await API.settings()
+            guard live(current) else { return }
             if story != nil || attachment?.2 == "story" {
                 guard settings.stories else { throw ClientFailure.unauthorised }
             }
@@ -398,6 +577,7 @@ private struct SourceViewer: View {
             else { throw ClientFailure.unavailable }
             let started = ContinuousClock().now
             let source: Source = try await API.request(API.social + path, token: token)
+            guard live(current) else { return }
             let post = source.post
             guard post.state == "published", post.audience != "private" else { throw ClientFailure.unauthorised }
             if let story {
@@ -411,7 +591,8 @@ private struct SourceViewer: View {
                 end = expiryTime
                 expiry = Task { @MainActor in
                     do { try await ContinuousClock().sleep(until: expiryTime) } catch { return }
-                    value = nil; reply = ""; job.notice = "Η ιστορία έληξε."
+                    guard generation == current, end == expiryTime else { return }
+                    value = nil; end = nil; job.notice = "Η ιστορία έληξε."
                 }
             } else {
                 guard post.is_story != true, post.audience == "public", post.signals?.can_share == true,
@@ -421,14 +602,22 @@ private struct SourceViewer: View {
         }
     }
 
-    private func send(_ source: Source) async {
-        guard let member = source.post.author.member_id, MessageForm.ready(reply) else { return }
+    private func send(_ source: Source, current: UUID) async {
+        guard live(current), let member = source.post.author.member_id, MessageForm.ready(reply),
+              source.can_reply, !source.post.own, source.post.is_story == true else { return }
+        let pending = attempt ?? MessageAttempt(text: reply.trimmed, latest: 0)
         await job.run {
-            guard try await API.settings().messages, (end ?? ContinuousClock().now) > ContinuousClock().now else { throw ClientFailure.unauthorised }
+            let settings = try await API.settings()
+            guard settings.messages, settings.stories, live(current),
+                  value?.post.id == source.post.id, value?.post.revision == source.post.revision,
+                  pending.text == reply.trimmed, (end ?? ContinuousClock().now) > ContinuousClock().now
+            else { throw ClientFailure.unauthorised }
+            attempt = pending
             let receipt: MessageReceipt = try await API.request(API.social + "/stories/\(source.post.id)/replies", "POST",
-                token: token, body: ["client_id": attempt.uuidString, "expected_revision": source.post.revision, "body": reply.trimmed])
-            guard receipt.number > 0, receipt.client_id == attempt, receipt.member_id == member else { throw ClientFailure.unavailable }
-            reply = ""; attempt = UUID(); job.notice = "Η ιδιωτική απάντηση στάλθηκε."
+                token: token, body: ["client_id": pending.id.uuidString, "expected_revision": source.post.revision, "body": pending.text])
+            guard live(current), attempt?.id == pending.id else { return }
+            guard receipt.confirms(attempt: pending.id, recipient: member) else { throw ClientFailure.unavailable }
+            reply = ""; attempt = nil; job.notice = "Η ιδιωτική απάντηση στάλθηκε."
         }
     }
 
@@ -441,14 +630,23 @@ private struct SourceViewer: View {
                 Text(source.post.body)
                 if canReply && source.can_reply && !source.post.own && source.post.is_story == true {
                     TextField("Ιδιωτική απάντηση", text: $reply, axis: .vertical)
-                        .onChange(of: reply) { _, _ in attempt = UUID() }
+                        .disabled(attempt != nil)
                     MessageBudget(draft:reply)
-                    Button("Αποστολή") { Task { await send(source) } }
-                        .disabled(!MessageForm.ready(reply))
+                    Button(attempt == nil ? "Αποστολή" : "Νέα προσπάθεια") {
+                        let current = generation
+                        Task { await send(source, current: current) }
+                    }.disabled(!MessageForm.ready(reply))
                 }
             }
             Button("Ανανέωση") { Task { await load() } }
-        }.disabled(job.working).task { await load() }
-        .onDisappear { expiry?.cancel(); value = nil }
+        }
+        .disabled(job.working || phase != .active || account.token != token)
+        .modifier(MessageNavigation(token: token, decision: MessageExit(draft: reply, attempted: attempt != nil),
+                                    job: job, holdingParent: holdingParent))
+        .task { await load() }
+        .onDisappear { generation = UUID(); expiry?.cancel(); value = nil }
+        .onChange(of: phase) { _, value in
+            if value == .background { generation = UUID(); expiry?.cancel(); reply = ""; attempt = nil }
+        }
     }
 }

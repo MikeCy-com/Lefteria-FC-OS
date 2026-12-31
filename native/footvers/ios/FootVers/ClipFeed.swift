@@ -23,6 +23,85 @@ private struct ClipPicture: UIViewRepresentable {
     }
 }
 
+// Each looper replica gets a new identity. A drag belongs only to the item
+// on which it began, and previews update the label without repeated seeks.
+private struct ClipTransport: View {
+    let elapsed, duration: Double
+    let enabled: Bool
+    let seek, skip: (Double) -> Void
+    @State private var editing = false
+    @State private var preview: Double?
+
+    private var end: Double { ClipTime.seek(duration, duration: duration) ?? 0 }
+    private var ready: Bool { enabled && elapsed.isFinite && elapsed >= 0 && end > 0 }
+    private var current: Double { preview ?? elapsed }
+    private var from: String { ClipTime.label(current) }
+    private var total: String { duration > 0 ? ClipTime.label(duration) : "--:--" }
+
+    private func step(_ delta: Double, _ symbol: String, _ label: String) -> some View {
+        Button { skip(delta) } label: {
+            Image(systemName: symbol).font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(gold).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .disabled(!ready || editing || (delta < 0 ? elapsed <= 0 : elapsed >= end))
+        .accessibilityLabel(label)
+    }
+
+    private var slider: some View {
+        let binding = Binding<Double>(get: { ready ? min(current, end) : 0 }, set: { value in
+            guard ready else { return }
+            if editing { preview = value }
+            else { seek(value) } // Keyboard adjustments outside a drag.
+        })
+        return Slider(value: binding, in: 0...(end > 0 ? end : 1), onEditingChanged: { dragging in
+            editing = dragging
+            if !dragging {
+                if ready, let preview { seek(preview) }
+                preview = nil
+            }
+        })
+        .tint(gold).frame(minHeight: 44)
+        .accessibilityLabel("Θέση στο βίντεο")
+        .accessibilityValue("\(from) από \(total)")
+        .accessibilityAdjustableAction { direction in
+            guard ready, !editing else { return }
+            switch direction {
+            case .increment: skip(5)
+            case .decrement: skip(-5)
+            @unknown default: break
+            }
+        }
+        .disabled(!ready)
+    }
+
+    private func stamp(_ value: String) -> some View {
+        Text(value).font(.footnote.weight(.semibold).monospacedDigit())
+            .lineLimit(1).minimumScaleFactor(0.7).accessibilityHidden(true)
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            step(-5, "gobackward.5", "5 δευτερόλεπτα πίσω")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    stamp(from).fixedSize()
+                    slider.frame(minWidth: 88)
+                    stamp(total).fixedSize()
+                }
+                VStack(spacing: 0) {
+                    HStack { stamp(from); Spacer(); stamp(total) }
+                    slider
+                }.padding(.top, 6)
+            }
+            step(5, "goforward.5", "5 δευτερόλεπτα μπροστά")
+        }
+        .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 18))
+        .onChange(of: ready) { _, available in
+            if !available { editing = false; preview = nil }
+        }
+    }
+}
+
 @MainActor
 struct ClipFeed: View {
     @ObservedObject var model: StreamModel
@@ -74,6 +153,7 @@ struct ClipFeed: View {
     private func clearPlayback() {
         lease = nil
         player?.pause()
+        player?.currentItem?.cancelPendingSeeks()
         loop?.disableLooping()
         player?.removeAllItems()
         player = nil; loop = nil; post = nil
@@ -236,6 +316,37 @@ struct ClipFeed: View {
         Task { await apply(action, to: source, request) }
     }
 
+    private func seek(_ seconds: Double, relative: Bool, in queue: AVQueuePlayer, item: AVPlayerItem?,
+                      ref: ClipReference, request: UUID) {
+        guard live(request), !changing, !reporting, player === queue, let item, item === queue.currentItem,
+              item.status == .readyToPlay, selected == ref, let post, ref.matches(post) else { return }
+        let now = item.currentTime().seconds
+        guard now.isFinite, now >= 0,
+              let target = ClipTime.seek(relative ? now + seconds : seconds, duration: item.duration.seconds),
+              !relative || seconds < 0 || target > now else { return }
+        // The current rate and mute setting stay with the same queue.
+        queue.seek(to: CMTime(seconds: target, preferredTimescale: 1_000),
+                   toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    private func transport(_ queue: AVQueuePlayer, ref: ClipReference, request: UUID) -> some View {
+        // This schedule belongs to the mounted controls only. It never renews
+        // access or retains a player observer across a lease handoff.
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+            let item = queue.currentItem
+            let broken = queue.status == .failed || item?.status == .failed || loop?.status == .failed
+            ClipTransport(elapsed: item?.currentTime().seconds ?? .nan, duration: item?.duration.seconds ?? .nan,
+                          enabled: live(request) && !changing && !reporting && item?.status == .readyToPlay,
+                          seek: { seek($0, relative: false, in: queue, item: item, ref: ref, request: request) },
+                          skip: { seek($0, relative: true, in: queue, item: item, ref: ref, request: request) })
+                .id(item.map { ObjectIdentifier($0) })
+                .onChange(of: broken, initial: true) { _, unavailable in
+                    guard unavailable, live(request), player === queue, item === queue.currentItem else { return }
+                    reject(ClientFailure.unavailable)
+                }
+        }
+    }
+
     private func toggle() {
         guard active, let player else { return }
         paused.toggle()
@@ -358,6 +469,13 @@ struct ClipFeed: View {
                 }.disabled(changing).accessibilityLabel("Ενέργειες βίντεο")
             }
         }
+    }
+
+    private func metadata(_ source: Post, portrait: Bool) -> some View {
+        ViewThatFits(in: .vertical) {
+            controls(source, portrait: portrait).fixedSize(horizontal: false, vertical: true)
+            ScrollView { controls(source, portrait: false) }
+        }
         .confirmationDialog("Αναφορά ανάρτησης", isPresented: $reporting, titleVisibility: .visible) {
             ForEach(PostReportReason.allCases, id: \.self) { reason in
                 Button(reason.title) { change(.report(reason), source) }
@@ -373,7 +491,10 @@ struct ClipFeed: View {
                 header(compact: frame.size.width < 380 || typeSize >= .xLarge)
                 if let post {
                     Spacer(minLength: 0)
-                    controls(post, portrait: portrait)
+                    metadata(post, portrait: portrait)
+                    if active, let player, let ref = selected {
+                        transport(player, ref: ref, request: generation).layoutPriority(1)
+                    }
                 } else {
                     Spacer(minLength: 0)
                     ViewThatFits(in: .vertical) {
@@ -408,7 +529,9 @@ struct ClipFeed: View {
         }
     }
 
-    var body: some View {
+    // Keep the swipe recognizer behind the controls. Vertical movement on
+    // the thumb or within scrollable metadata cannot change clips.
+    private var picture: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let player, active {
@@ -418,20 +541,27 @@ struct ClipFeed: View {
                                startPoint: .top, endPoint: .bottom).ignoresSafeArea()
                     .contentShape(Rectangle()).onTapGesture { toggle() }
             }
-            overlay
-            if !active { Color.black.ignoresSafeArea() }
         }
-        .foregroundStyle(.white).preferredColorScheme(.dark).privacySensitive()
+        .contentShape(Rectangle())
         .simultaneousGesture(DragGesture(minimumDistance: 30)
             .updating($drag) { value, distance, _ in
                 let dy = value.translation.height
-                guard !changing, abs(dy) > 1.5 * abs(value.translation.width) else { return }
+                guard !changing, !reporting, abs(dy) > 1.5 * abs(value.translation.width) else { return }
                 distance = min(110, max(-110, dy * 0.6))
             }.onEnded { value in
                 let dy = value.translation.height
                 guard abs(dy) > 42, abs(dy) > 1.5 * abs(value.translation.width) else { return }
                 move(dy < 0 ? 1 : -1)
             })
+    }
+
+    var body: some View {
+        ZStack {
+            picture
+            overlay
+            if !active { Color.black.ignoresSafeArea() }
+        }
+        .foregroundStyle(.white).preferredColorScheme(.dark).privacySensitive()
         .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.failedToPlayToEndTimeNotification)) { event in
             guard active, let item = event.object as? AVPlayerItem, item === player?.currentItem else { return }
             reject(ClientFailure.unavailable)

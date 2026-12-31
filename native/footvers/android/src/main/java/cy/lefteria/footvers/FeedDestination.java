@@ -1,8 +1,10 @@
 package cy.lefteria.footvers;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /** Only the feed is a root. The other destinations open over it and retain its channel. */
 enum FeedDestination {
@@ -11,6 +13,36 @@ enum FeedDestination {
 
     final String label;
     FeedDestination(String label) { this.label = label; }
+
+    String caption(boolean nested) { return this == FEED && nested ? "Πίσω στη ροή" : label; }
+    boolean active(boolean nested) { return this == FEED && !nested; }
+
+    record DockFit(int[] widths, boolean overflow) {}
+
+    // Only reflow or a new selection/role invalidates a manual scroll.
+    record DockWindow(int width, int height, int contentWidth, int contentHeight,
+                      boolean nested, List<FeedDestination> items) {
+        int reveal(int offset, int left, int right) {
+            return Math.min(left, Math.max(offset, right - width));
+        }
+    }
+
+    /** Use the padded button measurements. Only surplus pixels are shared. */
+    static DockFit fitDock(int[] natural, int available, int minimum) {
+        int[] widths = new int[natural.length];
+        int remaining = available;
+        for (int i = 0; i < widths.length; i++) {
+            widths[i] = Math.max(minimum, natural[i]);
+            remaining -= widths[i];
+        }
+        if (remaining < 0) return new DockFit(widths, true);
+        for (int i = 0; i < widths.length; i++) {
+            int extra = remaining / (widths.length - i);
+            widths[i] += extra;
+            remaining -= extra;
+        }
+        return new DockFit(widths, false);
+    }
 
     static List<FeedDestination> dock(boolean signedIn, boolean posts, boolean messages) {
         if (!signedIn) return Arrays.asList(FEED, STADIUM, SIGN_IN);
@@ -33,6 +65,79 @@ enum FeedDestination {
     static List<Integer> collections(boolean signedIn) {
         return signedIn ? Arrays.asList(FeedPolicy.SAVED, FeedPolicy.REPOSTS, FeedPolicy.TOPICS)
                 : java.util.Collections.emptyList();
+    }
+
+    enum Group { COMMUNITY, COLLECTIONS, ACCOUNT, APP }
+
+    // Only the labels and aliases of available tools participate. Text is
+    // never interpreted as an action, a feed search or a destination.
+    enum Tool {
+        DISCOVER(Group.COMMUNITY, "Εξερεύνηση", "αναζήτηση explore discovery discover search hashtags"),
+        ACTIVITY(Group.COMMUNITY, "Δραστηριότητα", "δραστηριότητες activity recent"),
+        VIDEOS(Group.COMMUNITY, "Βίντεο", "videos clips reels"),
+        PAGES(Group.COMMUNITY, "Ομάδες και επιχειρήσεις", "σελίδες pages groups teams clubs businesses"),
+        INBOX(Group.COMMUNITY, "Μηνύματα", "συνομιλίες inbox messages chat dms"),
+        STORIES(Group.COMMUNITY, "Ιστορίες", "story stories"),
+        WORLD(Group.COMMUNITY, "Χάρτης 3D · Λεμεσός", "world map limassol"),
+        PREDICTIONS(Group.COMMUNITY, "Προβλέψεις", "σκορ predictions score"),
+        SIGN_IN(Group.COMMUNITY, "Σύνδεση στο FootVers", ""),
+        SAVED(Group.COLLECTIONS, "Αποθηκευμένα", "σελιδοδείκτες saved bookmarks favorites favourites"),
+        REPOSTS(Group.COLLECTIONS, "Αναδημοσιεύσεις", "reposts"),
+        TOPICS(Group.COLLECTIONS, "Θέματα που ακολουθείς", "followed topics hashtags"),
+        PROFILE(Group.ACCOUNT, "Το προφίλ μου", "λογαριασμός profile account"),
+        SCANS(Group.ACCOUNT, "Οι σαρώσεις μου", "scans qr"),
+        ALERTS(Group.ACCOUNT, "Ειδοποιήσεις", "συσκευής alerts notifications push"),
+        UPDATES(Group.APP, "Έλεγχος ενημέρωσης", "ενημερώσεις έκδοση check updates version app store"),
+        SIGN_OUT(Group.APP, "Αποσύνδεση", "");
+
+        final Group group;
+        final String title;
+        private final String keywords;
+
+        Tool(Group group, String title, String aliases) {
+            this.group = group;
+            this.title = title;
+            keywords = fold(title + " " + aliases);
+        }
+
+        int collection() {
+            return switch (this) {
+                case SAVED -> FeedPolicy.SAVED;
+                case REPOSTS -> FeedPolicy.REPOSTS;
+                case TOPICS -> FeedPolicy.TOPICS;
+                default -> -1;
+            };
+        }
+
+        boolean available(boolean member, boolean stories, boolean messages) {
+            if (!member) return this == SIGN_IN || this == UPDATES;
+            return switch (this) {
+                case SIGN_IN -> false;
+                case INBOX -> messages;
+                case STORIES -> stories;
+                default -> true;
+            };
+        }
+
+        private static String fold(String value) {
+            return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+                    .toLowerCase(Locale.ROOT).replace('ς', 'σ');
+        }
+
+        static List<Tool> menu(boolean member, boolean collectionsOnly, boolean stories, boolean messages, String query) {
+            String text = member && !collectionsOnly ? fold(query).replaceAll("[\\p{Z}\\s]+", " ").trim() : "";
+            String[] words = text.split(" ");
+            List<Tool> results = new ArrayList<>();
+            for (Tool tool : values()) {
+                if (!tool.available(member, stories, messages)) continue;
+                if (collectionsOnly && tool.group != Group.COLLECTIONS) continue;
+                if (tool == SIGN_OUT && !text.isEmpty()) continue;
+                boolean match = true;
+                for (String word : words) if (!tool.keywords.contains(word)) { match = false; break; }
+                if (match) results.add(tool);
+            }
+            return results;
+        }
     }
 
     // Public news already has a composite owner:kind:id key. A member post also

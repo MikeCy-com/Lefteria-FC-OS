@@ -99,15 +99,26 @@ struct TopicBrowser: View {
         }
     }
 
+    private func matches(_ tag: String) -> Bool {
+        TopicPreferences.matches(tag, query: search) && Channel.topic(search) != tag
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    TextField("Αναζήτηση με #θέμα", text: $search)
-                        .autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
-                        .onSubmit {
-                            if let tag = Channel.topic(search), let choices, !choices.muted.contains(tag) { open(tag) }
+                    HStack {
+                        TextField("Αναζήτηση με #θέμα", text: $search)
+                            .autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
+                            .onSubmit {
+                                if let tag = Channel.topic(search), let choices, !choices.muted.contains(tag) { open(tag) }
+                            }
+                        if !search.isEmpty {
+                            Button { search = "" } label: {
+                                Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                            }.buttonStyle(.borderless).accessibilityLabel("Καθαρισμός αναζήτησης")
                         }
+                    }
                     if let choices, let tag = Channel.topic(search) { topic(tag, choices) }
                     else if !search.isEmpty && Channel.topic(search) == nil {
                         Text("Χρησιμοποίησε έως 64 ελληνικά ή λατινικά γράμματα, αριθμούς ή κάτω παύλες.")
@@ -120,30 +131,38 @@ struct TopicBrowser: View {
                     Button("Δοκίμασε ξανά") { Task { await load() } }
                 }
                 if let choices {
-                    Section {
-                        Button { open(nil) } label: {
-                            Label("Αναρτήσεις από τα θέματά μου", systemImage: "rectangle.stack.fill")
-                                .frame(minHeight: 44)
+                    let followed = choices.followed.filter(matches)
+                    let popular = trending.filter(matches)
+                    let muted = choices.muted.filter(matches)
+                    if search.isEmpty || !followed.isEmpty {
+                        Section {
+                            if search.isEmpty {
+                                Button { open(nil) } label: {
+                                    Label("Αναρτήσεις από τα θέματά μου", systemImage: "rectangle.stack.fill")
+                                        .frame(minHeight: 44)
+                                }
+                            }
+                            ForEach(followed, id: \.self) { tag in topic(tag, choices) }
+                        } header: {
+                            Text("Ακολουθείς · \(followed.count)")
                         }
-                        ForEach(choices.followed, id: \.self) { tag in topic(tag, choices) }
-                    } header: {
-                        Text("Ακολουθείς")
-                    } footer: {
-                        Text("Επίλεξε τις τρεις τελείες δίπλα σε ένα θέμα για ακολούθηση ή σίγαση.")
                     }
-                    Section("Δημοφιλή αυτή την εβδομάδα") {
-                        if trending.isEmpty && !busy && notice == nil {
-                            Text("Δεν υπάρχουν ακόμη δημοφιλή θέματα.").foregroundStyle(.secondary)
+                    if search.isEmpty || !popular.isEmpty {
+                        Section("Δημοφιλή αυτή την εβδομάδα · \(popular.count)") {
+                            if trending.isEmpty && !busy && notice == nil {
+                                Text("Δεν υπάρχουν ακόμη δημοφιλή θέματα.").foregroundStyle(.secondary)
+                            }
+                            ForEach(popular, id: \.self) { tag in topic(tag, choices) }
                         }
-                        ForEach(trending, id: \.self) { tag in topic(tag, choices) }
                     }
-                    if !choices.muted.isEmpty {
-                        Section("Σε σίγαση") {
-                            ForEach(choices.muted, id: \.self) { tag in topic(tag, choices) }
+                    if !muted.isEmpty {
+                        Section("Σε σίγαση · \(muted.count)") {
+                            ForEach(muted, id: \.self) { tag in topic(tag, choices) }
                         }
                     }
                 }
             }
+            .tint(feedAccent)
             .disabled(busy || phase != .active || model.token != token)
             .refreshable { await load() }
             .navigationTitle("Εξερεύνηση")

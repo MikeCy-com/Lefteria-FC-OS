@@ -23,12 +23,93 @@ final class ClubDayChecks {
             "group_id","u10","group_name","Κ10","title","Προπόνηση","published_at","2026-12-31T22:00:00Z",
             "audience","parents","seen",false);
     }
+    static void goals() {
+        var goal=row("id","10000000-0000-4000-8000-000000000001","status","active","title","Πάσα",
+                "progress",60,"target_date","2027-01-30");
+        var page=row("identity_id","actor","player_id","a","organization_id",ClubAgenda.ACADEMY,"goals",List.of(goal));
+        var active=ClubDay.goals("actor","a",page).get(0);
+        expect(active.progress()==60 && active.target().equals(LocalDate.of(2027,1,30)));
+        reject(()->ClubDay.goals("stale","a",page));
+        reject(()->ClubDay.goals("actor","b",page));
+        page.put("organization_id",ClubAgenda.TEAM);
+        reject(()->ClubDay.goals("actor","a",page));
+        page.put("organization_id",ClubAgenda.ACADEMY);
+        page.put("goals",List.of(goal,goal));
+        reject(()->ClubDay.goals("actor","a",page));
+        page.put("goals",List.of(goal));
+        for (Object invalid:List.of(11,110,"10",100,-10)) {
+            goal.put("progress",invalid);
+            reject(()->ClubDay.goals("actor","a",page));
+        }
+        goal.put("progress",100);
+        goal.put("status","completed");
+        goal.put("target_date",null);
+        expect(ClubDay.goals("actor","a",page).get(0).target()==null);
+        goal.put("target_date","2027-02-29");
+        reject(()->ClubDay.goals("actor","a",page));
+        page.put("goals",List.of());
+        expect(ClubDay.goals("actor","a",page).isEmpty());
+        page.remove("goals");
+        reject(()->ClubDay.goals("actor","a",page));
+    }
+    static void focusedActivity() {
+        var before=row("id","s1","organization_id",ClubAgenda.ACADEMY,"kind","training",
+            "date","2026-12-30","end_date","2026-12-30","start_time","17:00","is_cancelled",false);
+        var fresh=new LinkedHashMap<>(before);
+        fresh.put("responses",List.of(row("status","going")));
+        expect(ClubDay.sameActivity(before,fresh));
+        expect(ClubDay.sameReplyTarget(before,fresh,"p","p","maybe","maybe"));
+        expect(!ClubDay.sameReplyTarget(before,fresh,"p","sibling",null,null));
+        expect(!ClubDay.sameReplyTarget(before,fresh,"p","p","maybe","going"));
+        var untimed=new LinkedHashMap<>(before);
+        untimed.put("start_time",null);
+        expect(!ClubDay.sameActivity(untimed,untimed));
+        expect(ClubDay.sameReplyTarget(untimed,untimed,"p","p",null,null));
+        var cancelled=new LinkedHashMap<>(before);
+        cancelled.put("status","cancelled");
+        expect(!ClubDay.sameReplyTarget(before,cancelled,"p","p",null,null));
+        for (String key:before.keySet()) {
+            var changed=new LinkedHashMap<>(fresh);
+            changed.put(key,key.equals("is_cancelled") ? true : "different");
+            expect(!ClubDay.sameActivity(before,changed));
+            expect(!ClubDay.sameReplyTarget(before,changed,"p","p",null,null));
+            changed.remove(key);
+            expect(!ClubDay.sameActivity(before,changed));
+            expect(!ClubDay.sameReplyTarget(before,changed,"p","p",null,null));
+        }
+    }
+
     public static void main(String[] args) {
+        focusedActivity();
+        goals();
         LocalDate day=ClubDay.today(Clock.fixed(Instant.parse("2026-12-31T22:00:00Z"),ZoneOffset.UTC));
         expect(day.equals(LocalDate.of(2027,1,1)));
         expect(ClubDay.onDay("2026-12-30","2027-01-01",day));
         expect(!ClubDay.onDay("2027-01-02","2027-01-02",day));
         reject(()->ClubDay.onDay("2027-02-29","2027-03-01",day));
+        YearMonth leap=YearMonth.of(2028,2);
+        LocalDate firstOfMonth=leap.atDay(1), last=leap.atEndOfMonth();
+        var days=ClubDay.days(leap,List.of(
+                new ClubDay.Span(firstOfMonth.minusDays(2),firstOfMonth,false),
+                new ClubDay.Span(firstOfMonth,firstOfMonth.plusDays(2),true),
+                new ClubDay.Span(last,last.plusMonths(2),false),
+                new ClubDay.Span(last,firstOfMonth,false)));
+        expect(days.size()==29 && days.get(0).total()==2 && days.get(0).cancelled()==1 &&
+                days.get(2).cancelled()==1 && days.get(3).total()==0 && days.get(28).total()==1);
+        var pin=ClubDay.Filter.day(last,"p","team");
+        expect(pin.inScope(leap,"p","team")==pin && pin.inScope(leap,"other","team")==ClubDay.Filter.ALL &&
+                pin.inScope(leap,"p","academy")==ClubDay.Filter.ALL && pin.forChild()==ClubDay.Filter.ALL &&
+                pin.inScope(leap.plusMonths(1),"p","team")==ClubDay.Filter.ALL);
+        expect(pin.date(Clock.systemUTC()).equals(last) && ClubDay.Filter.TODAY.forChild()==ClubDay.Filter.TODAY);
+        var query=pin.withSearch(leap,"p","team",ClubDay.Kind.MATCH,"τέρμα");
+        expect(query.inScope(leap,"p","team").query().equals("τέρμα") && query.forChild()==ClubDay.Filter.ALL);
+        expect(query.inScope(leap.plusMonths(1),"p","team")==ClubDay.Filter.ALL &&
+                query.inScope(leap,"p","other")==ClubDay.Filter.ALL &&
+                ClubDay.Filter.TODAY.withSearch(leap,"p","team",ClubDay.Kind.MATCH,"x").forChild()==ClubDay.Filter.TODAY);
+        var fixture=new ClubDay.ActivityText("match","Τελικός Κ12","Γήπεδο Λευτεριά","18:30",true);
+        expect(fixture.matches(ClubDay.Kind.ALL,"λευτερια ΤΕΛΙΚΟΣ 18:30") &&
+                fixture.matches(ClubDay.Kind.MATCH,"αγωνας ακυρωθηκε") &&
+                !fixture.matches(ClubDay.Kind.TRAINING,"Κ12") && !fixture.matches(ClubDay.Kind.ALL,"μυστικό"));
         expect(ClubDay.finished("match","FT") && !ClubDay.finished("training","ft"));
         Clock at=Clock.fixed(Instant.parse("2026-12-31T22:00:00Z"),ZoneOffset.UTC);
         String first=day.toString();

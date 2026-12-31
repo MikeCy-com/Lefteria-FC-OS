@@ -36,6 +36,59 @@ public static partial class MobileIdentityEndpoints
 {
     public static IApplicationBuilder UseMobileRequestGuards(this IApplicationBuilder app) => app.Use(async (context, next) =>
     {
+        // Enforce the tiny code-only transfer limit before JSON model binding.
+        // Leave the normal authenticated PlayerX endpoints and upload limits intact.
+        if (HttpMethods.IsPost(context.Request.Method) &&
+            string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/playerx/reading/unity", StringComparison.OrdinalIgnoreCase))
+        {
+            const int limit = 256;
+            if (context.Request.ContentLength > limit)
+            {
+                context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                return;
+            }
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } transferFeature &&
+                (transferFeature.MaxRequestBodySize is null || transferFeature.MaxRequestBodySize > limit))
+                transferFeature.MaxRequestBodySize = limit;
+
+            // Some hosts (including TestServer) do not expose or enforce the
+            // transport limit. Count actual bytes for streamed requests too,
+            // without allocating an unbounded buffer or spooling codes to disk.
+            var original = context.Request.Body;
+            var bytes = new byte[limit + 1];
+            try
+            {
+                var count = 0;
+                try
+                {
+                    while (count < bytes.Length)
+                    {
+                        var read = await original.ReadAsync(bytes.AsMemory(count), context.RequestAborted);
+                        if (read == 0) break;
+                        count += read;
+                    }
+                }
+                catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+                {
+                    context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                    return;
+                }
+                if (count > limit)
+                {
+                    context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                    return;
+                }
+                using var bounded = new MemoryStream(bytes, 0, count, writable: false);
+                context.Request.Body = bounded;
+                await next(context);
+            }
+            finally
+            {
+                context.Request.Body = original;
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+            }
+            return;
+        }
         if (context.Request.Path.StartsWithSegments("/api/mobile") ||
             context.Request.Path.StartsWithSegments("/api/playerx/auth"))
         {

@@ -31,11 +31,15 @@ Before distribution, verify portrait and landscape cold starts on both platforms
 
 ## Feed and menu
 
-The header keeps discovery, activity and the menu near the channel selector. The bottom bar offers **Feed**, **Γήπεδο** and **Σύνδεση** to guests. Signed-in fans can reach **Feed**, **Χάρτης** and **Προφίλ**, plus **Ανάρτηση** and **Μηνύματα** when enabled. Tap **Feed** to scroll to the top, or to return from a collection or topic to the last primary channel. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
+The header keeps discovery, activity and the menu near the channel selector. The bottom bar offers **Feed**, **Γήπεδο** and **Σύνδεση** to guests. Signed-in fans can reach **Feed**, **Χάρτης** and **Προφίλ**, plus **Ανάρτηση** and **Μηνύματα** when enabled. Tap the outlined **Feed** button to scroll to the top. In a collection or topic, its arrow and **Πίσω στη ροή** caption take you to the last primary channel. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
+
+Each bottom button keeps its full caption, including **Ανάρτηση**. The app measures the icon, caption and padding, then shares spare width between the buttons. Short windows use side-by-side icons and captions when all of them fit. If stacked buttons still need more room, a bar underneath shows where to swipe horizontally. Resizing reveals the Feed or return button, or the focused button during keyboard navigation.
+
+Signed-in fans can type in **Αναζήτηση στο μενού** to filter the tools available to their account. Try **μηνυματα**, **bookmarks** or **map ΛΕΜΕΣΟΣ**. The app matches Greek with or without accents and accepts either form of sigma. **Δραστηριότητα** and **Εξερεύνηση** open the same screens as the header controls. The query stays on the device. Pressing Return closes the keyboard. Tap a result to open it, or clear the search to restore the full menu including **Αποσύνδεση**.
 
 Use the green bookmark and chevron beside the channels to open **Συλλογές**. Signed-in fans can switch between **Αποθηκευμένα**, **Αναδημοσιεύσεις** and **Θέματα που ακολουθείς** from any feed. The same choices are in **Μενού**. The checkmark shows the current collection.
 
-The back arrow, **Feed** and Android Back return to the original channel even after several switches. FootVers remembers only the channel and first visible item in memory for this account. It checks the post ID and revision or the public news key against a freshly loaded first page. If the item changed, disappeared or moved to a later page, start at the top and page normally. Returning never searches later pages, replays a failed request or asks for a new sponsored placement.
+The header arrow, **Πίσω στη ροή** and Android Back return to the original channel even after several switches. FootVers remembers only the channel and first visible item in memory for this account. It checks the post ID and revision or the public news key against a freshly loaded first page. If the item changed, disappeared or moved to a later page, start at the top and page normally. Returning never searches later pages, replays a failed request or asks for a new sponsored placement.
 
 An empty feed offers shortcuts that match the channel and current account. Guests can open the stadium or refresh public news. Members can explore topics, return to **Για εσένα** or move between collections. If a filtered page still has a continuation, **Περισσότερα** keeps the same channel.
 
@@ -51,6 +55,8 @@ Open **Εξερεύνηση** to find a Greek or Latin hashtag, see popular topi
 
 Open **Βίντεο** or tap an eligible video in **Για εσένα**, **Ακολουθείς** or **Θέματα**. Swipe up or down, or use the labelled controls. Playback starts muted and loops until paused or the viewer moves on. In portrait the actions sit to the right of the video. A compact layout keeps controls available in smaller windows. Like, bookmark, discuss, send to a friend or report when eligible.
 
+The time bar shows elapsed time and duration. Drag the thumb to preview a position and release to seek, or use the labelled five-second controls. Seeking leaves pause and sound settings unchanged. The controls wait for a valid duration and stop just short of the loop boundary. The seek bar and clip swipe use separate touch areas.
+
 Only a published regular post carrying a ready native video can enter this viewer. It checks up to three successive feed pages for clips before offering an explicit continuation. The viewer fetches media for the selected item only, checks the post revision, author and media identity again around transfer and periodically rechecks access. Leaving playback releases the player and its temporary media. The external video catalogue, advertising delivery and story lifecycle stay separate.
 
 ### Member profiles and messages
@@ -58,6 +64,37 @@ Only a published regular post carrying a ready native video can enter this viewe
 Tap an eligible author to read their current public identity and bio. The directory lookup, football card and `/social/feed?view=for-you&author=…` enforce independent permissions. A valid Basic projection still allows a permitted timeline. Hidden football details stay hidden. **Όλες**, **Φωτογραφίες** and **Βίντεο** filter the current page. Counts describe only that page.
 
 Use **Μηνύματα** to search eligible friends, refresh, load older messages and send text or an authorized post. The server requires current mutual access and enabled messaging. A retry in the same conversation reuses its client identifier. Text delivery returns a thread page, so check for a newer outgoing text match. A shared post returns an explicit receipt tied to the recipient and attempt. These checks do not imply that the recipient has read a message. The inbox uses manual refresh.
+
+Editing the friend search hides the previous results. Choose **Αναζήτηση** to apply the edit, **Επιστροφή στα αποτελέσματα** to undo it or **Όλοι οι φίλοι** to reset. Selecting someone opens a conversation or a share preview. It never sends a message. Back reloads the same applied query and page. Contacts can move when the server order changes. An empty later page still offers **Προηγούμενη σελίδα**.
+
+Friend searches match parts of names and handles in recent-message order. If a valid first page for the handle has more results but misses the chosen contact, the app may read the original picker query and offset once. It requires the same member ID and handle on a fresh, enabled page. A conflict, rejected read, complete miss or direct profile link never triggers another search. If both reads miss, return to the picker and select the contact again.
+
+Back from a typed draft asks before discarding it. An unconfirmed send gets a separate warning, even for a share without a note. **Παραμονή** keeps the attempt. Leaving does not retract a message. An eligibility check that fails before dispatch leaves a new draft editable. Reloading never sends it. An unavailable attachment clears its content and Back opens a fresh authorized thread. A session change or background privacy reset takes priority over preserving drafts.
+
+### Navigation inventory
+
+This is a source review of the native entry points. The dispatchers are Android’s `FootVersActivity` and `CommunityActivity`, and iOS’s `FootVersApp`, `FeedTools` and `MemberScreen`. The table follows their callers into the screens. Portable checks exercise routing, paging, picker validation and draft decisions. Visual layout, gestures and real account transitions still require device testing.
+
+| Starting point | Destinations and gates | Return |
+| --- | --- | --- |
+| Launch, app link or sign-in | The loader restores a fan session or offers public news. Guests can tour the stadium, check for updates, sign in by phone or use player consent. Registration depends on settings. The launcher link and player callback have separate handlers. | Cancel sign-in to keep public access. Session recovery is a separate action. |
+| Header, dock and menu | `FeedDestination` exposes the map and profile to members. Create, inbox and stories each require their own feature. Menu search filters enabled tools. Updates use the platform updater. Sign-out requires an explicit tap. | Dismiss without a selection to keep the channel. The app checks the account and feed again before routing. |
+| Feed and collections | News, For You and Following are primary channels. Discovery opens tags and topic choices. Saved, reposts and followed topics share a switcher. Activity opens eligible events and replies. Predictions opens fixtures, score entry and standings. | Collections and tags return to the original channel. Activity and predictions close to the feed. |
+| Post, photo, clip or story | Albums page by slot. Eligible clips open the player from the feed or **Βίντεο**. Android also indexes clips in the menu. Current permissions govern author profiles, likes, saves, reposts, comments, reports, blocks and shares. Story sources check their deadline. | Close the viewer or return from its child discussion. A protected or expired source must be read again. |
+| Create and profile | `Creator` handles drafts, media selection, audience and submission. Profile links lead to details, cover, football card, plan requests and status, visibility, ad preferences, directory, follows, requests and blocked accounts. The author page checks identity and access separately. | Picker cancellation returns to the editor. A profile or directory conversation returns to its caller. |
+| Inbox, share or device alerts | `NativeAlerts` manages notification choices and links to activity or enabled messages. Feed, clip and business shares enter `Conversations`. The picker checks the entire page. A text or post share requires a fresh match for the recipient ID and handle. An attachment opens its authorized source. | Attachment → thread → applied friend page → caller. A share preview returns to the same picker page. No automatic resend. |
+| Map, meetings and scans | `World` and `WorldScreen` lead to the city, venues, boards, meetings, pages and scans. Sharing requires an explicit friend, time and permission. Camera, live scanning and photo selection have separate controls. Android offers scan history in the account menu. iOS includes scans in the map tabs. | Cancel a picker or permission request in its own window. Leaving the map ends active location sharing. |
+| Teams, businesses and owner tools | Directory and venue links open official or business pages, follows, fixtures, posts and video. Owner access governs page editing, insights, promotions, audience, estimates, spending limits, wallet and funding history. | Return to the originating page or map. A stale page or campaign requires a fresh read before another change. |
+
+**Device checks still needed.** Compare Android toolbar Back with system Back on API 32 and API 33 or later. Exercise iOS Back, edge swipe and sheet dismissal. Try an open keyboard, a confirmation dialog, a picker and a busy send. On each platform search, page forward, edit and undo, then open a thread or share and return. Repeat after contact removal, a network failure, an uncertain receipt, backgrounding and an account change. Check screen reader labels and large text on a compact display.
+
+### Bottom bar device checklist
+
+These checks require rendered builds. The portable tests below cover caption and selection rules, measured width allocation and when a resize should reveal a button.
+
+- Try a guest and a member with each combination of posting and messaging permissions. Check all captions at default and maximum text sizes in portrait, short landscape and split view. Measure at least 48 × 48 dp per Android button and 44 × 44 pt on iOS.
+- Swipe to the final action, scroll the feed and verify the bar stays put. Resize the window and switch between a primary channel and a collection. Check the first and last actions, bottom system insets and visible overflow hint.
+- Navigate with a hardware keyboard, TalkBack and VoiceOver. Expect one spoken button per action. Only the primary Feed shows selected. Verify the plus opens creation, the return arrow opens the original channel and disabled controls cannot navigate.
 
 ### Feed checks
 
@@ -84,6 +121,10 @@ out=$(mktemp -d)
 ```
 
 Before release, verify both phones in portrait and landscape with large text and screen readers. Follow and mute a tag on different devices. Try a three-page gap, rapid swipes, a withdrawn video and a background interruption. Confirm one audible player at most, recovery after a failed transfer and cleanup after leaving. Check hidden and visible cards against the same author timeline. Repeat a send after losing the response, refresh, then block the peer and verify the conversation closes.
+
+In the full menu, search with mixed accents, a disabled feature and a word with no matches. Verify that empty headings disappear, a screen reader announces no matches and clearing the field restores the full list. Confirm that Return leaves the menu open and dismissing it keeps the current feed. Check that the guest menu and the collection picker have no search field.
+
+On both phones, try the five-second buttons at each end of a clip, scrub while paused and while playing, and check that sound and pause stay unchanged. Drag vertically from the slider and verify the clip stays selected. Switch clips during a seek, let a grant renew, interrupt playback, and verify a withdrawn clip cannot be resumed. Check the time readout and controls in landscape and at large text sizes with VoiceOver and TalkBack.
 
 With a test account, start on **Ακολουθείς**, scroll to a post and switch from saved posts to reposts, followed topics and a tag. Use Back and check the same post is visible. Repeat after changing or withdrawing the post, losing connectivity and switching accounts. Verify that opening and closing the picker preserves the list, that a late response never overrides a scroll and that a guest sees no collection control.
 

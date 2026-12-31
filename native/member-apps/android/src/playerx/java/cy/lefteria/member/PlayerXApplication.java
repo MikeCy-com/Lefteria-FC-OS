@@ -17,6 +17,29 @@ public final class PlayerXApplication extends Application
         new Reading(ui).open(target);
     }
 
+    @Override public void display(MemberActivity ui,android.widget.LinearLayout content,MemberNavigation.Route route,String name) {
+        new SchoolPanel(ui).display(content,route,name);
+    }
+
+    @Override public void journeyIntro(MemberActivity ui,String title,String detail) {
+        new SchoolPanel(ui).intro(title,detail);
+    }
+
+    @Override public void unit(MemberActivity ui,org.json.JSONObject page,boolean completed,
+                               Runnable complete,Runnable test,Runnable advance) {
+        new SchoolPanel(ui).unit(page,completed,complete,test,advance);
+    }
+
+    @Override public void assessment(MemberActivity ui,org.json.JSONObject grade,
+                                     org.json.JSONObject questions,org.json.JSONObject submission) {
+        new SchoolPanel(ui).assessment(PlayerProgress.assessment(MemberApi.fields(grade),
+                MemberApi.fields(questions),MemberApi.fields(submission)));
+    }
+
+    @Override public void completed(MemberActivity ui,String title,String detail,boolean personal) {
+        new SchoolPanel(ui).completed(title,detail,personal);
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         listening = true;

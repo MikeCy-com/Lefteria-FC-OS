@@ -1,4 +1,5 @@
 using LefteriaFc.Api.Identity;
+using LefteriaFc.Api.Hub;
 using LefteriaFc.Api.WebAdmin;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
@@ -35,7 +36,8 @@ public static class ApiSurfaceAudit
         "POST /api/mobile/footvers/exchange",
         "POST /api/mobile/auth/exchange-legacy",
         "POST /api/playerx/auth/exchange",
-        "POST /api/playerx/auth/verify-otp"
+        "POST /api/playerx/auth/verify-otp",
+        "POST /api/playerx/reading/unity"
     };
 
     public sealed record Operation(string Method,string Path,string? Name,string Realm,
@@ -68,11 +70,18 @@ public static class ApiSurfaceAudit
             {
                 var verb=method.ToUpperInvariant();
                 var entry=EntryOperations.Contains(verb+" "+path);
-                var verified=required is null||entry
-                    ?required is null||policies.Length==0
-                    :!anonymous&&policies.Length==1&&policies[0]==required;
-                operations.Add(new(verb,path,endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName,
-                    realm,policies,anonymous,required,entry,verified&&verb!="*"));
+                var name=endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+                var unityCode=verb=="POST"&&path=="/api/playerx/reading/unity";
+                var codeMetadata=endpoint.Metadata.GetMetadata<PlayerXUnityCodeMetadata>() is not null;
+                // This one entry is authenticated by a redeemed code, never a
+                // cookie or bearer. Do not exempt any other method or route.
+                var verified=unityCode
+                    ?codeMetadata&&realm=="playerx"&&name=="RedeemPlayerXUnityScene"&&
+                        policies.Length==0&&!anonymous
+                    :!codeMetadata&&(required is null||entry
+                        ?required is null||policies.Length==0
+                        :!anonymous&&policies.Length==1&&policies[0]==required);
+                operations.Add(new(verb,path,name,realm,policies,anonymous,required,entry,verified&&verb!="*"));
             }
         }
         return operations.OrderBy(o=>o.Path,StringComparer.Ordinal).ThenBy(o=>o.Method,StringComparer.Ordinal).ToArray();

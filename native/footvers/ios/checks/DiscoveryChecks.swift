@@ -19,6 +19,11 @@ struct DiscoveryChecks {
 
     static func topics() {
         precondition(Channel.topic(" #ΛΕΜΕΣΟΣ ") == "λεμεσοσ")
+        precondition(TopicPreferences.matches("ποδόσφαιρο", query: "#ΠΟΔΟΣ"))
+        precondition(TopicPreferences.matches("λίγκα_1", query: "ιγκα_1"))
+        precondition(TopicPreferences.matches("club", query: "#"))
+        precondition(!TopicPreferences.matches("ποδόσφαιρο", query: "γήπεδο"))
+        precondition(!TopicPreferences.matches("goal", query: "a/b"))
         precondition(Channel.topic("Α\u{301}λφα_2") == "άλφα_2")
         precondition(Channel.topic("Football_24") == "football_24")
         precondition(Channel.topic(String(repeating: "α", count: 64)) != nil)
@@ -140,6 +145,24 @@ struct DiscoveryChecks {
         precondition(!receipt.confirms(attempt: attempt.id, recipient: UUID()))
     }
 
+    static func transport() {
+        precondition(ClipTime.label(0) == "0:00")
+        precondition(ClipTime.label(59.999) == "0:59" && ClipTime.label(60) == "1:00")
+        precondition(ClipTime.label(125.1) == "2:05" && ClipTime.label(3600) == "60:00")
+        for invalid in [Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude, -1] {
+            precondition(ClipTime.label(invalid) == "--:--")
+            precondition(ClipTime.seek(0, duration: invalid) == nil)
+        }
+        precondition(ClipTime.seek(0, duration: 0) == nil)
+        precondition(ClipTime.seek(.nan, duration: 10) == nil)
+        precondition(ClipTime.seek(.infinity, duration: 10) == nil)
+        precondition(ClipTime.seek(2 - 5, duration: 10) == 0)
+        precondition(ClipTime.seek(2 + 5, duration: 10) == 7)
+        precondition(ClipTime.seek(9 + 5, duration: 10) == 9.9)
+        precondition(ClipTime.seek(10, duration: 10)! < 10)
+        precondition(ClipTime.seek(1, duration: 0.06) == 0)
+    }
+
     @MainActor static func playback() async {
         let playback = PlaybackLease()
         var stops: [String] = []
@@ -169,8 +192,56 @@ struct DiscoveryChecks {
         precondition(stops == ["pending", "inline", "screen"])
     }
 
+    static func contacts() {
+        let applied = ContactQuery(" Νίκος ")!.next!
+        precondition(applied.number == 2 && applied.offset == 20 && applied.matches("Νίκος"))
+        precondition(!applied.matches("Μαρία") && applied.next?.offset == 40)
+        precondition(applied.previous?.number == 1 && applied.previous?.previous == nil)
+        precondition(ContactQuery(String(repeating: "🏆", count: 31)) == nil)
+        precondition(ContactQuery("  ") == .all && applied.text == "Νίκος")
+        let person = Friend(member_id: member, name: "Νίκος", handle: "nikos")
+        let other = Friend(member_id: UUID(), name: "Νίκος", handle: "nikos")
+        let renamed = Friend(member_id: member, name: "Νίκος", handle: "new")
+        let one = FriendPage(enabled: true, items: [person], next_offset: nil)
+        precondition(one.contains(person) && !one.contains(other) && !one.contains(renamed))
+        precondition(!FriendPage(enabled: false, items: [person], next_offset: nil).contains(person))
+        precondition(!FriendPage(enabled: true, items: [person, person], next_offset: nil).valid(at: 0))
+        precondition(!FriendPage(enabled: true, items: [person], next_offset: 20).valid(at: 0))
+        let invalid = Friend(member_id: zero, name: "Νίκος", handle: "nikos")
+        precondition(!FriendPage(enabled: true, items: [invalid], next_offset: nil).valid(at: 0))
+        let ids = (0..<20).map { Friend(member_id: UUID(), name: "Όνομα", handle: "fan\($0)") }
+        let full = FriendPage(enabled: true, items: ids, next_offset: 40)
+        precondition(full.valid(at: applied.offset) && !full.valid(at: 0) && !full.valid(at: 40))
+        let similar = (0..<20).map { Friend(member_id: UUID(), name: "Νίκος", handle: "nikos\($0)") }
+        let partial = FriendPage(enabled: true, items: similar, next_offset: 20)
+        precondition(partial.recipientCheck(person, selection: applied) == .checkSelection)
+        precondition(partial.recipientCheck(person, selection: .all) == .checkSelection)
+        precondition(partial.recipientCheck(person, selection: ContactQuery("nikos")?.next) == .checkSelection)
+        precondition(partial.recipientCheck(person, selection: nil) == .denied)
+        precondition(partial.recipientCheck(person, selection: ContactQuery("NIKOS")) == .denied)
+        precondition(partial.recipientCheck(similar[0], selection: applied) == .verified)
+        let changed = Friend(member_id: similar[0].id, name: "Νίκος", handle: "nikos")
+        let collision = Friend(member_id: member, name: "Νίκος", handle: similar[0].handle)
+        precondition(partial.recipientCheck(changed, selection: applied) == .denied)
+        precondition(partial.recipientCheck(collision, selection: applied) == .denied)
+        precondition(FriendPage(enabled: true, items: similar, next_offset: nil).recipientCheck(person, selection: applied) == .denied)
+        precondition(FriendPage(enabled: false, items: similar, next_offset: 20).recipientCheck(person, selection: applied) == .denied)
+        precondition(full.recipientCheck(person, selection: applied) == .denied)
+        let recovered = FriendPage(enabled: true, items: [person] + similar.dropFirst(), next_offset: 40)
+        precondition(recovered.contains(person, at: applied.offset) && !recovered.contains(person, at: 0))
+        precondition(!recovered.contains(other, at: applied.offset) && !recovered.contains(renamed, at: applied.offset))
+        precondition(!FriendPage(enabled: true, items: ids, next_offset: 10020).valid(at: 10000))
+        precondition(!FriendPage(enabled: true, items: ids + [person], next_offset: nil).valid(at: 0))
+        precondition(MessageExit(draft: "", attempted: false) == .leave)
+        precondition(MessageExit(draft: "Γεια", attempted: false) == .discard)
+        precondition(MessageExit(draft: "", attempted: true) == .uncertain)
+        precondition(MessageExit(draft: "Γεια", attempted: true) == .uncertain)
+    }
+
     static func main() async throws {
+        contacts()
         await playback()
+        transport()
         topics()
         clips()
         profiles()

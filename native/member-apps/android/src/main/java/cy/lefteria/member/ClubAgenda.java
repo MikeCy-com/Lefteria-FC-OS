@@ -83,10 +83,17 @@ final class ClubAgenda {
             && Arrays.asList("match","event","training").contains(kind);
     }
 
+    // Existing undecided answers remain readable, but are never a command.
+    static final List<String> CHOICES=java.util.Collections.unmodifiableList(Arrays.asList("going","not_going"));
+    static boolean maySubmit(String role,String selected,Object cancelled,String kind,String current,String requested) {
+        return canReply(role,selected,cancelled,kind) && CHOICES.contains(requested) && !requested.equals(current)
+                && (current==null || "no_response".equals(current) || "maybe".equals(current) || CHOICES.contains(current));
+    }
+
     static boolean outstanding(String role, String selected, Object cancelled, String kind,
                                String end, String status, Clock clock) {
         if (!canReply(role,selected,cancelled,kind) ||
-                !(status==null || status.equals("no_response"))) return false;
+                !(status==null || status.equals("no_response") || status.equals("maybe"))) return false;
         try {
             return !LocalDate.parse(end).isBefore(LocalDate.now(clock.withZone(CYPRUS)));
         } catch (java.time.format.DateTimeParseException e) { return false; }
@@ -108,14 +115,14 @@ final class ClubAgenda {
         } catch (UnsupportedEncodingException impossible) { throw new AssertionError(impossible); }
     }
     enum Answer {
-        GOING("Θα έρθουν"), MAYBE("Ίσως"), AWAY("Δεν θα έρθουν"), PENDING("Χωρίς απάντηση");
+        GOING("Θα έρθουν"), AWAY("Δεν θα έρθουν"), PENDING("Χωρίς απάντηση");
         final String label;
         Answer(String label) { this.label=label; }
         static Answer read(String value) {
             if (value==null || value.equals("no_response")) return PENDING;
             return switch (value) {
                 case "going" -> GOING;
-                case "maybe" -> MAYBE;
+                case "maybe" -> PENDING;
                 case "not_going" -> AWAY;
                 default -> throw new SecurityException();
             };

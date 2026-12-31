@@ -34,9 +34,99 @@ final class ClubDay {
         return !day.isBefore(first) && !day.isAfter(last);
     }
 
+    enum Kind {
+        ALL("","Όλες οι δραστηριότητες",""), TRAINING("training","Προπονήσεις","Προπόνηση"),
+        MATCH("match","Αγώνες","Αγώνας"), EVENT("event","Εκδηλώσεις","Εκδήλωση");
+        final String key,label,title;
+        Kind(String key,String label,String title) { this.key=key; this.label=label; this.title=title; }
+        static String title(String key) {
+            for (Kind kind:values()) if (kind!=ALL && kind.key.equals(key)) return kind.title;
+            return "Δραστηριότητα";
+        }
+    }
+
+    /** Only displayed card fields are indexed. No IDs, response records or private notes. */
+    record ActivityText(String kind,String text) {
+        ActivityText(String kind,String title,String location,String start,boolean cancelled) {
+            this(kind,ClubAnnouncements.folded(Kind.title(kind)+" "+title+" "+location+" "+start+
+                    (cancelled ? " Ακυρώθηκε" : "")));
+        }
+        boolean matches(Kind selected,String term) {
+            if (selected!=Kind.ALL && !selected.key.equals(kind)) return false;
+            for (String word:ClubAnnouncements.folded(term).split("\\s+")) if (!text.contains(word)) return false;
+            return true;
+        }
+    }
+
+    /** A pinned date stays fixed at midnight. Today always follows the Cyprus clock. */
+    record Filter(boolean pendingOnly,boolean daily,LocalDate pinned,String player,String owner,
+                  YearMonth month,Kind kind,String query) {
+        static final Filter ALL=new Filter(false,false,null,null,null,null,Kind.ALL,""),
+                TODAY=new Filter(false,true,null,null,null,null,Kind.ALL,""),
+                PENDING=new Filter(true,false,null,null,null,null,Kind.ALL,"");
+        static Filter day(LocalDate date,String player,String owner) {
+            return new Filter(false,false,date,player,owner,YearMonth.from(date),Kind.ALL,"");
+        }
+        Filter withSearch(YearMonth page,String selected,String organization,Kind type,String term) {
+            return new Filter(pendingOnly,daily,pinned,selected,organization,page,type,term);
+        }
+        Filter inScope(YearMonth page,String selected,String organization) {
+            if (month==null || (page.equals(month) && Objects.equals(player,selected) &&
+                    Objects.equals(owner,organization))) return this;
+            return forChild();
+        }
+        Filter forChild() { return daily ? TODAY : pendingOnly ? PENDING : ALL; }
+        LocalDate date(Clock clock) { return daily ? today(clock) : pinned; }
+    }
+
+    record Span(LocalDate start,LocalDate end,boolean cancelled) {}
+    record DayCount(LocalDate date,int total,int cancelled) {}
+
+    /** Only the authorized, visible page contributes to the strip. Clamp spans to this month. */
+    static List<DayCount> days(YearMonth month,List<Span> visible) {
+        int length=month.lengthOfMonth();
+        int[] totals=new int[length], cancelled=new int[length];
+        LocalDate first=month.atDay(1), last=month.atEndOfMonth();
+        for (Span span:visible) {
+            if (span.end.isBefore(span.start) || span.end.isBefore(first) || span.start.isAfter(last)) continue;
+            int from=span.start.isBefore(first) ? 1 : span.start.getDayOfMonth();
+            int to=span.end.isAfter(last) ? length : span.end.getDayOfMonth();
+            for (int i=from-1;i<to;i++) {
+                totals[i]++;
+                if (span.cancelled) cancelled[i]++;
+            }
+        }
+        List<DayCount> days=new ArrayList<>(length);
+        for (int i=0;i<length;i++) days.add(new DayCount(first.plusDays(i),totals[i],cancelled[i]));
+        return days;
+    }
+
     static boolean finished(String kind,String status) {
         return "match".equals(kind) && Arrays.asList("completed","finished","ft","final")
                 .contains(status.toLowerCase(Locale.ROOT));
+    }
+
+    /** Only the already eligible next row can be focused. Reschedules go back to the full calendar. */
+    static boolean sameActivity(Map<String,Object> shown,Map<String,Object> fresh) {
+        return sameEvent(shown,fresh) && shown.get("start_time") instanceof String time && !time.trim().isEmpty();
+    }
+
+    private static boolean sameEvent(Map<String,Object> shown,Map<String,Object> fresh) {
+        if (!Boolean.FALSE.equals(shown.get("is_cancelled")) || !Boolean.FALSE.equals(fresh.get("is_cancelled"))) return false;
+        for (String key : Arrays.asList("id","organization_id","kind","date","end_date")) {
+            if (!(shown.get(key) instanceof String value) || value.trim().isEmpty() || !value.equals(fresh.get(key))) return false;
+        }
+        // An all-day event can have no start time. It can still receive a calendar reply.
+        Object start=shown.get("start_time");
+        return (start==null || start instanceof String) && Objects.equals(start,fresh.get("start_time"));
+    }
+
+    static boolean sameReplyTarget(Map<String,Object> shown,Map<String,Object> fresh,String selected,
+                                   String actual,String previous,String current) {
+        String status=Objects.toString(fresh.get("status"),"");
+        return selected!=null && selected.equals(actual) && Objects.equals(previous,current)
+                && sameEvent(shown,fresh) && !finished((String)fresh.get("kind"),status)
+                && !"cancelled".equalsIgnoreCase(status) && !"canceled".equalsIgnoreCase(status);
     }
 
     /** Compare confirmed starts within the visible page, never the order of the response. */
@@ -86,6 +176,35 @@ final class ClubDay {
         }
         if (!found) lines.add("Δεν υπάρχουν ακόμη εγκεκριμένα ατομικά στοιχεία.");
         return lines;
+    }
+
+    record Goal(String title,int progress,LocalDate target) {}
+
+    /** A family response may only describe the exact academy member visible on the originating page. */
+    static List<Goal> goals(String actor,String player,Map<String,Object> page) {
+        if (actor==null || actor.isEmpty() || player==null || player.isEmpty() ||
+                !actor.equals(page.get("identity_id")) || !player.equals(page.get("player_id")) ||
+                !ClubAgenda.ACADEMY.equals(page.get("organization_id")) || page.size()!=4)
+            throw new SecurityException();
+        List<Goal> result=new ArrayList<>();
+        Set<UUID> seen=new HashSet<>();
+        for (Map<String,Object> row:rows(page,"goals",100)) {
+            String key=text(row.get("id"),36), title=text(row.get("title"),200);
+            UUID id;
+            try { id=UUID.fromString(key); }
+            catch (IllegalArgumentException invalid) { throw new SecurityException(); }
+            int progress=count(row.get("progress"));
+            Object status=row.get("status");
+            if (row.size()!=5 || !row.containsKey("target_date") || !key.equalsIgnoreCase(id.toString()) ||
+                    id.equals(new UUID(0,0)) || !seen.add(id) || !title.equals(title.trim()) ||
+                    progress>100 || progress%10!=0 || !(progress==100 ? "completed" : "active").equals(status))
+                throw new SecurityException();
+            Object rawDate=row.get("target_date");
+            LocalDate target=rawDate==null ? null : LocalDate.parse(text(rawDate,10));
+            if (target!=null && target.getYear()<1) throw new SecurityException();
+            result.add(new Goal(title,progress,target));
+        }
+        return result;
     }
 
     static final class Report {

@@ -2178,6 +2178,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/playerx/reading/studio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ManagePlayerXStudio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/playerx/reading/weeks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ManagePlayerXReadingWeek"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/polls": {
         parameters: {
             query?: never;
@@ -6494,6 +6526,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playerx/reading/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReadPlayerXAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playerx/reading/guided": {
         parameters: {
             query?: never;
@@ -6504,6 +6552,22 @@ export interface paths {
         get: operations["ReadPlayerXGuidedReading"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playerx/reading/unity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RedeemPlayerXUnityScene"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10930,6 +10994,15 @@ export interface components {
             target: number | string;
             topic: string;
         };
+        PlayerXReadingHints: {
+            challenge: string;
+            defender: string;
+            forward: string;
+            goalkeeper: string;
+            midfielder: string;
+            question: string;
+            video: string;
+        };
         PlayerXReadingLesson: {
             /** Format: int32 */
             attempts: number | string;
@@ -10967,6 +11040,10 @@ export interface components {
             /** Format: int32 */
             y: number | string;
         };
+        PlayerXReadingMaterial: {
+            hints: components["schemas"]["PlayerXReadingHints"];
+            scene: components["schemas"]["PlayerXReadingScene"];
+        };
         PlayerXReadingOutcome: {
             correct: boolean;
             explanation: string;
@@ -10982,6 +11059,29 @@ export interface components {
         };
         PlayerXReadingPlan: {
             tracks: components["schemas"]["PlayerXReadingTrack"][];
+        };
+        PlayerXReadingScene: {
+            /** Format: int32 */
+            ball: number | string;
+            category: string;
+            choices: components["schemas"]["PlayerXReadingOutcome"][];
+            definition: string;
+            markers: components["schemas"]["PlayerXReadingMarker"][];
+            objective: string;
+            position: string;
+            question: string;
+            scene: string;
+            term: string;
+            title: string;
+            topic: string;
+        };
+        PlayerXReadingSlot: {
+            available: boolean;
+            can_approve: boolean;
+            material: components["schemas"]["PlayerXReadingMaterial"];
+            status: string;
+            /** Format: int32 */
+            version: number | string;
         };
         PlayerXReadingStep: {
             /** Format: int32 */
@@ -11018,6 +11118,25 @@ export interface components {
             position: string;
             steps: components["schemas"]["PlayerXReadingStep"][];
             title: string;
+        };
+        PlayerXReadingWeek: {
+            /** Format: date */
+            current_week: string;
+            items: components["schemas"]["PlayerXReadingSlot"][];
+            organization_id: string;
+            scheduled_topics: string[];
+            /** Format: date */
+            week_start: string;
+        };
+        PlayerXReadingWeekAction: {
+            action: string;
+            material: null | components["schemas"]["PlayerXReadingMaterial"];
+            organization_id: string;
+            topic: null | string;
+            /** Format: int32 */
+            version: null | number | string;
+            /** Format: date */
+            week_start: null | string;
         };
         PlayerXUnit: {
             assessed: boolean;
@@ -11985,6 +12104,132 @@ export interface components {
             item_id: string;
             kind: string;
             publish: boolean;
+        };
+        StudioAssignment: {
+            code: null | string;
+            /** Format: date-time */
+            expires_at: null | string;
+            fixed_position: boolean;
+            objective: null | string;
+            position: null | string;
+            /** Format: int32 */
+            size: null | number | string;
+            title: null | string;
+            /** Format: int32 */
+            version: null | number | string;
+            /** Format: date */
+            week_start: string;
+        };
+        StudioAssignmentRequest: {
+            position: null | string;
+            /** Format: int32 */
+            version: null | number | string;
+        };
+        StudioBatch: {
+            /** Format: int32 */
+            size: number | string;
+            topic: string;
+            /** Format: int32 */
+            unit: number | string;
+            /** Format: int32 */
+            weeks: number | string;
+        };
+        StudioBoard: {
+            /** Format: int32 */
+            added: number | string;
+            agent_enabled: boolean;
+            ai_enabled: boolean;
+            /** Format: date */
+            current_week: string;
+            items: components["schemas"]["StudioSlot"][];
+            organization_id: string;
+            /** Format: int32 */
+            remaining: number | string;
+            /** Format: date */
+            week_start: string;
+        };
+        StudioMaterial: {
+            /** Format: int32 */
+            controlled: number | string;
+            objective: string;
+            /** Format: int32 */
+            owner: number | string;
+            pack: null | components["schemas"]["StudioPack"];
+            players: components["schemas"]["StudioPoint"][];
+            /** Format: int32 */
+            size: number | string;
+            title: string;
+        };
+        StudioPack: {
+            /** Format: int32 */
+            age_max: number | string;
+            /** Format: int32 */
+            age_min: number | string;
+            lesson: string;
+            questions: components["schemas"]["StudioQuestion"][];
+            topic: string;
+            /** Format: int32 */
+            unit: number | string;
+        };
+        StudioPoint: {
+            /** Format: int32 */
+            x: number | string;
+            /** Format: int32 */
+            y: number | string;
+        };
+        StudioQuestion: {
+            choices: string[];
+            /** Format: int32 */
+            correct_index: number | string;
+            explanation: string;
+            prompt: string;
+        };
+        StudioRedemption: {
+            code: string;
+        };
+        StudioRequest: {
+            action: string;
+            batch: null | components["schemas"]["StudioBatch"];
+            material: null | components["schemas"]["StudioMaterial"];
+            organization_id: string;
+            position: null | string;
+            /** Format: int32 */
+            version: null | number | string;
+            /** Format: date */
+            week_start: null | string;
+        };
+        StudioScene: {
+            /** Format: int32 */
+            controlled: number | string;
+            objective: string;
+            /** Format: int32 */
+            owner: number | string;
+            players: components["schemas"]["StudioPoint"][];
+            position: string;
+            /** Format: int32 */
+            schema: number | string;
+            /** Format: int32 */
+            size: number | string;
+            title: string;
+            /** Format: int32 */
+            version: number | string;
+            /** Format: date */
+            week_start: string;
+        };
+        StudioSlot: {
+            available: boolean;
+            can_approve: boolean;
+            error: null | string;
+            /** Format: uuid */
+            lesson_id: null | string;
+            material: null | components["schemas"]["StudioMaterial"];
+            origin: string;
+            position: string;
+            /** Format: uuid */
+            quiz_id: null | string;
+            status: string;
+            /** Format: int32 */
+            version: number | string;
         };
         SubmitTrainingPlanCommand: {
             confirm_submission: boolean;
@@ -21461,6 +21706,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerXReadingBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ManagePlayerXStudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ManagePlayerXReadingWeek: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerXReadingWeekAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXReadingWeek"];
                 };
             };
             /** @description Bad Request */
@@ -45367,6 +45750,93 @@ export interface operations {
             };
         };
     };
+    ReadPlayerXAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioAssignment"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
     ReadPlayerXGuidedReading: {
         parameters: {
             query?: never;
@@ -45383,6 +45853,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerXGuidedReading"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
+    RedeemPlayerXUnityScene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioRedemption"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioScene"];
                 };
             };
             /** @description Bad Request */

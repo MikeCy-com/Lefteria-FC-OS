@@ -258,6 +258,7 @@ public static class AdminPlayerWeeklyQuizEndpoints
             return ex.SqlState switch {
                 "42501"=>Failure(403,"not_authorized"),
                 "P0002"=>Failure(404,"quiz_not_found"),
+                "PX002"=>Failure(409,"repeat_quiz"),
                 "23505" or "23503" or "40001"=>Failure(409,"quiz_conflict"),
                 "22023" or "23514"=>Failure(422,"invalid_quiz_draft"),
                 _=>Failure(503,"quiz_unavailable")

@@ -1,0 +1,12 @@
+# Optional overlay. No credentials enter the web or simulator containers.
+# Enable only after configuring the existing dedicated education worker.
+services:
+  api:
+    environment:
+      LEFTERIA_AI_ENABLED: "${LEFTERIA_AI_ENABLED:-false}"
+      LEFTERIA_AI_API_KEY: "${LEFTERIA_AI_API_KEY:-}"
+      LEFTERIA_AI_MODEL: "${LEFTERIA_AI_MODEL:-}"
+      LEFTERIA_AI_WORKER_CONNECTION: "${LEFTERIA_AI_WORKER_CONNECTION:-}"
+      TrainingHub__DraftGenerationEnabled: "${TRAINING_HUB_DRAFT_GENERATION_ENABLED:-false}"
+      PlayerX__StudioAiEnabled: "${PLAYERX_STUDIO_AI_ENABLED:-false}"
+

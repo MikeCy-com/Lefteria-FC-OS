@@ -39,6 +39,8 @@
   async function request(body:Record<string,unknown>):Promise<Result>{
     const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',
       headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},body:JSON.stringify(body)});
+    if(response.status===409&&body.operation==='unit_approve'&&(await response.json()).code==='repeat_lesson')
+      throw new Error('repeat_lesson');
     if(!response.ok)throw new Error(response.status===409?'Τα δεδομένα άλλαξαν. Φορτώστε ξανά τον φάκελο.':
       response.status===503?'Η λειτουργία δεν έχει ενεργοποιηθεί.':'Δεν επιβεβαιώθηκε η εξουσιοδότηση ή ο φάκελος.');
     const data:unknown=await response.json();

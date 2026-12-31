@@ -48,10 +48,11 @@ struct Record {
     func options(_ key: String) -> [String] { values[key] as? [String] ?? [] }
 }
 enum ApiError: Error {
-    case transport, invalid, denied, expired, throttled, changed
+    case transport, invalid, denied, expired, throttled, changed, channelSignIn
     var explanation: String {
         switch self {
         case .invalid: return "Έλεγξε τα στοιχεία σου ή ζήτησε νέο κωδικό."
+        case .channelSignIn: return "Συνδέσου ξανά για αυτή τη συνομιλία. Μπορείς να επιστρέψεις στις ομάδες σου."
         case .denied: return "Δεν έχεις πρόσβαση σε αυτή την επιλογή."
         case .expired: return "Η σύνδεσή σου έληξε."
         case .throttled: return "Περίμενε λίγο πριν δοκιμάσεις ξανά."
@@ -70,9 +71,23 @@ final class MemberAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
                     completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
     func send(_ path: String, _ method: String, _ data: Payload?, _ token: String?) async throws -> Record {
         let bytes = try await request(path,method,data,token,"application/json")
-        guard let object = try JSONSerialization.jsonObject(with:bytes) as? Payload else { throw ApiError.transport }
+        let root = try JSONSerialization.jsonObject(with:bytes)
+        if method == "GET", path.hasPrefix("/api/mobile/polls?organization_id=") {
+            guard let list = root as? [Payload] else { throw ApiError.transport }
+            return Record(["polls":list])
+        }
+        guard let object = root as? Payload else { throw ApiError.transport }
         return Record(object)
     }
+    #if PLAYER_X
+    /// The home preview does not consume any notices or reminders.
+    func schoolPreview(_ token: String) async throws -> Record {
+        let bytes = try await request(Self.hub+"training-delivery","POST",["operation":"read"],token,"application/json",preview:true)
+        guard let value = try JSONSerialization.jsonObject(with:bytes) as? Payload else { throw ApiError.transport }
+        return Record(value)
+    }
+    #endif
+
     func receipt(_ path: String,_ token: String) async throws -> Data {
         guard !Client.school, path.hasPrefix("/api/mobile/finance/invoices/"), path.hasSuffix(".pdf"),
               UUID(uuidString:String(path.dropFirst("/api/mobile/finance/invoices/".count).dropLast(4))) != nil
@@ -81,7 +96,7 @@ final class MemberAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         guard bytes.count >= 500, bytes.starts(with:Data("%PDF-".utf8)) else { throw ApiError.transport }
         return bytes
     }
-    private func request(_ path: String,_ method: String,_ data: Payload?,_ token: String?,_ media: String) async throws -> Data {
+    private func request(_ path: String,_ method: String,_ data: Payload?,_ token: String?,_ media: String, preview: Bool = false) async throws -> Data {
         guard Client.configured, path.hasPrefix("/api/"), !path.contains(".."),
               let url = URL(string: Client.club + path), url.host == Client.clubHost, url.fragment == nil
         else { throw ApiError.transport }
@@ -100,7 +115,7 @@ final class MemberAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         if let data {
             request.httpBody = try JSONSerialization.data(withJSONObject: data)
             request.setValue("application/json",forHTTPHeaderField: "Content-Type")
-            if path == Self.hub + "training-delivery" {
+            if !preview && path == Self.hub + "training-delivery" {
                 request.setValue("3",forHTTPHeaderField: "X-Lefteria-Lesson-Notice")
                 if data["operation"] as? String == "submit" {
                     request.setValue("1",forHTTPHeaderField: "X-Lefteria-Assessment-Feedback")
@@ -112,7 +127,15 @@ final class MemberAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         switch http.statusCode {
         case 200: break
         case 401: throw token == nil ? ApiError.invalid : ApiError.expired
-        case 403: throw ApiError.denied
+        case 403:
+            if path.hasPrefix("/api/mobile/private/") ||
+                (path.hasPrefix("/api/mobile/chat/groups/") && path.contains("/messages?channel=players")),
+               bytes.count <= 8192,
+               let error = try? JSONSerialization.jsonObject(with:bytes) as? Payload,
+               error["code"] as? String == "communication_session_required" {
+                throw ApiError.channelSignIn
+            }
+            throw ApiError.denied
         case 409: throw ApiError.changed
         case 429: throw ApiError.throttled
         case 400,422: throw ApiError.invalid

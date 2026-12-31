@@ -50,7 +50,7 @@ final class ClubAnnouncements {
         return visible;
     }
 
-    private static String folded(String text) {
+    static String folded(String text) {
         return Normalizer.normalize(text,Normalizer.Form.NFD).toLowerCase(Locale.ROOT)
                 .replaceAll("\\p{M}+","").replace('ς','σ').trim();
     }

@@ -4,8 +4,12 @@ import java.io.IOException;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Callable;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -23,6 +27,17 @@ final class DiscoveryPolicy {
 
     static String fold(String input) {
         return Normalizer.normalize(input, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace('ς', 'σ');
+    }
+
+    // Local matching only. Always open the original, fully validated hashtag.
+    static boolean matchesTopic(String topic, String query) {
+        if (query == null || query.trim().isEmpty() || query.trim().equals("#")) return true;
+        String key = tag(query);
+        return key != null && displayKey(topic).contains(displayKey(key));
+    }
+
+    private static String displayKey(String value) {
+        return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
     }
 
     static List<String> tags(Object[] values, int limit) throws IOException {
@@ -112,6 +127,19 @@ final class DiscoveryPolicy {
                 && videoPath != null && videoPath.equals(expectedPath) && java.util.Objects.equals(row.authorId, author);
     }
 
+    // MediaPlayer reports milliseconds. Keep a short margin before the loop
+    // boundary and do the addition for a skip in long arithmetic.
+    static int clipSeek(long requested, int duration) {
+        if (duration <= 0) return -1;
+        return (int) Math.max(0L, Math.min(requested, duration - 100L));
+    }
+
+    static String clipTime(int millis) {
+        if (millis < 0) return "--:--";
+        int seconds = millis / 1_000;
+        return seconds / 60 + (seconds % 60 < 10 ? ":0" : ":") + seconds % 60;
+    }
+
     static boolean portraitRail(int width, int height) {
         // Leave the bottom transport and the source picker clear of five full-size controls.
         return width >= 280 && height >= 520 && height > width;
@@ -126,7 +154,54 @@ final class DiscoveryPolicy {
                 && !expected.trim().isEmpty() && expected.equals(body);
     }
 
-    /** Reuse one client id and original watermark after timeouts, including across an explicit refresh. */
+    /** Only an applied query and page number survive a trip into a conversation. */
+    static final class ContactQuery {
+        final String text;
+        final int offset;
+        ContactQuery(String text, int offset) {
+            if (text == null || text.length() > 60 || offset < 0 || offset > 10_000 || offset % 20 != 0)
+                throw new IllegalArgumentException();
+            this.text = text.trim();
+            this.offset = offset;
+        }
+
+        boolean matches(String edit) { return edit.length() <= 60 && text.equals(edit.trim()); }
+        int number() { return 1 + offset / 20; }
+        ContactQuery previous() { return offset == 0 ? null : new ContactQuery(text, offset - 20); }
+        ContactQuery next() { return offset == 10_000 ? null : new ContactQuery(text, offset + 20); }
+
+        boolean accepts(List<UUID> members, Object next) {
+            if (members.size() > 20) return false;
+            HashSet<UUID> distinct = new HashSet<>();
+            for (UUID member : members)
+                if (member == null || member.equals(new UUID(0, 0)) || !distinct.add(member)) return false;
+            return next == null || members.size() == 20 && offset < 10_000
+                    && (next instanceof Integer || next instanceof Long)
+                    && ((Number) next).longValue() == offset + 20;
+        }
+    }
+
+    enum RecipientCheck { VERIFIED, CHECK_SELECTION, DENIED }
+
+    // Only a validated, partial handle search can justify one other read. A changed
+    // identity, a direct profile link or the same query never triggers a fallback.
+    static RecipientCheck recipientCheck(Map<UUID, String> handles, boolean more, UUID member,
+                                         String handle, ContactQuery selection) {
+        if (handle.equals(handles.get(member))) return RecipientCheck.VERIFIED;
+        if (!more || handles.size() != 20 || selection == null || handles.containsKey(member)
+                || handles.containsValue(handle) || selection.offset == 0 && handle.equalsIgnoreCase(selection.text))
+            return RecipientCheck.DENIED;
+        return RecipientCheck.CHECK_SELECTION;
+    }
+
+    enum Exit { LEAVE, DISCARD, UNCERTAIN }
+    static Exit exit(String draft, boolean attempted) {
+        return attempted ? Exit.UNCERTAIN : draft.isEmpty() ? Exit.LEAVE : Exit.DISCARD;
+    }
+    static boolean canNavigate(int origin, int current, boolean active, boolean busy, boolean external) {
+        return origin == current && active && !busy && !external;
+    }
+
     // Java String.length and Swift utf16.count measure the same message budget.
     static final int MESSAGE_LIMIT = 1000;
 
@@ -146,22 +221,52 @@ final class DiscoveryPolicy {
         return true;
     }
 
+    /** Reuse one client id and original watermark after timeouts, including across an explicit refresh. */
     static final class Attempt {
         final UUID member, id;
         final String body;
+        private final String source;
         final long watermark;
 
-        private Attempt(UUID member, String body, long watermark) {
+        private Attempt(UUID member, String body, long watermark, String source) {
             this.member = member;
+            this.source = source;
             this.body = body;
             this.watermark = watermark;
             id = UUID.randomUUID();
         }
 
         static Attempt begin(Attempt previous, UUID member, String body, long watermark) {
-            if (previous != null && previous.member.equals(member) && previous.body.equals(body)) return previous;
-            return new Attempt(member, body, watermark);
+            return begin(previous, member, body, watermark, null);
         }
+
+        private static Attempt begin(Attempt previous, UUID member, String body, long watermark, String source) {
+            if (previous != null && previous.member.equals(member) && previous.body.equals(body)
+                    && Objects.equals(previous.source, source)) return previous;
+            return new Attempt(member, body, watermark, source);
+        }
+    }
+
+    /** Preparation is local. Only the worker dispatching a POST publishes uncertainty to the UI. */
+    static final class Delivery {
+        private volatile Attempt pending;
+
+        Attempt prepare(UUID member, String body, long watermark) {
+            return Attempt.begin(pending, member, body, watermark);
+        }
+
+        Attempt reference(UUID member, String body, String path, int revision) {
+            return Attempt.begin(pending, member, body, 0, path + "|" + revision);
+        }
+
+        <T> T dispatch(Attempt sent, Callable<T> post) throws Exception {
+            pending = sent;
+            return post.call();
+        }
+
+        boolean uncertain() { return pending != null; }
+        boolean owns(Attempt sent) { return pending == sent; }
+        void clear() { pending = null; }
     }
 
     static long sequence(Object number, long previous, long before) throws IOException {

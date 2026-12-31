@@ -103,3 +103,38 @@ test('learner and manager calls use separate identities and leave school exams u
   assert.match(src('routes/playerx/+page.svelte'),/controller&&identity&&canStudy[\s\S]*?<ReadingSchool/);
   assert.match(src('routes/admin/hub/+page.svelte'),/activeSection==='px-reading'&&documentVisible&&!adultSuspended[\s\S]*?<PlayerXReading/);
 });
+
+import {calendarDay,draftFrom,nextStepError,readWeek} from '../src/lib/admin/playerx-reading-weeks.ts';
+
+test('weekly editor keeps templates intact, uses Monday dates through DST and requires authored guidance',()=>{
+  const item=board().topics[0],draft=draftFrom(item);
+  assert.equal(calendarDay('2027-03-22',7),'2027-03-29');
+  assert.equal(calendarDay('2027-01-04',-7),'2026-12-28');
+  assert.ok(nextStepError(draft,item,3));
+  assert.ok(nextStepError(draft,item,4));
+  draft.scene.markers[0].cue='Άλλη οδηγία';
+  draft.scene.markers[0].label='Νέα λεζάντα';
+  draft.scene.markers.reverse();
+  draft.scene.question=draft.scene.question.replaceAll(' ','  ');
+  assert.ok(nextStepError(draft,item,4));
+  draft.scene.markers.reverse();
+  draft.scene.markers[0].x++;
+  assert.equal(item.preview.markers[0].x,12);
+  assert.equal(nextStepError(draft,item,4),'');
+  draft.scene.choices[0].correct=true;
+  assert.ok(nextStepError(draft,item,2));
+});
+
+test('reject other schools, wrong weeks, repeated topics, broken choices and inactive weekly actions',()=>{
+  const templates=board().topics,material=draftFrom(templates[0]),date='2026-12-28';
+  for(const key in material.hints)material.hints[key]='Παρατήρησε τον χώρο.';
+  const week={organization_id:owner,current_week:date,week_start:date,scheduled_topics:[],
+    items:[{version:2,status:'submitted',can_approve:true,available:false,material}]};
+  assert.equal(readWeek(week,owner,null,templates),week);
+  for(const mutate of [v=>v.organization_id='other',v=>v.week_start='2027-01-04',
+    v=>v.items.push(v.items[0]),v=>v.items[0].material.scene.choices.pop(),
+    v=>v.items[0].material.hints.defender='',v=>v.items[0].available=true,
+    v=>v.items[0].status='withdrawn',v=>v.items[0].version=1]){
+    const bad=structuredClone(week);mutate(bad);assert.equal(readWeek(bad,owner,date,templates),null);
+  }
+});

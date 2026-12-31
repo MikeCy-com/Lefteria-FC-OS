@@ -3,6 +3,7 @@ package cy.lefteria.footvers;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
@@ -21,6 +22,8 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.VideoView;
 
@@ -39,13 +42,15 @@ import java.util.function.Consumer;
 
 import static cy.lefteria.footvers.CommunityActivity.GOLD;
 import static cy.lefteria.footvers.CommunityActivity.WHITE;
+import static cy.lefteria.footvers.DiscoveryPolicy.clipSeek;
+import static cy.lefteria.footvers.DiscoveryPolicy.clipTime;
 import static cy.lefteria.footvers.FeedPolicy.FOLLOWING;
 import static cy.lefteria.footvers.FeedPolicy.FOR_YOU;
 import static cy.lefteria.footvers.FeedPolicy.TOPICS;
 
 /** One authenticated social clip. No external provider players, autoplay from a link or disk playlist. */
 public final class VideoFeedActivity extends Activity {
-    private static final int CHILD = 11;
+    private static final int CHILD = 11, TRACK_HEIGHT = 52;
     private static final int[] CHANNELS = {FOR_YOU, FOLLOWING, TOPICS};
     private static final String[] LABELS = {"Για εσένα", "Ακολουθείς", "Θέματα"};
 
@@ -59,6 +64,7 @@ public final class VideoFeedActivity extends Activity {
     private AlertDialog dialog;
     private VideoView player;
     private MediaPlayer media;
+    private ClipTransport transport;
     private File local;
     private SessionVault vault;
     private String session;
@@ -148,6 +154,11 @@ public final class VideoFeedActivity extends Activity {
         if (operation != null) operation.cancel(true);
         operation = null;
         timer.removeCallbacksAndMessages(null);
+        if (transport != null) {
+            transport.slider.setOnSeekBarChangeListener(null);
+            stage.removeView(transport);
+            transport = null;
+        }
         writing = false;
         paused = false;
         if (dialog != null) { dialog.dismiss(); dialog = null; }
@@ -312,12 +323,18 @@ public final class VideoFeedActivity extends Activity {
         view.setOnPreparedListener(mp -> {
             if (!active(ticket) || player != view) return;
             if (!sameAccount()) { clear(); finish(); return; }
+            // Surface recreation can deliver another prepared decoder. Never
+            // attach two clocks or two renewal loops to the same selection.
+            if (media == mp) return;
+            if (media != null) { status("Η αναπαραγωγή διακόπηκε.", false); return; }
             media = mp;
             mp.setLooping(true);
             center.setVisibility(View.GONE);
+            transport = new ClipTransport(ticket, view, mp, clips.get(position));
+            stage.addView(transport, new FrameLayout.LayoutParams(-1, dp(TRACK_HEIGHT), Gravity.BOTTOM));
             controls();
             playback();
-            monitor(ticket);
+            if (active(ticket)) monitor(ticket);
         });
         view.setVideoPath(file.getAbsolutePath());
     }
@@ -341,10 +358,173 @@ public final class VideoFeedActivity extends Activity {
         media.setVolume(volume, volume);
         if (!paused && foreground && hasWindowFocus() && dialog == null && !isFinishing()) player.start();
         else player.pause();
+        if (transport != null) transport.run();
+    }
+
+    // One bar per prepared decoder. Grant checks can rebuild the social
+    // controls without replacing a thumb in flight or starting a second clock.
+    private final class ClipTransport extends LinearLayout implements Runnable, SeekBar.OnSeekBarChangeListener {
+        private final int ticket;
+        private final VideoView view;
+        private final MediaPlayer decoder;
+        private final FeedPolicy.Post original;
+        private final String path;
+        private final SeekBar slider;
+        private final Button earlier, later;
+        private final TextView elapsed, total;
+        private boolean tracking, cancelled;
+        private int duration = -1;
+
+        ClipTransport(int ticket, VideoView view, MediaPlayer decoder, ClubApi.Card row) {
+            super(VideoFeedActivity.this);
+            this.ticket = ticket;
+            this.view = view;
+            this.decoder = decoder;
+            original = row.post;
+            path = row.videoPath;
+            setSaveFromParentEnabled(false);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPadding(dp(4), 0, dp(4), dp(4));
+            setBackgroundColor(0xf0000000);
+            // Swipes which start on the bar never reach the clip gesture layer.
+            setClickable(true);
+            earlier = step("−5", "5 δευτερόλεπτα πίσω", -5_000);
+            elapsed = stamp(WHITE);
+            slider = new SeekBar(getContext());
+            slider.setThumbTintList(ColorStateList.valueOf(GOLD));
+            slider.setProgressTintList(ColorStateList.valueOf(GOLD));
+            slider.setProgressBackgroundTintList(ColorStateList.valueOf(0x66ffffff));
+            slider.setContentDescription("Θέση στο βίντεο");
+            slider.setOnSeekBarChangeListener(this);
+            slider.setOnTouchListener((v, event) -> {
+                if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) cancelled = true;
+                return false;
+            });
+            addView(slider, new LayoutParams(0, dp(48), 1));
+            total = stamp(0xffcdcdcd);
+            later = step("+5", "5 δευτερόλεπτα μπροστά", 5_000);
+            enable(earlier, false);
+            enable(slider, false);
+            enable(later, false);
+        }
+
+        private Button step(String text, String title, int delta) {
+            Button control = button(text, title, () -> { if (!tracking) seek(0, delta); });
+            control.setTypeface(Typeface.DEFAULT_BOLD);
+            control.setMaxLines(1);
+            addView(control, dp(48), dp(48));
+            return control;
+        }
+
+        private TextView stamp(int tint) {
+            TextView time = label("--:--", 14, tint);
+            time.setTypeface(Typeface.MONOSPACE);
+            time.setPadding(0, 0, 0, 0);
+            time.setMaxLines(1);
+            time.setGravity(Gravity.CENTER);
+            time.setAutoSizeTextTypeUniformWithConfiguration(7, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            time.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(time, dp(46), dp(48));
+            return time;
+        }
+
+        private boolean current() {
+            if (!active(ticket) || transport != this || player != view || media != decoder
+                    || position < 0 || position >= clips.size()) return false;
+            ClubApi.Card row = clips.get(position);
+            return original.sameRevision(row.post) && path.equals(row.videoPath);
+        }
+
+        private boolean interactive() {
+            return current() && hasWindowFocus() && dialog == null && !writing;
+        }
+
+        private void times(int millis) {
+            String from = clipTime(millis), to = clipTime(duration > 0 ? duration : -1);
+            if (from.contentEquals(elapsed.getText()) && to.contentEquals(total.getText())) return;
+            elapsed.setText(from);
+            total.setText(to);
+            String value = from + " από " + to;
+            if (Build.VERSION.SDK_INT >= 30) slider.setStateDescription(value);
+            else slider.setContentDescription("Θέση στο βίντεο · " + value);
+        }
+
+        private void enable(View control, boolean enabled) {
+            control.setEnabled(enabled);
+            control.setAlpha(enabled ? 1f : .45f);
+        }
+
+        @Override public void run() {
+            timer.removeCallbacks(this);
+            if (!current()) return;
+            if (!hasWindowFocus() || dialog != null) {
+                tracking = false;
+                cancelled = true;
+                return;
+            }
+            try {
+                int now = decoder.getCurrentPosition();
+                int length = decoder.getDuration();
+                if (tracking && (length != duration || writing || now < 0)) {
+                    tracking = false;
+                    cancelled = true;
+                }
+                duration = length;
+                int end = clipSeek(length, length);
+                boolean ready = !writing && end > 0 && now >= 0;
+                enable(slider, ready);
+                enable(earlier, ready && now > 0 && !tracking);
+                enable(later, ready && now < end && !tracking);
+                if (!tracking) {
+                    slider.setMax(Math.max(1, end));
+                    slider.setKeyProgressIncrement(5_000);
+                    slider.setProgress(Math.max(0, Math.min(now, end)));
+                    times(now);
+                }
+                timer.postDelayed(this, paused ? 750 : 250);
+            } catch (IllegalStateException unavailable) {
+                if (current()) status("Η αναπαραγωγή διακόπηκε.", false);
+            }
+        }
+
+        private void seek(int target, int delta) {
+            if (!interactive() || !slider.isEnabled()) return;
+            if (!sameAccount()) { clear(); finish(); return; }
+            try {
+                if (duration != decoder.getDuration()) return;
+                int now = decoder.getCurrentPosition();
+                if (now < 0) return;
+                int value = clipSeek(delta == 0 ? target : (long) now + delta, duration);
+                if (value < 0 || delta > 0 && value <= now) return;
+                // Never restart playback or change volume on a seek.
+                decoder.seekTo(value, MediaPlayer.SEEK_CLOSEST);
+                slider.setProgress(value);
+                times(value);
+            } catch (IllegalStateException | IllegalArgumentException unavailable) {
+                if (current()) status("Η αναπαραγωγή διακόπηκε.", false);
+            }
+        }
+
+        @Override public void onStartTrackingTouch(SeekBar bar) {
+            tracking = true;
+            cancelled = !interactive();
+        }
+
+        @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+            if (!fromUser || !current()) return;
+            if (!tracking && !bar.isPressed()) seek(value, 0); // Keyboard or TalkBack.
+            else if (tracking && !cancelled) times(value);
+        }
+
+        @Override public void onStopTrackingTouch(SeekBar bar) {
+            boolean commit = tracking && !cancelled;
+            tracking = false;
+            if (commit) seek(bar.getProgress(), 0);
+        }
     }
 
     private void move(int delta) {
-        if (player == null || dialog != null || writing) return;
+        if (player == null || dialog != null || writing || transport != null && transport.tracking) return;
         if (position + delta == clips.size() && next > 0) scan(next, null);
         else show(position + delta);
     }
@@ -525,7 +705,19 @@ public final class VideoFeedActivity extends Activity {
         details.setPadding(dp(10), dp(14), dp(10), dp(4));
         details.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x22000000, 0xbc000000, 0xf0000000}));
-        stage.addView(details, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        // Keep both transport and channel controls reachable in a shallow
+        // landscape window, including at the largest text settings.
+        ScrollView metadata = new ScrollView(this);
+        metadata.addView(details, -1, -2);
+        FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        area.bottomMargin = dp(TRACK_HEIGHT);
+        stage.addView(metadata, area);
+        bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (area.topMargin != b - t) {
+                area.topMargin = b - t;
+                metadata.setLayoutParams(area);
+            }
+        });
         rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -536,7 +728,7 @@ public final class VideoFeedActivity extends Activity {
         rail.setBackground(shade);
         FrameLayout.LayoutParams side = new FrameLayout.LayoutParams(dp(56), -2, Gravity.END | Gravity.BOTTOM);
         side.setMarginEnd(dp(10));
-        side.bottomMargin = dp(76);
+        side.bottomMargin = dp(76 + TRACK_HEIGHT);
         stage.addView(rail, side);
         setContentView(stage);
     }

@@ -1,6 +1,9 @@
 package cy.lefteria.footvers;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.UUID;
 
 import static cy.lefteria.footvers.DiscoveryPolicy.*;
@@ -26,6 +29,11 @@ public final class DiscoveryPolicyChecks {
 
     private static void topics() throws IOException {
         expect("ματσ".equals(tag(" #ΜΑΤΣ ")));
+        expect(matchesTopic("ποδόσφαιρο", "#ΠΟΔΟΣ"));
+        expect(matchesTopic("λίγκα_1", "ιγκα_1"));
+        expect(matchesTopic("club", "#"));
+        expect(!matchesTopic("ποδόσφαιρο", "γήπεδο"));
+        expect(!matchesTopic("goal", "a/b"));
         expect("φίλαθλοσ".equals(tag("φι\u0301λαθλος")));
         expect("goal_42".equals(tag("GOAL_42")));
         expect("a".repeat(64).equals(tag("a".repeat(64))));
@@ -110,6 +118,19 @@ public final class DiscoveryPolicyChecks {
         expect(!scanAgain(3, false, 60) && !scanAgain(1, true, 20) && !scanAgain(1, false, -1));
     }
 
+    private static void transport() {
+        expect(clipTime(-1).equals("--:--") && clipTime(0).equals("0:00"));
+        expect(clipTime(59_999).equals("0:59") && clipTime(60_000).equals("1:00"));
+        expect(clipTime(125_100).equals("2:05") && clipTime(3_600_000).equals("60:00"));
+        expect(clipSeek(1_000, -1) == -1 && clipSeek(0, 0) == -1);
+        expect(clipSeek(2_000L - 5_000, 10_000) == 0);
+        expect(clipSeek(2_000L + 5_000, 10_000) == 7_000);
+        expect(clipSeek(9_000L + 5_000, 10_000) == 9_900);
+        expect(clipSeek(10_000, 10_000) < 10_000 && clipSeek(1_000, 60) == 0);
+        expect(clipSeek(Long.MIN_VALUE, 5_000) == 0);
+        expect(clipSeek((long) Integer.MAX_VALUE + 5_000, Integer.MAX_VALUE) == Integer.MAX_VALUE - 100);
+    }
+
     private static void chat() throws IOException {
         expect(sequence(3, 0, 0) == 3 && sequence(12L, 3, 13) == 12);
         rejects(() -> sequence(2, 2, 0));
@@ -137,9 +158,81 @@ public final class DiscoveryPolicyChecks {
         expect(!sent(33, 45, true, false, "Άλλο", first.body));
     }
 
+    private static void delivery() throws Exception {
+        Delivery text = new Delivery();
+        Attempt first = text.prepare(MEMBER, "Γεια", 33);
+        // A failed eligibility read never reaches dispatch.
+        expect(!text.uncertain() && exit(first.body, text.uncertain()) == Exit.DISCARD);
+        try {
+            text.dispatch(first, () -> {
+                expect(text.owns(first));
+                throw new IOException("unconfirmed");
+            });
+            throw new AssertionError();
+        } catch (IOException expected) {
+            expect(text.uncertain() && text.prepare(MEMBER, "Γεια", 47) == first);
+        }
+        // A subsequent failed preflight leaves the original attempt untouched.
+        text.prepare(MEMBER, "Άλλο", 51);
+        expect(text.owns(first) && first.watermark == 33);
+        text.clear();
+        expect(!text.uncertain() && text.prepare(MEMBER, "Γεια", 47) != first);
+        Delivery share = new Delivery();
+        Attempt post = share.reference(MEMBER, "", "/posts/1", 4);
+        expect(exit("", share.uncertain()) == Exit.LEAVE);
+        share.dispatch(post, () -> null);
+        expect(exit("", share.uncertain()) == Exit.UNCERTAIN);
+        expect(share.reference(MEMBER, "", "/posts/1", 4) == post);
+        expect(share.reference(MEMBER, "", "/posts/1", 5) != post);
+        expect(share.reference(MEMBER, "", "/stories/1", 4) != post);
+        expect(share.reference(MEMBER, "Ναι", "/posts/1", 4) != post && share.owns(post));
+    }
+
+    private static void contacts() {
+        ContactQuery applied = new ContactQuery(" Νίκος ", 20);
+        expect(applied.number() == 2 && applied.matches("Νίκος") && !applied.matches("Μαρία"));
+        expect(applied.next().offset == 40 && applied.next().matches("Νίκος"));
+        expect(applied.previous().offset == 0 && applied.previous().previous() == null);
+        expect(applied.offset == 20 && applied.accepts(List.of(), null));
+        expect(!applied.accepts(List.of(MEMBER), 40));
+        expect(!applied.accepts(List.of(MEMBER, MEMBER), null));
+        expect(!applied.accepts(List.of(new UUID(0, 0)), null));
+        List<UUID> ids = new ArrayList<>();
+        for (int i = 1; i <= 20; i++) ids.add(new UUID(0, i));
+        expect(applied.accepts(ids, 40) && applied.accepts(ids, null));
+        HashMap<UUID, String> handles = new HashMap<>();
+        for (int i = 0; i < ids.size(); i++) handles.put(ids.get(i), "nikos" + i);
+        expect(recipientCheck(handles, true, MEMBER, "nikos", applied) == RecipientCheck.CHECK_SELECTION);
+        expect(recipientCheck(handles, true, MEMBER, "nikos", new ContactQuery("nikos", 40)) == RecipientCheck.CHECK_SELECTION);
+        expect(recipientCheck(handles, true, MEMBER, "nikos", new ContactQuery("", 0)) == RecipientCheck.CHECK_SELECTION);
+        expect(recipientCheck(handles, false, MEMBER, "nikos", applied) == RecipientCheck.DENIED);
+        expect(recipientCheck(handles, true, MEMBER, "nikos", null) == RecipientCheck.DENIED);
+        expect(recipientCheck(handles, true, MEMBER, "nikos", new ContactQuery("NIKOS", 0)) == RecipientCheck.DENIED);
+        expect(recipientCheck(handles, true, MEMBER, "nikos1", applied) == RecipientCheck.DENIED);
+        expect(recipientCheck(handles, true, ids.get(0), "nikos", applied) == RecipientCheck.DENIED);
+        expect(recipientCheck(handles, true, ids.get(0), "nikos0", applied) == RecipientCheck.VERIFIED);
+        handles.clear();
+        handles.put(MEMBER, "nikos");
+        expect(recipientCheck(handles, false, MEMBER, "nikos", null) == RecipientCheck.VERIFIED);
+        expect(recipientCheck(handles, false, MEMBER, "nikos2", null) == RecipientCheck.DENIED);
+        expect(!applied.accepts(ids, 20) && !applied.accepts(ids, 60) && !applied.accepts(ids, "40"));
+        ContactQuery end = new ContactQuery("", 10_000);
+        expect(end.next() == null && !end.accepts(ids, 10_020));
+        ids.add(MEMBER);
+        expect(!applied.accepts(ids, null));
+        expect(exit("", false) == Exit.LEAVE && exit("draft", false) == Exit.DISCARD);
+        expect(exit("", true) == Exit.UNCERTAIN && exit("draft", true) == Exit.UNCERTAIN);
+        expect(canNavigate(1, 1, true, false, false));
+        expect(!canNavigate(1, 2, true, false, false) && !canNavigate(1, 1, false, false, false));
+        expect(!canNavigate(1, 1, true, true, false) && !canNavigate(1, 1, true, false, true));
+    }
+
     public static void main(String[] args) throws Exception {
+        delivery();
+        contacts();
         topics();
         clips();
+        transport();
         expect(rememberClip(true, false, false, 2, 3));
         expect(!rememberClip(true, false, false, -1, 3));
         expect(!rememberClip(true, false, false, 3, 3));

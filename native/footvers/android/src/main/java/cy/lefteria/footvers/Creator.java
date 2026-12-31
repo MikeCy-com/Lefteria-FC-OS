@@ -2,9 +2,21 @@ package cy.lefteria.footvers;
 
 import android.content.Intent;
 import android.net.Uri;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
+import android.graphics.Typeface;
+import android.graphics.drawable.StateListDrawable;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.view.View;
-import android.widget.ArrayAdapter;
-import android.widget.CheckBox;
+import android.content.res.ColorStateList;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.TextView;
 import android.widget.EditText;
 import android.widget.Spinner;
 import org.json.JSONArray;
@@ -23,7 +35,7 @@ final class Creator {
     private JSONObject draft;
     private boolean allowImage, allowVideo, story;
     private EditText caption;
-    private CheckBox storyPicker;
+    private RadioButton storyPicker;
     private String text = "";
     boolean picking;
     Runnable backToPage;
@@ -42,18 +54,87 @@ final class Creator {
         }, flags -> { allowImage = flags[0]; allowVideo = flags[1]; form(); });
     }
 
+    private RadioButton formatButton(String text) {
+        RadioButton option = new RadioButton(page);
+        option.setId(View.generateViewId());
+        option.setMinHeight(page.dp(56));
+        option.setMinWidth(0);
+        option.setMinimumWidth(0);
+        option.setPaddingRelative(0, page.dp(8), page.dp(8), page.dp(8));
+        option.setTypeface(Typeface.DEFAULT_BOLD);
+        StateListDrawable background = new StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_checked},
+                page.surface(0xff11220c, CommunityActivity.LIME));
+        background.addState(new int[]{android.R.attr.state_focused},
+                page.surface(CommunityActivity.SURFACE, CommunityActivity.WHITE));
+        background.addState(new int[]{}, page.surface(0xff1a1b1b, 0xff353737));
+        option.setBackground(background);
+        option.setText(text);
+        option.setTextSize(16);
+        option.setTextColor(CommunityActivity.WHITE);
+        option.setButtonTintList(ColorStateList.valueOf(CommunityActivity.LIME));
+        return option;
+    }
+
+    private void chooseFormat() {
+        RadioButton post = formatButton("Ανάρτηση");
+        RadioButton asStory = formatButton("Ιστορία");
+        storyPicker = asStory;
+        RadioGroup formats = new RadioGroup(page) {
+            private Boolean wide;
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                float widest = Math.max(post.getPaint().measureText(post.getText().toString()),
+                        asStory.getPaint().measureText(asStory.getText().toString()));
+                boolean fits = MeasureSpec.getSize(widthSpec) >= 2 * widest + page.dp(120);
+                if (wide == null || wide != fits) {
+                    wide = fits;
+                    setOrientation(fits ? HORIZONTAL : VERTICAL);
+                    for (int i = 0; i < getChildCount(); i++) {
+                        LayoutParams p = (LayoutParams) getChildAt(i).getLayoutParams();
+                        p.width = fits ? 0 : -1;
+                        p.weight = fits ? 1 : 0;
+                        p.setMarginStart(i > 0 && fits ? page.dp(8) : 0);
+                        p.topMargin = i > 0 && !fits ? page.dp(8) : 0;
+                        p.resolveLayoutDirection(getLayoutDirection());
+                    }
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        formats.setSaveFromParentEnabled(false);
+        formats.addView(post, -2, -2);
+        formats.addView(storyPicker, -2, -2);
+        formats.check(story ? storyPicker.getId() : post.getId());
+        page.fields.addView(formats, -1, -2);
+        TextView duration = page.label("24 ώρες από την έγκριση", 14, CommunityActivity.LIME);
+        duration.setVisibility(story ? View.VISIBLE : View.GONE);
+        page.fields.addView(duration);
+        storyPicker.setOnCheckedChangeListener((button, on) -> duration.setVisibility(on ? View.VISIBLE : View.GONE));
+    }
+
     private void form() {
         page.page("Δημιουργία", backToPage);
         boolean editable = draft == null || "draft".equals(draft.optString("state"));
         if (draft == null && page.settings.optBoolean("stories")) {
-            storyPicker = page.option("Ιστορία · 24 ώρες από την έγκριση", story);
+            chooseFormat();
         } else {
             storyPicker = null;
             page.paragraph(story ? "Ιστορία" : "Ανάρτηση");
         }
         caption = page.input("Μοιράσου μια στιγμή", text, 2000);
-        caption.setMinLines(3);
+        caption.setMinLines(4);
+        caption.setMaxLines(9);
+        caption.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        caption.setHint("Γράψε κάτι για την ομάδα σου…");
         caption.setEnabled(editable);
+        TextView count = page.label(caption.length() + " / 2000", 14, 0xffbebebe);
+        count.setGravity(Gravity.END);
+        page.fields.addView(count);
+        caption.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int old, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int added) {}
+            @Override public void afterTextChanged(Editable value) { count.setText(value.length() + " / 2000"); }
+        });
         if (draft != null) {
             page.paragraph(status(draft));
             try { page.media(draft); }
@@ -67,21 +148,36 @@ final class Creator {
                 && draft.optJSONArray("images").length() == 0);
         if (editable && allowImage && emptyMedia) {
             if (media == null) {
-                page.paragraph(allowVideo ? "Φωτογραφία έως 5 MiB ή βίντεο έως 50 MiB και 60 δευτερόλεπτα."
-                                         : "Φωτογραφία έως 5 MiB.");
-                page.button(allowVideo ? "Επιλογή φωτογραφίας ή βίντεο" : "Επιλογή φωτογραφίας", this::pick);
+                page.fields.addView(page.task(allowVideo ? "Φωτογραφία ή βίντεο" : "Επιλογή φωτογραφίας",
+                        android.R.drawable.ic_menu_gallery, this::pick));
+                page.fields.addView(page.label(allowVideo ? "Φωτογραφία έως 5 MiB · Βίντεο έως 50 MiB και 60 δευτ."
+                        : "Φωτογραφία έως 5 MiB", 14, 0xffbebebe));
             } else {
                 page.paragraph(media.movie ? "Επιλέχθηκε βίντεο" : "Επιλέχθηκε φωτογραφία");
                 page.button("Αφαίρεση επιλογής", () -> { remember(); removeFile(); form(); });
             }
         }
-        if (editable) page.button("Ιδιωτική αποθήκευση", this::save);
+        if (editable) {
+            Button preview = page.task("Προεπισκόπηση", R.drawable.feed_compose, this::preview);
+            page.fields.addView(preview, -1, -2);
+            Button save = page.primary(page.fields, "Ιδιωτική αποθήκευση", android.R.drawable.ic_lock_lock, this::save);
+            Runnable update = () -> {
+                boolean ready = !caption.getText().toString().trim().isEmpty() || media != null ||
+                        draft != null && !emptyMedia;
+                preview.setEnabled(ready);
+                save.setEnabled(ready && unsaved());
+                save.setAlpha(save.isEnabled() ? 1f : .55f);
+            };
+            caption.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence value, int start, int before, int added) {}
+                @Override public void afterTextChanged(Editable value) { update.run(); }
+            });
+            update.run();
+        }
         if (draft != null && editable && media == null && (draft.isNull("video") ||
                 "ready".equals(draft.optJSONObject("video").optString("state")))) {
-            page.paragraph("Ποιος μπορεί να το δει μετά τον έλεγχο");
-            Spinner audience = new Spinner(page);
-            audience.setAdapter(new ArrayAdapter<>(page, android.R.layout.simple_spinner_dropdown_item, AUDIENCE_LABELS));
-            page.fields.addView(audience, -1, page.dp(52));
+            Spinner audience = page.choice("Ποιος μπορεί να το δει μετά τον έλεγχο", AUDIENCE_LABELS);
             page.button("Υποβολή για δημοσίευση", () -> {
                 int choice = audience.getSelectedItemPosition();
                 if (choice <= 0) { page.message("Το πρόχειρο είναι ήδη ιδιωτικό."); return; }
@@ -89,10 +185,10 @@ final class Creator {
                 page.confirm("Υποβολή για έλεγχο · " + AUDIENCE_LABELS[choice] + ";", () -> publish(AUDIENCES[choice]));
             });
         }
-        page.button("Πρόσφατες δημιουργίες", () -> {
+        page.fields.addView(page.task("Πρόσφατες δημιουργίες", R.drawable.feed_activity, () -> {
             if (unsaved()) { page.message("Αποθήκευσε πρώτα τις αλλαγές."); return; }
             history();
-        });
+        }));
         if (draft != null) page.button("Διαγραφή", () -> {
             if (unsaved()) { page.message("Αποθήκευσε πρώτα τις αλλαγές."); return; }
             page.confirm("Να διαγραφεί οριστικά η δημιουργία σου;", () -> page.run(() -> {
@@ -112,8 +208,69 @@ final class Creator {
         });
     }
 
+    // Only the active editor asks before discarding. Back from preview or history restores the form.
+    boolean hasOpenChanges() {
+        return caption != null && caption.getParent() == page.fields && caption.isEnabled() && unsaved();
+    }
+
+    private void preview() {
+        if (!page.live(page.screenId()) || caption.getParent() != page.fields) return;
+        remember();
+        int cursor = caption.getSelectionEnd();
+        Runnable edit = () -> {
+            form();
+            if (cursor >= 0) caption.setSelection(Math.min(cursor, caption.length()));
+        };
+        page.page("Προεπισκόπηση", edit);
+        LinearLayout card = page.column();
+        card.setBackground(page.surface(CommunityActivity.SURFACE, 0xff353737));
+        TextView heading = page.label(story ? "Ιστορία · 24 ώρες από την έγκριση" : "Ανάρτηση",
+                17, CommunityActivity.LIME);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setAccessibilityHeading(true);
+        card.addView(heading);
+        if (!text.trim().isEmpty()) card.addView(page.label(text.trim(), 17, CommunityActivity.WHITE));
+        if (media != null) {
+            if (media.movie) card.addView(page.label("Επιλεγμένο βίντεο", 15, CommunityActivity.WHITE));
+            else previewPhoto(card, media);
+        }
+        page.fields.addView(card, -1, -2);
+        if (draft != null) {
+            try { page.media(draft); }
+            catch (Exception unavailable) { page.message("Η προεπισκόπηση του αρχείου δεν είναι διαθέσιμη."); }
+        }
+        page.fields.addView(page.task("Επεξεργασία", R.drawable.feed_compose, edit), -1, -2);
+        if (unsaved()) {
+            page.primary(page.fields, "Ιδιωτική αποθήκευση", android.R.drawable.ic_lock_lock, this::save);
+        } else page.paragraph("Ιδιωτικό πρόχειρο");
+    }
+
+    private void previewPhoto(LinearLayout card, NativeMedia.Upload photo) {
+        ImageView picture = new ImageView(page);
+        picture.setAdjustViewBounds(true);
+        picture.setMaxHeight(page.dp(320));
+        picture.setContentDescription("Επιλεγμένη φωτογραφία");
+        card.addView(picture, -1, -2);
+        int origin = page.screenId();
+        page.queue.execute(() -> {
+            try {
+                Bitmap result = ImageDecoder.decodeBitmap(ImageDecoder.createSource(photo.source), (decoder, info, src) -> {
+                    int edge = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                    decoder.setTargetSampleSize(Math.max(1, (int) Math.ceil(edge / 1024.0)));
+                });
+                page.runOnUiThread(() -> {
+                    if (page.live(origin) && media == photo) picture.setImageBitmap(result);
+                });
+            } catch (Exception unavailable) {
+                page.runOnUiThread(() -> {
+                    if (page.live(origin) && media == photo) page.message("Η φωτογραφία δεν εμφανίζεται.");
+                });
+            }
+        });
+    }
+
     private void remember() {
-        text = caption.getText().toString().trim();
+        text = caption.getText().toString();
         if (storyPicker != null) story = storyPicker.isChecked();
     }
     private boolean unsaved() {
@@ -142,6 +299,7 @@ final class Creator {
 
     private void save() {
         remember();
+        text = text.trim();
         if (text.isEmpty() && media == null && (draft == null || (draft.isNull("video") &&
                 draft.optJSONArray("images").length() == 0))) { page.message("Πρόσθεσε κείμενο ή αρχείο."); return; }
         if (draft != null && text.equals(draft.optString("body"))) {

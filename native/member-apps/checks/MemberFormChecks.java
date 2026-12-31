@@ -25,6 +25,21 @@ final class MemberFormChecks {
             try { MemberForm.unanswered(invalid,selected); throw new AssertionError(); }
             catch (SecurityException expected) { /* malformed quiz */ }
         }
-        System.out.println("Member form checks passed on Java");
+        var quiz=new MemberForm.Quiz(ids,java.util.List.of(2,2,3));
+        require(quiz.position()==0 && !quiz.move(4) && !quiz.choose(0,-1) && !quiz.choose(0,2));
+        require(quiz.choose(0,0) && quiz.move(2) && !quiz.choose(0,1) && quiz.choose(2,2));
+        require(quiz.move(3) && quiz.reviewing() && quiz.missing().equals(java.util.List.of(2)) && quiz.take()==null);
+        require(quiz.move(1) && quiz.choose(1,1) && quiz.take()==null);
+        require(quiz.move(2) && quiz.choose(2,0) && quiz.move(3));
+        require(quiz.take().equals(java.util.List.of(0,1,0)) && quiz.take()==null && !quiz.move(0));
+        for (var sizes:java.util.List.of(java.util.List.of(2,0,1),java.util.List.of(1))) {
+            try { new MemberForm.Quiz(ids,sizes); throw new AssertionError(); }
+            catch (SecurityException expected) { /* reject malformed options before showing step one */ }
+        }
+        var many=new java.util.ArrayList<String>();
+        for (int i=0;i<50;i++) many.add("q"+i);
+        var full=new MemberForm.Quiz(many,java.util.Collections.nCopies(50,2));
+        require(full.move(49) && full.choose(49,0) && full.move(50) && full.missing().size()==49);
+        System.out.println("Member forms, quiz steps, corrections, order and single submission passed on Java");
     }
 }
