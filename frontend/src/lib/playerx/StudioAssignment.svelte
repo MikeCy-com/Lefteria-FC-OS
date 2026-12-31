@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import {positions,roles,isPosition,type Position} from './studio-positions.ts';
   import type {components} from '../api/schema';
@@ -7,14 +7,34 @@
   type Assignment=components['schemas']['StudioAssignment'];
   let info=$state.raw<Assignment|null>(null),busy=$state(false),message=$state(''),copied=$state(false);
   let selected=$state<Position|null>(null),now=$state(Date.now()),request:AbortController|undefined;
+  let section:HTMLElement,heading:HTMLHeadingElement;
+  let positionControl:HTMLSelectElement|undefined,issueControl:HTMLButtonElement|undefined;
+  let copyControl:HTMLButtonElement|undefined,refreshControl:HTMLButtonElement|undefined;
   const seconds=$derived(info?.expires_at?Math.max(0,Math.ceil((Date.parse(info.expires_at)-now)/1000)):0);
   const title=$derived(selected?positions[selected]:'Η θέση μου');
   const date=new Intl.DateTimeFormat('el-GR',{day:'numeric',month:'short',timeZone:'UTC'});
-  function clear(){request?.abort();info=null;copied=false;message='';selected=null;busy=false;}
+  // A new read deliberately clears the previous assignment and any code.
+  // Move focus before removing a focused control, without retaining its data.
+  function holdFocus(){
+    const active=document.activeElement;
+    if(!section?.contains(active)||!heading?.isConnected||document.hidden)return false;
+    heading.focus({preventScroll:true});
+    return document.activeElement===heading;
+  }
+  function restoreFocus(target:'position'|'code'|'refresh',current:()=>boolean){
+    void tick().then(()=>{
+      if(!current()||document.hidden||document.activeElement!==heading)return;
+      const next=target==='position'?positionControl:target==='code'?(copyControl??issueControl):refreshControl;
+      (next?.isConnected?next:refreshControl)?.focus({preventScroll:true});
+    });
+  }
+  function clear(){request?.abort();request=undefined;info=null;copied=false;message='';selected=null;busy=false;}
   async function load(role:Position|null=null,issue=false){
     if(busy||document.hidden)return;
     const previous=info;
     if(issue&&(!role||!previous?.version||role!==previous.position))return;
+    const focus=holdFocus();
+    const target=issue?'code':role?'position':'refresh';
     clear();busy=true;
     const control=new AbortController();request=control;
     try{
@@ -35,7 +55,12 @@
           !/^[0-9A-F]{16}$/.test(data.code??'')||!data.expires_at||!Number.isFinite(Date.parse(data.expires_at))))throw Error();
       selected=data.position;info=data;now=Date.now();
     }catch{if(!control.signal.aborted)message='Η εβδομάδα δεν φορτώθηκε. Έλεγξε τη σύνδεσή σου.';}
-    finally{if(!control.signal.aborted)busy=false;}
+    finally{
+      if(!control.signal.aborted){
+        busy=false;
+        if(focus)restoreFocus(target,()=>request===control&&!control.signal.aborted);
+      }
+    }
   }
   async function copy(){
     const code=info?.code;if(!code||!seconds)return;
@@ -44,23 +69,31 @@
   }
   onMount(()=>{
     const sync=()=>document.hidden?clear():void load();
-    const timer=setInterval(()=>{now=Date.now();if(info?.code&&Date.parse(info.expires_at!)<=now){
-      info={...info,code:null,expires_at:null};message='Ο κωδικός έληξε. Ζήτησε νέο κωδικό.';}},1000);
+    const timer=setInterval(()=>{
+      const stamp=Date.now();
+      if(info?.code&&Date.parse(info.expires_at!)<=stamp){
+        const focus=document.activeElement===copyControl&&holdFocus();
+        const current=request;
+        info={...info,code:null,expires_at:null};copied=false;message='Ο κωδικός έληξε. Ζήτησε νέο κωδικό.';
+        if(focus)restoreFocus('code',()=>request===current&&!!info&&!info.code);
+      }
+      now=stamp;
+    },1000);
     document.addEventListener('visibilitychange',sync);window.addEventListener('pagehide',clear);
     void load();
     return ()=>{clear();clearInterval(timer);document.removeEventListener('visibilitychange',sync);window.removeEventListener('pagehide',clear);};
   });
 </script>
-<section class="weekly3d" aria-busy={busy}>
+<section class="weekly3d" bind:this={section} aria-busy={busy}>
   <header><span>PLAYERX · UNITY</span>
     {#if info}<span>{date.format(new Date(info.week_start))} – {date.format(new Date(Date.parse(info.week_start)+6*86400000))}</span>{/if}
   </header>
-  <h2>Η άσκηση της εβδομάδας</h2>
+  <h2 bind:this={heading} tabindex="-1">Η άσκηση της εβδομάδας</h2>
   {#if busy}<p role="status">Ελέγχουμε το πρόγραμμά σου…</p>{/if}
   {#if message}<p role="alert">{message}</p>{/if}
   {#if info}
     {#if !info.fixed_position}
-      <label>Διάλεξε θέση<select value={selected??''} onchange={e=>{const role=e.currentTarget.value;if(isPosition(role))void load(role);}}>
+      <label>Διάλεξε θέση<select bind:this={positionControl} value={selected??''} onchange={e=>{const role=e.currentTarget.value;if(isPosition(role))void load(role);}}>
         <option value="" disabled>Επίλεξε θέση</option>{#each roles as role}<option value={role}>{positions[role]}</option>{/each}
       </select></label>
     {/if}
@@ -72,17 +105,17 @@
           {#if info.code&&seconds}
             <p>Μία χρήση · {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</p>
             <code>{info.code.match(/.{4}/g)?.join(' ')}</code>
-            <button onclick={copy}>{copied?'Αντιγράφηκε':'Αντιγραφή κωδικού'}</button>
+            <button bind:this={copyControl} onclick={copy}>{copied?'Αντιγράφηκε':'Αντιγραφή κωδικού'}</button>
             <p>Άνοιξε τον προσομοιωτή PlayerX, διάλεξε την άσκηση εβδομάδας και επικόλλησε τον κωδικό. Κράτησέ τον μόνο για σένα.</p>
           {:else}
-            <button onclick={()=>load(selected,true)}>Κωδικός για Unity →</button>
+            <button bind:this={issueControl} onclick={()=>load(selected,true)}>Κωδικός για Unity →</button>
             <p>Θα χρειαστείς τον προσομοιωτή PlayerX. Ο κωδικός ισχύει για μία χρήση και έως πέντε λεπτά.</p>
           {/if}
         {:else}<p>Η σχολή δεν έχει προγραμματίσει άσκηση για τη θέση σου αυτή την εβδομάδα.</p>{/if}
       </article>
     {/if}
   {/if}
-  {#if !busy}<button class="quiet" onclick={()=>load()}>Ανανέωση</button>{/if}
+  {#if !busy}<button class="quiet" bind:this={refreshControl} onclick={()=>load()}>Ανανέωση</button>{/if}
 </section>
 <style>
   .weekly3d{max-width:660px;padding:12px;margin:12px auto;color:#f5fbf4;font:1rem/1.55 var(--lf-body,system-ui);overflow-wrap:anywhere}
