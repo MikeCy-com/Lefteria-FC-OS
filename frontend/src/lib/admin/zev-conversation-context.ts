@@ -77,8 +77,9 @@ function asReport(route:ZevIntent):ReportTask|null{
 export function routeConversation(input:string,previous:FinanceContext|null,now=new Date()):ConversationRoute{
   if(input.length>500)return clarify('Η εντολή είναι πολύ μεγάλη. Δώσε μία ή δύο σαφείς εργασίες.');
   const parts=input.split(/\s+(?:and then|και μετά|και μετα|and|και)\s+|\s*;\s*/iu).map(s=>s.trim()).filter(Boolean);
+  const routes=parts.length>1?parts.map(part=>zevIntent(part,now)):[];
   if(parts.length===2){
-    const tasks=parts.map(part=>asReport(zevIntent(part,now)));
+    const tasks=routes.map(asReport);
     if(tasks[0]&&tasks[1]){
       const [a,b]=tasks as [ReportTask,ReportTask];
       if(a.kind===b.kind&&(a.kind==='safety'||b.kind==='fees'&&a.month===b.month))
@@ -86,6 +87,10 @@ export function routeConversation(input:string,previous:FinanceContext|null,now=
       return {kind:'batch',tasks:[a,b],message:'Αναγνώρισα δύο συγκεντρωτικές αναφορές. Έλεγξε τη σειρά και επίλεξε εκτέλεση. Δεν θα αλλάξω επιχειρησιακές εγγραφές.'};
     }
   }
+  // Never run the supported half of a compound request while silently
+  // ignoring a second unsupported or unresolved action.
+  if(routes.some(route=>route.kind==='tool'&&route.tool.kind!=='playerx'))
+    return clarify('Δεν μπορώ να συνδυάσω αυτές τις εργασίες με ασφάλεια. Δώσε δύο πλήρεις συγκεντρωτικές αναφορές ή μία εργασία κάθε φορά.');
   const contextual=resolveFinanceFollowup(input,previous,now);
   if(contextual)return contextual;
   return zevIntent(input,now);

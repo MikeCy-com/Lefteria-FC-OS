@@ -31,6 +31,9 @@ test('only two distinct and completely resolved aggregate reports form an ordere
     'Financial report 2026-12 and create PlayerX lesson','Financial report 2026-12 and FootVers safety report and create a match',
     'Financial report 2026-12 and do not check FootVers safety report'])
     assert.notEqual(routeConversation(s,null,now).kind,'batch',s);
+  assert.equal(routeConversation('Financial report 2026-12 and check weather',null,now).kind,'clarify');
+  assert.equal(routeConversation('FootVers safety report and unknown action',null,now).kind,'clarify');
+  assert.equal(routeConversation('Financial report 2026-12 and financial report 2026-11 and check weather',null,now).kind,'clarify');
   const id='11111111-2222-4333-8444-555555555555';
   assert.deepEqual(reportCommand(batch.tasks[0],id),{request_id:id,plan_id:null,action:'academy_fee_report',month:'2026-12-01',
     agent:null,expected_revision:null,confirmed:false});
