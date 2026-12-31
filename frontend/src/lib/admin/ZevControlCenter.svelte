@@ -5,6 +5,7 @@
   import AdminAssistant from './AdminAssistant.svelte';
   import AdminInboxPanel from './AdminInboxPanel.svelte';
   import ZevMonitorPanel from './ZevMonitorPanel.svelte';
+  import ZevBrainPanel from './ZevBrainPanel.svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
   import {probeHealth} from './health-status.ts';
   import {agentBoard,pendingRun} from './playerx-agents.ts';
@@ -154,14 +155,15 @@
   </section>
 
   <ZevMonitorPanel {auth}/>
+  <ZevBrainPanel {auth}/>
 
   <section class="admin-panel boundaries" aria-labelledby="zev-safety">
     <h2 id="zev-safety">Αυτονομία & ασφάλεια</h2>
     <dl>
       <div><dt>Υφιστάμενες λειτουργίες</dt><dd>Ανάγνωση και επιβεβαιωμένες ενέργειες μέσω των τρεχόντων δικαιωμάτων.</dd></div>
       <div><dt>Αυτόνομη εκτέλεση</dt><dd>Μόνο ο σταθερός έλεγχος schema μπορεί να προγραμματιστεί, μετά την ενεργοποίηση του worker. Δεν εκτελούνται αυθαίρετες εντολές ή αλλαγές GitHub.</dd></div>
-      <div><dt>Μόνιμη μνήμη & εργασίες</dt><dd>Ο πίνακας χρησιμοποιεί το μόνιμο ιστορικό ελέγχων. Η μνήμη συνομιλιών και γνώσεων δεν έχει ενεργοποιηθεί.</dd></div>
-      <div><dt>AI μοντέλο, έρευνα & φωνή</dt><dd>Δεν έχουν ενεργοποιηθεί ανεξάρτητοι πάροχοι για τον ZEV.</dd></div>
+      <div><dt>Μόνιμη μνήμη & εργασίες</dt><dd>Μόνιμο ιστορικό ελέγχων, ελεγχόμενες γνώσεις και σχέδια εργασιών. Η αυτόματη μνήμη συνομιλιών εκκρεμεί.</dd></div>
+      <div><dt>AI μοντέλο, έρευνα & φωνή</dt><dd>Τοπικός σχεδιασμός και προαιρετικός ελεγχόμενος adapter μοντέλου. Αυτόνομη έρευνα και ζωντανή φωνή εκκρεμούν.</dd></div>
     </dl>
   </section>
 </section>
