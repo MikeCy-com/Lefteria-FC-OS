@@ -1,0 +1,20 @@
+# Build only from independently reviewed source/lockfiles in a non-production builder.
+# Supply an approved .NET 10 SDK image digest via --build-arg SDK_BASE=...@sha256:...
+ARG SDK_BASE
+FROM ${SDK_BASE} AS warm
+WORKDIR /warm
+COPY global.json ./
+COPY backend/ backend/
+RUN dotnet restore backend/src/LefteriaFc.Api/LefteriaFc.Api.csproj --locked-mode --packages /tmp/zev-packages \
+    && dotnet restore backend/tests/LefteriaFc.PolicyChecks/LefteriaFc.PolicyChecks.csproj --locked-mode --packages /tmp/zev-packages \
+    && dotnet restore backend/tests/LefteriaFc.Identity.IntegrationTests/LefteriaFc.Identity.IntegrationTests.csproj --locked-mode --packages /tmp/zev-packages \
+    && mkdir -p /opt/zev-cache/nuget-feed \
+    && find /tmp/zev-packages -type f -name '*.nupkg' -exec cp {} /opt/zev-cache/nuget-feed/ \; \
+    && test -n "$(ls -A /opt/zev-cache/nuget-feed)"
+
+FROM ${SDK_BASE}
+COPY --from=warm /opt/zev-cache/nuget-feed/ /opt/zev-cache/nuget-feed/
+RUN mkdir -p /work /inputs && chmod -R a+rX /opt/zev-cache \
+    && command -v dotnet && command -v tar && command -v sha256sum
+USER 65532:65532
+WORKDIR /work
