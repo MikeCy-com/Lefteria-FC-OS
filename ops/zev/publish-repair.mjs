@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Trusted publication-side operator tool. Never run on the candidate build VM
 // or expose its write credential to a model, web API, build or candidate code.
-import {createHash} from 'node:crypto';
+import {createHash,createPublicKey,verify} from 'node:crypto';
 import {request as httpsRequest} from 'node:https';
 import {lstatSync,readFileSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {stagePatch,validateBundle} from './prepare-patch.mjs';
 import {profileFor} from './run-candidate.mjs';
+import {DOMAIN,validateHandoff} from './run-cycle.mjs';
 
 const repository='MikeCy-com/Lefteria-FC-OS',owner='MikeCy-com',root='/repos/'+repository;
 const sha=v=>typeof v==='string'&&v.length===40&&!/[^0-9a-f]/.test(v);
@@ -49,6 +50,72 @@ export function approvalReceipt(bytes,approvedHash){
   if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>32768||!digest(approvedHash)||hash(bytes)!==approvedHash)
     fail('approval_digest_mismatch');
   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+}
+
+// Pin the independently reviewed runner key and approve the exact attestation file.
+// No GitHub request or credential is needed for this verification.
+const verifiedProofs=new WeakMap();
+export function verifySignedPublication(handoff,receiptBytes,attestationBytes,publicKeyDer,approvedHash,approvedSignerHash,now=new Date()){
+  const {bundle}=validateHandoff(handoff);
+  if(!Buffer.isBuffer(receiptBytes)||receiptBytes.length<1||receiptBytes.length>32768||
+    !Buffer.isBuffer(publicKeyDer)||publicKeyDer.length<1||publicKeyDer.length>512||
+    !digest(approvedSignerHash)||hash(publicKeyDer)!==approvedSignerHash||
+    !(now instanceof Date)||!Number.isFinite(now.getTime()))fail('invalid_signed_publication_input');
+  const envelope=approvalReceipt(attestationBytes,approvedHash);
+  if(!exact(envelope,['payload','signature'])||typeof envelope.payload!=='string'||
+    Buffer.byteLength(envelope.payload)<1||Buffer.byteLength(envelope.payload)>8192||
+    typeof envelope.signature!=='string'||envelope.signature.length!==88||
+    !attestationBytes.equals(Buffer.from(JSON.stringify(envelope,null,2)+'\n')))fail('invalid_attestation_envelope');
+  const signature=Buffer.from(envelope.signature,'base64');
+  if(signature.length!==64||signature.toString('base64')!==envelope.signature)fail('invalid_attestation_signature');
+  const key=createPublicKey({key:publicKeyDer,format:'der',type:'spki'});
+  if(key.asymmetricKeyType!=='ec'||key.asymmetricKeyDetails?.namedCurve!=='prime256v1'||
+    !key.export({format:'der',type:'spki'}).equals(publicKeyDer)||
+    !verify('sha256',Buffer.from(DOMAIN+envelope.payload),{key,dsaEncoding:'ieee-p1363'},signature))
+    fail('untrusted_build_attestation');
+  const r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(receiptBytes));
+  if(!exact(r,receiptKeys)||r.schema_version!==1||r.head_sha!==bundle.head_sha||r.check_id!==bundle.check_id||
+    r.path!==bundle.path||r.profile!==profileFor(bundle)||r.state!=='profile_passed'||r.exit_code!==0||
+    r.container_removed!==true||r.repository_modified!==false||r.full_ci_verified!==false||r.release_authorized!==false||
+    !sha(r.base_blob_sha)||!sha(r.candidate_blob_sha)||r.base_blob_sha===r.candidate_blob_sha||
+    !digest(r.patch_sha256)||!digest(r.archive_sha256)||typeof r.image_id!=='string'||
+    !r.image_id.startsWith('sha256:')||!digest(r.image_id.slice(7)))fail('invalid_signed_build_receipt');
+  const p=JSON.parse(envelope.payload);
+  const finished=new Date(p?.finished_at);
+  if(typeof p?.finished_at!=='string'||!Number.isFinite(finished.getTime())||finished.toISOString()!==p.finished_at||
+    finished.getTime()<now.getTime()-86400000||finished.getTime()>now.getTime()+300000)
+    fail('stale_build_attestation');
+  // Equality with the canonical runner payload rejects duplicate, missing and unknown fields.
+  const expected=JSON.stringify({
+    schema_version:1,cycle_id:handoff.cycle_id,revision:handoff.revision,bundle_sha256:handoff.bundle_sha256,
+    head_sha:r.head_sha,check_id:r.check_id,path:r.path,profile:r.profile,image_id:r.image_id,
+    base_blob_sha:r.base_blob_sha,candidate_blob_sha:r.candidate_blob_sha,patch_sha256:r.patch_sha256,
+    archive_sha256:r.archive_sha256,receipt_sha256:hash(receiptBytes),state:'profile_passed',exit_code:0,
+    container_removed:true,repository_modified:false,full_ci_verified:false,release_authorized:false,finished_at:p.finished_at
+  });
+  if(envelope.payload!==expected)fail('signed_build_binding_mismatch');
+  const evidence=Object.freeze({cycle_id:handoff.cycle_id,revision:handoff.revision,bundle_sha256:handoff.bundle_sha256,
+    signer_sha256:approvedSignerHash,attestation_file_sha256:approvedHash,signed_payload_sha256:hash(envelope.payload),
+    receipt_sha256:hash(receiptBytes)});
+  const proof=Object.freeze({bundle,receipt:r,evidence});
+  verifiedProofs.set(proof,{bundle:JSON.stringify(bundle),receipt:JSON.stringify(r)});
+  return proof;
+}
+
+function publicationEvidence(proof,bundle,receipt){
+  if(proof===undefined)return null;
+  const bound=verifiedProofs.get(proof);
+  if(!bound||bound.bundle!==JSON.stringify(bundle)||bound.receipt!==JSON.stringify(receipt))
+    fail('signed_publication_proof_required');
+  return proof.evidence;
+}
+
+function evidenceLine(e){
+  return e?'Signed runner evidence: '+JSON.stringify(e):null;
+}
+function requireEvidence(draft,e){
+  if(e&&(typeof draft?.body!=='string'||!draft.body.split('\n').includes(evidenceLine(e))))
+    fail('draft_signed_evidence_mismatch');
 }
 
 export function repairBranch(pullNumber,b,receipt){
@@ -97,8 +164,9 @@ function observedCodes(annotations,b){
 const refPath=branch=>'/git/ref/heads/'+branch.split('/').map(encodeURIComponent).join('/');
 
 // A fixed-origin transport. The injected API in unit tests is a synthetic fake.
-export async function publishRepair({bundle,receipt,staged,candidate,pullNumber},api){
+export async function publishRepair({bundle,receipt,staged,candidate,pullNumber,signedProof},api){
   const b=validatePublication(bundle,receipt,staged,candidate,pullNumber);
+  const evidence=publicationEvidence(signedProof,b,receipt);
   const branch=repairBranch(pullNumber,b,receipt);
   const base=sourcePull(await api('GET','/pulls/'+pullNumber),b,pullNumber);
   async function requireCurrent(){
@@ -122,6 +190,7 @@ export async function publishRepair({bundle,receipt,staged,candidate,pullNumber}
     !repoMatches(previous[0].base?.repo?.full_name)))fail('existing_pr_not_reusable');
   const existing=await api('GET',refPath(branch),undefined,true);
   if(existing===null&&previous.length)fail('existing_pr_missing_branch');
+  if(previous.length)requireEvidence(previous[0],evidence);
   if(existing!==null){
     const current=readRef(existing,branch);
     if(previous.length)verifyDraft(previous[0],branch,base,current,b.head_sha);
@@ -157,6 +226,7 @@ export async function publishRepair({bundle,receipt,staged,candidate,pullNumber}
     if(!Array.isArray(latest)||latest.length>1)fail('existing_pr_ambiguous');
     if(latest.length){
       verifyDraft(latest[0],branch,base,head,b.head_sha);
+      requireEvidence(latest[0],evidence);
       draft=latest[0];
     }
     else draft=await api('POST','/pulls',{
@@ -165,20 +235,24 @@ export async function publishRepair({bundle,receipt,staged,candidate,pullNumber}
       body:'Stacked repair candidate for PR #'+pullNumber+'.\n\n'+
         'Original head: '+b.head_sha+'\nCandidate commit: '+head+'\n'+
         'Limited offline profile: '+receipt.profile+' (reported passed)\n'+
-        'Patch SHA-256: '+receipt.patch_sha256+'\n\n'+
+        'Patch SHA-256: '+receipt.patch_sha256+'\n'+
+        (evidence?evidenceLine(evidence)+'\n':'Manual unsigned receipt review; no runner signature verified.\n')+'\n'+
         'The local profile is not full CI or independent release approval. Review the exact diff, rerun required checks, and verify branch protection. Do not merge or deploy automatically.'
     });
   }
   const prNumber=verifyDraft(draft,branch,base,head,b.head_sha);
+  requireEvidence(draft,evidence);
   // A concurrent base change can make the draft stale after creation. Fail
   // closed; do not delete, retarget, overwrite or silently merge anything.
   await requireCurrent();
   const confirmed=await api('GET','/pulls/'+prNumber);
   if(verifyDraft(confirmed,branch,base,head,b.head_sha)!==prNumber)fail('draft_pr_mismatch');
+  requireEvidence(confirmed,evidence);
   if(readRef(await api('GET',refPath(branch)),branch)!==head)fail('repair_branch_advanced');
   return {schema_version:1,repository,source_pr:pullNumber,source_head:b.head_sha,base_branch:base,
     branch,head_sha:head,pr_number:prNumber,pr_url:'https://github.com/'+repository+'/pull/'+prNumber,
-    state:'draft_pr_created_or_reused',full_ci_verified:false,release_authorized:false};
+    state:'draft_pr_created_or_reused',full_ci_verified:false,release_authorized:false,
+    ...(evidence?{verified_build_evidence:evidence}:{})};
 }
 
 function githubApi(token){
@@ -215,23 +289,31 @@ function githubApi(token){
   };
 }
 
-function boundedFile(path){
+function boundedFile(path,max=32768){
   const p=resolve(path),s=lstatSync(p);
-  if(!s.isFile()||s.size<1||s.size>32768)fail('invalid_input_file');
+  if(!s.isFile()||s.size<1||s.size>max)fail('invalid_input_file');
   const bytes=readFileSync(p);
-  if(bytes.length>32768)fail('invalid_input_file');
+  if(bytes.length<1||bytes.length>max)fail('invalid_input_file');
   return bytes;
 }
 
 async function main(){
-  // The approval digest is an explicit operator acknowledgement, not a signature.
-  // Obtain the receipt from a trusted runner, review the candidate and the
-  // exact-head CI workflow privileges before enabling the separate credential.
-  if(process.platform==='win32'||process.argv.length!==8||process.argv[2]!=='--publish-reviewed')
-    fail('usage: node ops/zev/publish-repair.mjs --publish-reviewed TRUSTED_CLONE BUNDLE_JSON BUILD_RECEIPT_JSON ORIGINAL_PR APPROVED_RECEIPT_SHA256');
-  const bundle=validateBundle(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(boundedFile(process.argv[4]))));
-  const receipt=approvalReceipt(boundedFile(process.argv[5]),process.argv[7]);
-  const raw=process.argv[6];
+  // Signed mode is preferred; legacy mode is explicitly manual and unsigned.
+  const signed=process.argv[2]==='--publish-signed-reviewed'&&process.argv.length===11;
+  const legacy=process.argv[2]==='--publish-reviewed'&&process.argv.length===8;
+  if(process.platform==='win32'||(!signed&&!legacy))
+    fail('usage: --publish-signed-reviewed TRUSTED_CLONE HANDOFF_JSON BUILD_RECEIPT_JSON ATTESTATION_JSON PUBLIC_KEY_DER ORIGINAL_PR APPROVED_ATTESTATION_SHA256 APPROVED_SIGNER_SHA256');
+  let bundle,receipt,signedProof;
+  if(signed){
+    const handoff=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(boundedFile(process.argv[4],65536)));
+    signedProof=verifySignedPublication(handoff,boundedFile(process.argv[5]),boundedFile(process.argv[6]),
+      boundedFile(process.argv[7],512),process.argv[9],process.argv[10]);
+    ({bundle,receipt}=signedProof);
+  }else{
+    bundle=validateBundle(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(boundedFile(process.argv[4]))));
+    receipt=approvalReceipt(boundedFile(process.argv[5]),process.argv[7]);
+  }
+  const raw=process.argv[signed?8:6];
   if(!/^[1-9][0-9]{0,9}$/.test(raw)||raw.length>10||/[^0-9]/.test(raw))fail('invalid_source_pr');
   const pullNumber=Number(raw);
   if(!number(pullNumber,1,2147483647))fail('invalid_source_pr');
@@ -239,7 +321,7 @@ async function main(){
   const staged=stagePatch(process.argv[3],bundle);
   try{
     const candidate=readFileSync(join(staged.directory,'workspace',bundle.path));
-    const result=await publishRepair({bundle,receipt,staged:staged.receipt,candidate,pullNumber},api);
+    const result=await publishRepair({bundle,receipt,staged:staged.receipt,candidate,pullNumber,signedProof},api);
     process.stdout.write(JSON.stringify(result)+'\n');
   }finally{rmSync(staged.directory,{recursive:true,force:true});}
 }

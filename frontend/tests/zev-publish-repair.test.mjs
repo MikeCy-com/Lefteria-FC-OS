@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
-import {approvalReceipt,publishRepair,repairBranch,validatePublication} from '../../ops/zev/publish-repair.mjs';
+import {createHash,generateKeyPairSync} from 'node:crypto';
+import {approvalReceipt,publishRepair,repairBranch,validatePublication,verifySignedPublication} from '../../ops/zev/publish-repair.mjs';
+import {buildAttestation} from '../../ops/zev/run-cycle.mjs';
 
 const repo='MikeCy-com/Lefteria-FC-OS',base='a'.repeat(40),parentTree='b'.repeat(40),baseBlob='c'.repeat(40);
 const tree='d'.repeat(40),commit='e'.repeat(40),patch='f'.repeat(64),path='backend/src/Foo.cs',baseBranch='feat/example';
@@ -75,7 +76,7 @@ function fake(){
       if(url==='/pulls'){
         assert.equal(body.head,branch);assert.equal(body.base,baseBranch);assert.equal(body.draft,true);
         assert.match(body.body,/not full CI or independent release approval/);
-        draft={number:1079,state:'open',draft:!flags.notDraft,head:{ref:branch,sha:commit,repo:repoRef},
+        draft={number:1079,state:'open',draft:!flags.notDraft,body:body.body,head:{ref:branch,sha:commit,repo:repoRef},
           base:{ref:baseBranch,sha:base,repo:repoRef}};
         return draft;
       }
@@ -137,4 +138,30 @@ test('a provider mismatch, concurrent base change or non-draft response is never
   await assert.rejects(publishRepair(plan,notDraft.api),/draft_pr_mismatch/);
   assert.ok(notDraft.writes().some(x=>x.url==='/pulls'));
   assert.ok(notDraft.calls.every(x=>['GET','POST'].includes(x.method)));
+});
+
+test('verified signed build evidence accompanies the stacked draft and prevents unsigned reuse',async()=>{
+  const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const der=publicKey.export({format:'der',type:'spki'}),now=new Date(),bundle_json=JSON.stringify(bundle)+'\n';
+  const handoff={schema_version:1,cycle_id:'11111111-2222-4333-8444-555555555555',revision:2,
+    bundle_sha256:hash(bundle_json),bundle_json};
+  const receiptBytes=Buffer.from(JSON.stringify(receipt)+'\n');
+  const {envelope}=buildAttestation(handoff,receiptBytes,now,privateKey);
+  const att=Buffer.from(JSON.stringify(envelope,null,2)+'\n');
+  const proof=verifySignedPublication(handoff,receiptBytes,att,der,hash(att),hash(der),now);
+  const signedPlan={...plan,signedProof:proof},f=fake();
+  const r=await publishRepair(signedPlan,f.api);
+  assert.deepEqual(r.verified_build_evidence,proof.evidence);
+  assert.equal(r.release_authorized,false);
+  const draft=f.writes().find(c=>c.url==='/pulls').body;
+  assert.ok(draft.body.includes('Signed runner evidence: '+JSON.stringify(proof.evidence)));
+  assert.ok(!draft.body.includes(envelope.signature));
+  assert.deepEqual(await publishRepair(signedPlan,f.api),r);
+  const unsigned=fake();await publishRepair(plan,unsigned.api);
+  const before=unsigned.writes().length;
+  await assert.rejects(publishRepair(signedPlan,unsigned.api),/draft_signed_evidence_mismatch/);
+  assert.equal(unsigned.writes().length,before);
+  const forged=fake();
+  await assert.rejects(publishRepair({...plan,signedProof:{...proof}},forged.api),/signed_publication_proof_required/);
+  assert.deepEqual(forged.calls,[]);
 });

@@ -206,6 +206,17 @@ Only the reviewed public DER/SPKI base64 is configured in the API as `Zev__Engin
 
 The UI distinguishes passed, failed, timed out and unconfirmed isolated profiles; no state claims full CI, independent approval or deployment. The queue retains its awaiting-build revision and presents matching verified evidence alongside it. The user must still initiate the isolated runner and import the signed report; this is not an unattended remote dispatch service. No worker credential, production mount, repository write or automatic publication is added. Real runner provisioning and end-to-end Docker validation remain outstanding.
 
+## Increment 23: signed build evidence at the publication boundary
+
+The trusted publication CLI supports a signed, independently reviewed mode. Transfer the exact handoff, runner receipt and runner-generated attestation privately. Provision the independently pinned runner public key as binary DER/SPKI on the publication host. Review the exact candidate and workflow privileges before providing the separate publication credential. Independently confirm both SHA-256 values.
+
+```sh
+sha256sum /private/build-attestation.json /private/runner-public.der
+node ops/zev/publish-repair.mjs --publish-signed-reviewed /trusted/clone /private/cycle-handoff.json /private/build-receipt.json /private/build-attestation.json /private/runner-public.der ORIGINAL_PR APPROVED_ATTESTATION_SHA256 APPROVED_SIGNER_SHA256
+```
+
+Before any GitHub request, the CLI checks the approved file digest, canonical envelope, pinned P-256 public-key fingerprint, signature, UTC freshness (24 hours, five-minute future tolerance), all signed fields, cycle/revision, bundle hash and exact receipt bytes. Only a successful isolated profile is eligible. The existing publisher then re-stages the candidate and rechecks the exact original head, failing check, remote blob and branch. The stacked draft body and success report contain the cycle/revision and evidence digests, not the signature, source, credential or receipt content. Reuse requires an identical evidence line; an existing unsigned or differently attested draft is refused rather than silently relabeled or overwritten. The old --publish-reviewed command remains an explicitly manual, unsigned-receipt workflow; it is not suitable for automatic dispatch. No automatic publication, merge, CI approval or deployment is enabled. The next increment is a durable job transition and independently verified publication receipt, followed by bounded worker orchestration.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

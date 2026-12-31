@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,verify} from 'node:crypto';
 import {DOMAIN,validateHandoff,buildAttestation} from '../../ops/zev/run-cycle.mjs';
+import {verifySignedPublication} from '../../ops/zev/publish-repair.mjs';
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const sha='a'.repeat(40),path='backend/src/Foo.cs',cycle_id='11111111-2222-4333-8444-555555555555';
 const bundle={schema_version:1,repository:'MikeCy-com/Lefteria-FC-OS',head_sha:sha,check_id:'2',path,start_line:2,
@@ -39,4 +40,36 @@ test('P-256 attestation binds runner receipt and rejects tampering or invalid st
   assert.equal(JSON.parse(buildAttestation(handoff,bytes({...receipt,state:'timed_out',exit_code:null}),now,privateKey).envelope.payload).state,'timed_out');
   const wrong=generateKeyPairSync('ec',{namedCurve:'secp384r1'}).privateKey;
   assert.throws(()=>buildAttestation(handoff,bytes(receipt),now,wrong),/p256/);
+});
+
+test('signed publisher verifies exact approval, pinned runner key, receipt and current handoff',()=>{
+  const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const der=publicKey.export({format:'der',type:'spki'}),signer=hash(der),receiptBytes=bytes(receipt);
+  const {envelope}=buildAttestation(handoff,receiptBytes,now,privateKey);
+  const file=v=>Buffer.from(JSON.stringify(v,null,2)+'\n');
+  const attestation=file(envelope),approval=hash(attestation);
+  const check=(changes={})=>{
+    const v={handoff,receiptBytes,attestation,der,approval,signer,at:now,...changes};
+    return verifySignedPublication(v.handoff,v.receiptBytes,v.attestation,v.der,v.approval,v.signer,v.at);
+  };
+  const result=check();
+  assert.deepEqual(result.bundle,bundle);assert.deepEqual(result.receipt,receipt);
+  assert.equal(result.evidence.signer_sha256,signer);
+  assert.equal(result.evidence.signed_payload_sha256,hash(envelope.payload));
+  assert.equal(result.evidence.attestation_file_sha256,approval);
+  assert.equal(result.evidence.receipt_sha256,hash(receiptBytes));
+  for(const changed of [{approval:'0'.repeat(64)},{signer:'0'.repeat(64)},
+    {receiptBytes:Buffer.concat([receiptBytes,Buffer.from(' ')])},{handoff:{...handoff,revision:5}},
+    {handoff:{...handoff,cycle_id:'22222222-2222-4333-8444-555555555555'}},
+    {at:new Date(now.getTime()+86400001)},{at:new Date(now.getTime()-300001)}])
+    assert.throws(()=>check(changed));
+  const other=generateKeyPairSync('ec',{namedCurve:'prime256v1'}).publicKey.export({format:'der',type:'spki'});
+  assert.throws(()=>check({der:other,signer:hash(other)}));
+  const tampered=file({...envelope,payload:envelope.payload+' '});
+  assert.throws(()=>check({attestation:tampered,approval:hash(tampered)}));
+  const noncanonical=Buffer.from(JSON.stringify(envelope));
+  assert.throws(()=>check({attestation:noncanonical,approval:hash(noncanonical)}));
+  const failed=bytes({...receipt,state:'profile_failed',exit_code:1});
+  const failedAttestation=file(buildAttestation(handoff,failed,now,privateKey).envelope);
+  assert.throws(()=>check({receiptBytes:failed,attestation:failedAttestation,approval:hash(failedAttestation)}));
 });
