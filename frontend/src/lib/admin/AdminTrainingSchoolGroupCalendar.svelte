@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {flushSync,onMount,untrack} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import AdminTrainingSchoolGroupCalendarHistory from './AdminTrainingSchoolGroupCalendarHistory.svelte';
@@ -95,10 +96,12 @@
     {#if expanded}
       <div class="selection">
         {#if groups?.length}
-          <label>Τμήμα Ακαδημίας<select aria-label="Τμήμα ψηφιακών μαθημάτων" value={selected} onchange={event=>choose(event.currentTarget.value)}>
-            <option value="">Επιλέξτε τμήμα</option>
-            {#each groups as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-          </select></label>
+          <ChoiceSearch title="Τμήμα Ακαδημίας">
+            <label>Τμήμα Ακαδημίας<select aria-label="Τμήμα ψηφιακών μαθημάτων" value={selected} onchange={event=>choose(event.currentTarget.value)}>
+              <option value="">Επιλέξτε τμήμα</option>
+              {#each groups as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+            </select></label>
+          </ChoiceSearch>
         {/if}
         <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void loadGroups()}>Επανέλεγχος τμημάτων</button>
         {#if selected}<button class="admin-secondary" type="button" disabled={busy} onclick={()=>void run()}>Επανέλεγχος κανόνα τμήματος</button>{/if}

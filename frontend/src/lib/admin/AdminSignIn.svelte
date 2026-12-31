@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VerificationCode from '../ui/VerificationCode.svelte';
   import ContextHint from '../ui/ContextHint.svelte';
   import type { Snippet } from 'svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
@@ -48,12 +49,11 @@
         <form onsubmit={submitSms} aria-busy={busy} data-testid="admin-sms-login-form">
           <p>Στείλαμε έναν κωδικό SMS στον εγκεκριμένο αριθμό του λογαριασμού σας.</p>
           <label for="admin-sms-code">Εξαψήφιος κωδικός SMS</label>
-          <input id="admin-sms-code" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
-            required pattern={'[0-9]{6}'} maxlength="6" bind:value={smsCode} disabled={busy}
-            aria-describedby="admin-sms-help" data-testid="admin-sms-code" />
+          <VerificationCode id="admin-sms-code" name="otp" testId="admin-sms-code"
+            describedBy="admin-sms-help" bind:value={smsCode} disabled={busy} />
           <small id="admin-sms-help" class="admin-muted">Ο κωδικός ισχύει για 5 λεπτά. Για νέο κωδικό, επιστρέψτε στη σύνδεση.</small>
           <button type="submit" class="admin-primary" disabled={busy || !/^[0-9]{6}$/.test(smsCode)}>
-            {busy ? 'Επιβεβαίωση…' : 'ΕΠΙΒΕΒΑΙΩΣΗ'} <PublicIcon name="arrow" size={20} />
+            {busy ? 'Επιβεβαίωση…' : 'Σύνδεση με SMS'} <PublicIcon name="arrow" size={20} />
           </button>
           <button type="button" class="admin-secondary" disabled={busy}
             onclick={() => {smsCode='';onCancelSms?.();}}>Επιστροφή στη σύνδεση</button>

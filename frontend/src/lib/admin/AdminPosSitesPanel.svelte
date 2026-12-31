@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {tick} from 'svelte';
   import AdminFilteredList from './AdminFilteredList.svelte';
   import ContextHint from '../ui/ContextHint.svelte';
@@ -387,14 +388,16 @@
   {#if sites}
     {#if sites.sites.length}
       <div class="pos-site-actions">
-        <label>Πόλη και τοποθεσία
-          <select bind:value={siteId} onchange={resetSiteView}>
-            {#if !siteId}<option value="" disabled>Επιλέξτε σημείο</option>{/if}
-            {#each sites.sites as site (site.pos_location_id)}
-              <option value={site.pos_location_id}>{site.city_name} · {site.name}</option>
-            {/each}
-          </select>
-        </label>
+        <ChoiceSearch title="Πόλη και τοποθεσία">
+          <label>Πόλη και τοποθεσία
+            <select bind:value={siteId} onchange={resetSiteView}>
+              {#if !siteId}<option value="" disabled>Επιλέξτε σημείο</option>{/if}
+              {#each sites.sites as site (site.pos_location_id)}
+                <option value={site.pos_location_id}>{site.city_name} · {site.name}</option>
+              {/each}
+            </select>
+          </label>
+        </ChoiceSearch>
         <button class="admin-secondary" type="button" disabled={reportLoading||!selectedSite}
           onclick={()=>void viewFinance()}>{reportLoading?'Ανάκτηση…':'Προβολή οικονομικών'}</button>
         <button class="admin-secondary" type="button" disabled={historyLoading||!selectedSite}
@@ -488,15 +491,17 @@
         <div class="pos-config-block">
           <div class="admin-with-hint"><h3>1. Σύνδεση με υπάρχουσα τοποθεσία Ακαδημίας</h3><ContextHint label="Δεν βρίσκω την τοποθεσία μου" text="Δημιουργήστε πρώτα την πόλη και την τοποθεσία στην Ακαδημία. Έπειτα συνδέστε εδώ το POS με την ίδια τοποθεσία."/></div>
           {#if setup.academy_locations.some(l=>!l.pos_location_id)}
-            <label>Τοποθεσία
-              <select bind:value={academyLocationId}>
-                {#each setup.academy_locations.filter(l=>!l.pos_location_id) as location (location.academy_location_id)}
-                  <option value={location.academy_location_id}>
-                    {location.city_name} · {location.location_name}
-                  </option>
-                {/each}
-              </select>
-            </label>
+            <ChoiceSearch title="Τοποθεσία Ακαδημίας">
+              <label>Τοποθεσία
+                <select bind:value={academyLocationId}>
+                  {#each setup.academy_locations.filter(l=>!l.pos_location_id) as location (location.academy_location_id)}
+                    <option value={location.academy_location_id}>
+                      {location.city_name} · {location.location_name}
+                    </option>
+                  {/each}
+                </select>
+              </label>
+            </ChoiceSearch>
             <button type="button" class="admin-secondary" disabled={writing||!uuid(academyLocationId)}
               onclick={()=>void write('site')}>Σύνδεση τοποθεσίας POS</button>
           {:else}
@@ -507,13 +512,15 @@
       <div class="pos-config-block">
         <h3>2. Δημιουργία ταμείου</h3>
         {#if sites?.sites.length}
-          <label>Τοποθεσία
-            <select bind:value={siteId} onchange={resetSiteView}>
-              {#each sites.sites as site (site.pos_location_id)}
-                <option value={site.pos_location_id}>{site.city_name} · {site.name}</option>
-              {/each}
-            </select>
-          </label>
+          <ChoiceSearch title="Τοποθεσία">
+            <label>Τοποθεσία
+              <select bind:value={siteId} onchange={resetSiteView}>
+                {#each sites.sites as site (site.pos_location_id)}
+                  <option value={site.pos_location_id}>{site.city_name} · {site.name}</option>
+                {/each}
+              </select>
+            </label>
+          </ChoiceSearch>
           <label>Όνομα τερματικού
             <input bind:value={terminalName} maxlength="140" placeholder="π.χ. Κεντρικό ταμείο" />
           </label>
@@ -526,20 +533,24 @@
       <div class="pos-config-block">
         <h3>3. Ανάθεση εξουσιοδοτημένου χειριστή</h3>
         {#if setup.terminals.length&&setup.operator_accounts.length}
-          <label>Ταμείο
-            <select bind:value={terminalId}>
-              {#each setup.terminals as terminal (terminal.id)}
-                <option value={terminal.id}>{terminal.location_name} · {terminal.label}</option>
-              {/each}
-            </select>
-          </label>
-          <label>Προσωπικό
-            <select bind:value={accountId}>
-              {#each setup.operator_accounts as account (account.id)}
-                <option value={account.id}>{account.name} · {account.role}</option>
-              {/each}
-            </select>
-          </label>
+          <ChoiceSearch title="Ταμείο">
+            <label>Ταμείο
+              <select bind:value={terminalId}>
+                {#each setup.terminals as terminal (terminal.id)}
+                  <option value={terminal.id}>{terminal.location_name} · {terminal.label}</option>
+                {/each}
+              </select>
+            </label>
+          </ChoiceSearch>
+          <ChoiceSearch title="Προσωπικό">
+            <label>Προσωπικό
+              <select bind:value={accountId}>
+                {#each setup.operator_accounts as account (account.id)}
+                  <option value={account.id}>{account.name} · {account.role}</option>
+                {/each}
+              </select>
+            </label>
+          </ChoiceSearch>
           <p class="admin-muted">Απαιτείται επιπλέον ενεργό δικαίωμα στην ίδια πόλη/τοποθεσία από τη διαχείριση προσωπικού.</p>
           <div class="pos-config-buttons">
             <RecordActions label={'Ενέργειες χειριστή ταμείου: '+(setup.operator_accounts.find(account=>account.id===accountId)?.name??'Επιλογή προσωπικού')} context={JSON.stringify([actorId,owner,terminalId,accountId,canProvision,selectedAccount?.active])}>

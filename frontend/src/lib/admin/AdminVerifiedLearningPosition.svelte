@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {browser} from '$app/env';
   import {playerClassroomPositionLabels} from '../mobile/player-classrooms.ts';
   import type {QuizOrg} from './player-quiz-editorial.ts';
@@ -139,13 +140,15 @@
   </div>
   {#if page?.players.length}
     <label for="hub-position-player">Αθλητής από επαληθευμένο ρόστερ</label>
-    <select id="hub-position-player" value={selected??''}
-      disabled={loading||busy} onchange={e=>void pick(e.currentTarget.value)}>
-      <option value="">Επίλεξε αθλητή</option>
-      {#each page.players as player (player.id)}
-        <option value={player.id}>{player.name}</option>
-      {/each}
-    </select>
+    <ChoiceSearch title="Αθλητής στο ρόστερ">
+      <select id="hub-position-player" value={selected??''}
+        disabled={loading||busy} onchange={e=>void pick(e.currentTarget.value)}>
+        <option value="">Επίλεξε αθλητή</option>
+        {#each page.players as player (player.id)}
+          <option value={player.id}>{player.name}</option>
+        {/each}
+      </select>
+    </ChoiceSearch>
   {:else if !loading}
     <p class="description">Δεν υπάρχουν αθλητές σε αυτή τη σελίδα του ρόστερ.</p>
   {/if}

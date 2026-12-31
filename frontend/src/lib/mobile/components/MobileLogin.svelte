@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VerificationCode from '../../ui/VerificationCode.svelte';
   import ContextHint from '../../ui/ContextHint.svelte';
   import { tick, type Snippet } from 'svelte';
   import { ROLE_NAMES, TAB_NAMES, publicAppHref } from '../navigation.ts';
@@ -199,16 +200,10 @@
           {#if detectedRole}<span class="role-pill">{ROLE_NAMES[detectedRole]}</span>{/if}
           <fieldset disabled={isBusy}>
             <label class="code-label" for={`${id}-code`}>Εξαψήφιος κωδικός SMS</label>
-            <div class="otp-entry">
-            <input bind:this={otpInput} id={`${id}-code`} class="otp-code" type="text" inputmode="numeric" autocomplete="one-time-code"
-              value={code} oninput={(event) => { code = event.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 6); event.currentTarget.value = code; }}
-              pattern={'[0-9]{6}'} minlength="6" maxlength="6" required data-testid="otp-input" />
-            <div class="otp-cells" aria-hidden="true">
-              {#each Array(6) as _, i}<span class:current={i === Math.min(code.length, 5)}>{code[i] ?? ''}</span>{/each}
-            </div>
-            </div>
+            <VerificationCode id={`${id}-code`} testId="otp-input" bind:input={otpInput}
+              bind:value={code} disabled={isBusy} describedBy={error ? `${id}-error` : undefined} />
             {@render rememberChoice()}
-            <button class="primary verify-code" class:ready={code.length === 6} type="submit" disabled={code.length !== 6} data-testid="verify-otp-btn">{isBusy ? 'Επαλήθευση…' : 'Σύνδεση'}<MobileIcon name="arrow" size={20} /></button>
+            <button class="primary verify-code" class:ready={code.length === 6} type="submit" disabled={code.length !== 6} data-testid="verify-otp-btn">{isBusy ? 'Επαλήθευση…' : 'Σύνδεση με SMS'}<MobileIcon name="arrow" size={20} /></button>
           </fieldset>
           <div class="otp-actions">
             <button type="button" class="text-button" disabled={isBusy} onclick={() => changeStep('phone')} data-testid="back-to-phone">Αλλαγή αριθμού</button>
@@ -330,11 +325,6 @@
   .signup-prompt p { margin:0; color:var(--lf-muted); font-size:.875rem; }
   .error { margin:0 0 16px; padding:10px 12px; border:1px solid #c26660; border-radius:8px; background:#44252a; color:#ffe4e1; }
   .role-pill { display:block; width:fit-content; padding:4px 11px; border-radius:18px; background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-size:.875rem; }
-  .otp-entry { position:relative; margin:4px 0; }
-  .otp-entry input { position:absolute; z-index:1; inset:0; height:100%; opacity:0; cursor:text; }
-  .otp-cells { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:clamp(5px,1vw,10px); }
-  .otp-cells span { display:grid; place-items:center; min-height:52px; border:1px solid #625f58; border-radius:8px; background:var(--lf-bg); font-size:1.25rem; font-weight:700; }
-  .otp-entry:focus-within .current { border-color:var(--lf-accent); outline:2px solid var(--lf-accent); outline-offset:2px; }
   .otp-actions { display:flex; align-items:center; justify-content:space-between; gap:0 10px; flex-wrap:wrap; margin-top:10px; font-size:.875rem; }
   .back { margin-top:8px; width:100%; }
   .identity-options { display:grid; gap:8px; margin-top:14px; }
@@ -353,10 +343,6 @@
     color:var(--lf-text); text-align:start; text-decoration:none;
   }
   .login-install :global(.public-app-open:hover) { border-color:var(--lf-brand-edge); }
-  @media(forced-colors:active){
-    .otp-cells{display:none}
-    .otp-entry input{position:static;opacity:1;font-size:20px}
-  }
   @media(max-width:839px) {
     .brand picture img { width:64px; height:64px; }
     .brand strong { display:none; }
@@ -368,6 +354,6 @@
     .brand span { display:none; }
     .login-content { padding:18px max(20px,env(safe-area-inset-right,0px)) 10px max(20px,env(safe-area-inset-left,0px)); }
     .login-form-panel { padding:0; border:0; background:none; }
-    .login-form-panel input:not([type='checkbox']), .login-form-panel select, .otp-cells span { background:var(--lf-surface); }
+    .login-form-panel input:not([type='checkbox']), .login-form-panel select { background:var(--lf-surface); }
   }
 </style>

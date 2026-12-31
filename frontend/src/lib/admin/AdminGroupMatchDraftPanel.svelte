@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {browser} from '$app/env';
   import RecordActions from '../public/RecordActions.svelte';
   import {getContext,untrack,onDestroy} from 'svelte';
@@ -28,6 +29,10 @@
   let loading=$state(false),saving=$state(false),revision=$state(0);
   let error=$state(''),message=$state('');
   let formOpen=$state(false);
+  const publicationLabels: Record<MatchPublicationAction,string> = {
+    publish:'Δημοσίευση αγώνα',score:'Αποθήκευση τελικού σκορ',cancel:'Ακύρωση αγώνα',
+    stage_score:'Αποθήκευση ιδιωτικού σκορ',clear_private:'Αφαίρεση ιδιωτικού σκορ',publish_result:'Δημοσίευση αποτελέσματος'
+  };
   let publicationAction=$state<{id:string;version:number;action:MatchPublicationAction}|null>(null);
   let homeScore=$state<number|undefined>(undefined),awayScore=$state<number|undefined>(undefined),publicationConfirmed=$state(false),publicationBusy=$state(false);
   let publicationController:AbortController|null=null;
@@ -371,7 +376,7 @@
                   {#if publicationAction.action==='publish_result'}<p>Τελικό σκορ προς δημοσίευση: {draft.publication?.home_score} : {draft.publication?.away_score}</p>{/if}
                   <label class="publication-confirm"><input type="checkbox" bind:checked={publicationConfirmed}/> {publicationAction.action==='stage_score'||publicationAction.action==='clear_private'?'Επιβεβαιώνω την ιδιωτική αλλαγή.':'Επιβεβαιώνω την αλλαγή του συγκεκριμένου αγώνα στην ιστοσελίδα.'}</label>
                   <p class="admin-muted">Η ενέργεια δεν ενημερώνει ακόμη το ημερολόγιο μελών και δεν στέλνει ειδοποιήσεις.</p>
-                  <button type="button" class="admin-primary" disabled={!publicationConfirmed||publicationBusy||(editsMatchScore(publicationAction.action)&&(!validMatchScore(homeScore)||!validMatchScore(awayScore)))} onclick={()=>void savePublication()}>Επιβεβαίωση</button>
+                  <button type="button" class="admin-primary" disabled={!publicationConfirmed||publicationBusy||(editsMatchScore(publicationAction.action)&&(!validMatchScore(homeScore)||!validMatchScore(awayScore)))} onclick={()=>void savePublication()}>{publicationBusy?'Αποθήκευση…':publicationLabels[publicationAction.action]}</button>
                   <button type="button" class="admin-secondary" onclick={()=>publicationAction=null}>Κλείσιμο</button>
                 </fieldset>
               {/if}</li>
@@ -396,21 +401,25 @@
           data-testid="admin-group-match-form">
           {#if groupName}<label>Ομάδα<input value={groupName} readonly/></label>{/if}
           <label>Έδρα<select value={homeGame?'home':'away'} disabled={saving||bulkBusy} onchange={event=>homeGame=event.currentTarget.value==='home'}><option value="home">Εντός έδρας</option><option value="away">Εκτός έδρας</option></select></label>
-          <label>{organization==='lefteria_fc_academy'?'Αντίπαλος πόλης':'Αντίπαλος Πρώτης Ομάδας'}
-            <select bind:value={opponentId} required disabled={saving||bulkBusy}
-              data-testid="admin-match-opponent-picker">
-              <option value="">Επιλέξτε αντίπαλο</option>
-              {#each opponents as row (row.id)}<option value={row.id}>{row.name}</option>{/each}
-            </select>
-          </label>
-          <label>{organization==='lefteria_fc_academy'?'Γήπεδο αγώνα πόλης':'Γήπεδο Πρώτης Ομάδας'}
-            <select bind:value={fieldId} required disabled={saving||bulkBusy}
-              onchange={()=>mapUrl=fields.find(field=>field.id===fieldId)?.google_maps_url??''}
-              data-testid="admin-match-field-picker">
-              <option value="">Επιλέξτε γήπεδο</option>
-              {#each fields as row (row.id)}<option value={row.id}>{row.name}</option>{/each}
-            </select>
-          </label>
+          <ChoiceSearch title="Αντίπαλος">
+            <label>{organization==='lefteria_fc_academy'?'Αντίπαλος πόλης':'Αντίπαλος Πρώτης Ομάδας'}
+              <select bind:value={opponentId} required disabled={saving||bulkBusy}
+                data-testid="admin-match-opponent-picker">
+                <option value="">Επιλέξτε αντίπαλο</option>
+                {#each opponents as row (row.id)}<option value={row.id}>{row.name}</option>{/each}
+              </select>
+            </label>
+          </ChoiceSearch>
+          <ChoiceSearch title="Γήπεδο αγώνα">
+            <label>{organization==='lefteria_fc_academy'?'Γήπεδο αγώνα πόλης':'Γήπεδο Πρώτης Ομάδας'}
+              <select bind:value={fieldId} required disabled={saving||bulkBusy}
+                onchange={()=>mapUrl=fields.find(field=>field.id===fieldId)?.google_maps_url??''}
+                data-testid="admin-match-field-picker">
+                <option value="">Επιλέξτε γήπεδο</option>
+                {#each fields as row (row.id)}<option value={row.id}>{row.name}</option>{/each}
+              </select>
+            </label>
+          </ChoiceSearch>
           {#if canCreateCatalog}
             <div class="catalog-actions">
               <button type="button" class="admin-secondary" disabled={saving||bulkBusy||catalogBusy} onclick={()=>beginCatalog('opponent')}>+ Νέος αντίπαλος</button>
@@ -491,7 +500,7 @@
     border:1px solid var(--admin-line);padding:11px;background:var(--admin-soft);font-size:13px}
   .admin-group-drafts small{color:var(--admin-accent)}
   .admin-group-match-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
-  .admin-group-match-form>label{display:grid;gap:6px;font-size:13px;font-weight:700}
+  .admin-group-match-form>label,.admin-group-match-form>:global(.choice-search > label){display:grid;gap:6px;font-size:13px;font-weight:700}
   .admin-group-match-form :is(input,select){background:var(--admin-surface);color:white;border:1px solid var(--admin-accent-border);
     padding:10px;min-height:44px;border-radius:4px}
   .admin-group-home-toggle{display:flex!important;align-items:center;gap:9px}

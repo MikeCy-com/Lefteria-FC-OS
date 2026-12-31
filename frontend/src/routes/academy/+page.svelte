@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ExpandableText from '../../lib/ui/ExpandableText.svelte';
   import AcademyGroupLinks from '../../lib/public/AcademyGroupLinks.svelte';
   import NativeRouteSections from '../../lib/public/NativeRouteSections.svelte';
   import PublicSectionLinks from '../../lib/public/PublicSectionLinks.svelte';
@@ -160,7 +161,7 @@
               <span class="sr-only">Βαθμολογία {review.rating} από 5</span>
             </div>
             {#if review.title}<h3>{review.title}</h3>{/if}
-            <p class="academy-review-body">{review.body}</p>
+            <p class="academy-review-body"><ExpandableText text={review.body} context={review.author_name}/></p>
             <footer><strong>{review.author_name}</strong>{#if roleLabel}<span>{roleLabel}</span>{/if}</footer>
             {#if review.response}<div class="academy-review-response"><strong>ΑΠΑΝΤΗΣΗ ΑΚΑΔΗΜΙΑΣ</strong><p>{review.response}</p></div>{/if}
           </blockquote>

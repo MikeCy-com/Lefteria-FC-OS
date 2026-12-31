@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import AdminFanFeedMix from './AdminFanFeedMix.svelte';
   import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
   import RecordActions from '../public/RecordActions.svelte';
@@ -124,7 +125,9 @@
     </aside>
     <div class="ads-workspace">{#if form&&selectedId}<section class="admin-panel ad-editor"><header><span class="admin-eyebrow">{selected?'ΕΚΔΟΣΗ '+selected.revision:'ΝΕΟ ΙΔΙΩΤΙΚΟ ΠΡΟΧΕΙΡΟ'}</span><h3>{source?.title??'Ρύθμιση διαφήμισης'}</h3></header>
       <form onsubmit={event=>{event.preventDefault();void save();}}>
-        <label>Εγκεκριμένο περιεχόμενο<select aria-label="Εγκεκριμένο περιεχόμενο διαφήμισης" bind:value={form.source} disabled={!canWrite||busy}>{#if !source}<option value={form.source}>Η προηγούμενη πηγή δεν είναι πλέον διαθέσιμη</option>{/if}{#each sources as item(fanAdSourceKey(item))}<option value={fanAdSourceKey(item)}>{labels[item.source_kind]} · {item.title}</option>{/each}</select></label>
+        <ChoiceSearch title="Εγκεκριμένο περιεχόμενο">
+          <label>Εγκεκριμένο περιεχόμενο<select aria-label="Εγκεκριμένο περιεχόμενο διαφήμισης" bind:value={form.source} disabled={!canWrite||busy}>{#if !source}<option value={form.source}>Η προηγούμενη πηγή δεν είναι πλέον διαθέσιμη</option>{/if}{#each sources as item(fanAdSourceKey(item))}<option value={fanAdSourceKey(item)}>{labels[item.source_kind]} · {item.title}</option>{/each}</select></label>
+        </ChoiceSearch>
         <div class="ad-fields"><label>Έναρξη · ώρα Κύπρου<input type="datetime-local" aria-label="Έναρξη διαφήμισης ώρα Κύπρου" required bind:value={form.starts} disabled={!canWrite||busy}/></label><label>Λήξη · ώρα Κύπρου<input type="datetime-local" aria-label="Λήξη διαφήμισης ώρα Κύπρου" required bind:value={form.ends} disabled={!canWrite||busy}/></label></div>
         <div class="ad-fields"><label>Ελάχιστες δημοσιεύσεις πριν επανεμφανιστεί<input type="number" aria-label="Συχνότητα διαφήμισης" min="3" max="20" step="1" required bind:value={form.every_n} disabled={!canWrite||busy}/></label><label>Προτεραιότητα · 0–100<input type="number" aria-label="Προτεραιότητα διαφήμισης" min="0" max="100" step="1" required bind:value={form.priority} disabled={!canWrite||busy}/></label></div>
         <p class="admin-muted">Οι διαφημίσεις εναλλάσσονται, με τουλάχιστον 3 δημοσιεύσεις ανάμεσά τους. Η προτεραιότητα καθορίζει ποια ξεκινά πρώτη όταν περισσότερες είναι έτοιμες. Η λήξη είναι αυτόματη, έως 366 ημέρες από την έναρξη.</p>

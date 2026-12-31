@@ -88,8 +88,33 @@ export async function verifyPosTerminalSms(browser,base,artifacts){
         assert.equal(await terminal.getByTestId('pos-install-controls').count(),1);
       }
       await begin();
+      const digits=terminal.locator('.otp-cells > span');
+      const attempts=()=>requests.filter(([,path])=>path==='/api/admin/auth/sms/verify').length;
+      const before=attempts();
+      assert.equal(await otp.count(),1);
+      assert.equal(await digits.count(),6);
+      assert.ok(await otp.evaluate(el=>el===document.activeElement && el.labels.length===1));
       await otp.fill('01234');
       assert.equal(await submit.isEnabled(),false);
+      await otp.press('ArrowLeft');
+      assert.ok(await digits.nth(4).evaluate(el=>el.classList.contains('current')));
+      await otp.evaluate(el=>{
+        const clipboardData=new DataTransfer();
+        clipboardData.setData('text/plain','012 345');
+        el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+      });
+      assert.equal(await otp.inputValue(),'012345');
+      assert.equal((await digits.allTextContents()).join(''),'012345');
+      assert.equal(await submit.isEnabled(),true);
+      const box=await digits.nth(2).boundingBox();
+      await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+      await page.keyboard.press('9');
+      assert.equal(await otp.inputValue(),'019345');
+      assert.equal(attempts(),before,'editing the code must not verify it');
+      await page.emulateMedia({forcedColors:'active'});
+      await digits.first().waitFor({state:'hidden'});
+      assert.equal(await otp.evaluate(el=>getComputedStyle(el).opacity),'1');
+      await page.emulateMedia({forcedColors:'none'});
       await terminal.getByRole('button',{name:'Επιστροφή στη σύνδεση'}).click();
       assert.equal(await login.locator('input[name=password]').inputValue(),'');
       await begin();
@@ -97,6 +122,8 @@ export async function verifyPosTerminalSms(browser,base,artifacts){
       await otp.fill('000000');await submit.click();
       await terminal.getByRole('alert').filter({hasText:'λανθασμένος'}).waitFor();
       assert.equal(await otp.inputValue(),'');
+      assert.ok(await otp.evaluate(el=>el===document.activeElement));
+      assert.ok(await digits.first().evaluate(el=>el.classList.contains('current')));
       assert.equal(registers,0);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));
       if(artifacts)await page.screenshot({path:path.join(artifacts,'pos-terminal-sms-'+viewport.width+'.png')});

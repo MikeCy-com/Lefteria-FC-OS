@@ -31,7 +31,8 @@ test('cashier terminal reuses live admin session and exact register component wi
 test('standalone POS keeps SMS verification and cancellation inside the cashier sign-in flow',()=>{
  const terminal=read('src/routes/admin/pos/terminal/+page.svelte');
  assert.match(terminal,/\$auth\.status==='sms'/);
- assert.match(terminal,/autocomplete="one-time-code"/);
+ assert.match(terminal,/<VerificationCode[^>]+name="otp"[^>]+bind:value=\{smsCode\}/);
+ assert.match(read('src/lib/ui/VerificationCode.svelte'),/autocomplete="one-time-code"/);
  assert.match(terminal,/await auth\.verifySms\(smsCode\)/);
  assert.match(terminal,/auth\.cancelSms\(\)/);
  assert.match(terminal,/\$auth\.status==='authenticated'&&\$auth\.session\?\.user\.role==='cashier'&&owner/);

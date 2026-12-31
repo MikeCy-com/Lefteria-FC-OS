@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {untrack} from 'svelte';
   import AdminSupplierCredits from './AdminSupplierCredits.svelte';
   import AdminSupplierApprovalReversals from './AdminSupplierApprovalReversals.svelte';
@@ -301,13 +302,15 @@
       <h3>Νέο τεκμήριο εξόφλησης</h3>
       <form class="settlement-form" onsubmit={submit}>
         <label for="supplier-payment-bill">Τιμολόγιο και διαθέσιμο υπόλοιπο</label>
-        <select id="supplier-payment-bill" bind:value={billId} required>
-          <option value="">Επιλέξτε παραστατικό</option>
-          {#each data.bills.filter(b=>b.remaining_cents>0) as bill (bill.id)}
-            <option value={bill.id}>{bill.supplier_name} · {bill.invoice_reference} ·
-              {euro(bill.remaining_cents)}</option>
-          {/each}
-        </select>
+        <ChoiceSearch title="Τιμολόγιο">
+          <select id="supplier-payment-bill" bind:value={billId} required>
+            <option value="">Επιλέξτε παραστατικό</option>
+            {#each data.bills.filter(b=>b.remaining_cents>0) as bill (bill.id)}
+              <option value={bill.id}>{bill.supplier_name} · {bill.invoice_reference} ·
+                {euro(bill.remaining_cents)}</option>
+            {/each}
+          </select>
+        </ChoiceSearch>
         <label for="supplier-payment-amount">Ποσό αποδεικτικού (EUR)</label>
         <input id="supplier-payment-amount" required inputmode="decimal" bind:value={amount} placeholder="50.00"/>
         <label for="supplier-payment-date">Ημερομηνία αποδεικτικού</label>
@@ -358,12 +361,14 @@
       {#if pending.length}
         <form class="settlement-form" onsubmit={review}>
           <label for="supplier-review-request">Τεκμήριο τρίτου χρήστη</label>
-          <select id="supplier-review-request" bind:value={reviewRequest} required>
-            <option value="">Επιλέξτε εκκρεμές</option>
-            {#each pending as item (item.id)}
-              <option value={item.id}>{item.evidence_reference} · {euro(item.amount_cents)}</option>
-            {/each}
-          </select>
+          <ChoiceSearch title="Τεκμήριο πληρωμής">
+            <select id="supplier-review-request" bind:value={reviewRequest} required>
+              <option value="">Επιλέξτε εκκρεμές</option>
+              {#each pending as item (item.id)}
+                <option value={item.id}>{item.evidence_reference} · {euro(item.amount_cents)}</option>
+              {/each}
+            </select>
+          </ChoiceSearch>
           <label for="supplier-review-decision">Απόφαση</label>
           <select id="supplier-review-decision" bind:value={reviewApprove}>
             <option value="approve">Έγκριση χειροκίνητης καταχώρισης</option>

@@ -171,11 +171,13 @@
       <div class="bar">
         <h3>Πρόοδος ανά ενότητα</h3>
         {#if detail.units.length}
+          <label class="unit-filter">Φίλτρο ενοτήτων
           <select class="units" aria-label="Φίλτρο ενοτήτων" bind:value={unitFilter} disabled={busy}>
             {#each Object.entries(unitLabels) as [key,title]}
               <option value={key}>{title} ({study.counts[key as UnitFilter]})</option>
             {/each}
           </select>
+          </label>
         {/if}
       </div>
       {#if detail.units.length}
@@ -208,7 +210,7 @@
             {:else}<p>Επιβεβαιώστε ότι επιλύθηκε το θέμα. Εξακολουθούν να ισχύουν οι κανονικοί όροι πρόσβασης.</p>{/if}
             <div class="actions">
               <button onclick={()=>confirm=false} disabled={busy}>Ακύρωση</button>
-              <button class="primary" disabled={busy||row.access==='active'&&reason===''} onclick={update}>Επιβεβαίωση</button>
+              <button class="primary" disabled={busy||row.access==='active'&&reason===''} onclick={update}>{row.access==='active'?'Παύση πρόσβασης':'Επαναφορά πρόσβασης'}</button>
             </div>
           </div>
         {:else}
@@ -301,7 +303,7 @@
 <style>
   .learners,.box,.decision{display:grid;min-width:0;gap:16px}
   .box,.decision{background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:clamp(14px,2vw,24px)}
-  .decision{background:var(--admin-soft);border-color:var(--admin-border)}
+  .decision{border-radius:var(--admin-inner-radius);background:var(--admin-soft);border-color:var(--admin-border)}
   .bar,.actions,form,footer,article{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
   .learners{container-type:inline-size}
   .report{min-width:0}
@@ -311,6 +313,7 @@
   .neighbors{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
   .neighbors button{padding:8px;min-width:44px}
   .units{max-width:min(100%,360px)}
+  .unit-filter{max-width:18rem}
   .access{justify-self:start}
   .bar,article{justify-content:space-between}
   h2,h3,p,dl,dd,ul{margin:0}h2{font-size:1.35rem}h3{font-size:1.125rem}
@@ -321,12 +324,12 @@
   button:hover,button[aria-pressed=true]{color:var(--playerx-green);border-color:var(--playerx-edge)}
   button:disabled{opacity:.55;cursor:default}
   .primary,.primary:hover{color:var(--playerx-black);background:var(--playerx-green)}
-  form{align-items:flex-end}
-  label{display:grid;flex:1 1 155px;gap:6px;min-width:0;font-size:.875rem}
-  input,select{width:100%;border-color:var(--admin-border);font-size:1rem}
+  form{align-items:flex-end;gap:var(--admin-field-gap)}
+  label{display:grid;flex:1 1 155px;gap:var(--admin-label-gap);min-width:0;font-size:.875rem}
+  input,select{width:100%;border-radius:var(--admin-inner-radius);border-color:var(--admin-border);font-size:1rem}
   select{appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='white' stroke-width='1.7'/%3E%3C/svg%3E");background-position:right 12px center;background-repeat:no-repeat}
   .statuses span{font-variant-numeric:tabular-nums;font-weight:700}
-  .statuses button[aria-pressed=true]{background:var(--playerx-wash,var(--admin-soft))}
+  .statuses button[aria-pressed=true]{background:var(--playerx-wash,var(--admin-soft));box-shadow:inset 0 0 0 1px currentColor}
   ul{list-style:none;padding:0}
   .member{display:grid;grid-template-columns:1.4fr 1fr minmax(112px,auto) 24px;text-align:left;background:none;border-color:transparent;border-top-color:var(--admin-line);width:100%;padding:14px 6px;border-radius:0}
   strong{overflow-wrap:anywhere}small{display:block;font-weight:400;font-size:.875rem}

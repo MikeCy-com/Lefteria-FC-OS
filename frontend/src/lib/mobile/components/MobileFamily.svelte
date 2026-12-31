@@ -297,10 +297,10 @@
                     <p>Να ανακληθεί η ενεργή πρόσβαση οικογενειακής σύνδεσης για {child.name};</p>
                     <div class="family-cancel-actions">
                       <button type="button" disabled={busy || !!revokingPlayerId}
-                        data-testid="family-revoke-back" onclick={() => { confirmingRevokeId = null; }}>Όχι</button>
+                        data-testid="family-revoke-back" onclick={() => { confirmingRevokeId = null; }}>Διατήρηση πρόσβασης</button>
                       <button type="button" disabled={busy || !!revokingPlayerId}
                         data-testid="family-revoke-submit" onclick={() => void confirmRevoke(child.id)}>
-                        {revokingPlayerId === child.id ? 'Ανάκληση…' : 'Ναι, ανάκληση'}
+                        {revokingPlayerId === child.id ? 'Ανάκληση…' : 'Ανάκληση πρόσβασης'}
                       </button>
                     </div>
                   </div>
@@ -414,11 +414,11 @@
                     <p>Να ανακληθεί η πρόσβαση για αυτό το παιδί;</p>
                     <div class="family-cancel-actions">
                       <button type="button" onclick={()=>confirmingGuardianId=null}>
-                        Όχι
+                        Διατήρηση πρόσβασης
                       </button>
                       <button type="button" disabled={!!guardianRevokingId}
                         onclick={()=>void confirmGuardianRevoke(permission)}>
-                        Ναι, ανάκληση
+                        Ανάκληση πρόσβασης
                       </button>
                     </div>
                   {:else}
@@ -478,10 +478,10 @@
                         <p>Να ακυρωθεί η εκκρεμής καταχώριση για {child?.name ?? 'το παιδί'};</p>
                         <div class="family-cancel-actions">
                           <button type="button" disabled={busy || !!outgoingCancellingId}
-                            onclick={() => { confirmingId = null; }} data-testid="family-cancel-back">Όχι</button>
+                            onclick={() => { confirmingId = null; }} data-testid="family-cancel-back">Διατήρηση καταχώρισης</button>
                           <button type="button" disabled={busy || !!outgoingCancellingId}
                             onclick={() => void confirmCancel(item.id,item.player_id)} data-testid="family-cancel-submit">
-                            {outgoingCancellingId === item.id ? 'Ακύρωση…' : 'Ναι, ακύρωση'}
+                            {outgoingCancellingId === item.id ? 'Ακύρωση…' : 'Ακύρωση καταχώρισης'}
                           </button>
                         </div>
                       </div>

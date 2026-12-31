@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../ui/ChoiceSearch.svelte';
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {CoachFeedbackTarget,CoachFeedbackDraft,CoachFeedbackApproved} from '../coach-feedback-composer.ts';
@@ -156,17 +157,19 @@
       <h2>Προσωπική ενθάρρυνση παίκτη</h2>
       <p class="explain">Γράψε τι παρατήρησες πραγματικά και ένα σημείο βελτίωσης. Το μήνυμα αποστέλλεται μόνο μετά τον έλεγχο και την έγκρισή σου.</p>
       <label for="coach-feedback-player">Παίκτης</label>
-      <select id="coach-feedback-player" value={selectedKey} disabled={stage!=='edit'||busy||familyPending}
-        onchange={event=>{
-          const next=event.currentTarget.value;
-          event.currentTarget.value=selectedKey;
-          changePlayer(next);
-        }}>
-        <option value="">Επίλεξε παίκτη</option>
-        {#each targets as item (key(item))}
-          <option value={key(item)}>{item.name} · {item.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</option>
-        {/each}
-      </select>
+      <ChoiceSearch title="Παίκτης">
+        <select id="coach-feedback-player" value={selectedKey} disabled={stage!=='edit'||busy||familyPending}
+          onchange={event=>{
+            const next=event.currentTarget.value;
+            event.currentTarget.value=selectedKey;
+            changePlayer(next);
+          }}>
+          <option value="">Επίλεξε παίκτη</option>
+          {#each targets as item (key(item))}
+            <option value={key(item)}>{item.name} · {item.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</option>
+          {/each}
+        </select>
+      </ChoiceSearch>
       <label for="coach-feedback-language">Γλώσσα μηνύματος</label>
       <select id="coach-feedback-language" bind:value={language} disabled={stage!=='edit'||busy}>
         <option value="el">Ελληνικά</option>

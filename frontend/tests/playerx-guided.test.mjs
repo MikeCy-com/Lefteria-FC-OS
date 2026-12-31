@@ -6,7 +6,9 @@ import {positions,readGuided,orderedLessons,focusFor,matchesLesson} from '../src
 import {allowedClip,maxBytes,playable,locate,clock,setFreeze} from '../src/lib/playerx/film.ts';
 
 test('the compiled learner sign-in pattern accepts exactly six SMS digits',()=>{
-  const filename=new URL('../src/lib/playerx/PlayerXSignIn.svelte',import.meta.url);
+  const signIn=readFileSync(new URL('../src/lib/playerx/PlayerXSignIn.svelte',import.meta.url),'utf8');
+  assert.match(signIn,/<VerificationCode[^>]+bind:value=\{code\}/);
+  const filename=new URL('../src/lib/ui/VerificationCode.svelte',import.meta.url);
   const {js}=compile(readFileSync(filename,'utf8'),{filename:filename.pathname,generate:'client'});
   const pattern=js.code.match(/['"]pattern['"],\s*['"]([^'"]+)['"]/)?.[1];
   assert.ok(pattern);

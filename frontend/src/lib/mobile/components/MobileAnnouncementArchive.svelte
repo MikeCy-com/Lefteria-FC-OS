@@ -1,4 +1,5 @@
 <script lang="ts">
+  const searchId = $props.id();
   import { onMount } from 'svelte';
   import { watchActiveView } from '../../active-view';
   import type { MobileAuthController } from '../controller.ts';
@@ -69,19 +70,24 @@
   <div class="toolbar">
     <button class="directory" type="button" onclick={()=>void onNavigate('/app?tab=announcements&view=groups'+(offset?'&archive_offset='+offset:''))}>Τμήματα <MobileIcon name="arrow" size={16}/></button>
     {#if page?.announcements.length}
+      <div class="filter-field">
+        <label for={searchId}>Αναζήτηση στη σελίδα</label>
       <div class="search app-search-frame">
         <MobileIcon name="search" size={18}/>
-        <input bind:this={field} bind:value={search} type="search" autocomplete="off" placeholder="Αναζήτηση στη σελίδα"
+        <input id={searchId} bind:this={field} bind:value={search} type="search" autocomplete="off" placeholder="Τίτλος ή κείμενο"
           aria-label="Αναζήτηση στην τρέχουσα σελίδα ανακοινώσεων"/>
         {#if search}
           <button type="button" class="clear" aria-label="Εκκαθάριση αναζήτησης" onclick={()=>{search='';field?.focus();}}><MobileIcon name="close" size={18}/></button>
         {/if}
       </div>
+      </div>
       {#if teams.length>1}
+        <label class="filter-field">Ομάδα
         <select bind:value={team} aria-label="Ομάδες σε αυτή τη σελίδα">
           <option value="">Όλες οι ομάδες της σελίδας</option>
           {#each teams as [key,label] (key)}<option value={key}>{label}</option>{/each}
         </select>
+        </label>
       {/if}
       <span class="results" role="status">Σελίδα {offset/20+1} · {matches.length} από {page.announcements.length}</span>
     {/if}
@@ -124,7 +130,9 @@
   .archive .app-workspace-heading{grid-template-columns:minmax(0,1fr) auto;align-items:center}
   .toolbar,.search,.foot span{display:flex;gap:8px;align-items:center}
   .toolbar,nav{flex-wrap:wrap}
-  .search{flex:1 1 270px;color:var(--lf-muted);padding-inline-end:0}
+  .filter-field{display:grid;gap:6px;min-width:0;flex:1 1 230px;font-weight:650}
+  .toolbar{align-items:flex-end}
+  .search{color:var(--lf-muted);padding-inline-end:0}
 
   .search input,.clear{background:none;border:0;color:var(--lf-text);font-size:16px;min-height:44px}
   .search input{flex:1;min-width:0;padding:0 6px}
@@ -133,7 +141,7 @@
   .results{color:var(--lf-muted);font-size:14px;font-variant-numeric:tabular-nums}
   button{font:inherit;cursor:pointer}
   .directory,.refresh,nav button{background:var(--lf-elevated);color:var(--lf-text);border:1px solid var(--lf-line);border-radius:2px;min-height:46px;padding:8px 12px}
-  @media(max-width:639px){.search{order:1;flex-basis:100%}.toolbar{justify-content:space-between}}
+  @media(max-width:639px){.filter-field{order:1;flex-basis:100%}.toolbar{justify-content:space-between}}
   .directory{display:flex;align-items:center;gap:8px;justify-self:start;background:var(--lf-accent);color:var(--lf-on-accent);font:700 16px/1.2 var(--lf-heading)}
   select{min-width:0;max-width:min(100%,290px);min-height:46px;padding:8px;background:var(--lf-surface);border:1px solid var(--lf-line);color:var(--lf-text);font-size:16px;text-overflow:ellipsis}
   select:focus-visible{outline:2px solid var(--lf-accent);outline-offset:2px}

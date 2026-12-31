@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {browser} from '$app/env';
   type Site={city_id:string;location_id:string;
     training_issued_count:number;training_issued_cents:number;training_paid_cents:number;
@@ -163,23 +164,27 @@
         Δεν αλλάζει το τιμολόγιο, το ποσό, την κατάσταση πληρωμής ή τα Payabl γεγονότα.</p>
       {#if backlog.issues.length}
         <form onsubmit={e=>{e.preventDefault();void allocate();}}>
-          <label>Χρέωση
-            <select bind:value={selectedIssue} required>
-              <option value="">Επιλέξτε χρέωση προς επαλήθευση</option>
-              {#each backlog.issues as issue (issue.kind+'-'+issue.id)}
-                <option value={issue.kind+'|'+issue.id}>{issue.player_name} ·
-                  {issue.kind==='training_fee'?'Δίδακτρα':'Λοιπή χρέωση'} ·
-                  {euro(issue.amount_cents)}</option>
-              {/each}
-            </select>
-          </label>
-          <label>Επαληθευμένη τοποθεσία
-            <select bind:value={selectedSite} required>
-              {#each locations as loc (loc.id)}
-                <option value={loc.id}>{loc.name}</option>
-              {/each}
-            </select>
-          </label>
+          <ChoiceSearch title="Χρέωση">
+            <label>Χρέωση
+              <select bind:value={selectedIssue} required>
+                <option value="">Επιλέξτε χρέωση προς επαλήθευση</option>
+                {#each backlog.issues as issue (issue.kind+'-'+issue.id)}
+                  <option value={issue.kind+'|'+issue.id}>{issue.player_name} ·
+                    {issue.kind==='training_fee'?'Δίδακτρα':'Λοιπή χρέωση'} ·
+                    {euro(issue.amount_cents)}</option>
+                {/each}
+              </select>
+            </label>
+          </ChoiceSearch>
+          <ChoiceSearch title="Επαληθευμένη τοποθεσία">
+            <label>Επαληθευμένη τοποθεσία
+              <select bind:value={selectedSite} required>
+                {#each locations as loc (loc.id)}
+                  <option value={loc.id}>{loc.name}</option>
+                {/each}
+              </select>
+            </label>
+          </ChoiceSearch>
           <label>Αριθμός παραστατικού / πηγή επαλήθευσης
             <input bind:value={evidence} maxlength="160" minlength="5" required/>
           </label>

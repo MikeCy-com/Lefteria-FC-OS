@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ExpandableText from '../ui/ExpandableText.svelte';
   import {getContext,onMount,tick,untrack} from 'svelte';
   import AdminListControls from './AdminListControls.svelte';
   import AdminFilterBar from './AdminFilterBar.svelte';
@@ -166,7 +167,7 @@
               <strong>{subjects[row.subject]} · {row.sender_name}</strong>
               <span>{inboxOwner(row.organization_id)} · {row.archived?'Αρχειοθετημένο':'Ενεργό'} · {date.format(new Date(row.received_at))}</span>
             </header>
-            <p class="sender">{row.sender_email}</p><p class="message">{row.message}</p>
+            <p class="sender">{row.sender_email}</p><p class="message"><ExpandableText text={row.message} context={row.sender_name}/></p>
             <RecordActions label={'Ενέργειες μηνύματος: '+subjects[row.subject]+' · '+row.sender_name}
               context={[identity,row.organization_id,row.id,row.archived].join(':')} disabled={busy}>
               {#snippet more()}

@@ -114,7 +114,7 @@
           <h2 id={id+'-confirm'} tabindex="-1">Επιβεβαίωση</h2>
           <p>{confirmation==='withdraw'?'Θέλεις να αποσύρεις την καταχωρημένη ψήφο σου;':'Επιβεβαιώνεις την ψήφο σου για '+(selected?.name??'')+';'}</p>
           <div class="toolbar">
-            <button type="button" class="primary" data-testid="mobile-potm-confirm" onclick={()=>void submit()}>Επιβεβαίωση</button>
+            <button type="button" class="primary" data-testid="mobile-potm-confirm" onclick={()=>void submit()}>{confirmation==='withdraw'?'Απόσυρση ψήφου':'Υποβολή ψήφου'}</button>
             <button type="button" class="secondary" onclick={cancelReview}>Ακύρωση</button>
           </div>
         </section>

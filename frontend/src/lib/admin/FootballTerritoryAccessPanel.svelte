@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {browser} from '$app/env';
   import {scopedAccessAccounts,scopedAccessGrants} from './managed-account-access.ts';
   import RecordActions from '../public/RecordActions.svelte';
@@ -168,13 +169,15 @@
         },true);
       }}>
         <h3>Εκχώρηση πρόσβασης</h3>
-        <label>Λογαριασμός
-          <select bind:value={selectedAccount}>
-            {#each availableAccounts as a (a.id)}
-              <option value={a.id}>{a.display_name} · {a.role}</option>
-            {/each}
-          </select>
-        </label>
+        <ChoiceSearch title="Λογαριασμός">
+          <label>Λογαριασμός
+            <select bind:value={selectedAccount}>
+              {#each availableAccounts as a (a.id)}
+                <option value={a.id}>{a.display_name} · {a.role}</option>
+              {/each}
+            </select>
+          </label>
+        </ChoiceSearch>
         <label>Επίπεδο
           <select bind:value={kind}>
             {#if organization==='lefteria_fc_academy'}
@@ -185,11 +188,13 @@
             {/if}
           </select>
         </label>
-        <label>Πόλη, τοποθεσία ή ομάδα
-          <select bind:value={selectedScope}>
-            {#each choices as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
-          </select>
-        </label>
+        <ChoiceSearch title="Πόλη, τοποθεσία ή ομάδα">
+          <label>Πόλη, τοποθεσία ή ομάδα
+            <select bind:value={selectedScope}>
+              {#each choices as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
+            </select>
+          </label>
+        </ChoiceSearch>
         <label>Ρόλος
           <select bind:value={selectedRole}>
             {#each roles as role (role)}<option value={role}>{role}</option>{/each}

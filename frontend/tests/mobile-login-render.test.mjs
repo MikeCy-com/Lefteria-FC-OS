@@ -52,6 +52,31 @@ test('rendered OTP pattern accepts exactly six ASCII digits', () =>
     }
   }));
 
+test('member, club staff and school staff keep a single labelled SMS input with six decorative cells', () =>
+  withSignInViews(({ MobileLogin, AdminSignIn }) => {
+    for (const body of [
+      render(MobileLogin, { props: { ...actions, step: 'otp' } }).body,
+      ...[true, false].map(school => render(AdminSignIn, { props: {
+        school, smsPending: true, onLogin: noop, onVerifySms: noop
+      } }).body)
+    ]) {
+      const codes = body.match(/<input\b[^>]*autocomplete="one-time-code"[^>]*>/g);
+      assert.equal(codes?.length, 1);
+      assert.match(body, /Σύνδεση με SMS/);
+      const field = codes[0];
+      const id = field.match(/\bid="([^"]+)"/)?.[1];
+      assert.ok(id && body.includes('for="' + id + '"'));
+      for (const attr of ['type="text"', 'inputmode="numeric"', 'required', 'maxlength="6"', 'pattern="[0-9]{6}"']) {
+        assert.ok(field.includes(attr), attr);
+      }
+      const cells = body.match(/<div class="otp-cells[^"]*" aria-hidden="true">([\s\S]*?)<\/div>/)?.[1];
+      assert.equal(cells?.match(/<span\b/g)?.length, 6);
+    }
+    const pending = render(AdminSignIn, { props: { smsPending: true, busy: true, onLogin: noop } }).body;
+    assert.match(pending, /<input\b(?=[^>]*autocomplete="one-time-code")(?=[^>]*disabled)[^>]*>/);
+    assert.match(pending, /<button[^>]*type="submit"[^>]*disabled/);
+  }));
+
 test('each member access step has one visible task heading and keeps guest access', () =>
   withSignInViews(({ MobileLogin }) => {
     for (const [step, title, screen] of [
@@ -159,3 +184,16 @@ test('launcher and installer show only available products, with a manual path be
       assert.doesNotMatch(body,/\/callback|authorize|target="_blank"|[?&](?:code|state|phone)=/);
     }
   }));
+
+test('pasting a code preserves leading zeros, edits the selection and rejects ambiguous input', async () => {
+  const { pasteCode } = await import('../src/lib/ui/verification-code.ts');
+  for (const text of ['012345', '012 345', '012-345', ' 012345\n']) {
+    assert.deepEqual(pasteCode('538', 1, 2, text), { value: '012345', caret: 6 });
+  }
+  assert.deepEqual(pasteCode('001245', 2, 4, '03'), { value: '000345', caret: 4 });
+  assert.deepEqual(pasteCode('045', 1, 1, '12'), { value: '01245', caret: 3 });
+  assert.equal(pasteCode('012345', 2, 2, '9'), null);
+  for (const text of ['', '  ', '1234567', 'OTP: 000000', 'A12345', '١٢٣٤٥٦', '１２３４５６']) {
+    assert.equal(pasteCode('', 0, 0, text), null);
+  }
+});

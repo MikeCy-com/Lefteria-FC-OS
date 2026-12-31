@@ -139,7 +139,7 @@
           {#if canWrite}
             <div class="actions">
               {#if dirty}
-                <button type="submit" class="primary" disabled={busy||!validAges(minimum,maximum)}>Αποθήκευση</button>
+                <button type="submit" class="primary" disabled={busy||!validAges(minimum,maximum)}>Αποθήκευση ρυθμίσεων</button>
                 <button type="button" disabled={busy} onclick={()=>{if(current)populate(current);}}>Ακύρωση</button>
               {:else}
                 <button type="button" class="primary" disabled={busy||!current.enabled||pendingRun(current)}

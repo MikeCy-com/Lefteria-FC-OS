@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../lib/ui/ChoiceSearch.svelte';
   import NativeRouteSections from '../../lib/public/NativeRouteSections.svelte';
   import PublicSectionHeading from "../../lib/public/PublicSectionHeading.svelte";
   import PublicShell from '../../lib/public/PublicShell.svelte';
@@ -29,12 +30,14 @@
 
 {#snippet teamChoice(teams:string[], selected:string)}
   {#if teams.length > 1 || selected}
-    <label>Ομάδα
-      <select name="team" value={selected}>
-        <option value="">Όλες</option>
-        {#each teams as team}<option value={team}>{teamLabel(team)}</option>{/each}
-      </select>
-    </label>
+    <ChoiceSearch title="Ομάδα">
+      <label>Ομάδα
+        <select name="team" value={selected}>
+          <option value="">Όλες</option>
+          {#each teams as team}<option value={team}>{teamLabel(team)}</option>{/each}
+        </select>
+      </label>
+    </ChoiceSearch>
   {/if}
 {/snippet}
 
@@ -152,20 +155,24 @@
                       </label>
                       {@render teamChoice(catalog.teams,catalog.team)}
                       {#if catalog.categories.length > 1 || catalog.category}
-                        <label>Κατηγορία
-                          <select name="category" value={catalog.category}>
-                            <option value="">Όλες</option>
-                            {#each catalog.categories as category (category)}<option value={category}>{category}</option>{/each}
-                          </select>
-                        </label>
+                        <ChoiceSearch title="Κατηγορία">
+                          <label>Κατηγορία
+                            <select name="category" value={catalog.category}>
+                              <option value="">Όλες</option>
+                              {#each catalog.categories as category (category)}<option value={category}>{category}</option>{/each}
+                            </select>
+                          </label>
+                        </ChoiceSearch>
                       {/if}
                       {#if catalog.sizes.length > 1 || catalog.size}
-                        <label>Μέγεθος
-                          <select name="size" value={catalog.size}>
-                            <option value="">Όλα</option>
-                            {#each catalog.sizes as size (size)}<option value={size}>{size}</option>{/each}
-                          </select>
-                        </label>
+                        <ChoiceSearch title="Μέγεθος">
+                          <label>Μέγεθος
+                            <select name="size" value={catalog.size}>
+                              <option value="">Όλα</option>
+                              {#each catalog.sizes as size (size)}<option value={size}>{size}</option>{/each}
+                            </select>
+                          </label>
+                        </ChoiceSearch>
                       {/if}
                       <label>Ταξινόμηση
                         <select name="sort" value={catalog.sort}>

@@ -19,6 +19,8 @@ export async function verifyOperations(browser,base,artifacts,{name,width,height
   const plans=[1,4].map((n,i)=>({name:i?'Ετήσιο':'Μηνιαίο',plan_id:id(31),revision:i+1,status:'published',
     changed_at:stamp,amount_cents:1000,duration_days:30,settled_count:n,reversed_count:i,net_cents:(n-i)*1000,pending_count:i}));
   let directoryReads=0,historyReads=0,caseReads=0,reportReads=0;
+  let compactContact=false;
+  const compactMessage='Ερώτηση για προπονήσεις. Ποιες ώρες είναι διαθέσιμες;';
   const reportedPost=n=>({
     first_at:stamp,batch:id(61+n),
     post:{id:id(71+n),body:'Δοκιμή '+n,revision:n,tags:[],images:[1],video:null,
@@ -55,7 +57,7 @@ export async function verifyOperations(browser,base,artifacts,{name,width,height
     if(key==='website/contact-inbox'&&user.role==='super_admin'){
       const offset=Number(url.searchParams.get('offset')),limit=Number(url.searchParams.get('limit'));
       const row={organization_id:owner,id:id(owner===academy?10:11),sender_name:owner===academy?'Δοκιμή':'Γραμματεία',
-        sender_email:'visitor@example.test',subject:'general',message:owner===academy?'Ερώτηση για προπονήσεις':'Συνεργασία',
+        sender_email:'visitor@example.test',subject:'general',message:owner===academy?(compactContact?compactMessage:'Ερώτηση για προπονήσεις. '+'Ποιες ώρες είναι διαθέσιμες για το τμήμα μας; '.repeat(24)):'Συνεργασία',
         archived:owner===team,received_at:stamp};
       return send({organization_id:owner,offset,limit,total:1,items:[row]});
     }
@@ -91,6 +93,39 @@ export async function verifyOperations(browser,base,artifacts,{name,width,height
   try{
     await go('/admin/marketing/contact-inbox');
     const contacts=page.getByTestId('website-contact-inbox');
+    await contacts.locator('article').nth(1).waitFor();
+    const readMore=contacts.getByRole('button',{name:/^Διάβασε περισσότερα/});
+    await readMore.waitFor();
+    assert.equal(await readMore.count(),1,'Only a clipped message should have a disclosure');
+    const copy=page.locator('[id="'+await readMore.getAttribute('aria-controls')+'"]');
+    const collapsed=await copy.evaluate(el=>el.clientHeight);
+    await readMore.click();
+    const collapse=contacts.getByRole('button',{name:/^Λιγότερα/});
+    assert.equal(await collapse.getAttribute('aria-expanded'),'true');
+    assert.ok(await copy.evaluate(el=>el.clientHeight)>collapsed);
+    await collapse.click();
+    assert.equal(await readMore.getAttribute('aria-expanded'),'false');
+    // Simulate a narrow layout followed by wider reflow while expanded.
+    compactContact=true;
+    await go('/admin/marketing/contact-inbox');
+    const compactCopy=contacts.getByText(compactMessage,{exact:true});
+    await compactCopy.waitFor();
+    await compactCopy.evaluate(el=>el.style.maxWidth='72px');
+    await readMore.waitFor();
+    await readMore.focus();
+    await page.keyboard.press('Enter');
+    await collapse.waitFor();
+    await compactCopy.evaluate(el=>el.style.removeProperty('max-width'));
+    await collapse.focus();
+    const beforeScroll=await page.evaluate(()=>window.scrollY);
+    await page.keyboard.press('Enter');
+    await readMore.waitFor({state:'detached'});
+    assert.ok(await compactCopy.evaluate(el=>document.activeElement===el&&el.scrollHeight<=el.clientHeight+1),
+      'Collapsing after reflow must retain meaningful focus and full text');
+    assert.equal(await compactCopy.innerText(),compactMessage);
+    assert.ok(await page.evaluate(()=>window.scrollY)<=beforeScroll+1,'Reflow must not scroll down to a removed disclosure');
+    compactContact=false;
+    await go('/admin/marketing/contact-inbox');
     await contacts.locator('article').nth(1).waitFor();
     const search=contacts.getByLabel('Αναζήτηση στη σελίδα');
     await search.fill('ΠΡΟΠΟΝΗΣΕΙΣ δοκιμη');await search.press('Enter');

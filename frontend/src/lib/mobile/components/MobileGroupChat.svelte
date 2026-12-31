@@ -1,4 +1,5 @@
 <script lang="ts">
+  const searchId = $props.id();
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {GroupChatRoom,GroupChatMessage,GroupChatChannel} from '../group-chat.ts';
@@ -224,12 +225,13 @@
   {/if}
   {#if rooms.length}
     {#if rooms.length>1}
-      <label class="room-search app-search-frame">
+      <label class="lf-field-caption" for={searchId}>Αναζήτηση ομάδας</label>
+      <div class="room-search app-search-frame">
         <MobileIcon name="search" size={18}/>
-        <input type="search" placeholder="Αναζήτηση ομάδας" aria-label="Αναζήτηση ομάδας" maxlength="100"
+        <input id={searchId} type="search" placeholder="Όνομα ομάδας" aria-label="Αναζήτηση ομάδας" maxlength="100"
           autocomplete="off" bind:value={roomQuery} data-testid="chat-room-search"
           onkeydown={event=>{if(event.key==='Escape' && roomQuery){event.preventDefault();roomQuery='';}}}/>
-      </label>
+      </div>
     {/if}
     <div class="rooms" role="group" aria-label="Επιλογή ομάδας">
       {#each matchingRooms as room (room.organization_id+':'+room.group_id)}
