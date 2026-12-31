@@ -13,6 +13,7 @@ public static class ZevEngineeringEndpoints
         services.AddSingleton<ZevEngineeringAnalysisModel>();
         services.AddSingleton<ZevEngineeringRepairModel>();
         services.AddSingleton<ZevEngineeringBuildVerifier>();
+        services.AddSingleton<ZevEngineeringPublicationDispatchSettings>();
         services.AddSingleton<ZevEngineeringBuildEncryptor>();
         services.AddSingleton<ZevEngineeringBuildIntakeSettings>();
         services.AddHostedService<ZevEngineeringBuildIntakeWorker>();
@@ -112,10 +113,12 @@ public static class ZevEngineeringEndpoints
             return TypedResults.Ok(await ZevEngineeringStore.RecordCycleBuildAsync(db,digest,verified,ct));
         }),"RecordZevEngineeringBuild").Produces<ZevCycleBuildResult>();
         Register(group.MapGet("/cycles/publications",async (HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
-            ZevEngineeringSettings settings,ZevEngineeringBuildVerifier verifier,CancellationToken ct)=>{
+            ZevEngineeringSettings settings,ZevEngineeringBuildVerifier verifier,ZevEngineeringPublicationDispatchSettings dispatch,CancellationToken ct)=>{
             var digest=Require(http,secrets);
-            return TypedResults.Ok(new ZevCyclePublicationBoard(settings.PublicationEvidenceEnabled&&verifier.Available,
-                await ZevEngineeringStore.ReadCyclePublicationsAsync(db,digest,ct)));
+            var enabled=settings.PublicationEvidenceEnabled&&verifier.Available;
+            return TypedResults.Ok(new ZevCyclePublicationBoard(enabled,
+                await ZevEngineeringStore.ReadCyclePublicationsAsync(db,digest,ct),enabled&&dispatch.Enabled,
+                await ZevEngineeringStore.ReadPublicationDispatchesAsync(db,digest,ct)));
         }),"ReadZevEngineeringPublications").Produces<ZevCyclePublicationBoard>();
         Register(group.MapPost("/cycles/publications",async (ZevCyclePublicationCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevEngineeringSettings settings,ZevEngineeringBuildVerifier verifier,IZevEngineeringProvider provider,CancellationToken ct)=>{
@@ -133,6 +136,17 @@ public static class ZevEngineeringEndpoints
                 throw new WebAdminException(503,"zev_publication_unverified","The exact signed candidate draft could not be verified.");
             return TypedResults.Ok(await ZevEngineeringStore.RecordCyclePublicationAsync(db,digest,target,remote,ct));
         }),"RecordZevEngineeringPublication").Produces<ZevCyclePublicationResult>();
+        Register(group.MapPost("/cycles/publication-approvals",async (ZevPublicationApprovalCommand input,HttpContext http,
+            WebAdminConnections db,IWebAdminSecrets secrets,ZevEngineeringSettings settings,ZevEngineeringBuildVerifier verifier,
+            ZevEngineeringPublicationDispatchSettings dispatch,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            if(!ZevEngineeringPublicationDispatchPolicy.Valid(input))throw Invalid();
+            if(!settings.PublicationEvidenceEnabled||!verifier.Available||dispatch.KeySha256 is not { } key)
+                throw new WebAdminException(409,"zev_publication_dispatch_disabled","Automatic publication dispatch is not configured.");
+            var build=(await ZevEngineeringStore.ReadCycleBuildsAsync(db,digest,ct)).SingleOrDefault(b=>b.CycleId==input.CycleId&&b.Revision==input.Revision);
+            if(build is null||build.State!="profile_passed"||build.AttestationSha256!=input.AttestationSha256||!verifier.Trusts(build.SignerSha256))throw Invalid();
+            return TypedResults.Ok(await ZevEngineeringStore.ApprovePublicationDispatchAsync(db,digest,input,key,ct));
+        }),"ApproveZevEngineeringPublicationDispatch").Produces<ZevPublicationDispatchStatus>();
         Register(group.MapPost("/cycles/control",async (ZevCycleControl input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,IConfiguration configuration,ZevEngineeringSettings settings,ZevEngineeringRepairModel repair,CancellationToken ct)=>{
             var digest=Require(http,secrets);

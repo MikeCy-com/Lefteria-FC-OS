@@ -148,7 +148,7 @@ internal static class ZevEngineeringChecks
                 const string autoFinishSql="SELECT zev.admin_finish_cycle_with_build(@digest,@job,@revision,@dispatch,@hash,@envelope::jsonb)::text";
                 const string dispatchReadSql="SELECT zev.admin_read_build_dispatches(@digest)::text";
                 const string runnerClaimSql="SELECT zev.build_dispatch_claim(@key)::text";
-                const string runnerSubmitSql="SELECT zev.build_dispatch_submit(@job,@revision,@lease,@payload,@signature)";
+                const string runnerSubmitSql="SELECT zev.build_dispatch_submit_with_artifacts(@job,@revision,@lease,@payload,@signature,@artifact::jsonb)";
                 const string verifierNextSql="SELECT zev.build_verify_next()::text";
                 const string verifierFinishSql="SELECT zev.build_verify_finish(@job,@revision,@report,@signer)";
                 var autoConfig=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
@@ -201,12 +201,30 @@ internal static class ZevEngineeringChecks
                 var autoPayloadText=JsonSerializer.Serialize(autoPayload,Wire);
                 var autoSignature=Convert.ToBase64String(dispatchSigningKey.SignData(Encoding.UTF8.GetBytes(
                     ZevEngineeringBuildPolicy.Domain+autoPayloadText),HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
-                var submitArgs=new (string Name,object Value)[]{("job",normal),("revision",2),("lease",buildLease),("payload",autoPayloadText),("signature",autoSignature)};
+                var publisherKey=new string('e',64);
+                var publisherReportHash=ZevEngineeringCyclePolicy.Digest(autoPayloadText+"\n"+autoSignature);
+                var artifact=JsonSerializer.Serialize(new{schema_version=1,cycle_id=normal,revision=2,bundle_sha256=encrypted.BundleSha256,
+                    report_sha256=publisherReportHash,key_sha256=publisherKey,wrapped_key=new string('A',512),nonce=new string('A',16),
+                    tag=new string('A',22)+"==",ciphertext="AAAA"},Wire);
+                var submitArgs=new (string Name,object Value)[]{("job",normal),("revision",2),("lease",buildLease),("payload",autoPayloadText),
+                    ("signature",autoSignature),("artifact",artifact)};
                 Check.True(await Run(runnerSubmitSql,submitArgs.Select(a=>a.Name=="lease"?("lease",(object)Guid.NewGuid()):a).ToArray()) is false&&
                     await Run(runnerSubmitSql,submitArgs) is true&&await Run(runnerSubmitSql,submitArgs) is false,
                     "Runner accepted a foreign or replayed lease.");
                 Check.True((await Read<ZevCycleBuildResult[]>("SELECT zev.admin_read_cycle_builds(@digest)::text",("digest",owner.Digest))).Length==0,
                     "An unverified runner submission became trusted evidence.");
+                const string publishRead="SELECT zev.admin_read_publication_dispatches(@digest)::text";
+                const string publishApprove="SELECT zev.admin_approve_publication_dispatch(@digest,@job,@revision,@attestation,@key)::text";
+                const string publishClaim="SELECT zev.publication_dispatch_claim(@key)::text";
+                const string publishCheck="SELECT zev.publication_dispatch_check(@job,@revision,@lease)";
+                const string publishFinish="SELECT zev.publication_dispatch_finish(@job,@revision,@lease,@draft,@head)";
+                var approveArgs=new (string Name,object Value)[]{("digest",owner.Digest),("job",normal),("revision",2),
+                    ("attestation",ZevEngineeringCyclePolicy.Digest(autoPayloadText)),("key",publisherKey)};
+                Check.True((await Read<ZevPublicationDispatchStatus[]>(publishRead,("digest",owner.Digest))).Single().State=="staged"&&
+                    (await Read<ZevPublicationDispatchStatus[]>(publishRead,("digest",other.Digest))).Length==0&&
+                    (await Run(publishClaim,("key",publisherKey))) is null or DBNull,
+                    "Unverified publication package became claimable.");
+                await Refuse("55000",publishApprove,approveArgs);
                 var pendingReport=await Read<ZevBuildReport>(verifierNextSql);
                 var acceptedReport=new ZevEngineeringBuildVerifier(autoConfig).Verify(new(pendingReport.Payload,pendingReport.Signature))
                     ??throw new InvalidOperationException("Runner report did not verify.");
@@ -220,6 +238,39 @@ internal static class ZevEngineeringChecks
                     (await Read<ZevBuildDispatchStatus[]>(dispatchReadSql,("digest",owner.Digest))).Single().State=="verified",
                     "Verified runner report was not imported atomically.");
                 Check.True((await Run(verifierNextSql)) is null or DBNull,"Verified report remained in the mailbox.");
+                await Refuse("42501",publishApprove,approveArgs.Select(a=>a.Name=="digest"?("digest",(object)other.Digest):a).ToArray());
+                await Refuse("55000",publishApprove,approveArgs.Select(a=>a.Name=="key"?("key",(object)new string('f',64)):a).ToArray());
+                await Refuse("55000",publishApprove,approveArgs.Select(a=>a.Name=="attestation"?("attestation",(object)new string('0',64)):a).ToArray());
+                var approvedPublication=await Read<ZevPublicationDispatchStatus>(publishApprove,approveArgs);
+                Check.True(ZevEngineeringPublicationDispatchPolicy.Valid(approvedPublication)&&approvedPublication.State=="approved"&&
+                    approvedPublication.ApprovedAttestationSha256==autoEvidence.AttestationSha256,"Exact verified publication was not approved.");
+                Check.True(await Read<ZevPublicationDispatchStatus>(publishApprove,approveArgs)==approvedPublication,
+                    "Publication approval replay was not idempotent.");
+                using var publisherLeaseDoc=JsonDocument.Parse((string)(await Run(publishClaim,("key",publisherKey))
+                    ??throw new InvalidOperationException("Missing publisher lease.")));
+                var publisherLease=publisherLeaseDoc.RootElement.GetProperty("lease").GetGuid();
+                Check.True(publisherLeaseDoc.RootElement.GetProperty("attestation_sha256").GetString()==autoEvidence.AttestationSha256&&
+                    publisherLeaseDoc.RootElement.GetProperty("candidate_blob_sha").GetString()==autoEvidence.CandidateBlobSha&&
+                    (await Run(publishClaim,("key",publisherKey))) is null or DBNull,"Publication lease was not exact or single-use.");
+                var publisherCheckArgs=new (string Name,object Value)[]{("job",normal),("revision",2),("lease",publisherLease)};
+                Check.True(await Run(publishCheck,publisherCheckArgs) is true&&
+                    await Run(publishCheck,publisherCheckArgs.Select(a=>a.Name=="lease"?("lease",(object)Guid.NewGuid()):a).ToArray()) is false,
+                    "Publication lease check accepted a foreign lease.");
+                var publisherFinishArgs=publisherCheckArgs.Concat(new (string Name,object Value)[]{("draft",1079),("head",new string('d',40))}).ToArray();
+                await transaction.SaveAsync("publisher_cancel_fixture");
+                var publisherStopped=await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","cancel"));
+                Check.True(publisherStopped.State=="cancelled"&&await Run(publishCheck,publisherCheckArgs) is false&&
+                    await Run(publishFinish,publisherFinishArgs) is false,"Cancelled publisher was still allowed to write.");
+                await transaction.RollbackAsync("publisher_cancel_fixture");
+                await transaction.ReleaseAsync("publisher_cancel_fixture");
+                Check.True(await Run(publishFinish,publisherFinishArgs) is true&&await Run(publishFinish,publisherFinishArgs) is false,
+                    "Publication completion was not single-use.");
+                var reportedPublication=(await Read<ZevPublicationDispatchStatus[]>(publishRead,("digest",owner.Digest))).Single();
+                Check.True(ZevEngineeringPublicationDispatchPolicy.Valid(reportedPublication)&&reportedPublication.State=="reported"&&
+                    reportedPublication.DraftPullNumber==1079&&
+                    (await Read<ZevCyclePublicationResult[]>("SELECT zev.admin_read_cycle_publications(@digest)::text",("digest",owner.Digest))).Length==0,
+                    "Publisher report was incorrectly treated as independent evidence.");
+                await Refuse("55000",controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","retry"));
             }
             await transaction.RollbackAsync("build_dispatch_fixture");
             await transaction.ReleaseAsync("build_dispatch_fixture");
@@ -366,6 +417,8 @@ internal static class ZevEngineeringChecks
                   NOT has_table_privilege(@role,'zev.engineering_publication_evidence','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_ci_attempts','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_build_dispatches','SELECT') AND
+                  NOT has_table_privilege(@role,'zev.engineering_publication_dispatches','SELECT') AND
+                  NOT has_function_privilege(@role,'zev.publication_dispatch_claim(text)','EXECUTE') AND
                   NOT has_function_privilege(@role,'zev.build_dispatch_claim(text)','EXECUTE') AND
                   NOT has_function_privilege(@role,'zev.build_verify_next()','EXECUTE') AND
                   NOT has_function_privilege(@role,'zev.engineering_ci_claim()','EXECUTE')

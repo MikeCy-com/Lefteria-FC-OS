@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleSelection,cycleNext,cycleCanCancel,cycleCanRetry,engineeringBuildBoard,engineeringBuildResult,matchingBuild,engineeringBuildDispatch,matchingBuildDispatch,buildImport,cycleBuildHandoff} from '../src/lib/admin/zev-engineering-cycle.ts';
-import {engineeringPublicationResult,engineeringPublicationBoard,matchingPublication,engineeringCiObservation,ciObservationLabel} from '../src/lib/admin/zev-engineering-cycle.ts';
+import {engineeringPublicationResult,engineeringPublicationBoard,matchingPublication,engineeringCiObservation,ciObservationLabel,engineeringPublicationDispatch,matchingPublicationDispatch,publicationApproval} from '../src/lib/admin/zev-engineering-cycle.ts';
 
 const id='11111111-2222-4333-8444-555555555555',other='22222222-2222-4333-8444-555555555555',
   inspection='33333333-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
@@ -81,13 +81,13 @@ test('publication displays only the exact signed candidate or its cancelled hist
     branch:'fix/zev-repair/pr-'+row.pull_number+'-'+row.head_sha.slice(0,12)+'-'+build.candidate_blob_sha.slice(0,12),
     candidate_blob_sha:build.candidate_blob_sha,attestation_sha256:build.attestation_sha256,recorded_at:at,ci_observation:null};
   assert.ok(engineeringPublicationResult(publication));
-  const board=engineeringPublicationBoard({enabled:true,publications:[publication]});
+  const board=engineeringPublicationBoard({enabled:true,publications:[publication],dispatch_enabled:false,dispatches:[]});
   assert.deepEqual(matchingPublication(board,row,build),publication);
   assert.equal(matchingPublication(board,row,{...build,attestation_sha256:'0'.repeat(64)}),null);
   assert.equal(matchingPublication(board,row,null),null);
   assert.equal(matchingPublication(board,{...row,revision:5},build),null);
   assert.deepEqual(matchingPublication(board,{...row,state:'cancelled',revision:3,bundle_sha256:null},null),publication);
-  assert.equal(engineeringPublicationBoard({enabled:true,publications:[publication,publication]}),null);
+  assert.equal(engineeringPublicationBoard({enabled:true,publications:[publication,publication],dispatch_enabled:false,dispatches:[]}),null);
   assert.equal(engineeringPublicationResult({...publication,branch:'main'}),null);
 });
 
@@ -116,4 +116,23 @@ test('encrypted dispatch status binds to the exact cycle and does not expose art
     assert.equal(engineeringBuildDispatch(bad),null);
   assert.equal(engineeringBuildBoard({enabled:false,builds:[],dispatch_enabled:true,dispatches:[]}),null);
   assert.equal(engineeringBuildBoard({enabled:true,builds:[],dispatch_enabled:true,dispatches:[d,d]}),null);
+});
+
+test('publication approval binds the exact verified build and a staged package',()=>{
+  const bundle='d'.repeat(64),attestation='a'.repeat(64);
+  const row=job({state:'awaiting_build',revision:2,attempts:1,bundle_sha256:bundle});
+  const evidence={cycle_id:id,revision:2,bundle_sha256:bundle,state:'profile_passed',attestation_sha256:attestation};
+  const delivery={cycle_id:id,revision:2,bundle_sha256:bundle,key_sha256:'e'.repeat(64),state:'staged',
+    queued_at:at,updated_at:at,claimed_at:null,lease_until:null,approved_attestation_sha256:null,draft_pull_number:null,draft_head_sha:null};
+  assert.deepEqual(engineeringPublicationDispatch(delivery),delivery);
+  const board=engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery]});
+  assert.deepEqual(matchingPublicationDispatch(board,row),delivery);
+  assert.deepEqual(publicationApproval(row,evidence,delivery,true),{cycle_id:id,revision:2,attestation_sha256:attestation,consent:true});
+  assert.equal(publicationApproval(row,evidence,delivery,false),null);
+  assert.equal(publicationApproval(row,{...evidence,state:'profile_failed'},delivery,true),null);
+  assert.equal(publicationApproval(row,{...evidence,revision:5},delivery,true),null);
+  assert.equal(publicationApproval(row,evidence,{...delivery,state:'approved'},true),null);
+  assert.equal(engineeringPublicationDispatch({...delivery,state:'reported',approved_attestation_sha256:attestation}),null);
+  assert.equal(engineeringPublicationDispatch({...delivery,ciphertext:'private'}),null);
+  assert.equal(engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery,delivery]}),null);
 });

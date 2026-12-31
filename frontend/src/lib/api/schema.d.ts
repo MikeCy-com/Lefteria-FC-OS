@@ -3250,6 +3250,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/engineering/cycles/publication-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ApproveZevEngineeringPublicationDispatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/engineering/cycles/publications": {
         parameters: {
             query?: never;
@@ -12955,6 +12971,8 @@ export interface components {
             request_id: string;
         };
         ZevCyclePublicationBoard: {
+            dispatch_enabled: boolean;
+            dispatches: components["schemas"]["ZevPublicationDispatchStatus"][];
             enabled: boolean;
             publications: components["schemas"]["ZevCyclePublicationResult"][];
         };
@@ -13327,6 +13345,35 @@ export interface components {
         ZevPlanView: {
             plan: components["schemas"]["ZevPlanRecord"];
             steps: components["schemas"]["ZevPlanStep"][];
+        };
+        ZevPublicationApprovalCommand: {
+            attestation_sha256: string;
+            consent: boolean;
+            /** Format: uuid */
+            cycle_id: string;
+            /** Format: int32 */
+            revision: number | string;
+        };
+        ZevPublicationDispatchStatus: {
+            approved_attestation_sha256: null | string;
+            bundle_sha256: string;
+            /** Format: date-time */
+            claimed_at: null | string;
+            /** Format: uuid */
+            cycle_id: string;
+            draft_head_sha: null | string;
+            /** Format: int32 */
+            draft_pull_number: null | number | string;
+            key_sha256: string;
+            /** Format: date-time */
+            lease_until: null | string;
+            /** Format: date-time */
+            queued_at: string;
+            /** Format: int32 */
+            revision: number | string;
+            state: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         ZevResearchArticle: {
             journal: null | string;
@@ -26817,6 +26864,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZevCycleDispatch"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ApproveZevEngineeringPublicationDispatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZevPublicationApprovalCommand"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevPublicationDispatchStatus"];
                 };
             };
             /** @description Bad Request */

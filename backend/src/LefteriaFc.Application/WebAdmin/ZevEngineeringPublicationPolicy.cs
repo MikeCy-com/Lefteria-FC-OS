@@ -10,7 +10,8 @@ public sealed record ZevCyclePublicationCommand([property:JsonRequired] Guid Cyc
 public sealed record ZevCyclePublicationResult(Guid CycleId,int Revision,string BundleSha256,int SourcePullNumber,
     string SourceHeadSha,int DraftPullNumber,string DraftHeadSha,string BaseBranch,string Branch,string CandidateBlobSha,
     string AttestationSha256,DateTimeOffset RecordedAt,ZevCycleCiObservation? CiObservation);
-public sealed record ZevCyclePublicationBoard(bool Enabled,IReadOnlyList<ZevCyclePublicationResult> Publications);
+public sealed record ZevCyclePublicationBoard(bool Enabled,IReadOnlyList<ZevCyclePublicationResult> Publications,
+    bool DispatchEnabled,IReadOnlyList<ZevPublicationDispatchStatus> Dispatches);
 public sealed record ZevPublicationTarget(ZevEngineeringCycle Cycle,ZevCycleBuildResult Build,int DraftPullNumber);
 public sealed record ZevVerifiedPublication(int DraftPullNumber,string DraftHeadSha,string BaseBranch,string Branch);
 

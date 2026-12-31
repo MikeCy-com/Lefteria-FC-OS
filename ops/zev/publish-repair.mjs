@@ -255,7 +255,7 @@ export async function publishRepair({bundle,receipt,staged,candidate,pullNumber,
     ...(evidence?{verified_build_evidence:evidence}:{})};
 }
 
-function githubApi(token){
+export function githubApi(token){
   if(typeof token!=='string'||token.length<30||token.length>256||!token.startsWith('github_pat_')||/[^A-Za-z0-9_]/.test(token))
     fail('separate_fine_grained_publish_token_required');
   let calls=0;

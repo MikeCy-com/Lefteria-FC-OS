@@ -170,7 +170,41 @@ export function ciObservationLabel(v:CycleCiObservation):string{
 export type CyclePublicationCommand={cycle_id:string;revision:number;draft_pull_number:number};
 export type CyclePublicationResult={cycle_id:string;revision:number;bundle_sha256:string;source_pull_number:number;source_head_sha:string;
   draft_pull_number:number;draft_head_sha:string;base_branch:string;branch:string;candidate_blob_sha:string;attestation_sha256:string;recorded_at:string;ci_observation:CycleCiObservation|null};
-export type CyclePublicationBoard={enabled:boolean;publications:CyclePublicationResult[]};
+export type PublicationApprovalCommand={cycle_id:string;revision:number;attestation_sha256:string;consent:true};
+export type PublicationDispatchStatus={cycle_id:string;revision:number;bundle_sha256:string;key_sha256:string;
+  state:'staged'|'approved'|'leased'|'reported'|'unconfirmed'|'expired'|'cancelled';
+  queued_at:string;updated_at:string;claimed_at:string|null;lease_until:string|null;approved_attestation_sha256:string|null;
+  draft_pull_number:number|null;draft_head_sha:string|null};
+export type CyclePublicationBoard={enabled:boolean;publications:CyclePublicationResult[];dispatch_enabled:boolean;dispatches:PublicationDispatchStatus[]};
+export const publicationDispatchStates={staged:'Κρυπτογραφημένο πακέτο διαθέσιμο',approved:'Έγκριση καταγράφηκε — αναμονή publisher',
+  leased:'Παραλήφθηκε από τον publisher',reported:'Ο publisher ανέφερε draft PR — απαιτείται επαλήθευση',
+  unconfirmed:'Μη επιβεβαιωμένη δημοσίευση — απαιτείται έλεγχος GitHub',
+  expired:'Έληξε η προθεσμία αποστολής',cancelled:'Η αποστολή ακυρώθηκε'} as const;
+export function engineeringPublicationDispatch(v:unknown):PublicationDispatchStatus|null{
+  if(!rec(v,['cycle_id','revision','bundle_sha256','key_sha256','state','queued_at','updated_at','claimed_at','lease_until',
+    'approved_attestation_sha256','draft_pull_number','draft_head_sha'])||!guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||
+    !hex(v.bundle_sha256,64)||!hex(v.key_sha256,64)||typeof v.state!=='string'||!Object.hasOwn(publicationDispatchStates,v.state)||
+    !date(v.queued_at)||!date(v.updated_at)||Date.parse(v.updated_at)<Date.parse(v.queued_at))return null;
+  if(v.claimed_at!==null&&(!date(v.claimed_at)||Date.parse(v.claimed_at)<Date.parse(v.queued_at)||
+    Date.parse(v.claimed_at)>Date.parse(v.updated_at)))return null;
+  if(v.state==='leased'?(!date(v.lease_until)||v.claimed_at===null||Date.parse(v.lease_until)<=Date.parse(v.updated_at)):v.lease_until!==null)return null;
+  if(v.approved_attestation_sha256===null?!['staged','expired','cancelled'].includes(v.state):!hex(v.approved_attestation_sha256,64))return null;
+  if(v.state==='reported'?(!number(v.draft_pull_number,1,2147483647)||!hex(v.draft_head_sha,40)||v.claimed_at===null):
+    (v.draft_pull_number!==null||v.draft_head_sha!==null))return null;
+  if(v.state==='unconfirmed'&&v.claimed_at===null)return null;
+  return v as unknown as PublicationDispatchStatus;
+}
+export function matchingPublicationDispatch(board:CyclePublicationBoard|null,row:EngineeringCycle):PublicationDispatchStatus|null{
+  return board?.dispatches.find(d=>d.cycle_id===row.id&&
+    (row.state==='awaiting_build'&&row.revision===d.revision&&row.bundle_sha256===d.bundle_sha256||
+     row.state==='cancelled'&&row.revision===d.revision+1))??null;
+}
+export function publicationApproval(row:EngineeringCycle,build:CycleBuildResult|null,dispatch:PublicationDispatchStatus|null,consent:boolean):PublicationApprovalCommand|null{
+  if(!consent||row.state!=='awaiting_build'||!build||build.state!=='profile_passed'||build.cycle_id!==row.id||
+    build.revision!==row.revision||build.bundle_sha256!==row.bundle_sha256||!dispatch||dispatch.state!=='staged'||
+    dispatch.cycle_id!==row.id||dispatch.revision!==row.revision||dispatch.bundle_sha256!==row.bundle_sha256)return null;
+  return {cycle_id:row.id,revision:row.revision,attestation_sha256:build.attestation_sha256,consent:true};
+}
 const baseBranch=(v:unknown):v is string=>typeof v==='string'&&v.length<=120&&['feat/','fix/','rewrite/'].some(p=>v.startsWith(p))&&
   !v.startsWith('fix/zev-repair/')&&!v.includes('..')&&v.split('/').every(s=>s.length>0&&!s.startsWith('.')&&!s.endsWith('.')&&!s.endsWith('.lock')&&!/[^A-Za-z0-9._-]/.test(s));
 export function engineeringPublicationResult(v:unknown):CyclePublicationResult|null{
@@ -187,9 +221,12 @@ export function engineeringPublicationResult(v:unknown):CyclePublicationResult|n
   return v as unknown as CyclePublicationResult;
 }
 export function engineeringPublicationBoard(v:unknown):CyclePublicationBoard|null{
-  if(!rec(v,['enabled','publications'])||typeof v.enabled!=='boolean'||!Array.isArray(v.publications)||v.publications.length>50||
+  if(!rec(v,['enabled','publications','dispatch_enabled','dispatches'])||typeof v.enabled!=='boolean'||typeof v.dispatch_enabled!=='boolean'||
+    (v.dispatch_enabled&&!v.enabled)||!Array.isArray(v.publications)||v.publications.length>50||
     !v.publications.every(p=>engineeringPublicationResult(p)!==null)||new Set(v.publications.map(p=>p.cycle_id)).size!==v.publications.length||
-    new Set(v.publications.map(p=>p.draft_pull_number)).size!==v.publications.length)return null;
+    new Set(v.publications.map(p=>p.draft_pull_number)).size!==v.publications.length||
+    !Array.isArray(v.dispatches)||v.dispatches.length>50||!v.dispatches.every(d=>engineeringPublicationDispatch(d)!==null)||
+    new Set(v.dispatches.map(d=>d.cycle_id)).size!==v.dispatches.length)return null;
   return v as unknown as CyclePublicationBoard;
 }
 export function matchingPublication(board:CyclePublicationBoard|null,row:EngineeringCycle,build:CycleBuildResult|null):CyclePublicationResult|null{

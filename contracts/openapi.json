@@ -24518,6 +24518,15 @@
       },
       "ZevCyclePublicationBoard": {
         "properties": {
+          "dispatch_enabled": {
+            "type": "boolean"
+          },
+          "dispatches": {
+            "items": {
+              "$ref": "#/components/schemas/ZevPublicationDispatchStatus"
+            },
+            "type": "array"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -24530,7 +24539,9 @@
         },
         "required": [
           "enabled",
-          "publications"
+          "publications",
+          "dispatch_enabled",
+          "dispatches"
         ],
         "type": "object"
       },
@@ -26035,6 +26046,119 @@
         "required": [
           "plan",
           "steps"
+        ],
+        "type": "object"
+      },
+      "ZevPublicationApprovalCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "attestation_sha256": {
+            "type": "string"
+          },
+          "consent": {
+            "type": "boolean"
+          },
+          "cycle_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "cycle_id",
+          "revision",
+          "attestation_sha256",
+          "consent"
+        ],
+        "type": "object"
+      },
+      "ZevPublicationDispatchStatus": {
+        "properties": {
+          "approved_attestation_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bundle_sha256": {
+            "type": "string"
+          },
+          "claimed_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cycle_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "draft_head_sha": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "draft_pull_number": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "key_sha256": {
+            "type": "string"
+          },
+          "lease_until": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "queued_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cycle_id",
+          "revision",
+          "bundle_sha256",
+          "key_sha256",
+          "state",
+          "queued_at",
+          "updated_at",
+          "claimed_at",
+          "lease_until",
+          "approved_attestation_sha256",
+          "draft_pull_number",
+          "draft_head_sha"
         ],
         "type": "object"
       },
@@ -44658,6 +44782,101 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ZevCycleDispatch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Engineering"
+        ]
+      }
+    },
+    "/api/admin/zev/engineering/cycles/publication-approvals": {
+      "post": {
+        "operationId": "ApproveZevEngineeringPublicationDispatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZevPublicationApprovalCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevPublicationDispatchStatus"
                 }
               }
             },

@@ -7,6 +7,7 @@ import {lstatSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {validateHandoff,buildAttestation} from './run-cycle.mjs';
+import {encryptPublicationEnvelope} from './publication-envelope.mjs';
 import {assertIdleCandidateRunner,profileFor,runCandidate} from './run-candidate.mjs';
 
 const fail=code=>{throw Error(code);};
@@ -64,11 +65,11 @@ const roleProof=String.raw`        SELECT current_user=session_user AND current_
             WHEN c.relkind='S' THEN has_sequence_privilege(current_user,c.oid,'USAGE,SELECT,UPDATE') ELSE false END)
           AND has_schema_privilege(current_user,'zev','USAGE')
           AND has_function_privilege(current_user,'zev.build_dispatch_claim(text)','EXECUTE')
-          AND has_function_privilege(current_user,'zev.build_dispatch_submit(uuid,integer,uuid,text,text)','EXECUTE')
+          AND has_function_privilege(current_user,'zev.build_dispatch_submit_with_artifacts(uuid,integer,uuid,text,text,jsonb)','EXECUTE')
           AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
             WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND p.prosecdef
             AND p.oid NOT IN ('zev.build_dispatch_claim(text)'::regprocedure,
-              'zev.build_dispatch_submit(uuid,integer,uuid,text,text)'::regprocedure)
+              'zev.build_dispatch_submit_with_artifacts(uuid,integer,uuid,text,text,jsonb)'::regprocedure)
             AND has_schema_privilege(current_user,n.oid,'USAGE') AND has_function_privilege(current_user,p.oid,'EXECUTE'))`;
 function privateFile(path,max,read=false){
   const file=resolve(path),s=lstatSync(file);
@@ -102,13 +103,14 @@ function database(service,pass){
         fail('invalid_runner_lease');
       return v;
     },
-    submit(job,envelope){
+    submit(job,envelope,artifacts=null){
       if(!guid(job.lease)||!guid(job.envelope?.cycle_id)||![2,5].includes(job.envelope.revision)||
         (envelope!==null&&(!exact(envelope,['payload','signature'])||typeof envelope.payload!=='string'||
           Buffer.byteLength(envelope.payload)<1||Buffer.byteLength(envelope.payload)>8192||typeof envelope.signature!=='string'||envelope.signature.length!==88)))
         fail('invalid_runner_report');
-      const raw=query('zev.build_dispatch_submit('+literal(job.envelope.cycle_id)+'::uuid,'+job.envelope.revision+','+
-        literal(job.lease)+'::uuid,'+literal(envelope?.payload??null)+','+literal(envelope?.signature??null)+')');
+      const raw=query('zev.build_dispatch_submit_with_artifacts('+literal(job.envelope.cycle_id)+'::uuid,'+job.envelope.revision+','+
+        literal(job.lease)+'::uuid,'+literal(envelope?.payload??null)+','+literal(envelope?.signature??null)+','+
+        literal(artifacts===null?null:JSON.stringify(artifacts))+'::jsonb)');
       if(raw!=='true'&&raw!=='false')fail('runner_submission_unconfirmed');
       return raw==='true';
     }
@@ -116,8 +118,9 @@ function database(service,pass){
 }
 function main(){
   if(process.platform!=='linux'||typeof process.getuid!=='function'||process.getuid()===0||
-    process.argv.length!==10||process.argv[2]!=='--once')fail('usage: --once TRUSTED_CLONE SERVICE_FILE PASS_FILE DECRYPT_KEY SIGN_KEY BACKEND_IMAGE_ID FRONTEND_IMAGE_ID');
-  const [repo,servicePath,passPath,decryptPath,signPath,backend,frontend]=process.argv.slice(3);
+    ![10,11].includes(process.argv.length)||process.argv[2]!=='--once')fail('usage: --once TRUSTED_CLONE SERVICE_FILE PASS_FILE DECRYPT_KEY SIGN_KEY BACKEND_IMAGE_ID FRONTEND_IMAGE_ID [PUBLISHER_PUBLIC_DER]');
+  const [repo,servicePath,passPath,decryptPath,signPath,backend,frontend,publisherPath]=process.argv.slice(3);
+  const publisherDer=publisherPath?privateFile(publisherPath,512,true):null;
   if(!imageId(backend)||!imageId(frontend))fail('approved_local_images_required');
   const db=database(privateFile(servicePath,16384),privateFile(passPath,16384));
   privateFile(signPath,8192);
@@ -137,12 +140,15 @@ function main(){
     const signingBytes=privateFile(signPath,8192,true);
     try{signed=buildAttestation(handoff,receiptBytes,new Date(),createPrivateKey(signingBytes));}
     finally{signingBytes.fill(0);}
-    // Keep successful private artifacts for separately reviewed publication.
-    // They never enter the database or the isolated container.
+    // Only the optional encrypted package enters the mailbox. Keep the
+    // private local artifacts for separately reviewed recovery.
     writeFileSync(join(result.directory,'cycle-handoff.json'),JSON.stringify(handoff,null,2)+'\n',{flag:'wx',mode:0o600});
-    writeFileSync(join(result.directory,'build-attestation.json'),JSON.stringify(signed.envelope,null,2)+'\n',{flag:'wx',mode:0o600});
+    const attestationBytes=Buffer.from(JSON.stringify(signed.envelope,null,2)+'\n');
+    writeFileSync(join(result.directory,'build-attestation.json'),attestationBytes,{flag:'wx',mode:0o600});
+    const artifacts=publisherDer&&result.receipt.state==='profile_passed'?
+      encryptPublicationEnvelope(handoff,receiptBytes,attestationBytes,publisherDer):null;
     submissionStarted=true;
-    submitted=db.submit(job,signed.envelope);
+    submitted=db.submit(job,signed.envelope,artifacts);
     if(!submitted)fail('runner_lease_no_longer_current');
     const passed=result.receipt.state==='profile_passed';
     if(!passed)rmSync(result.directory,{recursive:true,force:true});
