@@ -6,7 +6,7 @@
   let {blocked,onCommand}:{blocked:boolean;onCommand:(text:string)=>void}=$props();
   let lang=$state<VoiceLanguage>('el-GR'),pack=$state<VoicePack>('unavailable'),supported=$state(false),
       checking=$state(false),installing=$state(false),hasLocalVoice=$state(false),readAnswer=$state(false);
-  let state=$state<VoiceState>({active:false,phase:'idle',detail:''});
+  let voiceState=$state<VoiceState>({active:false,phase:'idle',detail:''});
   let host:VoiceHost|null=null,session:LocalVoiceSession|null=null;
   let generation=0,alive=false;
   const labels:Record<VoiceState['phase'],string>={
@@ -17,7 +17,7 @@
     available:'Τοπική αναγνώριση διαθέσιμη',downloadable:'Απαιτείται πακέτο γλώσσας',
     downloading:'Το πακέτο εγκαθίσταται',unavailable:'Τοπική αναγνώριση μη διαθέσιμη'
   };
-  const canStart=$derived(supported&&pack==='available'&&hasLocalVoice&&!checking&&!installing&&!blocked&&!state.active);
+  const canStart=$derived(supported&&pack==='available'&&hasLocalVoice&&!checking&&!installing&&!blocked&&!voiceState.active);
 
   async function check(){
     const current=++generation,language=lang;
@@ -31,13 +31,13 @@
     }finally{if(alive&&current===generation)checking=false;}
   }
   async function install(){
-    if(!host||installing||checking||state.active||pack!=='downloadable')return;
+    if(!host||installing||checking||voiceState.active||pack!=='downloadable')return;
     installing=true;const current=generation,language=lang;
     try{
       // Direct button gesture; the browser handles permission and download.
       const ok=await host.install(language);
       if(alive&&current===generation){
-        if(!ok)state={active:false,phase:'error',detail:'Το πακέτο δεν εγκαταστάθηκε. Η γραπτή συνομιλία παραμένει διαθέσιμη.'};
+        if(!ok)voiceState={active:false,phase:'error',detail:'Το πακέτο δεν εγκαταστάθηκε. Η γραπτή συνομιλία παραμένει διαθέσιμη.'};
         await check();
       }
     }finally{if(alive)installing=false;}
@@ -51,7 +51,7 @@
   onMount(()=>{
     alive=true;host=browserVoiceHost(window);supported=!!host;
     if(host){
-      session=new LocalVoiceSession(host,value=>state=value,text=>onCommand(text));
+      session=new LocalVoiceSession(host,value=>voiceState=value,text=>onCommand(text));
       session.setBlocked(blocked);void check();
     }
     const hide=()=>{if(document.hidden)session?.stop('Η φωνή σταμάτησε επειδή άλλαξες καρτέλα.');};
@@ -71,16 +71,16 @@
 <section class="voice" aria-label="Φωνητική συνομιλία ZEV" data-testid="zev-voice-panel">
   <header>
     <div><strong>Φωνή ZEV</strong><small>Τοπική συνομιλία · προαιρετική</small></div>
-    <span class="status" class:live={state.active} role="status">{state.active?labels[state.phase]:'Φωνή ανενεργή'}</span>
+    <span class="status" class:live={voiceState.active} role="status">{voiceState.active?labels[voiceState.phase]:'Φωνή ανενεργή'}</span>
   </header>
   {#if !supported}
     <p>Η συσκευή ή ο browser δεν υποστηρίζει επιβεβαιωμένη τοπική αναγνώριση. Συνέχισε γραπτώς. Δεν χρησιμοποιείται απομακρυσμένη αναγνώριση ως εναλλακτική.</p>
   {:else}
     <div class="controls">
-      <label>Γλώσσα ακρόασης<select bind:value={lang} onchange={changeLanguage} disabled={state.active||installing}>
+      <label>Γλώσσα ακρόασης<select bind:value={lang} onchange={changeLanguage} disabled={voiceState.active||installing}>
         <option value="el-GR">Ελληνικά</option><option value="en-US">English</option>
       </select></label>
-      {#if state.active}
+      {#if voiceState.active}
         <button class="admin-secondary" type="button" onclick={()=>session?.stop('Η φωνητική συνεδρία σταμάτησε.')}>Διακοπή φωνής</button>
       {:else}
         <button class="admin-primary" type="button" disabled={!canStart} onclick={start}>Έναρξη φωνής</button>
@@ -90,11 +90,11 @@
         <button class="admin-secondary" type="button" disabled={checking||installing} onclick={()=>void check()}>Έλεγχος συσκευής</button>
       {/if}
     </div>
-    <label class="read"><input type="checkbox" bind:checked={readAnswer} disabled={state.active}/>
+    <label class="read"><input type="checkbox" bind:checked={readAnswer} disabled={voiceState.active}/>
       Εκφώνηση των απαντήσεων (αντί για σύντομη φωνητική ενημέρωση)</label>
     <p>{checking?'Ελέγχω τη διαθεσιμότητα…':installing?'Εγκατάσταση πακέτου από τον browser…':packs[pack]}{hasLocalVoice?' · Τοπική φωνή διαθέσιμη':' · Δεν βρέθηκε τοπική φωνή στην επιλεγμένη γλώσσα'}</p>
-    {#if blocked&&!state.active}<p>Ολοκλήρωσε πρώτα την ανοιχτή εργασία.</p>{/if}
-    {#if state.detail}<p role="status">{state.detail}</p>{/if}
+    {#if blocked&&!voiceState.active}<p>Ολοκλήρωσε πρώτα την ανοιχτή εργασία.</p>{/if}
+    {#if voiceState.detail}<p role="status">{voiceState.detail}</p>{/if}
     <p>Ξεκίνα μία συνεδρία έως 5 λεπτά και μίλα χωρίς κουμπί για κάθε μήνυμα. Το μικρόφωνο κλείνει όταν ο ZEV μιλά ή περιμένει έλεγχο. Πες «σταμάτα» ή «stop» για διακοπή. Η αλλαγή καρτέλας ή η αποσύνδεση σταματά τη συνεδρία. Οι αλλαγές επιβεβαιώνονται στην οθόνη.</p>
     <p>Η φωνή επεξεργάζεται στη συσκευή. Το αναγνωρισμένο κείμενο χρησιμοποιεί την υπάρχουσα συνομιλία και τους δικούς της κανόνες επεξεργασίας. Αν επιλέξεις πλήρη εκφώνηση, τα στοιχεία μπορεί να ακουστούν από παρευρισκόμενους.</p>
   {/if}
