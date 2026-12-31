@@ -86,9 +86,22 @@ internal sealed partial class IdentityHttpChecks
                 using var malformed=await client.PostAsync(unity,new StringContent("{",Encoding.UTF8,"application/json"));
                 NoStore(malformed);
                 Check.True(malformed.StatusCode==HttpStatusCode.BadRequest,"Malformed Unity JSON was not rejected.");
-                using var large=await client.PostAsJsonAsync(unity,new {code=new string('A',300)});
+                // Fixed-length and streamed bodies must enforce the same byte ceiling.
+                const string invalidCode="{\"code\":\"invalid\"}";
+                using var exact=await client.PostAsync(unity,new StringContent(invalidCode.PadRight(256),
+                    Encoding.UTF8,"application/json"));
+                NoStore(exact);
+                Check.True(exact.StatusCode==HttpStatusCode.Forbidden,"A 256-byte body must reach the code validation.");
+                using var fixedLarge=await client.PostAsync(unity,new StringContent(invalidCode.PadRight(257),
+                    Encoding.UTF8,"application/json"));
+                NoStore(fixedLarge);
+                Check.True(fixedLarge.StatusCode==HttpStatusCode.RequestEntityTooLarge,"A 257-byte fixed-length transfer was not rejected.");
+                using var request=new HttpRequestMessage(HttpMethod.Post,unity)
+                    {Content=JsonContent.Create(new {code=new string('A',300)})};
+                request.Headers.TransferEncodingChunked=true;
+                using var large=await client.SendAsync(request);
                 NoStore(large);
-                Check.True(large.StatusCode==HttpStatusCode.RequestEntityTooLarge,"Oversized Unity transfer was not rejected.");
+                Check.True(large.StatusCode==HttpStatusCode.RequestEntityTooLarge,"Oversized streamed Unity transfer was not rejected.");
                 return true;
             });
             await Denied("invalid");
