@@ -165,7 +165,44 @@ public sealed class ZevScheduledResearch : Migration
             FOR item IN SELECT value FROM jsonb_array_elements(_articles) LOOP
               IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR NOT (item ?& ARRAY['pmid','title','journal','year'])
                 OR (SELECT count(*) FROM jsonb_object_keys(item))<>4 OR
-                jsonb_typeof(item->'pmid') IS DISTINCT FROM 'string' OR item->>'pmid' !~ '^[1-9][0-9]{0,9}(_id uuid,_lease uuid,_hits integer,_articles jsonb) RETURNS boolean
+                jsonb_typeof(item->'pmid') IS DISTINCT FROM 'string' OR item->>'pmid' !~ '^[1-9][0-9]{0,9}$'
+                OR item->>'pmid'=ANY(seen) OR jsonb_typeof(item->'title') IS DISTINCT FROM 'string'
+                OR length(item->>'title') NOT BETWEEN 1 AND 300 OR item->>'title'<>btrim(item->>'title')
+                OR item->>'title' ~ '[[:cntrl:]]'
+                OR (item->'journal'<>'null'::jsonb AND (jsonb_typeof(item->'journal') IS DISTINCT FROM 'string'
+                  OR length(item->>'journal') NOT BETWEEN 1 AND 150 OR item->>'journal'<>btrim(item->>'journal')
+                  OR item->>'journal' ~ '[[:cntrl:]]'))
+                OR (item->'year'<>'null'::jsonb AND (jsonb_typeof(item->'year') IS DISTINCT FROM 'number'
+                  OR item->>'year' !~ '^(19[0-9]{2}|20[0-9]{2}|2100)$'))
+              THEN RAISE EXCEPTION 'zev_invalid_research_article' USING ERRCODE='22023'; END IF;
+              seen:=array_append(seen,item->>'pmid');
+            END LOOP;
+          END IF;
+        END $validate$;
+        REVOKE ALL ON FUNCTION zev.validate_research_metadata(integer,jsonb) FROM PUBLIC;
+
+        CREATE OR REPLACE FUNCTION zev.admin_finish_research(_digest text,_id uuid,_hits integer,_articles jsonb) RETURNS jsonb
+          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
+        DECLARE actor uuid; prior zev.research_searches%ROWTYPE; 
+        BEGIN
+          actor:=zev.assert_monitor_admin(_digest);
+          IF _id IS NULL THEN RAISE EXCEPTION 'zev_invalid_research_result' USING ERRCODE='22023'; END IF;
+          PERFORM zev.validate_research_metadata(_hits,_articles);
+          PERFORM 1 FROM zev.research_control WHERE singleton FOR UPDATE;
+          IF NOT FOUND THEN RAISE EXCEPTION 'zev_research_control_missing'; END IF;
+          IF EXISTS(SELECT 1 FROM zev.research_schedule WHERE active_id=_id)
+            THEN RAISE EXCEPTION 'zev_research_worker_lease_required' USING ERRCODE='42501'; END IF;
+          SELECT * INTO prior FROM zev.research_searches WHERE id=_id AND actor_id=actor FOR UPDATE;
+          IF NOT FOUND THEN RAISE EXCEPTION 'zev_access_denied' USING ERRCODE='42501'; END IF;
+          IF prior.state='reserved' THEN
+            UPDATE zev.research_searches SET state=CASE WHEN _hits IS NULL THEN 'failed' ELSE 'completed' END,
+              finished_at=greatest(clock_timestamp(),requested_at),hit_count=_hits,articles=coalesce(_articles,'[]'::jsonb)
+              WHERE id=_id;
+          END IF;
+          RETURN zev.research_row(_id);
+        END $finish$;
+
+        CREATE FUNCTION zev.research_schedule_finish(_id uuid,_lease uuid,_hits integer,_articles jsonb) RETURNS boolean
           LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
         DECLARE initial zev.research_schedule%ROWTYPE; s zev.research_schedule%ROWTYPE;
           allowed boolean; tick timestamptz;
@@ -228,10 +265,7 @@ public sealed class ZevScheduledResearch : Migration
             FOR item IN SELECT value FROM jsonb_array_elements(_articles) LOOP
               IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR NOT (item ?& ARRAY['pmid','title','journal','year'])
                 OR (SELECT count(*) FROM jsonb_object_keys(item))<>4 OR
-                jsonb_typeof(item->'pmid') IS DISTINCT FROM 'string' OR item->>'pmid' !~ '^[1-9][0-9]{0,9}
-        """);
-}
-
+                jsonb_typeof(item->'pmid') IS DISTINCT FROM 'string' OR item->>'pmid' !~ '^[1-9][0-9]{0,9}$'
                 OR item->>'pmid'=ANY(seen) OR jsonb_typeof(item->'title') IS DISTINCT FROM 'string'
                 OR length(item->>'title') NOT BETWEEN 1 AND 300 OR item->>'title'<>btrim(item->>'title')
                 OR item->>'title' ~ '[[:cntrl:]]'
@@ -239,295 +273,7 @@ public sealed class ZevScheduledResearch : Migration
                   OR length(item->>'journal') NOT BETWEEN 1 AND 150 OR item->>'journal'<>btrim(item->>'journal')
                   OR item->>'journal' ~ '[[:cntrl:]]'))
                 OR (item->'year'<>'null'::jsonb AND (jsonb_typeof(item->'year') IS DISTINCT FROM 'number'
-                  OR item->>'year' !~ '^(19[0-9]{2}|20[0-9]{2}|2100)(_id uuid,_lease uuid,_hits integer,_articles jsonb) RETURNS boolean
-          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
-        DECLARE initial zev.research_schedule%ROWTYPE; s zev.research_schedule%ROWTYPE;
-          allowed boolean; tick timestamptz;
-        BEGIN
-          SELECT * INTO STRICT initial FROM zev.research_schedule WHERE singleton;
-          IF _id IS NULL OR _lease IS NULL OR NOT initial.enabled OR initial.active_id IS DISTINCT FROM _id
-            OR initial.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          allowed:=zev.research_delegate_allowed(initial.actor_id);
-          PERFORM 1 FROM zev.research_control WHERE singleton FOR UPDATE;
-          IF NOT FOUND THEN RAISE EXCEPTION 'zev_research_control_missing'; END IF;
-          SELECT * INTO STRICT s FROM zev.research_schedule WHERE singleton FOR UPDATE;
-          IF NOT s.enabled OR s.revision<>initial.revision OR s.actor_id IS DISTINCT FROM initial.actor_id
-            OR s.active_id IS DISTINCT FROM _id OR s.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          tick:=clock_timestamp();
-          IF NOT allowed OR s.lease_until<=tick THEN
-            UPDATE zev.research_searches SET state='failed',finished_at=greatest(tick,requested_at)
-              WHERE id=_id AND state='reserved';
-            UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL,
-              enabled=allowed,next_due_at=CASE WHEN allowed THEN next_due_at ELSE NULL END,
-              actor_id=CASE WHEN allowed THEN actor_id ELSE NULL END WHERE singleton;
-            RETURN false;
-          END IF;
-          PERFORM zev.validate_research_metadata(_hits,_articles);
-          UPDATE zev.research_searches SET state=CASE WHEN _hits IS NULL THEN 'failed' ELSE 'completed' END,
-            finished_at=greatest(tick,requested_at),hit_count=_hits,articles=coalesce(_articles,'[]'::jsonb)
-            WHERE id=_id AND actor_id=s.actor_id AND state='reserved';
-          IF NOT FOUND THEN RETURN false; END IF;
-          UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL WHERE singleton;
-          RETURN true;
-        END $finish$;
-
-        REVOKE ALL ON FUNCTION zev.research_delegate_allowed(uuid),zev.research_schedule_row(),
-          zev.admin_read_research_schedule(text),zev.admin_configure_research_schedule(text,bigint,boolean,text,integer),
-          zev.research_schedule_claim(),zev.research_schedule_finish(uuid,uuid,integer,jsonb) FROM PUBLIC;
-        """);
-
-    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
-        LOCK TABLE zev.research_schedule,zev.research_schedule_events IN ACCESS EXCLUSIVE MODE;
-        DO $protect$ BEGIN
-          IF EXISTS(SELECT 1 FROM zev.research_schedule WHERE revision<>0 OR last_search_id IS NOT NULL)
-            OR EXISTS(SELECT 1 FROM zev.research_schedule_events)
-            THEN RAISE EXCEPTION 'zev_research_schedule_requires_forward_recovery'; END IF;
-        END $protect$;
-        DROP FUNCTION zev.research_schedule_finish(uuid,uuid,integer,jsonb);
-        DROP FUNCTION zev.research_schedule_claim();
-        DROP FUNCTION zev.admin_configure_research_schedule(text,bigint,boolean,text,integer);
-        DROP FUNCTION zev.admin_read_research_schedule(text);
-        DROP FUNCTION zev.research_schedule_row();
-        DROP FUNCTION zev.research_delegate_allowed(uuid);
-        DROP TABLE zev.research_schedule_events,zev.research_schedule;
-        """);
-}
-))
-              THEN RAISE EXCEPTION 'zev_invalid_research_article' USING ERRCODE='22023'; END IF;
-              seen:=array_append(seen,item->>'pmid');
-            END LOOP;
-          END IF;
-        END $validate$;
-        REVOKE ALL ON FUNCTION zev.validate_research_metadata(integer,jsonb) FROM PUBLIC;
-
-        CREATE OR REPLACE FUNCTION zev.admin_finish_research(_digest text,_id uuid,_hits integer,_articles jsonb) RETURNS jsonb
-          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
-        DECLARE actor uuid; prior zev.research_searches%ROWTYPE; 
-        BEGIN
-          actor:=zev.assert_monitor_admin(_digest);
-          IF _id IS NULL THEN RAISE EXCEPTION 'zev_invalid_research_result' USING ERRCODE='22023'; END IF;
-          PERFORM zev.validate_research_metadata(_hits,_articles);
-          PERFORM 1 FROM zev.research_control WHERE singleton FOR UPDATE;
-          -- Manual session authority does not include completing a worker lease.
-          IF EXISTS(SELECT 1 FROM zev.research_schedule WHERE active_id=_id)
-            THEN RAISE EXCEPTION 'zev_research_worker_lease_required' USING ERRCODE='42501'; END IF;
-          SELECT * INTO prior FROM zev.research_searches WHERE id=_id AND actor_id=actor FOR UPDATE;
-          IF NOT FOUND THEN RAISE EXCEPTION 'zev_access_denied' USING ERRCODE='42501'; END IF;
-          IF prior.state='reserved' THEN
-            UPDATE zev.research_searches SET state=CASE WHEN _hits IS NULL THEN 'failed' ELSE 'completed' END,
-              finished_at=greatest(clock_timestamp(),requested_at),hit_count=_hits,articles=coalesce(_articles,'[]'::jsonb)
-              WHERE id=_id;
-          END IF;
-          RETURN zev.research_row(_id);
-        END $finish$;
-
-        CREATE FUNCTION zev.research_schedule_finish(_id uuid,_lease uuid,_hits integer,_articles jsonb) RETURNS boolean
-          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
-        DECLARE initial zev.research_schedule%ROWTYPE; s zev.research_schedule%ROWTYPE;
-          allowed boolean; tick timestamptz;
-        BEGIN
-          SELECT * INTO STRICT initial FROM zev.research_schedule WHERE singleton;
-          IF _id IS NULL OR _lease IS NULL OR NOT initial.enabled OR initial.active_id IS DISTINCT FROM _id
-            OR initial.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          allowed:=zev.research_delegate_allowed(initial.actor_id);
-          PERFORM 1 FROM zev.research_control WHERE singleton FOR UPDATE;
-          IF NOT FOUND THEN RAISE EXCEPTION 'zev_research_control_missing'; END IF;
-          SELECT * INTO STRICT s FROM zev.research_schedule WHERE singleton FOR UPDATE;
-          IF NOT s.enabled OR s.revision<>initial.revision OR s.actor_id IS DISTINCT FROM initial.actor_id
-            OR s.active_id IS DISTINCT FROM _id OR s.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          tick:=clock_timestamp();
-          IF NOT allowed OR s.lease_until<=tick THEN
-            UPDATE zev.research_searches SET state='failed',finished_at=greatest(tick,requested_at)
-              WHERE id=_id AND state='reserved';
-            UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL,
-              enabled=allowed,next_due_at=CASE WHEN allowed THEN next_due_at ELSE NULL END,
-              actor_id=CASE WHEN allowed THEN actor_id ELSE NULL END WHERE singleton;
-            RETURN false;
-          END IF;
-          PERFORM zev.validate_research_metadata(_hits,_articles);
-          UPDATE zev.research_searches SET state=CASE WHEN _hits IS NULL THEN 'failed' ELSE 'completed' END,
-            finished_at=greatest(tick,requested_at),hit_count=_hits,articles=coalesce(_articles,'[]'::jsonb)
-            WHERE id=_id AND actor_id=s.actor_id AND state='reserved';
-          IF NOT FOUND THEN RETURN false; END IF;
-          UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL WHERE singleton;
-          RETURN true;
-        END $finish$;
-
-        REVOKE ALL ON FUNCTION zev.research_delegate_allowed(uuid),zev.research_schedule_row(),
-          zev.admin_read_research_schedule(text),zev.admin_configure_research_schedule(text,bigint,boolean,text,integer),
-          zev.research_schedule_claim(),zev.research_schedule_finish(uuid,uuid,integer,jsonb) FROM PUBLIC;
-        """);
-
-    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
-        LOCK TABLE zev.research_schedule,zev.research_schedule_events IN ACCESS EXCLUSIVE MODE;
-        DO $protect$ BEGIN
-          IF EXISTS(SELECT 1 FROM zev.research_schedule WHERE revision<>0 OR last_search_id IS NOT NULL)
-            OR EXISTS(SELECT 1 FROM zev.research_schedule_events)
-            THEN RAISE EXCEPTION 'zev_research_schedule_requires_forward_recovery'; END IF;
-        END $protect$;
-        DROP FUNCTION zev.research_schedule_finish(uuid,uuid,integer,jsonb);
-        DROP FUNCTION zev.research_schedule_claim();
-        DROP FUNCTION zev.admin_configure_research_schedule(text,bigint,boolean,text,integer);
-        DROP FUNCTION zev.admin_read_research_schedule(text);
-        DROP FUNCTION zev.research_schedule_row();
-        DROP FUNCTION zev.research_delegate_allowed(uuid);
-        DROP TABLE zev.research_schedule_events,zev.research_schedule;
-        """);
-}
-
-                OR item->>'pmid'=ANY(seen) OR jsonb_typeof(item->'title') IS DISTINCT FROM 'string'
-                OR length(item->>'title') NOT BETWEEN 1 AND 300 OR item->>'title'<>btrim(item->>'title')
-                OR item->>'title' ~ '[[:cntrl:]]'
-                OR (item->'journal'<>'null'::jsonb AND (jsonb_typeof(item->'journal') IS DISTINCT FROM 'string'
-                  OR length(item->>'journal') NOT BETWEEN 1 AND 150 OR item->>'journal'<>btrim(item->>'journal')
-                  OR item->>'journal' ~ '[[:cntrl:]]'))
-                OR (item->'year'<>'null'::jsonb AND (jsonb_typeof(item->'year') IS DISTINCT FROM 'number'
-                  OR item->>'year' !~ '^(19[0-9]{2}|20[0-9]{2}|2100)
-        """);
-}
-
-                OR item->>'pmid'=ANY(seen) OR jsonb_typeof(item->'title') IS DISTINCT FROM 'string'
-                OR length(item->>'title') NOT BETWEEN 1 AND 300 OR item->>'title'<>btrim(item->>'title')
-                OR item->>'title' ~ '[[:cntrl:]]'
-                OR (item->'journal'<>'null'::jsonb AND (jsonb_typeof(item->'journal') IS DISTINCT FROM 'string'
-                  OR length(item->>'journal') NOT BETWEEN 1 AND 150 OR item->>'journal'<>btrim(item->>'journal')
-                  OR item->>'journal' ~ '[[:cntrl:]]'))
-                OR (item->'year'<>'null'::jsonb AND (jsonb_typeof(item->'year') IS DISTINCT FROM 'number'
-                  OR item->>'year' !~ '^(19[0-9]{2}|20[0-9]{2}|2100)(_id uuid,_lease uuid,_hits integer,_articles jsonb) RETURNS boolean
-          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
-        DECLARE initial zev.research_schedule%ROWTYPE; s zev.research_schedule%ROWTYPE;
-          allowed boolean; tick timestamptz;
-        BEGIN
-          SELECT * INTO STRICT initial FROM zev.research_schedule WHERE singleton;
-          IF _id IS NULL OR _lease IS NULL OR NOT initial.enabled OR initial.active_id IS DISTINCT FROM _id
-            OR initial.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          allowed:=zev.research_delegate_allowed(initial.actor_id);
-          PERFORM 1 FROM zev.research_control WHERE singleton FOR UPDATE;
-          IF NOT FOUND THEN RAISE EXCEPTION 'zev_research_control_missing'; END IF;
-          SELECT * INTO STRICT s FROM zev.research_schedule WHERE singleton FOR UPDATE;
-          IF NOT s.enabled OR s.revision<>initial.revision OR s.actor_id IS DISTINCT FROM initial.actor_id
-            OR s.active_id IS DISTINCT FROM _id OR s.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          tick:=clock_timestamp();
-          IF NOT allowed OR s.lease_until<=tick THEN
-            UPDATE zev.research_searches SET state='failed',finished_at=greatest(tick,requested_at)
-              WHERE id=_id AND state='reserved';
-            UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL,
-              enabled=allowed,next_due_at=CASE WHEN allowed THEN next_due_at ELSE NULL END,
-              actor_id=CASE WHEN allowed THEN actor_id ELSE NULL END WHERE singleton;
-            RETURN false;
-          END IF;
-          PERFORM zev.validate_research_metadata(_hits,_articles);
-          UPDATE zev.research_searches SET state=CASE WHEN _hits IS NULL THEN 'failed' ELSE 'completed' END,
-            finished_at=greatest(tick,requested_at),hit_count=_hits,articles=coalesce(_articles,'[]'::jsonb)
-            WHERE id=_id AND actor_id=s.actor_id AND state='reserved';
-          IF NOT FOUND THEN RETURN false; END IF;
-          UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL WHERE singleton;
-          RETURN true;
-        END $finish$;
-
-        REVOKE ALL ON FUNCTION zev.research_delegate_allowed(uuid),zev.research_schedule_row(),
-          zev.admin_read_research_schedule(text),zev.admin_configure_research_schedule(text,bigint,boolean,text,integer),
-          zev.research_schedule_claim(),zev.research_schedule_finish(uuid,uuid,integer,jsonb) FROM PUBLIC;
-        """);
-
-    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
-        LOCK TABLE zev.research_schedule,zev.research_schedule_events IN ACCESS EXCLUSIVE MODE;
-        DO $protect$ BEGIN
-          IF EXISTS(SELECT 1 FROM zev.research_schedule WHERE revision<>0 OR last_search_id IS NOT NULL)
-            OR EXISTS(SELECT 1 FROM zev.research_schedule_events)
-            THEN RAISE EXCEPTION 'zev_research_schedule_requires_forward_recovery'; END IF;
-        END $protect$;
-        DROP FUNCTION zev.research_schedule_finish(uuid,uuid,integer,jsonb);
-        DROP FUNCTION zev.research_schedule_claim();
-        DROP FUNCTION zev.admin_configure_research_schedule(text,bigint,boolean,text,integer);
-        DROP FUNCTION zev.admin_read_research_schedule(text);
-        DROP FUNCTION zev.research_schedule_row();
-        DROP FUNCTION zev.research_delegate_allowed(uuid);
-        DROP TABLE zev.research_schedule_events,zev.research_schedule;
-        """);
-}
-))
-              THEN RAISE EXCEPTION 'zev_invalid_research_article' USING ERRCODE='22023'; END IF;
-              seen:=array_append(seen,item->>'pmid');
-            END LOOP;
-          END IF;
-        END $validate$;
-        REVOKE ALL ON FUNCTION zev.validate_research_metadata(integer,jsonb) FROM PUBLIC;
-
-        CREATE OR REPLACE FUNCTION zev.admin_finish_research(_digest text,_id uuid,_hits integer,_articles jsonb) RETURNS jsonb
-          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
-        DECLARE actor uuid; prior zev.research_searches%ROWTYPE; 
-        BEGIN
-          actor:=zev.assert_monitor_admin(_digest);
-          IF _id IS NULL THEN RAISE EXCEPTION 'zev_invalid_research_result' USING ERRCODE='22023'; END IF;
-          PERFORM zev.validate_research_metadata(_hits,_articles);
-          -- Manual session authority does not include completing a worker lease.
-          IF EXISTS(SELECT 1 FROM zev.research_schedule WHERE active_id=_id)
-            THEN RAISE EXCEPTION 'zev_research_worker_lease_required' USING ERRCODE='42501'; END IF;
-          SELECT * INTO prior FROM zev.research_searches WHERE id=_id AND actor_id=actor FOR UPDATE;
-          IF NOT FOUND THEN RAISE EXCEPTION 'zev_access_denied' USING ERRCODE='42501'; END IF;
-          IF prior.state='reserved' THEN
-            UPDATE zev.research_searches SET state=CASE WHEN _hits IS NULL THEN 'failed' ELSE 'completed' END,
-              finished_at=greatest(clock_timestamp(),requested_at),hit_count=_hits,articles=coalesce(_articles,'[]'::jsonb)
-              WHERE id=_id;
-          END IF;
-          RETURN zev.research_row(_id);
-        END $finish$;
-
-        CREATE FUNCTION zev.research_schedule_finish(_id uuid,_lease uuid,_hits integer,_articles jsonb) RETURNS boolean
-          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
-        DECLARE initial zev.research_schedule%ROWTYPE; s zev.research_schedule%ROWTYPE;
-          allowed boolean; tick timestamptz;
-        BEGIN
-          SELECT * INTO STRICT initial FROM zev.research_schedule WHERE singleton;
-          IF _id IS NULL OR _lease IS NULL OR NOT initial.enabled OR initial.active_id IS DISTINCT FROM _id
-            OR initial.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          allowed:=zev.research_delegate_allowed(initial.actor_id);
-          PERFORM 1 FROM zev.research_control WHERE singleton FOR UPDATE;
-          IF NOT FOUND THEN RAISE EXCEPTION 'zev_research_control_missing'; END IF;
-          SELECT * INTO STRICT s FROM zev.research_schedule WHERE singleton FOR UPDATE;
-          IF NOT s.enabled OR s.revision<>initial.revision OR s.actor_id IS DISTINCT FROM initial.actor_id
-            OR s.active_id IS DISTINCT FROM _id OR s.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          tick:=clock_timestamp();
-          IF NOT allowed OR s.lease_until<=tick THEN
-            UPDATE zev.research_searches SET state='failed',finished_at=greatest(tick,requested_at)
-              WHERE id=_id AND state='reserved';
-            UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL,
-              enabled=allowed,next_due_at=CASE WHEN allowed THEN next_due_at ELSE NULL END,
-              actor_id=CASE WHEN allowed THEN actor_id ELSE NULL END WHERE singleton;
-            RETURN false;
-          END IF;
-          PERFORM zev.validate_research_metadata(_hits,_articles);
-          UPDATE zev.research_searches SET state=CASE WHEN _hits IS NULL THEN 'failed' ELSE 'completed' END,
-            finished_at=greatest(tick,requested_at),hit_count=_hits,articles=coalesce(_articles,'[]'::jsonb)
-            WHERE id=_id AND actor_id=s.actor_id AND state='reserved';
-          IF NOT FOUND THEN RETURN false; END IF;
-          UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL WHERE singleton;
-          RETURN true;
-        END $finish$;
-
-        REVOKE ALL ON FUNCTION zev.research_delegate_allowed(uuid),zev.research_schedule_row(),
-          zev.admin_read_research_schedule(text),zev.admin_configure_research_schedule(text,bigint,boolean,text,integer),
-          zev.research_schedule_claim(),zev.research_schedule_finish(uuid,uuid,integer,jsonb) FROM PUBLIC;
-        """);
-
-    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
-        LOCK TABLE zev.research_schedule,zev.research_schedule_events IN ACCESS EXCLUSIVE MODE;
-        DO $protect$ BEGIN
-          IF EXISTS(SELECT 1 FROM zev.research_schedule WHERE revision<>0 OR last_search_id IS NOT NULL)
-            OR EXISTS(SELECT 1 FROM zev.research_schedule_events)
-            THEN RAISE EXCEPTION 'zev_research_schedule_requires_forward_recovery'; END IF;
-        END $protect$;
-        DROP FUNCTION zev.research_schedule_finish(uuid,uuid,integer,jsonb);
-        DROP FUNCTION zev.research_schedule_claim();
-        DROP FUNCTION zev.admin_configure_research_schedule(text,bigint,boolean,text,integer);
-        DROP FUNCTION zev.admin_read_research_schedule(text);
-        DROP FUNCTION zev.research_schedule_row();
-        DROP FUNCTION zev.research_delegate_allowed(uuid);
-        DROP TABLE zev.research_schedule_events,zev.research_schedule;
-        """);
-}
-))
+                  OR item->>'year' !~ '^(19[0-9]{2}|20[0-9]{2}|2100)$'))
               THEN RAISE EXCEPTION 'zev_invalid_research_article' USING ERRCODE='22023'; END IF;
               seen:=array_append(seen,item->>'pmid');
             END LOOP;
@@ -543,148 +289,6 @@ public sealed class ZevScheduledResearch : Migration
         END $finish$;
 
         DROP FUNCTION zev.validate_research_metadata(integer,jsonb);
-        DROP TABLE zev.research_schedule_events,zev.research_schedule;
-        """);
-}
-
-                OR item->>'pmid'=ANY(seen) OR jsonb_typeof(item->'title') IS DISTINCT FROM 'string'
-                OR length(item->>'title') NOT BETWEEN 1 AND 300 OR item->>'title'<>btrim(item->>'title')
-                OR item->>'title' ~ '[[:cntrl:]]'
-                OR (item->'journal'<>'null'::jsonb AND (jsonb_typeof(item->'journal') IS DISTINCT FROM 'string'
-                  OR length(item->>'journal') NOT BETWEEN 1 AND 150 OR item->>'journal'<>btrim(item->>'journal')
-                  OR item->>'journal' ~ '[[:cntrl:]]'))
-                OR (item->'year'<>'null'::jsonb AND (jsonb_typeof(item->'year') IS DISTINCT FROM 'number'
-                  OR item->>'year' !~ '^(19[0-9]{2}|20[0-9]{2}|2100)(_id uuid,_lease uuid,_hits integer,_articles jsonb) RETURNS boolean
-          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
-        DECLARE initial zev.research_schedule%ROWTYPE; s zev.research_schedule%ROWTYPE;
-          allowed boolean; tick timestamptz;
-        BEGIN
-          SELECT * INTO STRICT initial FROM zev.research_schedule WHERE singleton;
-          IF _id IS NULL OR _lease IS NULL OR NOT initial.enabled OR initial.active_id IS DISTINCT FROM _id
-            OR initial.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          allowed:=zev.research_delegate_allowed(initial.actor_id);
-          PERFORM 1 FROM zev.research_control WHERE singleton FOR UPDATE;
-          IF NOT FOUND THEN RAISE EXCEPTION 'zev_research_control_missing'; END IF;
-          SELECT * INTO STRICT s FROM zev.research_schedule WHERE singleton FOR UPDATE;
-          IF NOT s.enabled OR s.revision<>initial.revision OR s.actor_id IS DISTINCT FROM initial.actor_id
-            OR s.active_id IS DISTINCT FROM _id OR s.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          tick:=clock_timestamp();
-          IF NOT allowed OR s.lease_until<=tick THEN
-            UPDATE zev.research_searches SET state='failed',finished_at=greatest(tick,requested_at)
-              WHERE id=_id AND state='reserved';
-            UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL,
-              enabled=allowed,next_due_at=CASE WHEN allowed THEN next_due_at ELSE NULL END,
-              actor_id=CASE WHEN allowed THEN actor_id ELSE NULL END WHERE singleton;
-            RETURN false;
-          END IF;
-          PERFORM zev.validate_research_metadata(_hits,_articles);
-          UPDATE zev.research_searches SET state=CASE WHEN _hits IS NULL THEN 'failed' ELSE 'completed' END,
-            finished_at=greatest(tick,requested_at),hit_count=_hits,articles=coalesce(_articles,'[]'::jsonb)
-            WHERE id=_id AND actor_id=s.actor_id AND state='reserved';
-          IF NOT FOUND THEN RETURN false; END IF;
-          UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL WHERE singleton;
-          RETURN true;
-        END $finish$;
-
-        REVOKE ALL ON FUNCTION zev.research_delegate_allowed(uuid),zev.research_schedule_row(),
-          zev.admin_read_research_schedule(text),zev.admin_configure_research_schedule(text,bigint,boolean,text,integer),
-          zev.research_schedule_claim(),zev.research_schedule_finish(uuid,uuid,integer,jsonb) FROM PUBLIC;
-        """);
-
-    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
-        LOCK TABLE zev.research_schedule,zev.research_schedule_events IN ACCESS EXCLUSIVE MODE;
-        DO $protect$ BEGIN
-          IF EXISTS(SELECT 1 FROM zev.research_schedule WHERE revision<>0 OR last_search_id IS NOT NULL)
-            OR EXISTS(SELECT 1 FROM zev.research_schedule_events)
-            THEN RAISE EXCEPTION 'zev_research_schedule_requires_forward_recovery'; END IF;
-        END $protect$;
-        DROP FUNCTION zev.research_schedule_finish(uuid,uuid,integer,jsonb);
-        DROP FUNCTION zev.research_schedule_claim();
-        DROP FUNCTION zev.admin_configure_research_schedule(text,bigint,boolean,text,integer);
-        DROP FUNCTION zev.admin_read_research_schedule(text);
-        DROP FUNCTION zev.research_schedule_row();
-        DROP FUNCTION zev.research_delegate_allowed(uuid);
-        DROP TABLE zev.research_schedule_events,zev.research_schedule;
-        """);
-}
-))
-              THEN RAISE EXCEPTION 'zev_invalid_research_article' USING ERRCODE='22023'; END IF;
-              seen:=array_append(seen,item->>'pmid');
-            END LOOP;
-          END IF;
-        END $validate$;
-        REVOKE ALL ON FUNCTION zev.validate_research_metadata(integer,jsonb) FROM PUBLIC;
-
-        CREATE OR REPLACE FUNCTION zev.admin_finish_research(_digest text,_id uuid,_hits integer,_articles jsonb) RETURNS jsonb
-          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
-        DECLARE actor uuid; prior zev.research_searches%ROWTYPE; 
-        BEGIN
-          actor:=zev.assert_monitor_admin(_digest);
-          IF _id IS NULL THEN RAISE EXCEPTION 'zev_invalid_research_result' USING ERRCODE='22023'; END IF;
-          PERFORM zev.validate_research_metadata(_hits,_articles);
-          -- Manual session authority does not include completing a worker lease.
-          IF EXISTS(SELECT 1 FROM zev.research_schedule WHERE active_id=_id)
-            THEN RAISE EXCEPTION 'zev_research_worker_lease_required' USING ERRCODE='42501'; END IF;
-          SELECT * INTO prior FROM zev.research_searches WHERE id=_id AND actor_id=actor FOR UPDATE;
-          IF NOT FOUND THEN RAISE EXCEPTION 'zev_access_denied' USING ERRCODE='42501'; END IF;
-          IF prior.state='reserved' THEN
-            UPDATE zev.research_searches SET state=CASE WHEN _hits IS NULL THEN 'failed' ELSE 'completed' END,
-              finished_at=greatest(clock_timestamp(),requested_at),hit_count=_hits,articles=coalesce(_articles,'[]'::jsonb)
-              WHERE id=_id;
-          END IF;
-          RETURN zev.research_row(_id);
-        END $finish$;
-
-        CREATE FUNCTION zev.research_schedule_finish(_id uuid,_lease uuid,_hits integer,_articles jsonb) RETURNS boolean
-          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $finish$
-        DECLARE initial zev.research_schedule%ROWTYPE; s zev.research_schedule%ROWTYPE;
-          allowed boolean; tick timestamptz;
-        BEGIN
-          SELECT * INTO STRICT initial FROM zev.research_schedule WHERE singleton;
-          IF _id IS NULL OR _lease IS NULL OR NOT initial.enabled OR initial.active_id IS DISTINCT FROM _id
-            OR initial.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          allowed:=zev.research_delegate_allowed(initial.actor_id);
-          PERFORM 1 FROM zev.research_control WHERE singleton FOR UPDATE;
-          IF NOT FOUND THEN RAISE EXCEPTION 'zev_research_control_missing'; END IF;
-          SELECT * INTO STRICT s FROM zev.research_schedule WHERE singleton FOR UPDATE;
-          IF NOT s.enabled OR s.revision<>initial.revision OR s.actor_id IS DISTINCT FROM initial.actor_id
-            OR s.active_id IS DISTINCT FROM _id OR s.lease IS DISTINCT FROM _lease THEN RETURN false; END IF;
-          tick:=clock_timestamp();
-          IF NOT allowed OR s.lease_until<=tick THEN
-            UPDATE zev.research_searches SET state='failed',finished_at=greatest(tick,requested_at)
-              WHERE id=_id AND state='reserved';
-            UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL,
-              enabled=allowed,next_due_at=CASE WHEN allowed THEN next_due_at ELSE NULL END,
-              actor_id=CASE WHEN allowed THEN actor_id ELSE NULL END WHERE singleton;
-            RETURN false;
-          END IF;
-          PERFORM zev.validate_research_metadata(_hits,_articles);
-          UPDATE zev.research_searches SET state=CASE WHEN _hits IS NULL THEN 'failed' ELSE 'completed' END,
-            finished_at=greatest(tick,requested_at),hit_count=_hits,articles=coalesce(_articles,'[]'::jsonb)
-            WHERE id=_id AND actor_id=s.actor_id AND state='reserved';
-          IF NOT FOUND THEN RETURN false; END IF;
-          UPDATE zev.research_schedule SET active_id=NULL,lease=NULL,lease_until=NULL WHERE singleton;
-          RETURN true;
-        END $finish$;
-
-        REVOKE ALL ON FUNCTION zev.research_delegate_allowed(uuid),zev.research_schedule_row(),
-          zev.admin_read_research_schedule(text),zev.admin_configure_research_schedule(text,bigint,boolean,text,integer),
-          zev.research_schedule_claim(),zev.research_schedule_finish(uuid,uuid,integer,jsonb) FROM PUBLIC;
-        """);
-
-    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
-        LOCK TABLE zev.research_schedule,zev.research_schedule_events IN ACCESS EXCLUSIVE MODE;
-        DO $protect$ BEGIN
-          IF EXISTS(SELECT 1 FROM zev.research_schedule WHERE revision<>0 OR last_search_id IS NOT NULL)
-            OR EXISTS(SELECT 1 FROM zev.research_schedule_events)
-            THEN RAISE EXCEPTION 'zev_research_schedule_requires_forward_recovery'; END IF;
-        END $protect$;
-        DROP FUNCTION zev.research_schedule_finish(uuid,uuid,integer,jsonb);
-        DROP FUNCTION zev.research_schedule_claim();
-        DROP FUNCTION zev.admin_configure_research_schedule(text,bigint,boolean,text,integer);
-        DROP FUNCTION zev.admin_read_research_schedule(text);
-        DROP FUNCTION zev.research_schedule_row();
-        DROP FUNCTION zev.research_delegate_allowed(uuid);
         DROP TABLE zev.research_schedule_events,zev.research_schedule;
         """);
 }
