@@ -606,6 +606,7 @@ BEGIN
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,
                   'hub.read_admin_playerx_reading(text,text)'::regprocedure,
                   'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)'::regprocedure,
+                  'hub.admin_playerx_reading_week(text,text,text,date,text,integer,jsonb)'::regprocedure,
                   'hub.playerx_catalog(text,text,text,text,text,text,integer)'::regprocedure,
                   'hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean)'::regprocedure,
                   'hub.admin_playerx_payments(text,integer,boolean)'::regprocedure,
@@ -1036,6 +1037,7 @@ BEGIN
         'hub.run_playerx_agent(text,text,text,bigint,uuid)',
         'hub.read_admin_playerx_reading(text,text)',
         'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)',
+        'hub.admin_playerx_reading_week(text,text,text,date,text,integer,jsonb)',
         'hub.playerx_catalog(text,text,text,text,text,text,integer)',
         'hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean)',
         'hub.admin_playerx_payments(text,integer,boolean)']) f(name)
@@ -1049,6 +1051,12 @@ BEGIN
         'hub.playerx_units(uuid)',
         'hub.playerx_current_offer()',
         'hub.approved_playerx_reading(text,text)',
+        'hub.playerx_school_monday()',
+        'hub.playerx_week_staff(text,uuid[])',
+        'hub.playerx_problem(jsonb)',
+        'hub.playerx_normalize(text)',
+        'hub.playerx_distinct_quiz()',
+        'hub.playerx_distinct_lesson()',
         'hub.playerx_reader(text,bytea,boolean)',
         'hub.playerx_learner_row(uuid)']) f(name)
       WHERE has_function_privilege(current_user,f.name,'EXECUTE') OR has_function_privilege(mobile_name,f.name,'EXECUTE'))
@@ -1060,6 +1068,7 @@ BEGIN
         'hub.playerx_reading_topics',
         'hub.playerx_reading_events',
         'hub.playerx_reading_progress',
+        'hub.playerx_reading_weeks',
         'hub.playerx_agent_events',
         'identity.playerx_sessions','identity.playerx_handoffs']) t(name)
       WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')

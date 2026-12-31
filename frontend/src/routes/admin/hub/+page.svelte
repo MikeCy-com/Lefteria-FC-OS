@@ -65,7 +65,7 @@
   let adultInitialInspect=$state(true), adultEntry=$state(0);
   const sectionLabels:Record<Section,string>={
     'px-overview':'Επισκόπηση','px-learners':'Μαθητές','px-agents':'Βοηθοί AI',
-    'px-reading':'Διάβασε το παιχνίδι',
+    'px-reading':'Φάσεις εβδομάδας',
     'hub-library':'Βιβλιοθήκη','hub-create':'Νέο υλικό','hub-ai':'Εντολές AI',
     'hub-curriculum':'Μαθήματα','hub-settings':'Ρυθμίσεις σχολής',
     'hub-review':'Έλεγχος πρόσβασης','hub-adult':'Εκπαίδευση 18+','hub-fans':'Συνδρομές'
@@ -134,6 +134,8 @@
     switchSection(section);
   }
   function switchSection(section:Section){
+    if(activeSection==='px-reading'&&section!==activeSection&&readingPanel?.editing()&&
+      !window.confirm('Να φύγετε από την εβδομάδα; Το πρόχειρο της φάσης θα χαθεί.'))return;
     menuOpen=false;
     window.location.hash=section;sectionHash=window.location.hash;
     if(operator)void tick().then(()=>document.getElementById('px-heading')?.focus({preventScroll:true}));
@@ -201,7 +203,8 @@
     humanParent!==draftDefaults.parent||humanPlayer!==draftDefaults.player||humanAgeRestricted);
   let agentPanel=$state<{hasUnsavedSettings:()=>boolean}>();
   const agentDirty=$derived(agentPanel?.hasUnsavedSettings()===true);
-  const hasUnsavedWork=$derived($auth.status==='authenticated'&&canWrite&&(revisionDirty||humanDirty||agentDirty));
+  let readingPanel=$state<{editing:()=>boolean}>();
+  const hasUnsavedWork=$derived($auth.status==='authenticated'&&canWrite&&(revisionDirty||humanDirty||agentDirty||readingPanel?.editing()));
   const mayLeaveHub=()=>!hasUnsavedWork||window.confirm('Να φύγετε από τη σχολή; Οι μη αποθηκευμένες αλλαγές θα χαθούν.');
   const defaultOwners=$derived(dedicated&&permitted.includes('lefteria_fc_academy')
     ?['lefteria_fc_academy' as const]:permitted);
@@ -641,7 +644,9 @@
               {#if canWrite}
                 <div class="quick">
                   <button type="button" class="addlesson" disabled={busy} onclick={newLesson}><PublicIcon name="pencil" size={17}/> {humanTitle||humanBody?'Συνέχεια προχείρου':'Νέο μάθημα'}</button>
-                  <a href={quizPath+'?organization_id='+organization}><PublicIcon name="target" size={18}/> Κουίζ</a>
+                  <button type="button" onclick={()=>switchSection('px-reading')}><PublicIcon name="eye" size={18}/> Φάσεις εβδομάδας</button>
+                  <a href={quizPath+'?organization_id='+organization}><PublicIcon name="target" size={18}/> Κουίζ & τεστ</a>
+                  {#if canReviewAcademy}<button type="button" onclick={()=>switchSection('hub-review')}>Σύνδεση μαθήματος & τεστ</button>{/if}
                   <button type="button" onclick={()=>switchSection('hub-curriculum')}>Αίθουσες μαθημάτων</button>
                 </div>
               {/if}
@@ -650,7 +655,7 @@
                   onCreate={newLesson} onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
               {/key}
             {:else if activeSection==='px-reading'&&documentVisible&&!adultSuspended}
-              <PlayerXReading {organization} canWrite={schoolAccessWrite}
+              <PlayerXReading bind:this={readingPanel} {organization} canWrite={schoolAccessWrite}
                 onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
             {:else if activeSection==='px-learners'&&documentVisible&&!adultSuspended}
               <PlayerXLearners {organization} canWrite={schoolAccessWrite}

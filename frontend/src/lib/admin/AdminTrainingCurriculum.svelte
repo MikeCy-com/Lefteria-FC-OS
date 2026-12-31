@@ -78,7 +78,9 @@
       if(data.status!==(action==='approve'?'approved':'withdrawn')||data.version!==expected+1||!uuid(data.unit_version_id))throw new Error();
       busy=false;await load();
       notice=action==='approve'?'Η έκδοση εγκρίθηκε. Δεν ενεργοποιήθηκε αυτόματα παράδοση.':'Η έκδοση αποσύρθηκε.';
-    }catch{if(id===generation){clear();error='Η απόφαση δεν επιβεβαιώθηκε. Φορτώστε ξανά πριν επαναλάβετε.';}}
+    }catch(e){if(id===generation&&e instanceof Error&&e.message==='repeat_lesson'){
+      clearInspection();lesson='';error='Το ίδιο μάθημα υπάρχει σε διπλανή ενότητα. Επιλέξτε μάθημα με διαφορετικό κείμενο.';
+    }else if(id===generation){clear();error='Η απόφαση δεν επιβεβαιώθηκε. Φορτώστε ξανά πριν επαναλάβετε.';}}
     finally{if(id===generation)busy=false;}
   }
 </script>
@@ -89,6 +91,7 @@
   {#if expanded}
     <fieldset disabled={busy}>
       <legend>Πρόγραμμα μάθησης</legend>
+      <p>Συνδέστε ένα εγκεκριμένο μάθημα με δημοσιευμένο κουίζ για την ίδια ενότητα, θέση και θεματική. Αλλάξτε το κείμενο και τις ερωτήσεις μεταξύ διαδοχικών ενοτήτων.</p>
       <label>Έκδοση ηλικιακής πολιτικής<input type="number" min="1" step="1" bind:value={policy} oninput={clear}/></label>
       <label>Κατηγορία<select bind:value={band} onchange={clear}>{#each TRAINING_BANDS as value}<option value={value}>{value}</option>{/each}</select></label>
       <label>Γλώσσα<select bind:value={locale} onchange={clear}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>

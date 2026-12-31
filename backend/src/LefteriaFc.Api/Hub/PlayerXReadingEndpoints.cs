@@ -52,6 +52,17 @@ public static class PlayerXReadingEndpoints
             return PlayerXReadingStore.BoardAsync(db, digest, organization_id, null, ct);
         }), "ReadAdminPlayerXReading");
 
+        staff.MapPost("/weeks", (PlayerXReadingWeekAction body, HttpContext http, WebAdminConnections db,
+            IWebAdminSecrets secrets, CancellationToken ct) =>
+        {
+            if (http.Request.QueryString.HasValue) throw Invalid();
+            var digest = Authorize(http, secrets, body.OrganizationId, body.Action != "read");
+            if (!body.Valid()) throw Invalid();
+            return PlayerXReadingStore.WeekAsync(db, digest, body, ct);
+        }).WithName("ManagePlayerXReadingWeek").Produces<PlayerXReadingWeek>()
+            .Produces<WebAdminError>(400).Produces<WebAdminError>(401).Produces<WebAdminError>(403)
+            .Produces<WebAdminError>(409).Produces<WebAdminError>(503);
+
         Register(staff.MapPut("", (PlayerXReadingChange body, HttpContext http, WebAdminConnections db,
             IWebAdminSecrets secrets, CancellationToken ct) =>
         {

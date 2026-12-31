@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount,tick} from 'svelte';
   import {createApiClient} from '../api/client.ts';
+  import PlayerXReadingWeeks from './PlayerXReadingWeeks.svelte';
   import ReadingPitch from '../playerx/ReadingPitch.svelte';
   import {readBoard,themes,type Theme,type Topic} from '../playerx/reading.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
@@ -13,6 +14,9 @@
   let busy=$state(false),loading=$state(true),error=$state(''),notice=$state('');
   let category=$state<Theme|'all'>('all');
   let heading=$state<HTMLHeadingElement>(),last=$state<HTMLButtonElement>();
+  let calendar=$state(true);
+  let editor=$state<{editing:()=>boolean}>();
+  export function editing(){return editor?.editing()===true;}
   const current=$derived(items.find(t=>t.topic===topic));
   const enabled=$derived(items.filter(t=>t.enabled).length);
   const controller=new AbortController();
@@ -73,6 +77,9 @@
   {#if loading}<p role="status">Φόρτωση φάσεων…</p>
   {:else if error}
     <p role="alert">{error}</p><button disabled={busy} onclick={()=>sync()}>Ανανέωση</button>
+  {:else if calendar&&items.length}
+    <PlayerXReadingWeeks bind:this={editor} templates={items} {organization} {canWrite} {onExpired} {onRevoked}
+      onLibrary={()=>{calendar=false;notice='';}}/>
   {:else if current}
     {@const item=current}
     {@const s=item.preview}
@@ -120,6 +127,8 @@
       </div>
     </div>
   {:else}
+    <button class="primary" onclick={()=>calendar=true}>← Εβδομαδιαίο πρόγραμμα</button>
+    <p>Η ενεργοποίηση επιτρέπει τη θεματική στη σχολή. Από την πρώτη εβδομάδα δημοσίευσης παίζεται μόνο η προγραμματισμένη έκδοση. Οι μετρήσεις εδώ αφορούν το αρχικό πρότυπο.</p>
     <div class="bar"><h2>Φάσεις αγώνα</h2><button disabled={busy} onclick={()=>sync()}>Ανανέωση</button></div>
     {#if !items.length}<p>Δεν υπάρχουν διαθέσιμες φάσεις.</p>
     {:else}

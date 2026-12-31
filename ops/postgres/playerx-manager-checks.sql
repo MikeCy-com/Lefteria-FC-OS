@@ -134,6 +134,96 @@ BEGIN
     IF result#>>'{notices,0,kind}' IS DISTINCT FROM 'active'
       OR (SELECT count(*) FROM hub.playerx_notices WHERE kind='active')<>1
       THEN RAISE EXCEPTION 'capture_notice'; END IF;
+    -- Two adjacent editions and a missing week. Only the test transaction
+    -- advances the calendar by moving the fixture dates, never a learner input.
+    DECLARE
+      monday date:=hub.playerx_school_monday(); slot text:='shoulder_check';
+      first_id integer; second_id integer; page jsonb; board jsonb;
+      sample jsonb:='{"scene":{"topic":"shoulder_check","category":"scan","title":"Scan","position":"Midfield",
+        "objective":"Check pressure","term":"Scan","definition":"Look behind","scene":"Pass from the left",
+        "question":"Where next?","ball":4,"markers":[
+          {"number":8,"kind":"self","x":40,"y":50,"label":"You","cue":"Look"},
+          {"number":4,"kind":"teammate","x":20,"y":40,"label":"Back","cue":"Pass"},
+          {"number":9,"kind":"opponent","x":45,"y":60,"label":"Press","cue":"Near"},
+          {"number":6,"kind":"teammate","x":55,"y":30,"label":"Option","cue":"Wide"},
+          {"number":7,"kind":"space","x":75,"y":40,"label":"Gap","cue":"Open"}],
+        "choices":[
+          {"id":"a","label":"Pass","correct":true,"explanation":"Free","reminder":"Scan","reflection":"When?","target":6},
+          {"id":"b","label":"Turn","correct":false,"explanation":"Blocked","reminder":"Scan","reflection":"How?","target":9},
+          {"id":"c","label":"Wait","correct":false,"explanation":"Late","reminder":"Run","reflection":"Why?","target":4}]},
+        "hints":{"goalkeeper":"Call","defender":"See","midfielder":"Check","forward":"Move",
+          "question":"Who?","challenge":"Find space","video":"Watch"}}';
+    BEGIN
+      BEGIN
+        PERFORM hub.admin_playerx_reading_week(staff_token,'lefteria_fc','read',monday,NULL,NULL,NULL);
+        RAISE EXCEPTION 'cross_school_read';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      board:=hub.admin_playerx_reading_week(staff_token,academy,'submit',monday,slot,0,sample);
+      first_id:=(board#>>'{items,0,version}')::integer;
+      IF first_id IS NULL OR first_id<=1 OR board#>>'{items,0,can_approve}' IS DISTINCT FROM 'false'
+        THEN RAISE EXCEPTION 'invalid_submission'; END IF;
+      BEGIN
+        PERFORM hub.admin_playerx_reading_week(staff_token,academy,'approve',monday,slot,first_id,NULL);
+        RAISE EXCEPTION 'self_approval';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      PERFORM hub.admin_playerx_reading_week(owner_token,academy,'approve',monday,slot,first_id,NULL);
+      IF hub.playerx_reading(audience,digest,true,NULL,1,NULL,NULL,NULL)<>'[]'::jsonb
+        THEN RAISE EXCEPTION 'unpublished_reading'; END IF;
+      PERFORM hub.admin_playerx_reading_week(staff_token,academy,'publish',monday,slot,first_id,NULL);
+      IF hub.playerx_reading(audience,digest,true,NULL,1,NULL,NULL,NULL)<>'[]'::jsonb
+        THEN RAISE EXCEPTION 'disabled_reading'; END IF;
+      PERFORM hub.configure_playerx_reading(staff_token,academy,slot,1,0,true);
+      page:=hub.playerx_reading(audience,digest,true,NULL,1,NULL,NULL,NULL);
+      IF page#>>'{0,version}' IS DISTINCT FROM first_id::text OR page::text LIKE '%"correct"%'
+        OR page::text LIKE '%explanation%' OR page::text LIKE '%Blocked%' OR page#>>'{0,attempts}' IS DISTINCT FROM '0'
+        THEN RAISE EXCEPTION 'answer_bank_or_progress_exposed'; END IF;
+      page:=hub.playerx_reading(audience,digest,true,slot,first_id,1,0,'a');
+      IF page#>>'{0,feedback,explanation}' IS DISTINCT FROM 'Free' OR page::text LIKE '%Blocked%'
+        THEN RAISE EXCEPTION 'wrong_feedback'; END IF;
+      BEGIN
+        PERFORM hub.playerx_reading(audience,digest,true,slot,first_id,1,0,'b');
+        RAISE EXCEPTION 'replay';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_playerx_reading_week(staff_token,academy,'submit',monday+7,slot,0,
+          jsonb_set(sample,'{scene,title}','"New title"'));
+        RAISE EXCEPTION 'repeat_accepted';
+      EXCEPTION WHEN SQLSTATE 'PX001' THEN NULL; END;
+      sample:=jsonb_set(sample,'{scene,scene}','"Pass from the right"');
+      board:=hub.admin_playerx_reading_week(staff_token,academy,'submit',monday+7,slot,0,sample);
+      second_id:=(board#>>'{items,0,version}')::integer;
+      PERFORM hub.admin_playerx_reading_week(owner_token,academy,'approve',monday+7,slot,second_id,NULL);
+      PERFORM hub.admin_playerx_reading_week(staff_token,academy,'publish',monday+7,slot,second_id,NULL);
+      UPDATE hub.playerx_reading_weeks SET week_start=monday-7 WHERE version=first_id;
+      IF hub.playerx_reading(audience,digest,true,NULL,1,NULL,NULL,NULL)<>'[]'::jsonb
+        THEN RAISE EXCEPTION 'silent_replay_in_gap'; END IF;
+      UPDATE hub.playerx_reading_weeks SET week_start=monday WHERE version=second_id;
+      page:=hub.playerx_reading(audience,digest,true,NULL,1,NULL,NULL,NULL);
+      IF page#>>'{0,version}' IS DISTINCT FROM second_id::text OR page#>>'{0,attempts}' IS DISTINCT FROM '0'
+        OR page#>>'{0,feedback}' IS NOT NULL OR page#>>'{0,face,scene}' IS DISTINCT FROM 'Pass from the right'
+        THEN RAISE EXCEPTION 'old_attempt_carried_forward'; END IF;
+      BEGIN
+        PERFORM hub.playerx_reading(audience,digest,true,slot,first_id,1,1,'b');
+        RAISE EXCEPTION 'old_version_accepted';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_playerx_reading_week(owner_token,academy,'withdraw',monday,slot,first_id,NULL);
+        RAISE EXCEPTION 'stale_editor';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      -- A revoked publisher immediately loses delivery even while the reviewer is active.
+      PERFORM hub.configure_playerx_reading(owner_token,academy,slot,1,1,true);
+      BEGIN
+        UPDATE identity.admin_accounts SET is_active=false WHERE id=staff_id;
+        IF hub.playerx_reading(audience,digest,true,NULL,1,NULL,NULL,NULL)<>'[]'::jsonb
+          THEN RAISE EXCEPTION 'inactive_publisher'; END IF;
+        RAISE EXCEPTION 'undo_test' USING ERRCODE='PT001';
+      EXCEPTION WHEN SQLSTATE 'PT001' THEN NULL; END;
+      PERFORM hub.admin_playerx_reading_week(owner_token,academy,'withdraw',monday,slot,second_id,NULL);
+      IF hub.playerx_reading(audience,digest,true,NULL,1,NULL,NULL,NULL)<>'[]'::jsonb
+        THEN RAISE EXCEPTION 'withdrawn_reading'; END IF;
+    END;
+
+
     PERFORM finance.apply_payabl_notification(pay,nonce,'991221','refund',0,1794260001,
       'LFC'||left(replace(pay::text,'-',''),27),'refunded',1200,'EUR');
     result:=hub.playerx_membership(audience,digest,true,'read',NULL,NULL,NULL,NULL,NULL);
@@ -162,6 +252,53 @@ BEGIN
   EXCEPTION WHEN serialization_failure THEN NULL; END;
   PERFORM hub.approve_admin_player_quiz(owner_token,academy,quiz);
   PERFORM hub.publish_admin_player_quiz(staff_token,academy,quiz);
+
+  DECLARE adjacent uuid:=gen_random_uuid(); shuffled jsonb;
+  BEGIN
+    SELECT jsonb_agg(jsonb_set(q,'{prompt}',to_jsonb(upper(q->>'prompt'))) ORDER BY i DESC)
+      INTO shuffled FROM jsonb_array_elements(questions) WITH ORDINALITY AS x(q,i);
+    PERFORM hub.create_admin_player_quiz(staff_token,academy,adjacent,16,'passing','defender','Different title',shuffled);
+    PERFORM hub.approve_admin_player_quiz(owner_token,academy,adjacent);
+    BEGIN
+      PERFORM hub.publish_admin_player_quiz(staff_token,academy,adjacent);
+      RAISE EXCEPTION 'reordered_neighbor_published';
+    EXCEPTION WHEN SQLSTATE 'PX002' THEN NULL; END;
+    PERFORM hub.withdraw_admin_player_quiz(staff_token,academy,adjacent);
+    adjacent:=gen_random_uuid();
+    PERFORM hub.create_admin_player_quiz(staff_token,academy,adjacent,18,'passing','all','New quiz',
+      jsonb_set(questions,'{0,prompt}','"Which pass opens up the far side?"'));
+    PERFORM hub.approve_admin_player_quiz(owner_token,academy,adjacent);
+    PERFORM hub.publish_admin_player_quiz(staff_token,academy,adjacent);
+    DECLARE
+      original uuid:=gen_random_uuid(); copy uuid:=gen_random_uuid(); revision uuid;
+      item uuid; reason text:='Reviewed synthetic passing exercise';
+    BEGIN
+      FOREACH item IN ARRAY ARRAY[original,copy] LOOP
+        revision:=gen_random_uuid();
+        INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,
+          provenance,approved_by,approved_at,published_at)
+          VALUES(item,academy,'article','published','Exercise '||item,true,9,10,'human',
+            owner_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
+        INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+          VALUES(revision,item,1,CASE WHEN item=original THEN 'Look for the open player before your first touch.'
+            ELSE 'LOOK for the open   player before your first touch.' END,'passed','passed');
+        PERFORM hub.admin_manage_training_lesson_band(owner_token,'approve',item,1,'U10','el',
+          revision,1,0,'passing',reason,true);
+      END LOOP;
+      PERFORM hub.admin_review_training_unit(owner_token,'approve',1,'U10','el','all',18,0,original,1,
+        adjacent,hub.training_quiz_fingerprint(adjacent),'Find an open player',10,reason,true);
+      BEGIN
+        PERFORM hub.admin_review_training_unit(owner_token,'approve',1,'U10','el','all',17,0,copy,1,
+          quiz,hub.training_quiz_fingerprint(quiz),'Practice scanning',10,reason,true);
+        RAISE EXCEPTION 'retitled_neighbor_approved';
+      EXCEPTION WHEN SQLSTATE 'PX003' THEN NULL; END;
+      PERFORM hub.admin_review_training_unit(owner_token,'withdraw',1,'U10','el','all',18,1,
+        NULL,NULL,NULL,NULL,NULL,NULL,reason,true);
+      PERFORM hub.admin_review_training_unit(owner_token,'approve',1,'U10','el','all',17,0,copy,1,
+        quiz,hub.training_quiz_fingerprint(quiz),'Practice scanning',10,reason,true);
+    END;
+  END;
+
 
   result:=hub.admin_training_school_calendar(staff_token,'read',NULL,NULL,NULL,NULL,NULL,NULL);
   IF result->>'can_edit' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'playerx_calendar_denied'; END IF;

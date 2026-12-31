@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,233);
+  assert.equal(guarded.length,234);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,216);
+  assert.equal(reviewed.size,217);
   for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
     const path='/api/admin/footvers/finance/'+suffix;
     assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
@@ -52,7 +52,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,233);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,234);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -76,9 +76,9 @@ test('PlayerX pricing stays on the exact WebAdmin plans endpoint and outside sch
 
 test('school ingress has exact methods, learner IDs and managed topics',()=>{
   const root='/api/admin/playerx/';
-  for(const [method,path] of [['GET','reading'],['PUT','reading'],['GET','agents'],['POST','agents/passing_decisions/runs'],
+  for(const [method,path] of [['GET','reading'],['PUT','reading'],['POST','reading/weeks'],['GET','agents'],['POST','agents/passing_decisions/runs'],
     ['POST','catalog/search'],['POST','learners/search']])assert.ok(permitted(method,root+path));
-  for(const [method,path] of [['POST','reading'],['PUT','reading/answer'],['GET','reading/'],
+  for(const [method,path] of [['POST','reading'],['PUT','reading/answer'],['GET','reading/weeks'],['POST','reading/weeks/'],['GET','reading/'],
     ['POST','agents'],['GET','agents/teamwork/runs'],['POST','agents/parent/runs'],
     ['GET','catalog/search'],['GET','learners/search'],['POST','learners/missing/access'],
     ['POST','learners/11111111-2222-4333-8444-555555555555/delete']])assert.ok(!permitted(method,root+path));

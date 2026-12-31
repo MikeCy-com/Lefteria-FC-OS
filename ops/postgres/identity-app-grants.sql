@@ -921,7 +921,7 @@ REVOKE ALL ON FUNCTION hub.training_record_lesson_ready(),hub.training_project_l
 REVOKE ALL ON TABLE identity.playerx_handoffs,identity.playerx_sessions,hub.playerx_payment_settings,
   hub.playerx_offers, hub.playerx_offer_events, hub.playerx_requests, hub.playerx_notices,
   hub.playerx_members, hub.playerx_access_events, hub.playerx_agents, hub.playerx_agent_events,
-  hub.playerx_reading_topics, hub.playerx_reading_events, hub.playerx_reading_progress FROM PUBLIC, :"app_role";
+  hub.playerx_reading_topics, hub.playerx_reading_events, hub.playerx_reading_progress, hub.playerx_reading_weeks FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.playerx_own_player(uuid,text),hub.admin_playerx_payments(text,integer,boolean),
   hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean),
   identity.approve_playerx_handoff(uuid,bigint,uuid,text,timestamptz,text,text,bytea,bytea,text),
@@ -929,6 +929,13 @@ REVOKE ALL ON FUNCTION identity.playerx_own_player(uuid,text),hub.admin_playerx_
   identity.register_playerx_fan(uuid,uuid,text,timestamptz,text,bytea),
   identity.resolve_playerx_session(text,bytea),identity.revoke_playerx_session(text,bytea),
   hub.approved_playerx_reading(text,text),
+  hub.playerx_school_monday(),
+  hub.playerx_week_staff(text,uuid[]),
+  hub.playerx_problem(jsonb),
+  hub.playerx_normalize(text),
+  hub.playerx_distinct_quiz(),
+  hub.playerx_distinct_lesson(),
+  hub.admin_playerx_reading_week(text,text,text,date,text,integer,jsonb),
   hub.playerx_current_offer(),
   hub.playerx_reader(text,bytea,boolean),
   hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text),

@@ -15,6 +15,7 @@ var digest = SHA256.HashData("test-only-challenge"u8);
 
 var checks = new (string Name, Action Check)[]
 {
+    ("PlayerX weekly authoring, guidance, feedback and privacy", PlayerXReadingWeekChecks.Run),
     ("FootVers profile ownership, server decisions and official page scope", FootVersProfileChecks.Run),
     ("Football IQ deterministic passing replay and invalid input rejection", FootballIqPassingChecks.Run),
     ("Football IQ trusted replay verifier, canonical digest and bounded input", FootballIqReplayVerifierChecks.Run),

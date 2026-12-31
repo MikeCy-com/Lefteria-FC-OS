@@ -196,6 +196,11 @@
           headers:{'X-Lefteria-Admin':'1'}});
       if(response.status===401){auth.invalidateSession();return;}
       if(response.status===403){void auth.bootstrap();return;}
+      if(response.status===409&&action==='publish'&&(await response.json()).code==='repeat_quiz'){
+        if(organization===owner&&$auth.session?.user.id===actor)
+          error='Το ίδιο σύνολο ερωτήσεων υπάρχει σε διπλανή εβδομάδα. Αποσύρετε το κουίζ και αλλάξτε τουλάχιστον μία ερώτηση.';
+        return;
+      }
       if(!response.ok)throw new Error();
       const v:unknown=await response.json();
       if(!validAdminQuizTransition(v,owner,selected.id,
@@ -255,6 +260,7 @@
         {#if view==='create'&&canWrite}
           <section class="panel" aria-labelledby="quiz-create">
             <h2 id="quiz-create">Νέο κουίζ για έλεγχο</h2>
+            <p>Η εβδομάδα μετρά από την έναρξη κάθε παίκτη. Ετοιμάστε διαφορετικές ερωτήσεις για κάθε διαδοχική εβδομάδα. Η αλλαγή σειράς δεν αρκεί.</p>
             <p>Το πρόχειρο παραμένει σε αυτή τη σελίδα μέχρι να το υποβάλεις. Η υποβολή δεν το δημοσιεύει.</p>
             <label>Τίτλος κουίζ · 5–180 χαρακτήρες
               <input type="text" disabled={busy} maxlength="180" bind:value={title}

@@ -2,13 +2,16 @@ using System.Text.Json.Serialization;
 
 namespace LefteriaFc.Application.MobileAuth;
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PlayerXReadingMarker(int Number, string Kind, int X, int Y, string Label, string Cue);
 public sealed record PlayerXReadingChoice(string Id, string Label);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PlayerXReadingOutcome(string Id, string Label, bool Correct, string Explanation,
     string Reminder, string Reflection, int Target);
 
 // A full exercise is server-side editorial material. The learner projection below
 // excludes outcomes and exposes feedback only for the learner's own selection.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PlayerXReadingScene(string Topic, string Category, string Title, string Position,
     string Objective, string Scene, string Question, string Term, string Definition, int Ball,
     PlayerXReadingMarker[] Markers, PlayerXReadingOutcome[] Choices);
@@ -16,7 +19,10 @@ public sealed record PlayerXReadingScene(string Topic, string Category, string T
 public sealed record PlayerXReadingLesson(string Topic, string Category, string Title, string Position,
     string Objective, string Scene, string Question, string Term, string Definition, int Ball,
     PlayerXReadingMarker[] Markers, PlayerXReadingChoice[] Choices, int Attempts, DateTimeOffset? ReviewAt,
-    bool ReviewDue, string? Reminder, bool? LastCorrect, long Revision, int Version);
+    bool ReviewDue, string? Reminder, bool? LastCorrect, long Revision, int Version)
+{
+    [JsonIgnore] public PlayerXReadingHints? Hints { get; init; }
+}
 public sealed record PlayerXReadingPage(PlayerXReadingLesson[] Lessons);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -32,10 +38,15 @@ public sealed record PlayerXReadingTopic(string Topic, string Title, string Obje
     long Revision, long? Learners, long? Attempts, PlayerXReadingLesson Preview, PlayerXReadingOutcome[] Outcomes);
 public sealed record PlayerXReadingBoard(string OrganizationId, PlayerXReadingTopic[] Topics);
 
-// The database returns no content, only approved topic states and this member's
+// The weekly projection contains only approved public cues, options and this member's
 // last response. No grade, timeline of answers, or cross-device tracking ID.
 public sealed record PlayerXReadingState(string Topic, int Version, long Revision, int Attempts,
-    string? LastChoice, DateTimeOffset? AnsweredAt);
+    string? LastChoice, DateTimeOffset? AnsweredAt)
+{
+    public PlayerXReadingFace? Face { get; init; }
+    public PlayerXReadingHints? Hints { get; init; }
+    public PlayerXReadingOutcome? Feedback { get; init; }
+}
 public sealed record PlayerXReadingSetting(string Topic, int Version, long Revision,
     bool Enabled, long? Learners, long? Attempts);
 
@@ -56,17 +67,16 @@ public static class PlayerXReading
             input.ExpectedAttempts is not (>= 0 and < int.MaxValue) ||
             input.Revision is not (>= 1 and <= MaxRevision) || input.Version is not > 0)
             throw Invalid();
-        if (input.Version != Version) throw Stale();
     }
 
     public static PlayerXReadingPage Page(PlayerXReadingState[] rows, DateTimeOffset now)
     {
-        if (rows.Length > Scenes.Length || rows.Any(r => !Recognized(r.Topic) || r.Version != Version) ||
+        if (rows.Length > Scenes.Length || rows.Any(r => !Recognized(r.Topic) || r.Version < Version) ||
             rows.DistinctBy(r => r.Topic).Count() != rows.Length) throw PlayerXRegistration.Unavailable();
 
         var lessons = from scene in Scenes
                       join state in rows on scene.Topic equals state.Topic
-                      select Project(scene, state, now);
+                      select state.Version == Version ? Project(scene, state, now) : PlayerXReadingWeeks.Project(state, now);
         return new(lessons.ToArray());
     }
 
@@ -77,7 +87,10 @@ public static class PlayerXReading
             saved.LastChoice != input.ChoiceId || saved.AnsweredAt is not { } at)
             throw PlayerXRegistration.Unavailable();
 
-        var selected = Scenes.Single(s => s.Topic == input.Topic).Choices.Single(c => c.Id == input.ChoiceId);
+        var selected = saved.Version == Version
+            ? Scenes.Single(s => s.Topic == input.Topic).Choices.Single(c => c.Id == input.ChoiceId)
+            : saved.Feedback;
+        if (selected is null || selected.Id != input.ChoiceId) throw PlayerXRegistration.Unavailable();
         return new(saved.Topic, selected.Correct, selected.Explanation, selected.Reminder, selected.Reflection,
             selected.Target, saved.Attempts, ReviewAt(at, selected.Correct), false);
     }
@@ -114,7 +127,7 @@ public static class PlayerXReading
     }
 
     // Private next-review cue only. No emails, OS notifications or automatic assignments.
-    private static DateTimeOffset ReviewAt(DateTimeOffset answered, bool correct) => answered.AddDays(correct ? 3 : 1);
+    internal static DateTimeOffset ReviewAt(DateTimeOffset answered, bool correct) => answered.AddDays(correct ? 3 : 1);
 
     public static MobileAuthException Invalid() => new(MobileAuthFaultKind.BadRequest,
         MobileAuthErrorCode.InvalidInput, "Έλεγξε την επιλογή σου.");
