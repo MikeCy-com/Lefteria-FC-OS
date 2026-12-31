@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary} from '../src/lib/admin/zev-engineering.ts';
+import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage} from '../src/lib/admin/zev-engineering.ts';
 const id='11111111-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
 const checks=()=>({total:4,observed:4,success:1,failure:1,pending:1,other:1});
 const pull=()=>({number:1078,title:'Synthetic PR',head_sha:sha,draft:true,created_at:at,updated_at:at,checks:checks()});
@@ -25,4 +25,20 @@ test('history and links are fixed to authorized repository and exact identifiers
   assert.equal(checkLink(sha),'https://github.com/MikeCy-com/Lefteria-FC-OS/commit/'+sha+'/checks');
   assert.equal(pullLink(1078),'https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1078');
   assert.equal(pullLink('1078'),null);assert.equal(mainCommitLink('main'),null);assert.equal(checkLink('../main'),null);
+});
+
+test('triage treats failures, incomplete evidence and release review distinctly',()=>{
+  const counts=(success,failure,pending,other,total=success+failure+pending+other)=>({
+    total,observed:success+failure+pending+other,success,failure,pending,other});
+  const classify=(checks,draft=false)=>engineeringTriage({checks,draft}).kind;
+  assert.equal(classify(null),'unknown');
+  assert.equal(classify(counts(0,0,0,0)),'unknown');
+  assert.equal(classify(counts(5,1,1,13,25),true),'failed');
+  assert.equal(classify(counts(20,0,0,0,25)),'partial');
+  assert.equal(classify(counts(1,0,1,0)),'pending');
+  assert.equal(classify(counts(1,0,0,1)),'other');
+  assert.equal(classify(counts(2,0,0,0),true),'draft');
+  assert.equal(classify(counts(2,0,0,0)),'review');
+  assert.equal(classify(counts(21,0,0,0)),'unknown');
+  assert.match(engineeringTriage({checks:counts(2,0,0,0),draft:false}).next,/δεν επιτρέπει merge/);
 });
