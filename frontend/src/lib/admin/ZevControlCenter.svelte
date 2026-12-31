@@ -118,10 +118,10 @@
     <section class="admin-panel conversation" aria-labelledby="zev-conversation">
       <div class="panel-heading">
         <div><h2 id="zev-conversation">Επικοινωνία με τον ZEV</h2>
-          <p>Χρησιμοποίησε τον υπάρχοντα βοηθό για το πρόγραμμα, τις ομάδες και τις ενέργειες αγώνων ή προπονήσεων. Οι αλλαγές επιβεβαιώνονται πριν εκτελεστούν.</p></div>
+          <p>Ζήτησε οικονομική αναφορά, οφειλές, αναφορά FootVers, εκπαιδευτικό προσχέδιο ή αλλαγή προγράμματος. Ο ZEV επιλέγει το εργαλείο και ζητά τα στοιχεία που λείπουν.</p></div>
       </div>
-      <AdminAssistant {user} onChange={()=>revision++} onDenied={()=>void auth.bootstrap()} onSaving={value=>saving=value}/>
-      <p class="boundary">Η συνομιλία δεν αποθηκεύεται μόνιμα. Ο αυτόνομος εγκέφαλος και η ζωντανή φωνή δεν έχουν ενεργοποιηθεί ακόμη.</p>
+      <AdminAssistant {user} zevAuth={auth} onChange={()=>revision++} onDenied={()=>void auth.bootstrap()} onSaving={value=>saving=value}/>
+      <p class="boundary">Η συνομιλία παραμένει προσωρινή. Οι σαφείς εντολές δρομολογούνται τοπικά στα ελεγχόμενα εργαλεία. Η ζωντανή φωνή εκκρεμεί.</p>
     </section>
     <section class="admin-panel activity" aria-labelledby="zev-activity">
       <div class="panel-heading"><div><h2 id="zev-activity">Εκκρεμότητες συλλόγου</h2>

@@ -4,7 +4,9 @@
   import type {AdminAuthController} from './controller.ts';
   import {debtorReport,validDebtorMonth,type DebtorReport} from './zev-debtors.ts';
 
-  let {auth}:{auth:AdminAuthController}=$props();
+  let {auth,embedded=false,initialMonth,autoLoad=false}:{auth:AdminAuthController;embedded?:boolean;initialMonth?:string;autoLoad?:boolean}=$props();
+  const instance=$props.id();
+  const heading=$derived(embedded?instance+'-debtors':'zev-debtors-title');
   let month=$state(''),report=$state.raw<DebtorReport|null>(null),busy=$state(false),error=$state('');
   let active:AbortController|undefined;
   const euros=new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'});
@@ -39,14 +41,16 @@
   }
   onMount(()=>{
     const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',timeZone:'Asia/Nicosia'}).formatToParts(new Date());
-    month=(parts.find(p=>p.type==='year')?.value??'')+'-'+(parts.find(p=>p.type==='month')?.value??'');
+    month=embedded?(initialMonth&&validDebtorMonth(initialMonth)?initialMonth:''):
+      (parts.find(p=>p.type==='year')?.value??'')+'-'+(parts.find(p=>p.type==='month')?.value??'');
+    if(autoLoad&&validDebtorMonth(month)&&!document.hidden)void load();
     const hidden=()=>{if(document.hidden)clear();};
     document.addEventListener('visibilitychange',hidden);
     return()=>{document.removeEventListener('visibilitychange',hidden);clear();};
   });
 </script>
-<section class="admin-panel debtors" aria-labelledby="zev-debtors-title" aria-busy={busy} data-testid="zev-debtors-panel">
-  <header class="heading"><div><p class="eyebrow">ZEV FINANCE</p><h2 id="zev-debtors-title">Αναλυτικές οφειλές διδάκτρων</h2>
+<section class="admin-panel debtors" aria-labelledby={heading} aria-busy={busy} data-testid="zev-debtors-panel">
+  <header class="heading"><div><p class="eyebrow">ZEV FINANCE</p><h2 id={heading}>Αναλυτικές οφειλές διδάκτρων</h2>
     <p>Ιδιωτική αναφορά ανά παίκτη από τις πραγματικές χρεώσεις της Ακαδημίας. Δεν αποθηκεύεται στη μνήμη AI.</p></div></header>
   <form class="filters" onsubmit={event=>{event.preventDefault();void load();}}>
     <label>Μήνας<input type="month" min="2020-01" max="2100-12" bind:value={month} onchange={clear} disabled={busy} required/></label>
