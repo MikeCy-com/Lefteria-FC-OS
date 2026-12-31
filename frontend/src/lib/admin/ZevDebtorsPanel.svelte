@@ -4,7 +4,7 @@
   import type {AdminAuthController} from './controller.ts';
   import {debtorReport,validDebtorMonth,type DebtorReport} from './zev-debtors.ts';
 
-  let {auth,embedded=false,initialMonth,autoLoad=false}:{auth:AdminAuthController;embedded?:boolean;initialMonth?:string;autoLoad?:boolean}=$props();
+  let {auth,embedded=false,initialMonth,autoLoad=false,onVerifiedMonth,onDenied}:{auth:AdminAuthController;embedded?:boolean;initialMonth?:string;autoLoad?:boolean;onVerifiedMonth?:(month:string)=>void;onDenied?:()=>void}=$props();
   const instance=$props.id();
   const heading=$derived(embedded?instance+'-debtors':'zev-debtors-title');
   let month=$state(''),report=$state.raw<DebtorReport|null>(null),busy=$state(false),error=$state('');
@@ -31,11 +31,12 @@
       if(result.response.status===401||result.response.status===403){
         clear();error='Η πρόσβαση στα οικονομικά χρειάζεται επαλήθευση.';
         if(result.response.status===401)auth.invalidateSession();else void auth.bootstrap();
+        onDenied?.();
         return;
       }
       const next=result.response.ok?debtorReport(result.data,requestedMonth,offset):null;
       if(!next)throw Error();
-      report=next;
+      report=next;onVerifiedMonth?.(requestedMonth);
     }catch{if(live())error='Δεν επιβεβαιώθηκε η αναλυτική αναφορά. Δοκίμασε ξανά.';}
     finally{if(active===controller){active=undefined;busy=false;}}
   }

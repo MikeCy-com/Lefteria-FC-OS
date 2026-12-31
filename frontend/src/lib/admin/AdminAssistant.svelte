@@ -5,7 +5,9 @@
   import AdminAssistantSchedule from './AdminAssistantSchedule.svelte';
   import type {AdminAuthController,WebAdminSession} from './controller.ts';
   import ZevConversationAction from './ZevConversationAction.svelte';
-  import {zevIntent,type ZevConversationTool} from './zev-conversation.ts';
+  import type {ZevConversationTool} from './zev-conversation.ts';
+  import ZevConversationBatch from './ZevConversationBatch.svelte';
+  import {routeConversation,type FinanceContext,type ReportTask} from './zev-conversation-context.ts';
   import {canOpenZev} from './zev-access.ts';
   import {useAdminInbox} from './admin-inbox.svelte.ts';
   import {workspaceLinkReload} from './workspace-navigation.ts';
@@ -36,6 +38,8 @@
   let entries=$state.raw<{question:string;answer:AssistantReply}[]>([]);
   let pending=$state.raw<{intent:AssistantScheduleIntent;prompt:string}>();
   let zevPending=$state.raw<ZevConversationTool>();
+  let zevBatch=$state.raw<ReportTask[]>();
+  let finance=$state.raw<FinanceContext|null>(null);
   let context=$state.raw<AssistantContext>({});
   let active:AbortController|undefined;
   let transcript=$state<HTMLDivElement>();
@@ -43,10 +47,10 @@
   onDestroy(()=>active?.abort());
 
   function clear(){
-    if(saving||pending||zevPending)return;
+    if(saving||pending||zevPending||zevBatch)return;
     active?.abort();
     active=undefined;
-    input='';waiting=false;entries=[];context={};
+    input='';waiting=false;entries=[];context={};finance=null;
     field?.focus({preventScroll:true});
   }
   async function scroll(){
@@ -54,7 +58,7 @@
     if(transcript)transcript.scrollTop=transcript.scrollHeight;
   }
   function finish(message:string,changed:boolean,link?:WorkspaceLink){
-    pending=undefined;zevPending=undefined;
+    pending=undefined;zevPending=undefined;zevBatch=undefined;
     saving=false;
     onSaving(false);
     entries=[...entries.slice(0,-1),{question:entries.at(-1)?.question??'',answer:{text:message,links:link?[link]:[]}}];
@@ -71,17 +75,23 @@
   }
   async function ask(value:string){
     const question=value.trim();
-    if(!question||waiting||pending||zevPending||saving)return;
+    if(!question||waiting||pending||zevPending||zevBatch||saving)return;
     const controller=new AbortController();
     active=controller;
     waiting=true;input='';
     const timer=setTimeout(()=>controller.abort(),15000);
     try{
       if(zevMode){
-        const routed=zevIntent(question);
+        const routed=routeConversation(question,finance);
+        // A new task has no inherited authority. Only its verified result can
+        // establish the next finance context; unrelated turns clear it.
+        finance=null;
         if(routed.kind!=='fallback'){
           context={};
-          if(routed.kind==='tool'){
+          if(routed.kind==='batch'){
+            entries=[...entries.slice(-5),{question,answer:{text:routed.message}}];
+            zevBatch=routed.tasks;
+          }else if(routed.kind==='tool'){
             entries=[...entries.slice(-5),{question,answer:{text:routed.message}}];
             zevPending=routed.tool;
           }else if(routed.kind==='schedule'){
@@ -107,7 +117,7 @@
     }catch(error){
       if(active!==controller)return;
       if(error instanceof AccessChanged){
-        entries=[];context={};onDenied();
+        entries=[];context={};finance=null;onDenied();
       }
       entries=[...entries.slice(-5),{question,answer:{text:error instanceof AccessChanged
         ?'Η πρόσβαση άλλαξε. Έλεγξε τον λογαριασμό σου.'
@@ -131,7 +141,7 @@
       </svg>
       {zevMode?'ZEV · Κεντρικός βοηθός':'Βοηθός συλλόγου'}
     </h2>
-    {#if (entries.length||waiting) && !pending && !zevPending}
+    {#if (entries.length||waiting) && !pending && !zevPending && !zevBatch}
       <button type="button" class="quiet" onclick={clear} data-testid="assistant-clear">Καθαρισμός</button>
     {/if}
     <ContextHint label="Πώς λειτουργεί ο βοηθός" context={JSON.stringify([user.role,waiting,entries.length])}
@@ -148,10 +158,17 @@
       {/each}
     </div>
   {/if}
-  {#if zevPending && zevAuth && zevMode}
+  {#if zevBatch && zevAuth && zevMode}
+    <ZevConversationBatch auth={zevAuth} tasks={zevBatch} onDone={finish}
+      onDismiss={()=>finish('Η συνδυασμένη εργασία έκλεισε.',false)}
+      onFinanceObserved={value=>finance=value}
+      onDenied={()=>{zevBatch=undefined;entries=[];context={};finance=null;saving=false;onSaving(false);onDenied();}}
+      onBusyChange={value=>{saving=value;onSaving(value);}}/>
+  {:else if zevPending && zevAuth && zevMode}
     <ZevConversationAction auth={zevAuth} tool={zevPending} onDone={finish}
       onDismiss={()=>finish('Η ενέργεια έκλεισε.',false)}
-      onDenied={()=>{zevPending=undefined;entries=[];context={};saving=false;onSaving(false);onDenied();}}
+      onFinanceObserved={value=>finance=value}
+      onDenied={()=>{zevPending=undefined;entries=[];context={};finance=null;saving=false;onSaving(false);onDenied();}}
       onBusyChange={value=>{saving=value;onSaving(value);}}/>
   {:else if pending}
     <AdminAssistantSchedule {user} intent={pending.intent} prompt={pending.prompt} owner={context.owner}

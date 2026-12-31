@@ -8,11 +8,13 @@
   import {validDebtorMonth} from './zev-debtors.ts';
   import {conversationReceipt,type ZevConversationTool} from './zev-conversation.ts';
   import ZevDebtorsPanel from './ZevDebtorsPanel.svelte';
+  import {financeContext,type FinanceContext} from './zev-conversation-context.ts';
 
-  let {auth,tool,onDone,onDismiss,onDenied,onBusyChange}:{
+  let {auth,tool,onDone,onDismiss,onDenied,onBusyChange,onFinanceObserved}:{
     auth:AdminAuthController;tool:ZevConversationTool;
     onDone:(message:string,changed:boolean,link?:WorkspaceLink)=>void;
-    onDismiss:()=>void;onDenied:()=>void;onBusyChange:(value:boolean)=>void
+    onDismiss:()=>void;onDenied:()=>void;onBusyChange:(value:boolean)=>void;
+    onFinanceObserved:(context:FinanceContext)=>void
   }=$props();
   let month=$state(''),topic=$state<AgentTopic|''>(''),confirmed=$state(false);
   let agents=$state.raw<AgentBoard|null>(null),pending=$state.raw<ActionCommand|null>(null);
@@ -69,6 +71,7 @@
       const receipt=r.response.ok?actionReceipt(r.data):null;
       if(!receipt||!receiptMatches(receipt,command))throw Error();
       pending=null;
+      if(receipt.fees&&receipt.month){const context=financeContext(receipt.month.slice(0,7),'fees');if(context)onFinanceObserved(context);}
       onDone(conversationReceipt(receipt),true,{id:'zev-receipt',name:'Ιστορικό ενεργειών',href:'#zev-actions-title'});
     }catch{
       if(active===c&&!c.signal.aborted)
@@ -93,7 +96,9 @@
     <button class="admin-secondary" type="button" disabled={busy} onclick={dismiss}>Κλείσιμο</button></header>
   {#if error}<p role="alert" class="admin-error">{error}</p>{/if}
   {#if tool.kind==='debtors'}
-    <ZevDebtorsPanel {auth} embedded initialMonth={tool.month??undefined} autoLoad={!!tool.month}/>
+    <ZevDebtorsPanel {auth} embedded initialMonth={tool.month??undefined} autoLoad={!!tool.month}
+      onVerifiedMonth={value=>{const context=financeContext(value,'debtors');if(context)onFinanceObserved(context);}}
+      onDenied={onDenied}/>
   {:else}
     {#if tool.kind==='fees'}
       <label>Μήνας<input type="month" min="2020-01" max="2100-12" bind:value={month} disabled={busy||!!pending}/></label>
