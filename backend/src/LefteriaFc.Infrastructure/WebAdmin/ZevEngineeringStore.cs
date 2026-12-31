@@ -63,6 +63,20 @@ public static class ZevEngineeringStore
             cmd.Parameters.AddWithValue("action",input.Action);
         },r=>ZevEngineeringCyclePolicy.Valid(r)&&r.Id==input.Id&&r.Revision==input.ExpectedRevision+1,ct);
 
+    public static Task<ZevCycleBuildResult[]> ReadCycleBuildsAsync(WebAdminConnections db,string digest,CancellationToken ct)=>
+        ExecuteAsync<ZevCycleBuildResult[]>(db,digest,"SELECT zev.admin_read_cycle_builds(@digest)::text",null,ZevEngineeringBuildPolicy.Valid,ct);
+
+    public static Task<ZevCycleBuildResult> RecordCycleBuildAsync(WebAdminConnections db,string digest,ZevVerifiedBuild verified,CancellationToken ct)=>
+        ExecuteAsync<ZevCycleBuildResult>(db,digest,"SELECT zev.admin_record_cycle_build(@digest,@payload,@signature,@signer,@attestation)::text",cmd=>{
+            cmd.Parameters.AddWithValue("payload",verified.PayloadText);cmd.Parameters.AddWithValue("signature",verified.Signature);
+            cmd.Parameters.AddWithValue("signer",verified.SignerSha256);cmd.Parameters.AddWithValue("attestation",verified.AttestationSha256);
+        },r=>ZevEngineeringBuildPolicy.Valid(r)&&r.CycleId==verified.Payload.CycleId&&r.Revision==verified.Payload.Revision&&
+            r.BundleSha256==verified.Payload.BundleSha256&&r.State==verified.Payload.State&&r.ExitCode==verified.Payload.ExitCode&&
+            r.Profile==verified.Payload.Profile&&r.ImageId==verified.Payload.ImageId&&r.CandidateBlobSha==verified.Payload.CandidateBlobSha&&
+            r.PatchSha256==verified.Payload.PatchSha256&&r.ReceiptSha256==verified.Payload.ReceiptSha256&&
+            r.SignerSha256==verified.SignerSha256&&r.AttestationSha256==verified.AttestationSha256&&
+            r.FinishedAt==verified.Payload.FinishedAt,ct);
+
     private static async Task<T> ExecuteAsync<T>(WebAdminConnections db,string digest,string sql,
         Action<NpgsqlCommand>? bind,Func<T,bool> valid,CancellationToken ct) where T:class
     {

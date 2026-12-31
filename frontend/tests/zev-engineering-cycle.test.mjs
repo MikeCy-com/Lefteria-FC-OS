@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleSelection,cycleNext,cycleCanCancel,cycleCanRetry} from '../src/lib/admin/zev-engineering-cycle.ts';
+import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleSelection,cycleNext,cycleCanCancel,cycleCanRetry,engineeringBuildBoard,engineeringBuildResult,matchingBuild,buildImport,cycleBuildHandoff} from '../src/lib/admin/zev-engineering-cycle.ts';
 
 const id='11111111-2222-4333-8444-555555555555',other='22222222-2222-4333-8444-555555555555',
   inspection='33333333-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
@@ -47,4 +47,25 @@ test('dispatch verifies exact transient bundle bytes, current job and revision, 
     {...response,claimed:false},{...response,draft:null,bundle_json:null},
     {...response,draft:{...draft,replacement_lines:['tampered']}},{...response,full_ci_verified:true}])
     assert.equal(await engineeringCycleDispatch(bad,input),null);
+});
+
+test('only current revision and digest expose a signed build result, never full CI approval',()=>{
+  const row=job({state:'awaiting_build',revision:2,attempts:1,bundle_sha256:'d'.repeat(64)});
+  const result={cycle_id:id,revision:2,bundle_sha256:row.bundle_sha256,state:'profile_passed',exit_code:0,profile:'backend',
+    image_id:'sha256:'+'1'.repeat(64),candidate_blob_sha:'b'.repeat(40),patch_sha256:'2'.repeat(64),receipt_sha256:'3'.repeat(64),
+    signer_sha256:'4'.repeat(64),attestation_sha256:'5'.repeat(64),finished_at:at,recorded_at:at};
+  assert.ok(engineeringBuildResult(result));
+  const board=engineeringBuildBoard({enabled:true,builds:[result]});
+  assert.deepEqual(matchingBuild(board,row),result);
+  assert.equal(matchingBuild(board,{...row,revision:5}),null);
+  assert.equal(matchingBuild(board,{...row,bundle_sha256:'e'.repeat(64)}),null);
+  assert.equal(matchingBuild(board,{...row,state:'cancelled'}),null);
+  assert.equal(engineeringBuildBoard({enabled:true,builds:[result,result]}),null);
+  for(const bad of [{...result,exit_code:1},{...result,state:'passed'},{...result,image_id:'node:latest'},
+    {...result,release_authorized:true},{...result,recorded_at:'2026-12-30T12:00:00Z'}])assert.equal(engineeringBuildResult(bad),null);
+  const envelope={payload:'{}',signature:'A'.repeat(86)+'=='};
+  assert.deepEqual(buildImport(JSON.stringify(envelope)),envelope);
+  assert.equal(buildImport(JSON.stringify({...envelope,signature:'bad'})),null);
+  assert.equal(buildImport(JSON.stringify({...envelope,approved:true})),null);
+  assert.equal(cycleBuildHandoff(null),null);
 });

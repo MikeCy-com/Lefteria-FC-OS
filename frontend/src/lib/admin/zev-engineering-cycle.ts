@@ -83,3 +83,46 @@ export async function engineeringCycleDispatch(v:unknown,input:CycleDispatchComm
     return hash===cycle.bundle_sha256?v as unknown as CycleDispatch:null;
   }catch{return null;}
 }
+
+export type CycleBuildCommand={payload:string;signature:string};
+export type CycleBuildResult={cycle_id:string;revision:number;bundle_sha256:string;state:'profile_passed'|'profile_failed'|'timed_out'|'unconfirmed';
+  exit_code:number|null;profile:'backend'|'frontend';image_id:string;candidate_blob_sha:string;patch_sha256:string;receipt_sha256:string;
+  signer_sha256:string;attestation_sha256:string;finished_at:string;recorded_at:string};
+export type CycleBuildBoard={enabled:boolean;builds:CycleBuildResult[]};
+export const buildStates={profile_passed:'Επιτυχία περιορισμένης δοκιμής',profile_failed:'Αποτυχία περιορισμένης δοκιμής',
+  timed_out:'Υπέρβαση χρόνου',unconfirmed:'Μη επιβεβαιωμένο αποτέλεσμα'} as const;
+export function engineeringBuildResult(v:unknown):CycleBuildResult|null{
+  if(!rec(v,['cycle_id','revision','bundle_sha256','state','exit_code','profile','image_id','candidate_blob_sha','patch_sha256',
+    'receipt_sha256','signer_sha256','attestation_sha256','finished_at','recorded_at'])||!guid(v.cycle_id)||
+    (v.revision!==2&&v.revision!==5)||!hex(v.bundle_sha256,64)||typeof v.state!=='string'||!Object.hasOwn(buildStates,v.state)||
+    (v.profile!=='backend'&&v.profile!=='frontend')||typeof v.image_id!=='string'||!v.image_id.startsWith('sha256:')||!hex(v.image_id.slice(7),64)||
+    !hex(v.candidate_blob_sha,40)||!hex(v.patch_sha256,64)||!hex(v.receipt_sha256,64)||!hex(v.signer_sha256,64)||
+    !hex(v.attestation_sha256,64)||!date(v.finished_at)||!date(v.recorded_at)||Date.parse(v.finished_at)>Date.parse(v.recorded_at)+300000)return null;
+  if(v.state==='profile_passed'?v.exit_code!==0:v.state==='profile_failed'?!number(v.exit_code,1,255):v.exit_code!==null)return null;
+  return v as unknown as CycleBuildResult;
+}
+export function engineeringBuildBoard(v:unknown):CycleBuildBoard|null{
+  if(!rec(v,['enabled','builds'])||typeof v.enabled!=='boolean'||!Array.isArray(v.builds)||v.builds.length>50||
+    !v.builds.every(b=>engineeringBuildResult(b)!==null)||new Set(v.builds.map(b=>b.cycle_id)).size!==v.builds.length)return null;
+  return v as unknown as CycleBuildBoard;
+}
+export function matchingBuild(board:CycleBuildBoard|null,cycle:EngineeringCycle):CycleBuildResult|null{
+  if(cycle.state!=='awaiting_build')return null;
+  return board?.builds.find(b=>b.cycle_id===cycle.id&&b.revision===cycle.revision&&b.bundle_sha256===cycle.bundle_sha256&&
+    b.profile===(cycle.location.path.startsWith('backend/')?'backend':'frontend'))??null;
+}
+export function buildImport(text:string):CycleBuildCommand|null{
+  if(new TextEncoder().encode(text).length>65536)return null;
+  try{
+    const v:unknown=JSON.parse(text);
+    return rec(v,['payload','signature'])&&typeof v.payload==='string'&&v.payload.length>0&&
+      new TextEncoder().encode(v.payload).length<=8192&&typeof v.signature==='string'&&v.signature.length===88&&
+      /^[A-Za-z0-9+/]{86}==$/.test(v.signature)?{payload:v.payload,signature:v.signature}:null;
+  }catch{return null;}
+}
+export function cycleBuildHandoff(preview:CycleDispatch|null):string|null{
+  const c=preview?.cycle;
+  if(!preview?.claimed||!preview.draft||!preview.bundle_json||!c||c.state!=='awaiting_build'||
+    (c.revision!==2&&c.revision!==5)||!hex(c.bundle_sha256,64))return null;
+  return JSON.stringify({schema_version:1,cycle_id:c.id,revision:c.revision,bundle_sha256:c.bundle_sha256,bundle_json:preview.bundle_json},null,2)+'\n';
+}

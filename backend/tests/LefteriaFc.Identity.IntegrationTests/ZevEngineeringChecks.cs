@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using LefteriaFc.Api.Zev;
@@ -140,7 +141,62 @@ internal static class ZevEngineeringChecks
             var drafted=await Read<ZevEngineeringCycle>(cycleFinishSql,("digest",owner.Digest),("job",normal),("revision",1),("dispatch",nextDispatch),("state","awaiting_build"),("hash",hash));
             Check.True(ZevEngineeringCyclePolicy.Valid(drafted)&&drafted.State=="awaiting_build"&&drafted.BundleSha256==hash,
                 "Cycle draft digest was not retained.");
+            const string buildReadSql="SELECT zev.admin_read_cycle_builds(@digest)::text";
+            const string buildRecordSql="SELECT zev.admin_record_cycle_build(@digest,@payload,@signature,@signer,@attestation)::text";
+            using var signingKey=ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var buildConfig=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+                ["Zev:Engineering:BuildVerifierPublicKey"]=Convert.ToBase64String(signingKey.ExportSubjectPublicKeyInfo())
+            }).Build();
+            var finishedAt=DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.AddSeconds(1).ToUnixTimeMilliseconds());
+            var payload=new ZevCycleBuildPayload(1,normal,2,hash,Sha,"2","backend/src/Foo.cs","backend","sha256:"+new string('1',64),
+                new string('b',40),new string('c',40),new string('2',64),new string('3',64),new string('4',64),
+                "profile_passed",0,true,false,false,false,finishedAt);
+            ZevCycleBuildCommand Sign(ZevCycleBuildPayload value)
+            {
+                var text=JsonSerializer.Serialize(value,Wire);
+                var signature=signingKey.SignData(Encoding.UTF8.GetBytes(ZevEngineeringBuildPolicy.Domain+text),
+                    HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+                return new(text,Convert.ToBase64String(signature));
+            }
+            var envelope=Sign(payload);
+            Check.True(new ZevEngineeringBuildVerifier(buildConfig).Verify(envelope) is null,"Build verifier was enabled by default.");
+            buildConfig["Zev:Engineering:BuildEvidenceEnabled"]="true";
+            var verifier=new ZevEngineeringBuildVerifier(buildConfig);
+            var verified=verifier.Verify(envelope)??throw new InvalidOperationException("Valid P-256 attestation rejected.");
+            Check.True(ZevEngineeringBuildPolicy.Matches(verified.Payload,drafted,DateTimeOffset.UtcNow)&&
+                !ZevEngineeringBuildPolicy.Matches(verified.Payload,drafted with{Revision=5},DateTimeOffset.UtcNow)&&
+                !ZevEngineeringBuildPolicy.Matches(verified.Payload,drafted with{BundleSha256=new string('e',64)},DateTimeOffset.UtcNow),
+                "Build evidence was not bound to current queue revision and digest.");
+            Check.True(verifier.Verify(envelope with{Payload=envelope.Payload+" "}) is null&&
+                verifier.Verify(Sign(payload with{ReleaseAuthorized=true})) is null&&
+                verifier.Verify(Sign(payload with{ExitCode=1})) is null&&
+                verifier.Verify(Sign(payload with{FullCiVerified=true})) is null&&
+                verifier.Verify(Sign(payload with{Profile="frontend"})) is null,
+                "Invalid or release-authorizing evidence was accepted.");
+            using var foreignKey=ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var foreignSignature=Convert.ToBase64String(foreignKey.SignData(Encoding.UTF8.GetBytes(ZevEngineeringBuildPolicy.Domain+envelope.Payload),
+                HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+            Check.True(verifier.Verify(envelope with{Signature=foreignSignature}) is null,"Foreign signing key was accepted.");
+            var buildArgs=new (string Name,object Value)[]{("payload",verified.PayloadText),("signature",verified.Signature),
+                ("signer",verified.SignerSha256),("attestation",verified.AttestationSha256)};
+            await Refuse("42501",buildRecordSql,[("digest",other.Digest),..buildArgs]);
+            await Refuse("42501",buildReadSql,("digest",manager.Digest));
+            var recorded=await Read<ZevCycleBuildResult>(buildRecordSql,[("digest",owner.Digest),..buildArgs]);
+            Check.True(ZevEngineeringBuildPolicy.Valid(recorded)&&recorded.CycleId==normal&&recorded.BundleSha256==hash&&
+                recorded.State=="profile_passed"&&recorded.AttestationSha256==verified.AttestationSha256,
+                "Signed build receipt was not recorded.");
+            Check.True(await Read<ZevCycleBuildResult>(buildRecordSql,[("digest",owner.Digest),..buildArgs])==recorded,
+                "Identical build receipt was not idempotent.");
+            var changed=verifier.Verify(Sign(payload with{State="profile_failed",ExitCode=1}))??throw new InvalidOperationException();
+            await Refuse("23505",buildRecordSql,("digest",owner.Digest),("payload",changed.PayloadText),("signature",changed.Signature),
+                ("signer",changed.SignerSha256),("attestation",changed.AttestationSha256));
+            Check.True((await Read<ZevCycleBuildResult[]>(buildReadSql,("digest",owner.Digest))).Single()==recorded&&
+                (await Read<ZevCycleBuildResult[]>(buildReadSql,("digest",other.Digest))).Length==0,
+                "Build evidence crossed actor scope.");
             var retry=await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","retry"));
+            Check.True((await Read<ZevCycleBuildResult[]>(buildReadSql,("digest",owner.Digest))).Length==0,
+                "Previous build evidence remained current after retry.");
+            await Refuse("40001",buildRecordSql,[("digest",owner.Digest),..buildArgs]);
             Check.True(retry.State=="queued"&&retry.Attempts==1&&retry.Revision==3&&retry.BundleSha256 is null,"Cycle retry did not invalidate digest.");
             await Refuse("55000",claimSql,("digest",owner.Digest),("dispatch",Guid.NewGuid()),("job",normal),("revision",3));
             var replay=await Read<ZevEngineeringInspection>(finishSql,("digest",owner.Digest),("id",id),("main",Sha),("pulls",Json(pull)));
@@ -164,7 +220,9 @@ internal static class ZevEngineeringChecks
                   NOT has_function_privilege(@role,'zev.admin_read_engineering(text)','EXECUTE') AND
                   NOT has_table_privilege(@role,'zev.engineering_inspections','SELECT') AND
                   NOT has_function_privilege(@role,'zev.admin_read_cycles(text)','EXECUTE') AND
-                  NOT has_table_privilege(@role,'zev.engineering_cycles','SELECT')
+                  NOT has_table_privilege(@role,'zev.engineering_cycles','SELECT') AND
+                  NOT has_function_privilege(@role,'zev.admin_read_cycle_builds(text)','EXECUTE') AND
+                  NOT has_table_privilege(@role,'zev.engineering_build_evidence','SELECT')
                 """,("role",fixture.AppUsername)) is true,"Mobile role gained engineering authority.");
         }
         finally{await transaction.RollbackAsync();}

@@ -3,26 +3,28 @@
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
   import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleStates,cycleNext,cycleCanCancel,cycleCanRetry,
-    type EngineeringCycle,type CycleBoard,type CycleSelection,type CycleControl,type CycleDispatchCommand,type CycleDispatch,type CycleEnqueue} from './zev-engineering-cycle.ts';
+    engineeringBuildBoard,engineeringBuildResult,matchingBuild,buildImport,cycleBuildHandoff,buildStates,
+    type CycleBuildBoard,type CycleBuildCommand,type EngineeringCycle,type CycleBoard,type CycleSelection,type CycleControl,type CycleDispatchCommand,type CycleDispatch,type CycleEnqueue} from './zev-engineering-cycle.ts';
 
   let {auth,selection,onClear}:{auth:AdminAuthController;selection:CycleSelection|null;onClear:()=>void}=$props();
   let board=$state.raw<CycleBoard|null>(null),preview=$state.raw<CycleDispatch|null>(null);
+  let builds=$state.raw<CycleBuildBoard|null>(null),buildError=$state('');
   let priority=$state<0|1>(0),consent=$state(false),busy=$state(false),error=$state(''),notice=$state('');
   let active:AbortController|undefined;
   let next=$derived(cycleNext(board));
   const dates=new Intl.DateTimeFormat('el-CY',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Nicosia'});
   function clearDraft(){preview=null;consent=false;}
   function stop(){
-    active?.abort();active=undefined;busy=false;clearDraft();
+    active?.abort();active=undefined;busy=false;clearDraft();builds=null;
   }
   function deny(status:number){
     stop();board=null;notice='';error='Η πρόσβαση στην ουρά χρειάζεται επαλήθευση.';onClear();
     if(status===401)auth.invalidateSession();else void auth.bootstrap();
   }
-  type Action={kind:'read'}|{kind:'enqueue';body:CycleEnqueue}|{kind:'dispatch';body:CycleDispatchCommand}|{kind:'control';body:CycleControl};
+  type Action={kind:'read'}|{kind:'enqueue';body:CycleEnqueue}|{kind:'dispatch';body:CycleDispatchCommand}|{kind:'control';body:CycleControl}|{kind:'build';body:CycleBuildCommand};
   async function perform(action:Action={kind:'read'}){
     if(busy||document.hidden)return;
-    clearDraft();busy=true;notice='';error='';
+    clearDraft();busy=true;notice='';error='';buildError='';
     const c=new AbortController();active=c;
     const live=()=>active===c&&!c.signal.aborted&&!document.hidden;
     const api=createApiClient({baseUrl:location.origin});
@@ -33,6 +35,7 @@
       if(action.kind!=='read'){
         const r=action.kind==='enqueue'?await api.POST('/api/admin/zev/engineering/cycles',{...options,body:action.body}):
           action.kind==='dispatch'?await api.POST('/api/admin/zev/engineering/cycles/dispatch',{...options,body:action.body}):
+          action.kind==='build'?await api.POST('/api/admin/zev/engineering/cycles/builds',{...options,body:action.body}):
           await api.POST('/api/admin/zev/engineering/cycles/control',{...options,body:action.body});
         if(!live())return;
         if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
@@ -43,6 +46,10 @@
           if(!live())return;
           if(!dispatched)throw Error();
           notice=dispatched.claimed?'Η προσπάθεια καταγράφηκε.':'Η προσπάθεια είχε ήδη καταγραφεί· δεν επαναλήφθηκε.';
+        }else if(action.kind==='build'){
+          const recorded=engineeringBuildResult(r.data);
+          if(!recorded||!board?.cycles.some(row=>row.id===recorded.cycle_id&&row.revision===recorded.revision&&row.bundle_sha256===recorded.bundle_sha256))throw Error();
+          notice='Η υπογεγραμμένη αναφορά έγινε δεκτή. Δεν αποτελεί έγκριση release.';
         }else{
           const updated=engineeringCycle(r.data);
           if(!updated||updated.id!==(action.kind==='enqueue'?action.body.request_id:action.body.id))throw Error();
@@ -60,6 +67,15 @@
       const verified=r.response.ok?engineeringCycleBoard(r.data):null;
       if(!verified)throw Error();
       board=verified;
+      builds=null;
+      try{
+        const br=await api.GET('/api/admin/zev/engineering/cycles/builds',options);
+        if(!live())return;
+        if(br.response.status===401||br.response.status===403){deny(br.response.status);return;}
+        builds=br.response.ok?engineeringBuildBoard(br.data):null;
+        if(!builds)buildError='Δεν επιβεβαιώθηκαν οι αναφορές δοκιμής.';
+      }catch{if(live())buildError='Δεν επιβεβαιώθηκαν οι αναφορές δοκιμής.';}
+      if(!live())return;
       if(dispatched?.bundle_json&&dispatched.draft&&dispatched.cycle&&verified.cycles.some(row=>
         row.id===dispatched?.cycle?.id&&row.revision===dispatched?.cycle?.revision&&row.state==='awaiting_build'&&row.bundle_sha256===dispatched?.cycle?.bundle_sha256))
         preview=dispatched;
@@ -79,15 +95,29 @@
     if(action==='retry'&&!board?.enabled)return;
     void perform({kind:'control',body:{id:row.id,expected_revision:row.revision,action}});
   }
-  function exportBundle(){
+  function exportBundle(handoff=false){
     if(!preview?.bundle_json||!preview.cycle||document.hidden||busy)return;
+    const text=handoff?cycleBuildHandoff(preview):preview.bundle_json;
+    if(!text)return;
     let url:string|undefined;
     try{
-      url=URL.createObjectURL(new Blob([preview.bundle_json],{type:'application/json'}));
-      const link=document.createElement('a');link.href=url;link.download='zev-cycle-'+preview.cycle.id+'.json';
+      url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download='zev-cycle-'+preview.cycle.id+(handoff?'-handoff':'')+'.json';
       document.body.append(link);try{link.click();}finally{link.remove();}
     }catch{error='Η εξαγωγή απέτυχε.';}
     finally{if(url){const objectUrl=url;window.setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);}}
+  }
+  async function importBuild(event:Event){
+    const target=event.currentTarget as HTMLInputElement,file=target.files?.[0];
+    target.value='';
+    if(!file||busy||!builds?.enabled||document.hidden)return;
+    if(file.size<1||file.size>65536){buildError='Μη έγκυρο μέγεθος αναφοράς.';return;}
+    try{
+      const body=buildImport(await file.text());
+      if(document.hidden||busy)return;
+      if(!body){buildError='Μη έγκυρη μορφή υπογεγραμμένης αναφοράς.';return;}
+      void perform({kind:'build',body});
+    }catch{buildError='Δεν ήταν δυνατή η ανάγνωση της αναφοράς.';}
   }
   function stopWaiting(){stop();void perform();}
   onMount(()=>{
@@ -101,7 +131,7 @@
 
 <section class="cycle-panel" id="zev-cycle-panel" aria-labelledby="zev-cycle-title" aria-busy={busy}>
   <header class="heading"><div><h3 id="zev-cycle-title">Ουρά εργασιών Engineering</h3>
-    <p>Μόνιμη καταγραφή προσπαθειών. Η απομονωμένη δοκιμή και το draft PR παραμένουν εξωτερικά βήματα διαχειριστή.</p></div>
+    <p>Μόνιμη καταγραφή προσπαθειών και υπογεγραμμένων δοκιμών. Ο runner και η δημιουργία draft PR παραμένουν εξωτερικά βήματα.</p></div>
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void perform()}>Ανανέωση ουράς</button>
     {#if busy}<button class="admin-secondary" type="button" onclick={stopWaiting}>Διακοπή αναμονής</button>{/if}
   </header>
@@ -109,6 +139,15 @@
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if board}
     <small>{board.enabled?'Ενεργή χειροκίνητη εκκίνηση':'Η εκκίνηση είναι απενεργοποιημένη στον host'}</small>
+    {#if buildError}<p class="admin-error" role="alert">{buildError}</p>{/if}
+    {#if builds}
+      <small>{builds.enabled?'Διαθέσιμη επαλήθευση υπογραφών runner':'Η εισαγωγή αναφορών είναι απενεργοποιημένη στον host'}</small>
+      {#if builds.enabled}
+        <label>Εισαγωγή υπογεγραμμένης αναφοράς (JSON)
+          <input type="file" accept=".json,application/json" disabled={busy} onchange={importBuild}/>
+        </label>
+      {/if}
+    {/if}
     {#if selection}
       <div class="job">
         <strong>Νέα εργασία · PR #{selection.pull_number}</strong>
@@ -137,18 +176,26 @@
         <small>Προτεινόμενες γραμμές</small><pre>{preview.draft.replacement_lines.join('\n')}</pre>
         <small>SHA-256 πακέτου: <code>{preview.cycle.bundle_sha256}</code></small>
         <p>Εξήγαγε τώρα το ιδιωτικό πακέτο. Δεν αποθηκεύεται ο κώδικας στον διακομιστή και δεν εκτελέστηκε build.</p>
-        <button type="button" class="admin-primary" disabled={busy} onclick={exportBundle}>Εξαγωγή επαληθευμένου πακέτου (JSON)</button>
+        <button type="button" class="admin-primary" disabled={busy} onclick={()=>exportBundle()}>Εξαγωγή επαληθευμένου πακέτου (JSON)</button>
+        <button type="button" class="admin-secondary" disabled={busy} onclick={()=>exportBundle(true)}>Εξαγωγή εργασίας για runner (JSON)</button>
       </div>
     {/if}
     <h4>Εργασίες ({board.cycles.length}/50)</h4>
     {#if !board.cycles.length}<p>Δεν υπάρχουν εργασίες. Επίλεξε επιλέξιμη αποτυχία στο ιστορικό επιθεώρησης.</p>{/if}
     {#each board.cycles as row (row.id)}
+      {@const evidence=matchingBuild(builds,row)}
       <div class="job">
-        <strong>PR #{row.pull_number} · {cycleStates[row.state]}</strong>
+        <strong>PR #{row.pull_number} · {evidence?buildStates[evidence.state]:cycleStates[row.state]}</strong>
         <code>{row.location.path}:{row.location.start_line} · {row.head_sha.slice(0,12)}</code>
         <small>{row.priority?'Υψηλή':'Κανονική'} προτεραιότητα · {row.attempts}/2 προσπάθειες · {dates.format(new Date(row.updated_at))}</small>
         {#if row.state==='drafting'}<small>Κράτηση έως {dates.format(new Date(row.lease_until!))}. Ανανέωσε για την πραγματική κατάσταση.</small>{/if}
         {#if row.state==='awaiting_build'}<small>Αποτύπωμα εξαγωγής: <code>{row.bundle_sha256}</code>. Δεν αποτελεί επιτυχία CI.</small>{/if}
+        {#if evidence}
+          <small>Υπογεγραμμένη αναφορά · {evidence.profile} · {dates.format(new Date(evidence.finished_at))}</small>
+          <small>Candidate blob: <code>{evidence.candidate_blob_sha}</code></small>
+          <small>Runner key: <code>{evidence.signer_sha256}</code></small>
+          <p>Η αναφορά συνδέεται με το τρέχον patch. Απαιτούνται ανεξάρτητος έλεγχος και πλήρες CI πριν από release.</p>
+        {/if}
         <div class="actions">
           {#if cycleCanCancel(row)}<button type="button" class="admin-secondary" disabled={busy} onclick={()=>control(row,'cancel')}>Ακύρωση εργασίας</button>{/if}
           {#if board.enabled&&cycleCanRetry(row)}<button type="button" class="admin-secondary" disabled={busy} onclick={()=>control(row,'retry')}>Επιστροφή στην ουρά</button>{/if}

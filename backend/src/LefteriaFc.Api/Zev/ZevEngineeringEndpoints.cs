@@ -12,6 +12,7 @@ public static class ZevEngineeringEndpoints
         services.AddSingleton<IZevEngineeringProvider,ZevEngineeringProvider>();
         services.AddSingleton<ZevEngineeringAnalysisModel>();
         services.AddSingleton<ZevEngineeringRepairModel>();
+        services.AddSingleton<ZevEngineeringBuildVerifier>();
         services.AddHttpClient("zev-engineering").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
             AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=1,
             PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
@@ -84,6 +85,22 @@ public static class ZevEngineeringEndpoints
             if(!CyclesEnabled(configuration,settings,repair))throw CycleDisabled();
             return TypedResults.Ok(await ZevEngineeringStore.EnqueueCycleAsync(db,digest,input,ct));
         }),"EnqueueZevEngineeringCycle").Produces<ZevEngineeringCycle>();
+        Register(group.MapGet("/cycles/builds",async (HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
+            ZevEngineeringBuildVerifier verifier,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            return TypedResults.Ok(new ZevCycleBuildBoard(verifier.Available,await ZevEngineeringStore.ReadCycleBuildsAsync(db,digest,ct)));
+        }),"ReadZevEngineeringBuilds").Produces<ZevCycleBuildBoard>();
+        Register(group.MapPost("/cycles/builds",async (ZevCycleBuildCommand input,HttpContext http,WebAdminConnections db,
+            IWebAdminSecrets secrets,ZevEngineeringBuildVerifier verifier,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            if(!verifier.Available)throw new WebAdminException(409,"zev_build_evidence_disabled","The engineering build verifier is not configured.");
+            var verified=verifier.Verify(input);
+            if(verified is null)throw new WebAdminException(422,"zev_build_evidence_invalid","The runner signature or build evidence is invalid.");
+            var cycle=(await ZevEngineeringStore.ReadCyclesAsync(db,digest,ct)).SingleOrDefault(c=>c.Id==verified.Payload.CycleId);
+            if(cycle is null||!ZevEngineeringBuildPolicy.Matches(verified.Payload,cycle,DateTimeOffset.UtcNow))
+                throw new WebAdminException(409,"zev_build_evidence_stale","The build evidence does not match the current repair job.");
+            return TypedResults.Ok(await ZevEngineeringStore.RecordCycleBuildAsync(db,digest,verified,ct));
+        }),"RecordZevEngineeringBuild").Produces<ZevCycleBuildResult>();
         Register(group.MapPost("/cycles/control",async (ZevCycleControl input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,IConfiguration configuration,ZevEngineeringSettings settings,ZevEngineeringRepairModel repair,CancellationToken ct)=>{
             var digest=Require(http,secrets);

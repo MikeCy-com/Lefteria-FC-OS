@@ -626,6 +626,8 @@ BEGIN
                   'zev.admin_claim_cycle(text,uuid,uuid,integer)'::regprocedure,
                   'zev.admin_finish_cycle(text,uuid,integer,uuid,text,text)'::regprocedure,
                   'zev.admin_control_cycle(text,uuid,integer,text)'::regprocedure,
+                  'zev.admin_read_cycle_builds(text)'::regprocedure,
+                  'zev.admin_record_cycle_build(text,text,text,text,text)'::regprocedure,
                   'hub.read_playerx_agents(text,text)'::regprocedure,
                   'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,

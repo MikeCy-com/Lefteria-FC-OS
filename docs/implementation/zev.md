@@ -189,6 +189,23 @@ A valid repair draft moves the job to `awaiting_build`. The server returns the e
 
 New exact authenticated ingress and narrowly granted security-definer functions follow the existing ZEV session/organization policy. The mobile app role has no queue access; direct table and internal helper access is denied. Migration downgrade refuses to erase nonempty history; review schema rollout and grants in isolated PostgreSQL before activation. Tests cover ownership, duplicate requests, stale revisions, priority, lease expiry, cancellation and retry, and client-side bundle validation. A separate worker lease/attestation protocol and independently verified external build/publish transitions remain future work; no autonomous Git writes or code execution are enabled here.
 
+## Increment 22: signed isolated build evidence
+
+A verified draft can now be exported as a versioned runner handoff containing the exact private bundle JSON, its SHA-256, cycle ID and revision. The original bundle export remains available for the publisher. Keep both private. A separate operator-triggered runner entry point, `ops/zev/run-cycle.mjs`, validates the bundle hash, runs the existing isolated candidate profile with the operator-selected reviewed image, and signs the bounded outcome only after the actual runner returns and confirms cleanup. It does not expose a generic CLI for signing an existing receipt. The P-256 private key must be owner-only, outside the trusted clone and never mounted in a candidate container. Keep it on a dedicated, reviewed runner host; rootless containers are not a complete host compromise boundary. The signature uses SHA-256, fixed 64-byte IEEE P1363 encoding, and domain separation `ZEV_BUILD_ATTESTATION_V1\\n` over the exact UTF-8 payload.
+
+Example on a trusted non-production runner (generate the signing key separately, protect it, and independently review the public-key fingerprint):
+
+```sh
+umask 077
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out /private/zev-runner.pem
+openssl pkey -in /private/zev-runner.pem -pubout -outform DER | base64 -w0
+node ops/zev/run-cycle.mjs --execute /trusted/clone /private/cycle-handoff.json sha256:APPROVED_LOCAL_IMAGE_ID /private/zev-runner.pem
+```
+
+Only the reviewed public DER/SPKI base64 is configured in the API as `Zev__Engineering__BuildVerifierPublicKey`, together with the separate disabled-by-default `Zev__Engineering__BuildEvidenceEnabled=true` setting. The owner imports the runner's `build-attestation.json` into the Engineering queue. The API verifies the exact signature with the pinned P-256 key, strict payload shape, outcome/exit code, fixed profile, no release authorization, freshness, current actor, current job/revision, original head/check/path and exact bundle digest. The SQL routine independently checks scope and current revision and retains one immutable signed payload per revision, with signer and receipt digests. The SQL role is a trusted API boundary, not a second cryptographic verifier. A byte-identical replay is idempotent while current/fresh; conflicting evidence is rejected. Cancel/retry hides the old result without erasing its audit evidence. Old keys are not accepted for new imports after configuration changes; previously recorded evidence remains historical evidence and displays its signer fingerprint. Review key rotation and revocation separately.
+
+The UI distinguishes passed, failed, timed out and unconfirmed isolated profiles; no state claims full CI, independent approval or deployment. The queue retains its awaiting-build revision and presents matching verified evidence alongside it. The user must still initiate the isolated runner and import the signed report; this is not an unattended remote dispatch service. No worker credential, production mount, repository write or automatic publication is added. Real runner provisioning and end-to-end Docker validation remain outstanding.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.
