@@ -9,6 +9,7 @@ import {BOARD_OWNER,BOARD_SLUG,boardSettings,initialBoards,validBoardFeed} from 
 import {isHomepageEditorialSlug} from '../src/lib/public/website-pages.ts';
 import {activeBoards,boardRequest,boardResponse} from '../src/lib/server/stadium-boards.ts';
 import {publishedChoices} from '../src/lib/public/website-campaigns.ts';
+import {loadSceneModules} from '../src/lib/mobile/football-iq-venue-loader.ts';
 
 const data=readFileSync(new URL('../src/lib/playerx/modern.pxb',import.meta.url));
 test('only the optimized stadium sectors ship, all vertices finite and 16-bit indices in range',()=>{
@@ -114,4 +115,17 @@ test('boards are explicit JSON only, a failed read returns neutral and playback 
   assert.equal(player.frame(8200,.5,false).card.text,'PlayerX');
   assert.equal(player.frame(45001,0,false).card.text,'PLAYERX');
   assert.equal(validBoardFeed({...current,cards:[{text:'<bad>',theme:'gold'}]}),false);
+});
+
+test('optional venue chunk failure preserves the canonical playable 3D scene',async()=>{
+  const scene={kind:'canonical'},venue={kind:'modern'};
+  let attempts=0;
+  const loadVenue=async()=>{attempts++;return venue;};
+  assert.deepEqual(await loadSceneModules(false,async()=>scene,loadVenue),[scene,undefined]);
+  assert.equal(attempts,0,'graded sessions must never load the PlayerX venue');
+  assert.deepEqual(await loadSceneModules(true,async()=>scene,loadVenue),[scene,venue]);
+  assert.equal(attempts,1);
+  assert.deepEqual(await loadSceneModules(true,async()=>scene,async()=>{throw Error('offline chunk');}),[scene,undefined]);
+  assert.deepEqual(await loadSceneModules(true,async()=>scene,()=>{throw Error('module setup');}),[scene,undefined]);
+  await assert.rejects(loadSceneModules(true,async()=>{throw Error('renderer unavailable');},loadVenue),/renderer unavailable/);
 });
