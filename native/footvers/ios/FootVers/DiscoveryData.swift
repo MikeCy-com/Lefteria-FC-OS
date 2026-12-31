@@ -18,6 +18,14 @@ struct TopicPreferences: Decodable, Equatable {
             (followed + muted).allSatisfy { Channel.topic($0) == $0 }
     }
 
+    // Search aliases never replace the validated tag sent to the server.
+    static func matches(_ topic: String, query: String) -> Bool {
+        let input = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if input.isEmpty || input == "#" { return true }
+        guard let key = Channel.topic(input) else { return false }
+        return topic.range(of: key, options: .diacriticInsensitive) != nil
+    }
+
     func applying(_ choice: TopicChoice, to tag: String) -> Self? {
         guard valid, revision < Int32.max, Channel.topic(tag) == tag else { return nil }
         let follow = (choice == .follow ? [tag] : []) + followed.filter { $0 != tag }
@@ -52,6 +60,20 @@ final class PlaybackLease {
         guard let current = owner, current.id == id else { return }
         owner = nil
         current.stop()
+    }
+}
+
+enum ClipTime {
+    // AVFoundation reports seconds. Never seek into the next loop or turn
+    // indefinite or unrepresentable media times into a slider range.
+    static func seek(_ requested: Double, duration: Double) -> Double? {
+        guard requested.isFinite, duration.isFinite, duration > 0, duration <= Double(Int32.max) else { return nil }
+        return max(0, min(requested, duration - 0.1))
+    }
+
+    static func label(_ value: Double) -> String {
+        guard value.isFinite, value >= 0, let seconds = Int(exactly: value.rounded(.down)) else { return "--:--" }
+        return "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)"
     }
 }
 
@@ -156,6 +178,76 @@ enum ProfileFilter: String, CaseIterable {
         case .images: return FeedAlbum(post) != nil
         case .clips: return ClipReference(post) != nil
         }
+    }
+}
+
+struct Friend: Decodable, Identifiable, Hashable {
+    let member_id: UUID
+    let name, handle: String
+    var last_message_at, last_kind: String?
+    var outgoing: Bool?
+    var id: UUID { member_id }
+}
+struct FriendPage: Decodable {
+    let enabled: Bool
+    let items: [Friend]
+    let next_offset: Int?
+
+    func contains(_ contact: Friend, at offset: Int = 0) -> Bool {
+        valid(at: offset) && items.contains { $0.id == contact.id && $0.handle == contact.handle }
+    }
+
+    enum RecipientCheck: Equatable { case verified, checkSelection, denied }
+
+    // Substring results are ordered by recent activity. Re-read only the selected
+    // page on a partial miss, never on a conflict, invalid reply or profile link.
+    func recipientCheck(_ contact: Friend, selection: ContactQuery?) -> RecipientCheck {
+        guard valid(at: 0) else { return .denied }
+        if items.contains(where: { $0.id == contact.id && $0.handle == contact.handle }) { return .verified }
+        guard next_offset != nil, let selection,
+              selection.offset != 0 || selection.text.caseInsensitiveCompare(contact.handle) != .orderedSame,
+              !items.contains(where: { $0.id == contact.id || $0.handle == contact.handle }) else { return .denied }
+        return .checkSelection
+    }
+
+    func valid(at offset: Int) -> Bool {
+        guard enabled, (0...10_000).contains(offset), offset.isMultiple(of: 20), items.count <= 20,
+              Set(items.map(\.id)).count == items.count,
+              items.allSatisfy({ $0.id.uuidString != "00000000-0000-0000-0000-000000000000"
+                  && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                  && !$0.handle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                  && $0.handle.utf16.count <= 60 }) else { return false }
+        guard let next_offset else { return true }
+        return items.count == 20 && next_offset == offset + 20 && next_offset <= 10_000
+    }
+}
+// Keep the applied query separate from edits and ephemeral results.
+struct ContactQuery: Equatable {
+    let text: String
+    let offset: Int
+    static let all = ContactQuery(text: "", offset: 0)
+
+    private init(text: String, offset: Int) {
+        self.text = text
+        self.offset = offset
+    }
+
+    init?(_ edit: String) {
+        guard edit.utf16.count <= 60 else { return nil }
+        self.init(text: edit.trimmingCharacters(in: .whitespacesAndNewlines), offset: 0)
+    }
+
+    var number: Int { 1 + offset / 20 }
+    var previous: Self? { offset > 0 ? Self(text: text, offset: offset - 20) : nil }
+    var next: Self? { offset < 10_000 ? Self(text: text, offset: offset + 20) : nil }
+    func matches(_ edit: String) -> Bool { ContactQuery(edit)?.text == text }
+}
+
+enum MessageExit {
+    case leave, discard, uncertain
+
+    init(draft: String, attempted: Bool) {
+        self = attempted ? .uncertain : draft.isEmpty ? .leave : .discard
     }
 }
 

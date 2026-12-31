@@ -11,6 +11,35 @@ internal static class PublicSectionsPolicyChecks
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
+    private static void VerifyStadiumBoards()
+    {
+        const string academy = "lefteria_fc_academy";
+        var sponsor = new { key = new string('b', 64), audience = "all_ages", theme = "gold", start = "2026-12-01", end = "2026-12-31" };
+        string json = JsonSerializer.Serialize(new { version = 1, active = true, seconds = 8, effect = "fade", slots = new[] { sponsor } });
+        static WebsitePageContent Page(string value) =>
+            new("PlayerX", "", "", "", "hidden", 0, [new WebsiteBlock("paragraph", value, null)]);
+        static void Denied(string owner, WebsitePageContent page)
+        {
+            try { StadiumBoards.Validate(owner, StadiumBoards.Slug, page); }
+            catch (WebAdminException error) when (error.Status == 422) { return; }
+            throw new InvalidOperationException("Unexpected stadium configuration accepted");
+        }
+        var approved = Page(json);
+        approved.Validate();
+        StadiumBoards.Validate(academy, StadiumBoards.Slug, approved);
+        StadiumBoards.Validate("lefteria_fc", "another-page", Page("ordinary content"));
+        Denied("lefteria_fc", approved);
+        Denied(academy, approved with { MenuParent = "root" });
+        Denied(academy, Page("{"));
+        Denied(academy, Page(json.Replace("all_ages", "adults")));
+        Denied(academy, Page(json.Replace("2026-12-01", "2027-01-01")));
+        Denied(academy, Page(json.Replace("2026-12-31", "2026-02-31")));
+        Denied(academy, Page(json.Replace("fade", "flash")));
+        Denied(academy, Page(json.Replace("seconds\":8", "seconds\":3")));
+        Denied(academy, Page(json.Replace(sponsor.key, "https://invalid.example")));
+        Denied(academy, Page(json.Replace("]}", "," + JsonSerializer.Serialize(sponsor) + "]}")));
+    }
+
     private static void VerifyPublishedRouteLayouts()
     {
         const string academy = "lefteria_fc_academy";
@@ -71,6 +100,7 @@ internal static class PublicSectionsPolicyChecks
     {
         HomepageBirthdayChecks.Run();
         VerifyPublishedRouteLayouts();
+        VerifyStadiumBoards();
         var bytes = Fixture();
         var plan = PublicSectionsImportValidator.Validate(bytes);
         Check(plan.ManifestBytes.AsSpan().SequenceEqual(bytes), "Original source bytes must remain recoverable.");

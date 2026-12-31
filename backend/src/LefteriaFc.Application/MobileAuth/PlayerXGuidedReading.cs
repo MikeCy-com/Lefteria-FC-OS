@@ -32,8 +32,9 @@ public sealed record PlayerXGuidedReading(PlayerXReadingLesson[] Lessons, Player
                 .ThenBy(x => x.lesson.ReviewDue ? x.lesson.ReviewAt : null)
                 .ThenByDescending(x => x.lesson.Attempts == 0 ? gaps.GetValueOrDefault(x.lesson.Category) : 0)
                 .ThenBy(x => x.lesson.ReviewAt)
+                .ThenByDescending(x => x.lesson.Attempts == 0 && x.lesson.Hints is not null)
                 .ThenBy(x => x.rank)
-                .Select(x => Step(x.lesson, x.cue, x.rank < CoreSize, gaps.ContainsKey(x.lesson.Category)))
+                .Select(x => Step(x.lesson, academy.Position, x.cue, x.rank < CoreSize, gaps.ContainsKey(x.lesson.Category)))
                 .ToArray();
             if (steps.Length != lessons.Length) throw PlayerXRegistration.Unavailable();
             return new(academy.Position, academy.Title, academy.Focus, steps);
@@ -43,7 +44,7 @@ public sealed record PlayerXGuidedReading(PlayerXReadingLesson[] Lessons, Player
     private static int Order(PlayerXReadingLesson l) =>
         l.ReviewDue ? 0 : l.Attempts == 0 ? 1 : l.LastCorrect == false ? 2 : 3;
 
-    private static PlayerXReadingStep Step(PlayerXReadingLesson lesson, Perspective cue, bool core, bool gap)
+    private static PlayerXReadingStep Step(PlayerXReadingLesson lesson, string position, Perspective cue, bool core, bool gap)
     {
         var support = lesson.LastCorrect == false || lesson.Attempts == 0 && gap;
         var (priority, reason) = Order(lesson) switch
@@ -59,6 +60,9 @@ public sealed record PlayerXGuidedReading(PlayerXReadingLesson[] Lessons, Player
         var video = support ? "Πάγωσε τη φάση. Δες μόνο ένα στοιχείο. " :
             lesson.LastCorrect == true ? "Κάνε μια πρόβλεψη πριν πατήσεις αναπαραγωγή. " :
             "Σταμάτησε το βίντεο λίγο πριν από την απόφαση. ";
+        if (lesson.Hints is { } hints)
+            return new(lesson.Topic, lesson.Revision, lesson.Version, lesson.Attempts, core,
+                priority, reason, hints.Observe(position), hints.Question, hints.Challenge, video + hints.Video);
         return new(lesson.Topic, lesson.Revision, lesson.Version, lesson.Attempts, core,
             priority, reason, cue.Observe, cue.Question, Challenge(lesson.Topic, support), video + cue.Video);
     }

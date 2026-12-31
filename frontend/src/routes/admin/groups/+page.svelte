@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../../lib/ui/ChoiceSearch.svelte';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import { getContext, setContext } from 'svelte';
   import IconAction from '../../../lib/public/IconAction.svelte';
@@ -844,33 +845,37 @@
                     </label>
                   {:else}
                     <div class="admin-academy-placement">
-                      <label>1. Πόλη Ακαδημίας *
-                        <select bind:value={creationCityId}
-                          disabled={saving || locationSaving || creationLocationsLoading}
-                          required data-testid="admin-group-city"
-                          onchange={() => {creationLocationId='';createRequestId='';showInlineLocation=false;}}>
-                          <option value="">Επιλέξτε πόλη</option>
-                          {#each creationCities as city (city.id)}
-                            <option value={city.id}>{city.name}</option>
-                          {/each}
-                        </select>
-                      </label>
+                      <ChoiceSearch title="Πόλη">
+                        <label>1. Πόλη Ακαδημίας *
+                          <select bind:value={creationCityId}
+                            disabled={saving || locationSaving || creationLocationsLoading}
+                            required data-testid="admin-group-city"
+                            onchange={() => {creationLocationId='';createRequestId='';showInlineLocation=false;}}>
+                            <option value="">Επιλέξτε πόλη</option>
+                            {#each creationCities as city (city.id)}
+                              <option value={city.id}>{city.name}</option>
+                            {/each}
+                          </select>
+                        </label>
+                      </ChoiceSearch>
                       {#if signedInUser.role==='super_admin'}
                         <a class="admin-add-city-link"
                           href="/admin/territories?organization_id=lefteria_fc_academy#create-city"
                           data-testid="admin-new-city-route">+ Δημιουργία πόλης</a>
                       {/if}
-                      <label>2. Τοποθεσία Ακαδημίας *
-                        <select bind:value={creationLocationId}
-                          disabled={saving || locationSaving || creationLocationsLoading || !creationCityId}
-                          required data-testid="admin-group-verified-location"
-                          onchange={() => createRequestId=''}>
-                          <option value="">Επιλέξτε τοποθεσία</option>
-                          {#each cityLocations as site (site.id)}
-                            <option value={site.id}>{site.label}</option>
-                          {/each}
-                        </select>
-                      </label>
+                      <ChoiceSearch title="Τοποθεσία">
+                        <label>2. Τοποθεσία Ακαδημίας *
+                          <select bind:value={creationLocationId}
+                            disabled={saving || locationSaving || creationLocationsLoading || !creationCityId}
+                            required data-testid="admin-group-verified-location"
+                            onchange={() => createRequestId=''}>
+                            <option value="">Επιλέξτε τοποθεσία</option>
+                            {#each cityLocations as site (site.id)}
+                              <option value={site.id}>{site.label}</option>
+                            {/each}
+                          </select>
+                        </label>
+                      </ChoiceSearch>
                       {#if creationCityId&&!cityLocations.length&&!creationLocationsLoading}
                         <p role="status">Δεν υπάρχει διαθέσιμη τοποθεσία στην επιλεγμένη πόλη.</p>
                       {/if}
@@ -984,22 +989,26 @@
               </label>
               {#if organization==='lefteria_fc_academy' && placementsReady}
                 <div class="admin-group-hierarchy-filters" data-testid="academy-city-location-hierarchy">
-                  <label>Πόλη
-                    <select value={cityFilter} onchange={event=>{cityFilter=event.currentTarget.value;siteFilter='';}}>
-                      <option value="">Όλες</option>
-                      {#each placementCities as [id,label] (id)}
-                        <option value={id}>{label}</option>
-                      {/each}
-                    </select>
-                  </label>
-                  <label>Τοποθεσία
-                    <select value={siteFilter} onchange={event=>siteFilter=event.currentTarget.value}>
-                      <option value="">Όλες</option>
-                      {#each placementSites as [id,label] (id)}
-                        <option value={id}>{label}</option>
-                      {/each}
-                    </select>
-                  </label>
+                  <ChoiceSearch title="Πόλη">
+                    <label>Πόλη
+                      <select value={cityFilter} onchange={event=>{cityFilter=event.currentTarget.value;siteFilter='';}}>
+                        <option value="">Όλες</option>
+                        {#each placementCities as [id,label] (id)}
+                          <option value={id}>{label}</option>
+                        {/each}
+                      </select>
+                    </label>
+                  </ChoiceSearch>
+                  <ChoiceSearch title="Τοποθεσία">
+                    <label>Τοποθεσία
+                      <select value={siteFilter} onchange={event=>siteFilter=event.currentTarget.value}>
+                        <option value="">Όλες</option>
+                        {#each placementSites as [id,label] (id)}
+                          <option value={id}>{label}</option>
+                        {/each}
+                      </select>
+                    </label>
+                  </ChoiceSearch>
                   <a href="/admin/territories?organization_id=lefteria_fc_academy"
                     data-testid="academy-shared-city-directory">Πόλεις, εγκαταστάσεις, γήπεδα & αντίπαλοι</a>
                 </div>
@@ -1206,7 +1215,7 @@
   .admin-group-create-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
   .admin-group-create-heading h2{margin:0}
   .admin-group-create-form{display:grid;gap:10px;max-width:500px;margin-top:16px}
-  .admin-group-create-form>label{font-size:12px;color:var(--admin-muted)}
+  .admin-group-create-form>label,.admin-group-create-form>:global(.choice-search > label){font-size:12px;color:var(--admin-muted)}
   .admin-group-create-form input,.admin-group-create-form textarea{width:100%}
   .admin-group-create-form label{display:grid;gap:5px}
   .admin-group-create-actions{display:flex;flex-wrap:wrap;gap:9px}

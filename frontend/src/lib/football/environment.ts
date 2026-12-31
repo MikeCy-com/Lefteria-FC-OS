@@ -1,6 +1,6 @@
 /** One academy ground for the school and coaching workspace. Dimensions are centimetres. */
 import * as THREE from 'three';
-import {footballGoal} from './pitch-goal.ts';
+import {footballGoal,GOAL_FRAME_RADIUS,matchFrameAxis} from './pitch-goal.ts';
 import {FOOTBALL_COLOURS,type FootballResources,type MeshPiece} from './resources.ts';
 export type FootballPitchDimensions={width:number;height:number};
 
@@ -8,12 +8,12 @@ function seeded(seed:number){return()=>{seed=(Math.imul(seed,1664525)+1013904223
 
 type OverheadBounds={centre:THREE.Vector3;half:THREE.Vector3};
 type RoofSector={roof:OverheadBounds&{mesh:THREE.Mesh};eave:OverheadBounds&{matrix:THREE.Matrix4}};
-type UpperDeckSection=OverheadBounds&{group:THREE.Group};
+export type UpperDeckSection=OverheadBounds&{group:THREE.Object3D};
 
 /** Keep roof sections outside the swept volume from the final camera to play.
  * A supporting plane can prove a section irrelevant; uncertain overlap hides
  * that section only. The pitch frustum/picking state is not involved. */
-function roofSightlines(width:number,depth:number,sectors:readonly RoofSector[],eaves:THREE.InstancedMesh,upperDeck:readonly UpperDeckSection[]){
+export function roofSightlines(width:number,depth:number,sectors:readonly RoofSector[],eaves:THREE.InstancedMesh|null,upperDeck:readonly UpperDeckSection[]){
   const w=width/2+.24,d=depth/2+.24,lo=-.08,hi=2.2,epsilon=.012;
   const vertices=Array.from({length:8},(_,i)=>new THREE.Vector3(i&1?w:-w,i&2?hi:lo,i&4?d:-d));
   const edges:[THREE.Vector3,THREE.Vector3][]=[];
@@ -57,7 +57,7 @@ function roofSightlines(width:number,depth:number,sectors:readonly RoofSector[],
         if(plane.distanceToPoint(centre)>radius+epsilon){group.visible=true;break;}
       }
     }
-    if(changed){
+    if(changed&&eaves){
       // The visible trim uses the original material in one bounded GPU batch.
       let visible=0;
       for(const {roof,eave} of sectors)if(roof.mesh.visible)eaves.setMatrixAt(visible++,eave.matrix);
@@ -67,10 +67,11 @@ function roofSightlines(width:number,depth:number,sectors:readonly RoofSector[],
 }
 
 export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,scenario:FootballPitchDimensions,
-  {upperDeck=false}:{upperDeck?:boolean}={}){
+  {upperDeck=false,matchGoal,customVenue=false}:{upperDeck?:boolean;customVenue?:boolean;matchGoal?:{width:number;height:number}}={}){
   const width=scenario.width/100,depth=scenario.height/100,scale=Math.max(width,depth);
-  const mouth=footballGoal(width,depth);
-  const boxDepth=Math.min(width*.16,depth*.4),spot=mouth.line-boxDepth*.66;
+  const mouth={...footballGoal(width,depth),...matchGoal};
+  const fullSize=matchGoal!==undefined&&mouth.width===7.32;
+  const boxDepth=fullSize?16.5:Math.min(width*.16,depth*.4),spot=mouth.line-(fullSize?11:boxDepth*.66);
   const {gold,white,ink}=FOOTBALL_COLOURS;
   const linePaint=r.paint('#e5e7d8',1),concrete=r.paint('#788482',1),steel=r.paint('#344147',.52,.38);
   const darkSteel=r.paint('#202d32',.7,.22),seatSurface=r.standard('#ffffff',{roughness:.82});
@@ -213,18 +214,18 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     function arc(cx:number,cz:number,radius:number,start:number,end:number,parts=64){
       for(let i=0;i<parts;i++){const a=start+(end-start)*i/parts,b=start+(end-start)*(i+1)/parts;segment(cx+Math.cos(a)*radius,cz+Math.sin(a)*radius,cx+Math.cos(b)*radius,cz+Math.sin(b)*radius);}
     }
-    const x=mouth.line,z=depth/2-.28,penalty=depth*.24;
-    const six=Math.max(penalty*.58,mouth.width*.5+.24);
-    const radius=Math.min(boxDepth*.55,penalty*.8);
+    const x=mouth.line,z=depth/2-.28,penalty=fullSize?20.16:depth*.24;
+    const six=fullSize?9.16:Math.max(penalty*.58,mouth.width*.5+.24);
+    const radius=fullSize?9.15:Math.min(boxDepth*.55,penalty*.8);
     // Clip the arc where it meets the box. Its centre is the penalty spot.
     const halfAngle=Math.acos((spot-(x-boxDepth))/radius);
-    rectangle(-x,-z,x,z);segment(0,-z,0,z);arc(0,0,Math.min(depth*.15,width*.2),0,Math.PI*2);
+    rectangle(-x,-z,x,z);segment(0,-z,0,z);arc(0,0,fullSize?9.15:Math.min(depth*.15,width*.2),0,Math.PI*2);
     for(const side of [-1,1]){
       rectangle(side<0?-x:x-boxDepth,-penalty,side<0?-x+boxDepth:x,penalty);
-      rectangle(side<0?-x:x-boxDepth*.37,-six,side<0?-x+boxDepth*.37:x,six);
+      rectangle(side<0?-x:x-(fullSize?5.5:boxDepth*.37),-six,side<0?-x+(fullSize?5.5:boxDepth*.37):x,six);
       const direction=side<0?0:Math.PI;
       arc(side*spot,0,radius,direction-halfAngle,direction+halfAngle,32);
-      for(const end of [-1,1])arc(side*x,end*z,.45,side<0?(end<0?0:-Math.PI/2):(end<0?Math.PI/2:Math.PI),side<0?(end<0?Math.PI/2:0):(end<0?Math.PI:Math.PI*1.5),12);
+      for(const end of [-1,1])arc(side*x,end*z,fullSize?1:.45,side<0?(end<0?0:-Math.PI/2):(end<0?Math.PI/2:Math.PI),side<0?(end<0?Math.PI/2:0):(end<0?Math.PI:Math.PI*1.5),12);
     }
     const data=r.geometry(new THREE.BufferGeometry());data.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
     data.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));data.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
@@ -236,16 +237,20 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
   }
 
   function goals(){
-    const {width:goalWidth,height}=mouth,netDepth=1.25;
+    // Keep the net and supports attached to the frame. Practice already
+    // supplies centre distances, while matchGoal specifies the clear opening.
+    const goalWidth=matchGoal?2*matchFrameAxis(mouth.width/2):mouth.width;
+    const height=matchGoal?matchFrameAxis(mouth.height):mouth.height;
+    const radius=GOAL_FRAME_RADIUS,netDepth=1.25;
     for(const side of [-1,1]){
       const goal=new THREE.Group();goal.name='football-goal';goal.position.x=side*mouth.line;scene.add(goal);
       const pieces:MeshPiece[]=[];
       for(const z of [-goalWidth/2,goalWidth/2]){
-        pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height/2,z],scale:[.045,height,.045]});
+        pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height/2,z],scale:[radius,height,radius]});
         pieces.push({shape:r.cylinder,surface:steel,position:[side*netDepth,height*.43,z],scale:[.027,height*.86,.027],rotation:[0,0,-side*.1]});
         pieces.push({shape:r.cylinder,surface:linePaint,position:[side*netDepth/2,.04,z],scale:[.027,netDepth,.027],rotation:[0,0,Math.PI/2]});
       }
-      pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height,0],scale:[.045,goalWidth,.045],rotation:[Math.PI/2,0,0]});
+      pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height,0],scale:[radius,goalWidth,radius],rotation:[Math.PI/2,0,0]});
       pieces.push({shape:r.cylinder,surface:steel,position:[side*netDepth,height*.86,0],scale:[.027,goalWidth,.027],rotation:[Math.PI/2,0,0]});
       r.batch(pieces,goal);
       const lines:number[]=[];const line=(a:number[],b:number[])=>lines.push(...a,...b);
@@ -423,7 +428,7 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     }
     eaves.computeBoundingSphere();
     r.batch(pieces,scene,false);
-    ledPerimeter();
+    if(!customVenue)ledPerimeter();
     const crowdSurface=r.standard('#ffffff',{roughness:1});
     const crowdUnit=r.geometry(new THREE.SphereGeometry(1,8,6));
     const joint=r.geometry(new THREE.CylinderGeometry(1,1,1,6));
@@ -491,5 +496,13 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     r.batch(dugouts,scene,false);
     return roofSightlines(width,depth,roofs,eaves,upperDeck?createUpperDeck():[]);
   }
-  turf();markings();goals();return stadium();
+  turf();markings();goals();
+  if(!customVenue)return stadium();
+  const flags:MeshPiece[]=[];
+  for(const x of [-mouth.line,mouth.line])for(const z of [-depth/2+.28,depth/2-.28]){
+    flags.push({shape:r.cylinder,surface:linePaint,position:[x,.75,z],scale:[.014,1.5,.014]});
+    flags.push({shape:r.box,surface:r.paint(gold),position:[x+.12,1.38,z],scale:[.24,.19,.008]});
+  }
+  r.batch(flags,scene,false);
+  return (_position:THREE.Vector3)=>{};
 }

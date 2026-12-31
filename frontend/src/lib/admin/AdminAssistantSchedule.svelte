@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {onDestroy,untrack} from 'svelte';
   import {beforeNavigate} from '$app/navigation';
   import {academyCoachWeek} from './academy-schedule.ts';
@@ -185,12 +186,14 @@
       </button>
     </div>
   {:else}
-    <label>Ομάδα
-      <select bind:value={target} data-testid="assistant-group">
-        <option value="">Επίλεξε ομάδα</option>
-        {#each groups as item (key(item))}<option value={key(item)}>{item.name} · {ownerName[item.owner]}</option>{/each}
-      </select>
-    </label>
+    <ChoiceSearch title="Ομάδα">
+      <label>Ομάδα
+        <select bind:value={target} data-testid="assistant-group">
+          <option value="">Επίλεξε ομάδα</option>
+          {#each groups as item (key(item))}<option value={key(item)}>{item.name} · {ownerName[item.owner]}</option>{/each}
+        </select>
+      </label>
+    </ChoiceSearch>
     <div class="fields">
       <label>Ημερομηνία<input type="date" min={week.start} max={lastDay} bind:value={day} data-testid="assistant-day"/></label>
       {#if intent!=='cancel'}<label>Ώρα Κύπρου<input type="time" bind:value={time} data-testid="assistant-time"/></label>{/if}
@@ -208,14 +211,18 @@
       </div>
     {:else if intent==='match'&&catalog}
       {#if catalog.opponents.length&&catalog.fields.length}
-        <label>Αντίπαλος<select bind:value={opponent} data-testid="assistant-opponent">
-          <option value="">Επίλεξε αντίπαλο</option>
-          {#each catalog.opponents as row (row.id)}<option value={row.id}>{row.name}</option>{/each}
-        </select></label>
-        <label>Γήπεδο<select bind:value={field} data-testid="assistant-field">
-          <option value="">Επίλεξε γήπεδο</option>
-          {#each catalog.fields as row (row.id)}<option value={row.id}>{row.name}</option>{/each}
-        </select></label>
+        <ChoiceSearch title="Αντίπαλος">
+          <label>Αντίπαλος<select bind:value={opponent} data-testid="assistant-opponent">
+            <option value="">Επίλεξε αντίπαλο</option>
+            {#each catalog.opponents as row (row.id)}<option value={row.id}>{row.name}</option>{/each}
+          </select></label>
+        </ChoiceSearch>
+        <ChoiceSearch title="Γήπεδο">
+          <label>Γήπεδο<select bind:value={field} data-testid="assistant-field">
+            <option value="">Επίλεξε γήπεδο</option>
+            {#each catalog.fields as row (row.id)}<option value={row.id}>{row.name}</option>{/each}
+          </select></label>
+        </ChoiceSearch>
         <div class="fields">
           <label>Έδρα<select bind:value={home}><option value={true}>Εντός</option><option value={false}>Εκτός</option></select></label>
           <label>Τύπος αγώνα<select bind:value={type}>

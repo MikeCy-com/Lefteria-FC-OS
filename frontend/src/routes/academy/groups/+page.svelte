@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../../lib/ui/ChoiceSearch.svelte';
   import AcademyGroupLinks from '../../../lib/public/AcademyGroupLinks.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
@@ -109,12 +110,14 @@
           </summary>
         <div class="group-filters">
           {#if choices.seasons.length}
-            <label>Σεζόν
-              <select bind:value={season} data-testid="group-season">
-                <option value="">Όλες οι σεζόν</option>
-                {#each choices.seasons as label (label)}<option value={label}>{label}</option>{/each}
-              </select>
-            </label>
+            <ChoiceSearch title="Σεζόν">
+              <label>Σεζόν
+                <select bind:value={season} data-testid="group-season">
+                  <option value="">Όλες οι σεζόν</option>
+                  {#each choices.seasons as label (label)}<option value={label}>{label}</option>{/each}
+                </select>
+              </label>
+            </ChoiceSearch>
           {/if}
           {#if choices.ages.length}
             <label>Ηλικιακή κατηγορία
@@ -125,20 +128,24 @@
             </label>
           {/if}
           {#if choices.birthYears.length}
-            <label>Έτος γέννησης
-              <select bind:value={birthYear} data-testid="group-birth-year">
-                <option value="">Όλα τα έτη</option>
-                {#each choices.birthYears as year (year)}<option value={year}>{year}</option>{/each}
-              </select>
-            </label>
+            <ChoiceSearch title="Έτος γέννησης">
+              <label>Έτος γέννησης
+                <select bind:value={birthYear} data-testid="group-birth-year">
+                  <option value="">Όλα τα έτη</option>
+                  {#each choices.birthYears as year (year)}<option value={year}>{year}</option>{/each}
+                </select>
+              </label>
+            </ChoiceSearch>
           {/if}
           {#if choices.locations.length}
-            <label>Τοποθεσία προπόνησης
-              <select bind:value={place} data-testid="group-location">
-                <option value="">Όλες οι τοποθεσίες</option>
-                {#each choices.locations as row (row.value)}<option value={row.value}>{row.label}</option>{/each}
-              </select>
-            </label>
+            <ChoiceSearch title="Τοποθεσία προπόνησης">
+              <label>Τοποθεσία προπόνησης
+                <select bind:value={place} data-testid="group-location">
+                  <option value="">Όλες οι τοποθεσίες</option>
+                  {#each choices.locations as row (row.value)}<option value={row.value}>{row.label}</option>{/each}
+                </select>
+              </label>
+            </ChoiceSearch>
           {/if}
         </div>
         </details>

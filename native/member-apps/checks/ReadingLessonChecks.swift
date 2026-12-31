@@ -26,6 +26,17 @@ struct ReadingLessonChecks {
         let item = list[1]
         precondition(item.scan.count == 3 && Set(item.scan.map(\.number)).count == 3)
         precondition(item.scan.contains(where: { $0.number == 22 && $0.description(ball:item.ball).contains("με την μπάλα") }))
+        let route = item.scan
+        for width: CGFloat in [240,390,900] {
+            let layout = ReadingLesson.PitchLayout(size:CGSize(width:width,height:width*2/3))
+            for marker in item.markers {
+                precondition(layout.hit(layout.center(marker),in:item) == marker)
+            }
+            let holder = item.markers.first(where:{ $0.number == item.ball })!
+            precondition(layout.hit(layout.ballCenter(holder),in:item) == holder)
+            precondition(layout.hit(.zero,in:item) == nil && layout.hit(CGPoint(x:-1,y:0),in:item) == nil)
+            precondition(layout.hit(CGPoint(x:CGFloat.nan,y:0),in:item) == nil && item.scan == route)
+        }
         let body = try item.submission(item.choices[1])
         precondition(body.count == 5 && body["choice_id"] as? String == "b" &&
             body["expected_attempts"] as? Int == 0 && body["revision"] as? Int == 7)
@@ -60,7 +71,19 @@ struct ReadingLessonChecks {
         let plans = try ReadingGuide(page([initial],[tip]))
         let empty = try ReadingGuide(page([],[]))
         precondition(plans.tracks.count == 4 && empty.tracks.allSatisfy({ $0.steps.isEmpty }))
-        precondition(plans.contains(plans.tracks[0].steps[0]))
+        let step = plans.tracks[0].steps[0]
+        precondition(plans.contains(step))
+        let first = ReadingPage.scan(step,0), middle = ReadingPage.scan(step,1), last = ReadingPage.scan(step,2)
+        precondition(first.previousObservation == .tutor(step) && first.nextObservation == middle)
+        precondition(middle.previousObservation == first && middle.nextObservation == last)
+        precondition(last.previousObservation == middle && last.nextObservation == .decide(step))
+        precondition(ReadingPage.decide(step).previousObservation == last)
+        precondition(ReadingPage.decide(step).nextObservation == nil)
+        precondition(ReadingPage.scan(step,-1).nextObservation == nil)
+        precondition(ReadingPage.scan(step,3).previousObservation == nil)
+        precondition(ReadingPage.waiting.previousObservation == nil && ReadingPage.waiting.nextObservation == nil)
+        let answered = ReadingPage.feedback(step,item.choices[1],feedback)
+        precondition(answered.previousObservation == nil && answered.nextObservation == nil)
         precondition(empty.tracks.allSatisfy { $0.recommendation == nil })
         var review = tip
         review["topic"] = "due"
@@ -79,6 +102,22 @@ struct ReadingLessonChecks {
             precondition(track.steps.filter(ReadingGuide.Filter.all.includes) == track.steps)
             precondition(track.steps.filter(ReadingGuide.Filter.core.includes).map(\.lesson.topic) == ["example"])
             precondition(track.steps.filter(ReadingGuide.Filter.review.includes).map(\.lesson.topic) == ["due"])
+        }
+        var correctDue = due
+        correctDue["last_correct"] = true
+        let recalled = try ReadingGuide(page([correctDue],[review]))
+        precondition(recalled.tracks.allSatisfy { $0.reviewCount == 1 && $0.steps.first?.lesson.lastCorrect == true })
+        let follow = ReadingGuide.Follow(topic:"example",revision:7,version:1,again:false)
+        let same = ReadingGuide.Follow(topic:"example",revision:7,version:1,again:true)
+        let stale = ReadingGuide.Follow(topic:"example",revision:8,version:1,again:true)
+        precondition(empty.tracks.allSatisfy { $0.reviewCount == 0 && $0.resolve(follow,filter:.all) == nil })
+        precondition(plans.tracks.allSatisfy { $0.resolve(follow,filter:.all) == nil })
+        for track in mixed.tracks {
+            precondition(track.reviewCount == 1)
+            precondition(track.resolve(follow,filter:.review)?.lesson.topic == "due")
+            precondition(track.resolve(follow,filter:.core) == nil)
+            precondition(track.resolve(same,filter:.all)?.lesson.topic == "example")
+            precondition(track.resolve(stale,filter:.all) == nil)
         }
         review["priority"] = "retry"
         let retry = try ReadingGuide(page([initial,due],[review,tip]))

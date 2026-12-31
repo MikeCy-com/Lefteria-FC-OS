@@ -222,9 +222,15 @@ final class StreamModel: ObservableObject {
         }
     }
 
+    private(set) var lockedChannel: Channel?
+
     func open(_ destination: Channel, tag: String? = nil, retrying: Bool = false) async {
         guard !busy else { return }
-        if destination != .club && token == nil { prompt = true; return }
+        if destination != .club && token == nil {
+            lockedChannel = Channel.tabs.contains(destination) ? destination : nil
+            prompt = true
+            return
+        }
         let nextTag = destination == .tag ? (tag ?? topic) : nil
         guard destination != .tag || destination.path(offset: 0, tag: nextTag) != nil else { return }
         let returning = !Channel.tabs.contains(channel) && Channel.tabs.contains(destination)
@@ -556,6 +562,7 @@ final class StreamModel: ObservableObject {
     }
 
     func resetLogin() {
+        lockedChannel = nil
         if confirmingChange { canRetryLaunch = true }
         replacement = nil; confirmingChange = false
         challenge = nil; notice = nil
@@ -603,15 +610,24 @@ private struct AccessSheet: View {
                     }
                 } else if model.challenge == nil {
                     Image("FootVersLogo").resizable().scaledToFit()
-                        .frame(height: heightClass == .compact ? 64 : 120)
+                        .frame(height: heightClass == .compact ? 48 : 72)
                         .frame(maxWidth: .infinity)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .accessibilityLabel("FootVers")
-                    Section {
-                        Button("Συνέχεια με \(model.clubName)") { Task { await model.startPlayer() } }
-                    } footer: {
-                        Text("Για παίκτες με πρόσβαση στο FootVers. Θα επιβεβαιώσεις τη σύνδεση στον σύλλογο.")
+                    if let locked = model.lockedChannel {
+                        Label("Η ροή «\(locked.rawValue)» είναι διαθέσιμη μετά τη σύνδεση.", systemImage: "lock")
+                            .font(.subheadline)
+                    }
+                    Section("Παίκτης συλλόγου") {
+                        Button { Task { await model.startPlayer() } } label: {
+                            HStack {
+                                Image("Crest").resizable().scaledToFit().frame(width: 26, height: 26)
+                                Text("Συνέχεια με \(model.clubName)").multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                                Image(systemName: "arrow.up.right")
+                            }.frame(minHeight: 44)
+                        }.tint(feedAccent).accessibilityHint("Επιβεβαίωση σύνδεσης στον σύλλογο")
                     }
                     if model.features?.registration == true {
                         Picker("Φίλαθλος", selection: $signup) {
@@ -628,7 +644,10 @@ private struct AccessSheet: View {
                         }
                         TextField("Κινητό τηλέφωνο", text: $phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
                         if let hint = formHint { Text(hint).font(.footnote).foregroundStyle(.secondary) }
-                        Button("Αποστολή κωδικού SMS") { Task { await model.startOTP(phone.trimmed, registration: registration) } }
+                        Button { Task { await model.startOTP(phone.trimmed, registration: registration) } } label: {
+                            Label("Αποστολή κωδικού SMS", systemImage: "message")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(.borderedProminent).tint(feedAccent).foregroundStyle(.black)
                             .disabled(formHint != nil)
                     }
                 } else {
@@ -803,9 +822,10 @@ private struct Stream: View {
         case .signIn: model.prompt = true
         case .signOut:
             Task { @MainActor in
-                guard phase == .active, captured.account == model.token, !model.busy else { return }
+                guard readyForUpdates, menu == nil, captured.source == model.feedID, captured.account == model.token else { return }
                 await model.logout()
             }
+        case .discover: exploring = true
         case .alerts: alertsOpen = true
         case .saved, .reposts, .topics:
             guard let destination = tool.collection, model.channel != destination else { return }
@@ -1030,8 +1050,7 @@ private struct Stream: View {
         .sheet(isPresented: $guestStadium) { GuestStadium() }
         .sheet(isPresented: $showingMenu, onDismiss: finishMenu) {
             if let menu {
-                MemberTools(model: model, updates: updates, account: menu.account,
-                            collectionsOnly: menu.collectionsOnly, select: select)
+                MemberTools(model: model, updates: updates, session: menu, select: select)
             }
         }
         .onChange(of: readyForUpdates) { _, ready in if !ready { cancelMenu() } }

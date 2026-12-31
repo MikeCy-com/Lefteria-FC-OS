@@ -76,7 +76,70 @@ public final class FeedDestinationChecks {
         expect(route.move(false, SAVED, FOLLOWING, null) == null && route.root() == 0);
     }
 
+    private static void finder() {
+        expect(Tool.menu(false, false, true, true, "activity").equals(Arrays.asList(Tool.SIGN_IN, Tool.UPDATES)));
+        expect(Tool.menu(false, true, true, true, "").isEmpty());
+        expect(Tool.menu(true, true, true, true, "activity")
+                .equals(Arrays.asList(Tool.SAVED, Tool.REPOSTS, Tool.TOPICS)));
+        var all = Tool.menu(true, false, true, true, "");
+        expect(all.equals(Tool.menu(true, false, true, true, "   \t")));
+        expect(all.contains(Tool.SIGN_OUT) && !all.contains(Tool.SIGN_IN));
+        for (Tool tool : all) {
+            if (tool != Tool.SIGN_OUT) expect(Tool.menu(true, false, true, true, tool.title).contains(tool));
+        }
+        expect(Tool.menu(true, false, true, true, "  αΚοΛοΥΘΕΙΣ ").equals(Arrays.asList(Tool.TOPICS)));
+        expect(Tool.menu(true, false, true, true, "ακολουθείσ").equals(Arrays.asList(Tool.TOPICS)));
+        expect(Tool.menu(true, false, true, true, "μηνυ\u0301ματα").equals(Arrays.asList(Tool.INBOX)));
+        expect(Tool.menu(true, false, true, true, "Activity").equals(Arrays.asList(Tool.ACTIVITY)));
+        expect(Tool.menu(true, false, true, true, "DISCOVERY").equals(Arrays.asList(Tool.DISCOVER)));
+        expect(Tool.menu(true, false, true, true, "  map  ΛΕΜΕΣΟΣ").equals(Arrays.asList(Tool.WORLD)));
+        expect(Tool.menu(true, false, true, true, "bookmarks").equals(Arrays.asList(Tool.SAVED)));
+        expect(Tool.menu(true, false, true, true, "update").equals(Arrays.asList(Tool.UPDATES)));
+        expect(Tool.menu(true, false, true, false, "inbox").isEmpty());
+        expect(Tool.menu(true, false, false, true, "ΙΣΤΟΡΙΕΣ").isEmpty());
+        expect(Tool.menu(true, false, false, false, "Αποσύνδεση").isEmpty());
+        expect(Tool.menu(true, false, true, true, "unknown choice").isEmpty());
+    }
+
+    private static void dockLayout() {
+        for (FeedDestination item : values()) {
+            expect(!item.caption(false).isEmpty() && !item.caption(true).isEmpty());
+            expect(item.active(false) == (item == FEED) && !item.active(true));
+        }
+        expect(FEED.caption(false).equals("Feed") && FEED.caption(true).equals("Πίσω στη ροή"));
+        expect(CREATE.caption(false).equals("Ανάρτηση") && CREATE.caption(true).equals("Ανάρτηση"));
+
+        // Measurements include each control's own symbol, label, gap and padding.
+        int[] natural = {36, 57, 78, 93, 52};
+        DockFit exact = fitDock(natural, 328, 48);
+        expect(!exact.overflow() && Arrays.equals(exact.widths(), new int[]{48, 57, 78, 93, 52}));
+        DockFit narrow = fitDock(natural, 327, 48);
+        expect(narrow.overflow() && Arrays.equals(narrow.widths(), exact.widths()));
+        DockFit expanded = fitDock(natural, 383, 48);
+        expect(!expanded.overflow() && Arrays.equals(expanded.widths(), new int[]{59, 68, 89, 104, 63}));
+        expect(Arrays.stream(fitDock(natural, 384, 48).widths()).sum() == 384);
+        expect(!fitDock(new int[]{25, 30, 30}, 144, 48).overflow());
+        expect(fitDock(new int[]{25, 30, 30}, 143, 48).overflow());
+        expect(fitDock(new int[]{30, 30, 30}, 240, 96).overflow());
+        expect(fitDock(new int[]{76, 80, 110, 125, 94}, 383, 48).overflow());
+        expect(fitDock(new int[]{146, 151, 220, 275, 177}, 320, 48).widths()[3] == 275);
+        expect(fitDock(natural, 0, 48).widths().length == natural.length);
+        expect(natural[0] == 36 && natural[4] == 52);
+
+        var tabs = dock(true, true, true);
+        DockWindow view = new DockWindow(240, 56, 410, 56, false, tabs);
+        expect(view.equals(new DockWindow(240, 56, 410, 56, false, dock(true, true, true))));
+        expect(!view.equals(new DockWindow(225, 56, 410, 56, false, tabs)));
+        expect(!view.equals(new DockWindow(240, 56, 420, 56, false, tabs)));
+        expect(!view.equals(new DockWindow(240, 56, 410, 56, true, tabs)));
+        expect(!view.equals(new DockWindow(240, 56, 410, 56, false, dock(true, false, true))));
+        expect(view.reveal(145, 0, 68) == 0 && view.reveal(0, 342, 410) == 170);
+        expect(view.reveal(80, 120, 188) == 80 && view.reveal(170, 120, 188) == 120);
+    }
+
     public static void main(String[] args) {
+        dockLayout();
+        finder();
         returns();
         guides();
         for (boolean posts : new boolean[]{true, false}) {
@@ -97,6 +160,6 @@ public final class FeedDestinationChecks {
                 expect(root(true, detail, TAG) == FOR_YOU);
             }
         }
-        System.out.println("FootVers · guest, feature controls, collection routing and fresh-page return passed.");
+        System.out.println("FootVers · dock sizing and captions, guest, tool finder, feature controls, collection routing and fresh-page return passed.");
     }
 }

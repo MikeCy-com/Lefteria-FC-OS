@@ -188,10 +188,10 @@
                 data-testid={action==='accept'?'recipient-accept-back':'recipient-decline-back'}>Επιστροφή</button>
               {#if action==='accept'}
                 <button type="button" disabled={locked} class="primary" data-testid="recipient-accept-submit"
-                  onclick={confirm}>{writing?'Αποδοχή…':'Ναι, αποδοχή'}</button>
+                  onclick={confirm}>{writing?'Αποδοχή…':'Αποδοχή πρόσκλησης'}</button>
               {:else}
                 <button type="button" disabled={locked} class="primary" data-testid="recipient-decline-submit"
-                  onclick={confirm}>{writing?'Απόρριψη…':'Ναι, απόρριψη'}</button>
+                  onclick={confirm}>{writing?'Απόρριψη…':'Απόρριψη πρόσκλησης'}</button>
               {/if}
             </div>
           </div>

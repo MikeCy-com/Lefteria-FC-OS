@@ -149,7 +149,7 @@ struct ClubAgendaChecks {
             item(["responses":[["player_id":"b","status":"no_response"]]])]
         for role in ["parent","player","coach","management"] {
             let member = ["parent","player"].contains(role)
-            precondition(ClubAgenda.unanswered(items,role:role,selected:"a",now:now).count == (member ? 1 : 0))
+            precondition(ClubAgenda.unanswered(items,role:role,selected:"a",now:now).count == (member ? 2 : 0))
             precondition((ClubAgenda.ResponseTarget(item(),role:role,workspace:both,filter:nil,offset:0) != nil) == !member)
         }
         precondition(ClubAgenda.unanswered(items,role:"parent",selected:"b",now:now).count == 2)
@@ -176,7 +176,9 @@ struct ClubAgendaChecks {
             return ClubAgenda.Replies(record,target:target)
         }
         let result = try page()!
-        precondition(result.names[.pending] == ["A1","A2"] && result.names[.going] == ["A3"] && result.next == nil)
+        precondition(ClubAgenda.Answer.allCases.map { $0.rawValue } == ["going","not_going","no_response"])
+        precondition(["going","not_going","maybe","no_response","", "going "].filter(ClubAgenda.Answer.writable) == ["going","not_going"])
+        precondition(result.names[.pending] == ["A1","A2","A5"] && result.names[.going] == ["A3"] && result.next == nil)
         var noStatus = row("1","going")
         noStatus["status"] = nil
         let all = (1...200).map { row(String($0),"going") }

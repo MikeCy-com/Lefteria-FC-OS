@@ -153,7 +153,7 @@
         <span>{editText.length} / 10.000</span>
       </div>
       <button type="button" class="primary" disabled={busy || !validEdit}
-        onclick={()=>void execute('edit')} data-testid="mobile-chat-edit-save">Αποθήκευση</button>
+        onclick={()=>void execute('edit')} data-testid="mobile-chat-edit-save">Αποθήκευση αλλαγών</button>
       <button type="button" class="choice" disabled={busy} onclick={back}>Πίσω</button>
     {:else if mode==='react' && available.includes('react')}
       <p class="notice">Επίλεξε αντίδραση</p>
@@ -185,7 +185,7 @@
       <p class="notice">{context.kind==='conversation'?'Το ιστορικό θα κρυφτεί μόνο από τον λογαριασμό σου. Οι άλλοι συμμετέχοντες το διατηρούν.':'Να διαγραφεί το μήνυμα; Η ενέργεια δεν αναιρείται από αυτό το μενού.'}</p>
       <button type="button" class="choice destructive" disabled={busy}
         onclick={()=>void execute(context.kind==='conversation'?'delete-chat-for-me':'delete')}
-        data-testid="mobile-chat-delete-confirm">Επιβεβαίωση</button>
+        data-testid="mobile-chat-delete-confirm">{context.kind==='conversation'?'Απόκρυψη συνομιλίας':'Διαγραφή μηνύματος'}</button>
       <button type="button" class="choice safe" disabled={busy} onclick={back}>Ακύρωση</button>
     {/if}
     {#if busy&&mode!=='seen-by'}<p role="status">Αναμονή επιβεβαίωσης…</p>{/if}

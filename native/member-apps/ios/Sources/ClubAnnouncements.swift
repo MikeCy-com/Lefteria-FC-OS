@@ -43,7 +43,7 @@ struct ClubAnnouncements {
         return items
     }
 
-    private static func folded(_ value: String) -> String {
+    static func folded(_ value: String) -> String {
         value.folding(options:[.diacriticInsensitive,.caseInsensitive],locale:Locale(identifier:"el_GR"))
             .replacingOccurrences(of:"ς",with:"σ")
     }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import { onDestroy } from 'svelte';
   import { monthGrid } from './fixture-month';
   import { fixtureHistoryHref, type FixturePage, type FixtureFilters } from './fixture-history';
@@ -75,16 +76,20 @@
           oninput={event => filter({query:event.currentTarget.value}, true)}
           onkeydown={event => { if (event.key === 'Enter') filter({query:event.currentTarget.value}); }} placeholder="Αναζήτηση αγώνα" />
       </label>
-      <label>Διοργάνωση <select onchange={event => filter({competition:event.currentTarget.value})} bind:value={competition} aria-label="Φίλτρο διοργάνωσης" data-testid="fixture-competition">
-        <option value="">Όλες</option>
-        {#if competition && !history.competitions.includes(competition)}<option value={competition}>Μη διαθέσιμη διοργάνωση</option>{/if}
-        {#each history.competitions as item (item)}<option value={item}>{item}</option>{/each}
-      </select></label>
-      <label>Περίοδος <select onchange={event => filter({season:event.currentTarget.value})} bind:value={season} aria-label="Φίλτρο περιόδου" data-testid="fixture-season">
-        <option value="">Όλες</option>
-        {#if season && !history.seasons.includes(season)}<option value={season}>Μη διαθέσιμη περίοδος</option>{/if}
-        {#each history.seasons as item (item)}<option value={item}>{item}</option>{/each}
-      </select></label>
+      <ChoiceSearch title="Διοργάνωση">
+        <label>Διοργάνωση <select onchange={event => filter({competition:event.currentTarget.value})} bind:value={competition} aria-label="Φίλτρο διοργάνωσης" data-testid="fixture-competition">
+          <option value="">Όλες</option>
+          {#if competition && !history.competitions.includes(competition)}<option value={competition}>Μη διαθέσιμη διοργάνωση</option>{/if}
+          {#each history.competitions as item (item)}<option value={item}>{item}</option>{/each}
+        </select></label>
+      </ChoiceSearch>
+      <ChoiceSearch title="Περίοδος">
+        <label>Περίοδος <select onchange={event => filter({season:event.currentTarget.value})} bind:value={season} aria-label="Φίλτρο περιόδου" data-testid="fixture-season">
+          <option value="">Όλες</option>
+          {#if season && !history.seasons.includes(season)}<option value={season}>Μη διαθέσιμη περίοδος</option>{/if}
+          {#each history.seasons as item (item)}<option value={item}>{item}</option>{/each}
+        </select></label>
+      </ChoiceSearch>
       <button type="button" class="reset-fixtures" data-testid="fixture-reset" disabled={!competition && !season && !query && !calendar && !filters.cupOnly}
         onclick={reset}>
         <Icon name="close" size={15}/>Καθαρισμός

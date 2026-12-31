@@ -38,7 +38,9 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
           ...(index===2?{}:{animation:makeAnimation(75-index*10)})}}));
       const frozen={...snapshotDrill(catalogue[0]),drill_version:2,animation:makeAnimation(20)};
       let sequence=[frozen,snapshotDrill(catalogue[1])],sequenceVersion=2;
-      let selectedPlan;
+      let selectedPlan,largeRoster=true;
+      const extraGroups=Array.from({length:10},(_,i)=>({id:'11111111-1111-4111-8111-11111111114'+i,
+        name:'Τμήμα '+i+' · Λεμεσός',kind:'academy_group',active_players:8}));
       const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('el-GR');
       page.on('pageerror',error=>errors.push(error.message));
       await page.route('**/api/admin/**',async route=>{
@@ -61,7 +63,7 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
         const images=/^\/api\/admin\/academy\/drills\/([^/]+)\/versions\/(\d+)\/images$/.exec(pathname);
         if(images)return send(200,{drill_id:images[1],drill_version:Number(images[2]),images:[],next_offset:null});
         if(pathname==='/api/admin/football/audiences'||pathname==='/api/admin/academy/training/plans/assigned-groups')
-          return send(200,{organization_id:organization,ready:true,unassigned_players:0,groups:[{id:group,name:'U10 · Δοκιμαστικό τμήμα',kind:'academy_group',active_players:8}]});
+          return send(200,{organization_id:organization,ready:true,unassigned_players:0,groups:[{id:group,name:'U10 · Δοκιμαστικό τμήμα',kind:'academy_group',active_players:8},...(largeRoster?extraGroups:[])]});
         if(pathname==='/api/admin/academy/training'){
           const day=url.searchParams.get('start');
           const sessions=analysisFixture?[
@@ -139,10 +141,65 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       catalogueState='hold';await page.getByRole('button',{name:'Αναζήτηση',exact:true}).click();
       await page.getByText('Φόρτωση βιβλιοθήκης…',{exact:true}).waitFor();catalogueState='ok';releaseRead?.();releaseRead=null;await cards.nth(3).waitFor();
 
-      await page.goto(base+'/admin/schedule',{waitUntil:'domcontentloaded'});
+      await page.goto(base+'/admin/schedule?group_id=unavailable',{waitUntil:'domcontentloaded'});
+      const groupField=page.getByRole('combobox',{name:'Τμήμα',exact:true});
+      const findGroup=page.getByRole('button',{name:'Αναζήτηση · Τμήμα',exact:true});
+      await findGroup.waitFor();
+      const namedField=page.getByLabel('Τμήμα',{exact:true});
+      assert.equal(await namedField.count(),1,'Closed search must leave a unique field label');
+      await findGroup.click();
+      const picker=page.getByRole('dialog',{name:'Επιλογή · Τμήμα',exact:true});
+      const query=picker.getByRole('searchbox',{name:'Αναζήτηση στη λίστα'});
+      await query.fill('ΛΕΜΕΣΟΣ 8');
+      assert.equal(await namedField.count(),1,'The dialog must have its own accessible name');
+      await query.press('Enter');
+      await picker.getByRole('button',{name:'Τμήμα 8 · Λεμεσός'}).waitFor();
+      assert.equal(await groupField.inputValue(),'','Typing in the filter must never commit a choice');
+      await query.fill('Ανύπαρκτο');
+      await picker.getByRole('button',{name:'Καθαρισμός αναζήτησης'}).click();
+      assert.equal(await query.inputValue(),'');
+      await query.fill('Λεμεσός');
+      await query.press('Escape');
+      await page.getByRole('dialog',{name:'Επιλογή · Τμήμα',includeHidden:true}).waitFor({state:'detached'});
+      assert.ok(await findGroup.evaluate(el=>el===document.activeElement));
+      assert.equal(new URL(page.url()).searchParams.get('group_id'),'unavailable');
+      // Keep the real wrapper mounted while its child control is replaced.
+      // Restore the original Svelte-owned node before testing a real selection.
+      await findGroup.click();
+      await groupField.evaluate(select=>{
+        const replacement=select.cloneNode(true);
+        replacement.options[1].textContent='Συνθετικό νέο τμήμα';
+        window.originalChoiceControl=select;
+        select.replaceWith(replacement);
+      });
+      await page.getByRole('dialog',{name:'Επιλογή · Τμήμα',includeHidden:true}).waitFor({state:'detached'});
+      await findGroup.click();
+      await query.fill('συνθετικο νεο');
+      await picker.getByRole('button',{name:'Συνθετικό νέο τμήμα',exact:true}).waitFor();
+      await query.press('Escape');
+      await page.getByRole('dialog',{name:'Επιλογή · Τμήμα',includeHidden:true}).waitFor({state:'detached'});
+      await groupField.evaluate(replacement=>{
+        replacement.replaceWith(window.originalChoiceControl);
+        delete window.originalChoiceControl;
+      });
+      await findGroup.click();
+      assert.equal(await query.inputValue(),'');
+      await query.fill('ΔΟΚΙΜΑΣΤΙΚΟ U10');
+      await query.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url=>url.searchParams.get('group_id')===group);
       const plans=page.getByTestId('academy-private-training-plans');
       const designPlan=plans.getByRole('button',{name:'Σχεδιασμός ασκήσεων: Πάσα, κίνηση και συνεργασία',exact:true});
       await designPlan.waitFor();
+      assert.equal(await groupField.inputValue(),group);
+      await page.evaluate(()=>document.fonts.ready);
+      assert.ok(await groupField.evaluate(select=>{
+        const style=getComputedStyle(select),measure=document.createElement('canvas').getContext('2d');
+        measure.font=style.font;
+        const textWidth=measure.measureText(select.selectedOptions[0].label).width;
+        return textWidth+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+20<=select.clientWidth;
+      }),'The selected training group must fit beside the search button and native arrow');
+      largeRoster=false;
       assert.equal((await plans.locator('.plan-facts > div').filter({has:page.getByText('Ασκήσεις',{exact:true})}).locator('dd').textContent()).trim(),'2',
         'The plan must retain its visible frozen drill count');
       const dateLayout=await plans.locator('.plan-date strong').first().evaluate(element=>{
@@ -240,6 +297,7 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       await studio.waitFor({state:'detached'});
       role='coach';await page.goto(base+'/admin/schedule',{waitUntil:'domcontentloaded'});
       await analysisOpen.waitFor();assert.equal(await analysisOpen.count(),1,'assigned coach sees the verified active session');
+      assert.equal(await findGroup.count(),0,'Short lists should retain a single native control');
       await analysisOpen.click();await studio.waitFor();
       await studio.getByRole('button',{name:'Κλείσιμο & εκκαθάριση',exact:true}).click();
       await page.goto(base+'/admin/drills',{waitUntil:'domcontentloaded'});await cards.nth(3).waitFor();

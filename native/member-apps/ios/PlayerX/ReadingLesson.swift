@@ -10,6 +10,23 @@ enum ReadingPage: Equatable {
     case scan(ReadingGuide.Step, Int)
     case decide(ReadingGuide.Step)
     case feedback(ReadingGuide.Step, ReadingLesson.Choice, ReadingLesson.Feedback)
+
+    /// Back retraces the current phase. A restart is a separate, explicit action.
+    var previousObservation: ReadingPage? {
+        switch self {
+        case .scan(let step,let index) where step.lesson.scan.indices.contains(index):
+            return index == 0 ? .tutor(step) : .scan(step,index-1)
+        case .decide(let step):
+            guard let last = step.lesson.scan.indices.last else { return nil }
+            return .scan(step,last)
+        default: return nil
+        }
+    }
+
+    var nextObservation: ReadingPage? {
+        guard case .scan(let step,let index) = self, step.lesson.scan.indices.contains(index) else { return nil }
+        return index+1 == step.lesson.scan.count ? .decide(step) : .scan(step,index+1)
+    }
 }
 
 struct ReadingLesson: Decodable, Equatable {
@@ -34,6 +51,36 @@ struct ReadingLesson: Decodable, Equatable {
             let side = x < 34 ? "αριστερά" : x > 66 ? "δεξιά" : "στο κέντρο"
             let role = kind.role + (number == ball ? " με την μπάλα" : "")
             return "\(number) · \(role) · \(label) (\(lane), \(side))"
+        }
+    }
+
+    /// The hit regions and the rendered markers share the same pitch coordinates.
+    struct PitchLayout {
+        let size: CGSize
+        var radius: CGFloat { min(size.width/27,17) }
+        var inset: CGFloat { 1.6*radius }
+        func center(_ marker: Marker) -> CGPoint {
+            CGPoint(x:inset+(size.width-2*inset)*CGFloat(marker.x)/100,
+                    y:inset+(size.height-2*inset)*CGFloat(marker.y)/100)
+        }
+        func ballCenter(_ holder: Marker) -> CGPoint {
+            let origin = center(holder)
+            return CGPoint(x:origin.x+0.8*radius,y:origin.y+0.8*radius)
+        }
+        func hit(_ location: CGPoint,in lesson: ReadingLesson) -> Marker? {
+            guard size.width > 0, size.height > 0, location.x >= 0, location.x <= size.width,
+                  location.y >= 0, location.y <= size.height,
+                  let holder = lesson.markers.first(where:{ $0.number == lesson.ball }) else { return nil }
+            let ball = ballCenter(holder)
+            if hypot(location.x-ball.x,location.y-ball.y) <= 0.45*radius { return holder }
+            var nearest: Marker?
+            var limit: CGFloat = 24
+            for point in lesson.markers {
+                let p = center(point)
+                let d = hypot(location.x-p.x,location.y-p.y)
+                if d <= limit { nearest = point; limit = d }
+            }
+            return nearest
         }
     }
 

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PlayerX · Αγώνας προπόνησης</title>
+  <style>body{margin:0;background:#08160c}</style>
+</head>
+<body>
+  <main></main>
+  <script type="module">
+    // Local renderer check only. The production school owns access and return navigation.
+    import {mount} from 'svelte';
+    import '@fontsource/fira-sans/greek-600.css';
+    import '@fontsource/fira-sans/greek-800.css';
+    import MatchPitch from './MatchPitch.svelte';
+    mount(MatchPitch,{target:document.querySelector('main'),props:{onExit:()=>location.assign('/playerx')}});
+  </script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import ContextHint from '../ui/ContextHint.svelte';
   import {browser} from '$app/env';
   import IconAction from '../public/IconAction.svelte';
@@ -264,14 +265,16 @@
         <textarea maxlength="2000" rows="3" bind:value={description}
           oninput={resetCreateRequest}></textarea>
       </label>
-      <label>Σύνδεση με αξιολόγηση (προαιρετικά)
-        <select bind:value={sourceEvaluationId} onchange={resetCreateRequest}>
-          <option value="">Χωρίς αξιολόγηση</option>
-          {#each assessments as assessment (assessment.id)}
-            <option value={assessment.id}>{assessment.summary??"Αξιολόγηση"} · {new Date(assessment.created_at).toLocaleDateString("el-CY")}</option>
-          {/each}
-        </select>
-      </label>
+      <ChoiceSearch title="Αξιολόγηση">
+        <label>Σύνδεση με αξιολόγηση (προαιρετικά)
+          <select bind:value={sourceEvaluationId} onchange={resetCreateRequest}>
+            <option value="">Χωρίς αξιολόγηση</option>
+            {#each assessments as assessment (assessment.id)}
+              <option value={assessment.id}>{assessment.summary??"Αξιολόγηση"} · {new Date(assessment.created_at).toLocaleDateString("el-CY")}</option>
+            {/each}
+          </select>
+        </label>
+      </ChoiceSearch>
       <label>Ημερομηνία-στόχος (προαιρετικά)
         <input type="date" bind:value={targetDate} onchange={resetCreateRequest}/>
       </label>

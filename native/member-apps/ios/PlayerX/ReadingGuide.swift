@@ -31,10 +31,26 @@ struct ReadingGuide: Equatable {
         }
     }
 
+    struct Follow: Equatable {
+        let topic: String
+        let revision, version: Int
+        let again: Bool
+    }
     struct Track: Equatable {
         let position, title, focus: String
         let steps: [Step]
         var recommendation: Step? { steps.first }
+        var reviewCount: Int { steps.filter(Filter.review.includes).count }
+        func resolve(_ request: Follow, filter: Filter) -> Step? {
+            steps.first { step in
+                let lesson = step.lesson
+                if request.again {
+                    return lesson.topic == request.topic && lesson.revision == request.revision &&
+                        lesson.version == request.version
+                }
+                return lesson.topic != request.topic && filter.includes(step)
+            }
+        }
     }
     struct Tip: Decodable, Equatable {
         enum Priority: String, Decodable {

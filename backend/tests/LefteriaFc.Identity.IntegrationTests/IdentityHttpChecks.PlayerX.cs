@@ -209,7 +209,7 @@ internal sealed partial class IdentityHttpChecks
             await OnlyReadingAsync(client, 0);
             await CheckSingleGuidedAsync(client, "shoulder_check", 0, "new");
             await PostAsync(client, AnswerReading, ReadingAnswer(0, revision: 3), 200);
-            await settlePlayer("refund");
+            await CheckUnityTransferAsync(client, db, () => settlePlayer("refund"));
             await GetAsync(client, Reading, 403);
             await GetAsync(client, GuidedReading, 403);
             await PostAsync(client, AnswerReading, ReadingAnswer(1, revision: 3), 403);

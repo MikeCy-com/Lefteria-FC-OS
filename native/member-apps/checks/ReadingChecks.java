@@ -22,6 +22,19 @@ final class ReadingChecks {
                     !pitch.marker(ball).description(ball).contains("με την μπάλα") ||
                     !pitch.marker(8).description(ball).contains("Εσύ") ||
                     pitch.marker(22).number()!=22) throw new AssertionError("Guided scan mismatch");
+            List<PitchPlan.Mark> route=List.copyOf(pitch.scan);
+            for (float density:new float[]{1f,2.75f}) for (int dp:new int[]{240,390,900}) {
+                var layout=new PitchPlan.Layout(dp*density,dp*density*2/3,density);
+                for (PitchPlan.Mark marker:points) {
+                    if (layout.hit(pitch,layout.x(marker),layout.y(marker))!=marker)
+                        throw new AssertionError("Wrong marker tapped");
+                }
+                var holder=pitch.marker(ball);
+                if (layout.hit(pitch,layout.ballX(holder),layout.ballY(holder))!=holder ||
+                        layout.hit(pitch,0,0)!=null || layout.hit(pitch,Float.NaN,0)!=null ||
+                        layout.hit(pitch,-1,layout.y(holder))!=null || !route.equals(pitch.scan))
+                    throw new AssertionError("Inspection changed guidance or accepted an off-field tap");
+            }
             reject(() -> pitch.marker(1));
         }
         reject(() -> new PitchPlan(points,3));

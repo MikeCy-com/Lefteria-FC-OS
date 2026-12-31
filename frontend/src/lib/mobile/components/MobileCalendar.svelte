@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../ui/ChoiceSearch.svelte';
   import { onMount, untrack } from 'svelte';
   import { readingInterrupted, watchActiveView } from '../../active-view';
   import type { MobileRole } from '../navigation.ts';
@@ -261,9 +262,11 @@
   <div class="calendar-controls">
   {#if role === 'parent' && calendar && calendar.players.length > 1}
     <div class="player-picker"><label for={`${id}-player`}><span class="picker-label-full">Πρόγραμμα παιδιού</span><span class="picker-label-compact">Παιδί</span></label>
-      <select id={`${id}-player`} value={calendar.selected_player_id ?? ''} disabled={busy} onchange={(event) => void selectPlayer(event)} data-testid="calendar-player-select">
-        {#each calendar.players as player (player.id)}<option value={player.id}>{player.name}</option>{/each}
-      </select>
+      <ChoiceSearch title="Παίκτης">
+        <select id={`${id}-player`} value={calendar.selected_player_id ?? ''} disabled={busy} onchange={(event) => void selectPlayer(event)} data-testid="calendar-player-select">
+          {#each calendar.players as player (player.id)}<option value={player.id}>{player.name}</option>{/each}
+        </select>
+      </ChoiceSearch>
     </div>
   {:else if role === 'parent' && selectedPlayer}
     <p class="only-child"><span>Παιδί</span> {selectedPlayer.name}</p>

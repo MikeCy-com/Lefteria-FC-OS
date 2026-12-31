@@ -154,10 +154,12 @@
           </div>
           {#if timeline.evaluations.length>1}
             <button type="button" class="admin-secondary" aria-pressed={notesOnly} onclick={()=>notesOnly=!notesOnly}>Μόνο με σημειώσεις</button>
+            <label>Σειρά αξιολογήσεων
             <select aria-label="Σειρά αξιολογήσεων" bind:value={order}>
               <option value="recent">Νεότερες πρώτα</option>
               <option value="oldest">Παλαιότερες πρώτα</option>
             </select>
+            </label>
           {/if}
         </div>
         {#if !rows.length&&notesOnly}<p>Καμία από τις αξιολογήσεις της λίστας δεν έχει σημειώσεις.</p>{/if}

@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
@@ -16,10 +17,13 @@ import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
@@ -35,13 +39,17 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import cy.lefteria.play.PlayUpdates;
+import cy.lefteria.footvers.FeedDestination.Group;
 import cy.lefteria.footvers.FeedDestination.Guide;
 import cy.lefteria.footvers.FeedDestination.Place;
 import cy.lefteria.footvers.FeedDestination.Read;
 import cy.lefteria.footvers.FeedDestination.Step;
+import cy.lefteria.footvers.FeedDestination.Tool;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -84,7 +92,8 @@ public final class FootVersActivity extends Activity {
     private final Button[] tabs = new Button[TABS.length];
     private final Cards adapter = new Cards();
     private TextView notice, collectionTitle;
-    private LinearLayout arena, dock, detail;
+    private LinearLayout arena, detail;
+    private DockRail dock;
     private HorizontalScrollView channels;
     private Button videos, collections;
     private ImageButton discover, menu, back, detailVideos;
@@ -372,6 +381,16 @@ public final class FootVersActivity extends Activity {
         if (member) retry.setVisibility(View.GONE);
         updatePaging();
         for (int i = 0; i < tabs.length; i++) {
+            boolean requiresLogin = !member && i != 0;
+            tabs[i].setContentDescription(requiresLogin ? TABS[i] + " · Χρειάζεται σύνδεση" : TABS[i]);
+            Drawable lock = null;
+            if (requiresLogin) {
+                lock = getDrawable(android.R.drawable.ic_lock_lock).mutate();
+                lock.setTint(WHITE);
+                lock.setBounds(0, 0, dp(16), dp(16));
+                tabs[i].setCompoundDrawablePadding(dp(5));
+            }
+            tabs[i].setCompoundDrawablesRelative(lock, null, null, null);
             tabs[i].setSelected(i == selected);
             tabs[i].setTextColor(i == selected ? FEED_ACCENT : WHITE);
             tabs[i].setTypeface(i == selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
@@ -504,7 +523,7 @@ public final class FootVersActivity extends Activity {
 
     private void load(int tab, boolean retrying, Place visible) {
         if (busy) return;
-        if (tab != 0 && token == null) { chooseLogin(); return; }
+        if (tab != 0 && token == null) { chooseLogin(tab); return; }
         boolean returning = selected >= SAVED && tab < SAVED;
         Place target = route.move(token != null, selected, tab, visible);
         selected = tab;
@@ -658,30 +677,82 @@ public final class FootVersActivity extends Activity {
         if (first) showSponsored();
     }
 
-    private void chooseLogin() {
-        if (busy) return;
+    private void chooseLogin() { chooseLogin(0); }
+
+    private void chooseLogin(int channel) {
+        if (busy || token != null) return;
         if (challengedPhone != null) { ask(challengedPhone); return; }
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout panel = group(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(INK);
+        panel.setPadding(dp(18), dp(12), dp(18), dp(10));
+        scroll.addView(panel, -1, -2);
         LinearLayout heading = group(LinearLayout.HORIZONTAL);
-        heading.setPadding(dp(16), dp(12), dp(16), 0);
-        int side = dp(getResources().getConfiguration().screenHeightDp < 420 ? 56 : 96);
-        heading.addView(logo(), side, side);
+        heading.addView(logo(), dp(58), dp(58));
         TextView title = text("Σύνδεση στο FootVers", 19, WHITE, Typeface.BOLD);
-        title.setPadding(dp(12), 0, 0, 0);
+        title.setPadding(dp(10), 0, 0, 0);
         title.setAccessibilityHeading(true);
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        dialog = new AlertDialog.Builder(this).setCustomTitle(heading)
-                .setItems(enabled("registration")
-                        ? new String[]{"Συνέχεια με " + clubName, "Σύνδεση με SMS", "Δημιουργία λογαριασμού"}
-                        : new String[]{"Συνέχεια με " + clubName, "Σύνδεση με SMS"}, (d, index) -> {
-                    if (index == 0) perform(ClubApi::registration, club -> {
-                        String url = vault.begin(club);
-                        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); }
-                        catch (Exception error) { vault.cancel(); throw error; }
-                    });
-                    else if (index == 2) signup();
-                    else ask(null);
-                })
-                .setNegativeButton("Κλείσιμο", null).show();
+        panel.addView(heading, -1, -2);
+        if (channel > 0 && channel < TABS.length) {
+            TextView detail = text("Η ροή «" + TABS[channel] + "» είναι διαθέσιμη μετά τη σύνδεση.",
+                    15, 0xffc7c7c7, Typeface.NORMAL);
+            detail.setPadding(0, dp(6), 0, dp(10));
+            panel.addView(detail, -1, -2);
+        }
+        AlertDialog choices = new AlertDialog.Builder(this).setView(scroll).create();
+        accessGroup(panel, "Παίκτης συλλόγου");
+        accessChoice(panel, choices, "Συνέχεια με " + clubName, R.drawable.crest, false,
+                () -> perform(ClubApi::registration, club -> {
+                    String url = vault.begin(club);
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); }
+                    catch (Exception error) { vault.cancel(); throw error; }
+                }));
+        accessGroup(panel, "Φίλαθλος");
+        accessChoice(panel, choices, "Σύνδεση με SMS", R.drawable.feed_inbox, true, () -> ask(null));
+        if (enabled("registration"))
+            accessChoice(panel, choices, "Δημιουργία λογαριασμού", R.drawable.feed_add, false, () -> {
+                if (enabled("registration")) signup();
+            });
+        Button dismiss = button("Συνέχεια ως επισκέπτης", v -> choices.dismiss());
+        dismiss.setTextColor(WHITE);
+        panel.addView(dismiss, -1, -2);
+        dialog = choices;
+        choices.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        choices.show();
+    }
+
+    private void accessGroup(LinearLayout panel, String label) {
+        TextView heading = text(label, 15, FEED_ACCENT, Typeface.BOLD);
+        heading.setPadding(0, dp(12), 0, dp(6));
+        heading.setAccessibilityHeading(true);
+        panel.addView(heading, -1, -2);
+    }
+
+    private void accessChoice(LinearLayout panel, AlertDialog sheet, String label, int symbol, boolean primary,
+                              Runnable action) {
+        int origin = revision;
+        Button choice = button(label, v -> {
+            if (dialog != sheet || !sheet.isShowing() || token != null || !resumed || busy || origin != revision
+                    || isFinishing() || isDestroyed()) return;
+            sheet.dismiss();
+            action.run();
+        });
+        choice.setSingleLine(false);
+        choice.setBackground(pill(primary ? FEED_ACCENT : 0xff202222));
+        choice.setTextColor(primary ? INK : WHITE);
+        choice.setTextSize(15);
+        choice.setTypeface(Typeface.DEFAULT_BOLD);
+        choice.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        choice.setPadding(dp(14), dp(12), dp(14), dp(12));
+        Drawable icon = getDrawable(symbol).mutate();
+        if (symbol != R.drawable.crest) icon.setTint(primary ? INK : FEED_ACCENT);
+        icon.setBounds(0, 0, dp(24), dp(24));
+        choice.setCompoundDrawablesRelative(icon, null, null, null);
+        choice.setCompoundDrawablePadding(dp(12));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        panel.addView(choice, params);
     }
 
     private boolean enabled(String flag) { return settings != null && settings.optBoolean(flag, false); }
@@ -1176,83 +1247,163 @@ public final class FootVersActivity extends Activity {
 
     private void updateDock() {
         List<FeedDestination> next = visibleDestinations();
-        // Keep focus on an existing control while a write is in flight. Views from
-        // a previous account or channel never dispatch into its replacement.
-        if (dockScope != feedScope || !destinations.equals(next)) {
+        boolean nested = selected >= SAVED;
+        // A busy change should neither rebuild the buttons nor reset a manual scroll.
+        // A changed scope still invalidates every old click listener.
+        if (dockScope != feedScope || dock.nested != nested || !destinations.equals(next)) {
+            dock.nested = nested;
             dockScope = feedScope;
             destinations = next;
-            dock.removeAllViews();
-            for (FeedDestination item : next) {
-                dock.addView(dockButton(item), new LinearLayout.LayoutParams(0, -2, 1));
-            }
+            dock.row.removeAllViews();
+            for (FeedDestination item : next) dock.row.addView(new DockItem(item, nested), -2, -1);
         }
-        for (int i = 0; i < dock.getChildCount(); i++) dock.getChildAt(i).setEnabled(!busy);
+        for (int i = 0; i < dock.row.getChildCount(); i++) dock.row.getChildAt(i).setEnabled(!busy);
     }
 
-    private View dockButton(FeedDestination item) {
-        int symbol = switch (item) {
-            case FEED -> R.drawable.feed_home;
-            case WORLD -> R.drawable.feed_world;
-            case CREATE -> R.drawable.feed_add;
-            case INBOX -> R.drawable.feed_inbox;
-            case PROFILE, SIGN_IN -> R.drawable.feed_profile;
-            case STADIUM -> R.drawable.feed_pitch;
-        };
-        String name = switch (item) {
-            case FEED -> selected >= SAVED ? "Επιστροφή στη ροή" : "Αρχή ροής";
-            case WORLD -> "Χάρτης 3D · Λεμεσός";
-            case CREATE -> "Νέα ανάρτηση";
-            case STADIUM -> "Περιήγηση στο γήπεδο";
-            default -> item.label;
-        };
-        boolean active = item == FeedDestination.FEED && selected < SAVED;
-        LinearLayout button = new LinearLayout(this) {
-            @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
-        };
-        button.setOrientation(LinearLayout.VERTICAL);
-        button.setGravity(Gravity.CENTER);
-        button.setMinimumHeight(dp(58));
-        button.setPadding(dp(2), dp(5), dp(2), dp(5));
-        button.setBackgroundResource(android.R.drawable.list_selector_background);
-        button.setSelected(active);
-        button.setContentDescription(name);
-        button.setTooltipText(name);
-        button.setFocusable(true);
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(symbol);
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        if (item == FeedDestination.CREATE) {
-            icon.setColorFilter(INK);
-            icon.setBackground(pill(FEED_ACCENT));
-            icon.setPadding(dp(8), dp(6), dp(8), dp(6));
-            button.addView(icon, dp(46), dp(36));
-        } else {
-            icon.setColorFilter(active ? FEED_ACCENT : WHITE);
-            button.addView(icon, dp(24), dp(24));
-            TextView label = text(item.label, 12, active ? FEED_ACCENT : WHITE, Typeface.BOLD);
-            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            label.setPadding(0, dp(3), 0, 0);
-            button.addView(label, -2, -2);
-            // Keep the icon, full spoken name and long-press tooltip when a
-            // split window or larger font leaves no room for an uncut caption.
-            button.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
-                    label.setVisibility(r - l - dp(4) >= label.getPaint().measureText(item.label) ? View.VISIBLE : View.GONE));
-        }
-        Object source = feedScope;
-        button.setOnClickListener(v -> {
-            if (!readyToNavigate() || source != feedScope || !v.isAttachedToWindow()
-                    || !visibleDestinations().contains(item)) return;
-            switch (item) {
-                case FEED -> returnToFeed();
-                case WORLD -> member("world", null);
-                case CREATE -> member("compose", null);
-                case INBOX -> member("inbox", null);
-                case PROFILE -> member("profile", null);
-                case STADIUM -> guestStadium();
-                case SIGN_IN -> chooseLogin();
+    private final class DockRail extends HorizontalScrollView {
+        final LinearLayout row = group(LinearLayout.HORIZONTAL);
+        boolean nested;
+        private FeedDestination.DockWindow previous;
+
+        DockRail() {
+            super(FootVersActivity.this);
+            setBackgroundColor(SURFACE);
+            setScrollbarFadingEnabled(false);
+            setScrollBarStyle(SCROLLBARS_INSIDE_OVERLAY);
+            setScrollBarSize(dp(3));
+            if (Build.VERSION.SDK_INT >= 29) {
+                GradientDrawable thumb = new GradientDrawable();
+                thumb.setCornerRadius(dp(2));
+                thumb.setColor(FEED_ACCENT);
+                setHorizontalScrollbarThumbDrawable(thumb);
             }
-        });
-        return button;
+            setPadding(dp(4), dp(2), dp(4), dp(5));
+            addView(row, -2, -2);
+        }
+
+        private FeedDestination.DockFit fit(int available, boolean inline) {
+            int[] natural = new int[row.getChildCount()];
+            for (int i = 0; i < natural.length; i++)
+                natural[i] = ((DockItem) row.getChildAt(i)).naturalWidth(inline);
+            return FeedDestination.fitDock(natural, available, dp(48));
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int available = Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
+            boolean inline = getResources().getConfiguration().screenHeightDp < 480;
+            FeedDestination.DockFit fit = fit(available, inline);
+            if (inline && fit.overflow()) {
+                inline = false;
+                fit = fit(available, false);
+            }
+            for (int i = 0; i < row.getChildCount(); i++) {
+                DockItem button = (DockItem) row.getChildAt(i);
+                if (button.arrange(fit.widths()[i], inline)) row.forceLayout();
+            }
+            if (isHorizontalScrollBarEnabled() != fit.overflow()) setHorizontalScrollBarEnabled(fit.overflow());
+            super.onMeasure(widthSpec, heightSpec);
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            int viewport = r - l - getPaddingLeft() - getPaddingRight();
+            if (viewport <= 0 || row.getChildCount() == 0) return;
+            FeedDestination.DockWindow current = new FeedDestination.DockWindow(
+                    viewport, b - t, row.getWidth(), row.getHeight(), nested, destinations);
+            if (current.equals(previous)) return;
+            previous = current;
+            // Keep hardware-keyboard focus visible. Touch navigation starts at Feed or Back.
+            View target = isInTouchMode() ? null : row.getFocusedChild();
+            if (target == null) target = row.getChildAt(0);
+            scrollTo(current.reveal(getScrollX(), target.getLeft(), target.getRight()), 0);
+        }
+    }
+
+    private final class DockItem extends LinearLayout {
+        private final TextView caption;
+        private final int iconWidth = dp(40), gap = dp(6);
+
+        @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
+
+        DockItem(FeedDestination item, boolean nested) {
+            super(FootVersActivity.this);
+            int symbol = switch (item) {
+                case FEED -> nested ? R.drawable.feed_back : R.drawable.feed_home;
+                case WORLD -> R.drawable.feed_world;
+                case CREATE -> R.drawable.feed_add;
+                case INBOX -> R.drawable.feed_inbox;
+                case PROFILE, SIGN_IN -> R.drawable.feed_profile;
+                case STADIUM -> R.drawable.feed_pitch;
+            };
+            String name = switch (item) {
+                case FEED -> nested ? item.caption(true) : "Feed · Αρχή ροής";
+                case WORLD -> "Χάρτης 3D · Λεμεσός";
+                case CREATE -> "Νέα ανάρτηση";
+                case STADIUM -> "Περιήγηση στο γήπεδο";
+                default -> item.label;
+            };
+            boolean active = item.active(nested);
+            setGravity(Gravity.CENTER);
+            setBackgroundResource(android.R.drawable.list_selector_background);
+            setPadding(dp(4), dp(4), dp(4), dp(4));
+            setSelected(active);
+            setContentDescription(name);
+            setTooltipText(name);
+            setFocusable(true);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+
+            ImageView icon = new ImageView(FootVersActivity.this);
+            icon.setImageResource(symbol);
+            icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            icon.setColorFilter(item == FeedDestination.CREATE ? INK : active ? FEED_ACCENT : WHITE);
+            if (active || item == FeedDestination.CREATE) {
+                GradientDrawable badge = new GradientDrawable();
+                badge.setCornerRadius(dp(14));
+                badge.setColor(active ? 0x2070ff28 : FEED_ACCENT);
+                if (active) badge.setStroke(dp(1), FEED_ACCENT);
+                icon.setBackground(badge);
+            }
+            icon.setPadding(dp(8), dp(2), dp(8), dp(2));
+            addView(icon, iconWidth, dp(28));
+            addView(new View(FootVersActivity.this), gap, dp(3));
+            caption = text(item.caption(nested), 12, active ? FEED_ACCENT : WHITE, Typeface.BOLD);
+            caption.setSingleLine();
+            caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(caption, -2, -2);
+
+            Object source = feedScope;
+            setOnClickListener(v -> {
+                if (!readyToNavigate() || source != feedScope || !v.isAttachedToWindow()
+                        || !visibleDestinations().contains(item)) return;
+                switch (item) {
+                    case FEED -> returnToFeed();
+                    case WORLD -> member("world", null);
+                    case CREATE -> member("compose", null);
+                    case INBOX -> member("inbox", null);
+                    case PROFILE -> member("profile", null);
+                    case STADIUM -> guestStadium();
+                    case SIGN_IN -> chooseLogin();
+                }
+            });
+        }
+
+        int naturalWidth(boolean inline) {
+            int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            caption.measure(free, free);
+            int title = caption.getMeasuredWidth();
+            return getPaddingLeft() + getPaddingRight() +
+                    (inline ? iconWidth + gap + title : Math.max(iconWidth, title));
+        }
+
+        boolean arrange(int width, boolean inline) {
+            int orientation = inline ? HORIZONTAL : VERTICAL;
+            if (getLayoutParams().width == width && getOrientation() == orientation) return false;
+            getLayoutParams().width = width;
+            setOrientation(orientation);
+            setMinimumHeight(dp(inline ? 48 : 56));
+            forceLayout();
+            return true;
+        }
     }
 
     private void guestStadium() {
@@ -1276,57 +1427,149 @@ public final class FootVersActivity extends Activity {
         if (current != null) current.dismiss();
     }
 
-    private void section(LinearLayout parent, String title) {
+    private TextView section(LinearLayout parent, Group group) {
+        String title = switch (group) {
+            case COMMUNITY -> "Κοινότητα";
+            case COLLECTIONS -> "Οι συλλογές μου";
+            case ACCOUNT -> "Λογαριασμός";
+            case APP -> "FootVers · έκδοση " + BuildConfig.VERSION_NAME;
+        };
         TextView heading = text(title, 14, GOLD, Typeface.BOLD);
         heading.setPadding(dp(16), dp(16), dp(16), dp(4));
         heading.setAccessibilityHeading(true);
         parent.addView(heading, -1, -2);
+        return heading;
     }
 
-    private Button menuRow(LinearLayout parent, String title, String flag, Runnable action) {
-        if (flag != null && !enabled(flag)) return null;
+    private void chooseTool(Tool tool) {
+        switch (tool) {
+            case DISCOVER -> member("discover", null);
+            case ACTIVITY -> member("activity", null);
+            case VIDEOS -> clips();
+            case PAGES -> member("pages", null);
+            case INBOX -> member("inbox", null);
+            case STORIES -> member("stories", null);
+            case WORLD -> member("world", null);
+            case PREDICTIONS -> member("predictions", null);
+            case SAVED, REPOSTS, TOPICS -> {
+                if (tool.collection() != selected) load(tool.collection());
+            }
+            case PROFILE -> member("profile", null);
+            case SCANS -> member("scans", null);
+            case ALERTS -> alerts.open(token, enabled("messages"), destination -> {
+                if ("activity".equals(destination) || ("inbox".equals(destination) && enabled("messages")))
+                    member(destination, null);
+            });
+            case SIGN_IN -> chooseLogin();
+            case UPDATES -> updates.checkNow();
+            case SIGN_OUT -> logout();
+        }
+    }
+
+    private Button menuRow(LinearLayout parent, Tool tool) {
         AlertDialog shown = menuDialog;
         String actor = token;
-        int current = revision;
-        Button row = button(title, v -> {
-            if (shown != menuDialog || !shown.isShowing() || !v.isAttachedToWindow()) return;
+        int current = revision, channel = selected;
+        Object source = feedScope;
+        Button row = button(tool.title, v -> {
+            if (shown != menuDialog || !shown.isShowing() || !v.isShown() || !v.isAttachedToWindow()) return;
             closeMenu();
-            if (!resumed || busy || isFinishing() || isDestroyed() || current != revision
-                    || !java.util.Objects.equals(actor, token) || (flag != null && !enabled(flag))) return;
-            action.run();
+            if (!readyToNavigate() || current != revision
+                    || !FeedPolicy.sameView(source, feedScope, channel, selected, actor, token)
+                    || !tool.available(token != null, enabled("stories"), enabled("messages"))) return;
+            chooseTool(tool);
         });
         row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         row.setSingleLine(false);
         row.setPadding(dp(16), dp(8), dp(16), dp(8));
-        row.setTextColor(WHITE);
+        row.setTextColor(tool == Tool.SIGN_OUT ? 0xffff9187 : WHITE);
         row.setTextSize(16);
+        if (tool.collection() == selected) {
+            row.setSelected(true);
+            row.setTextColor(FEED_ACCENT);
+            row.setBackground(pill(0x2070ff28));
+            row.setTypeface(Typeface.DEFAULT_BOLD);
+            row.setText(tool.title + "   ✓");
+            row.setContentDescription(tool.title);
+        }
         parent.addView(row, -1, -2);
         return row;
     }
 
     private static String collectionLabel(int tab) {
         return switch (tab) {
-            case SAVED -> "Αποθηκευμένα";
-            case REPOSTS -> "Αναδημοσιεύσεις";
-            case TOPICS -> "Θέματα που ακολουθείς";
+            case SAVED -> Tool.SAVED.title;
+            case REPOSTS -> Tool.REPOSTS.title;
+            case TOPICS -> Tool.TOPICS.title;
             default -> "";
         };
     }
 
-    private void collectionRows(LinearLayout rows) {
-        for (int tab : FeedDestination.collections(token != null)) {
-            Button choice = menuRow(rows, collectionLabel(tab), null, () -> {
-                if (token != null && tab != selected && readyToNavigate()) load(tab);
-            });
-            choice.setSelected(tab == selected);
-            if (tab == selected) {
-                choice.setTextColor(FEED_ACCENT);
-                choice.setBackground(pill(0x2070ff28));
-                choice.setTypeface(Typeface.DEFAULT_BOLD);
-                choice.setText(collectionLabel(tab) + "   ✓");
-                choice.setContentDescription(collectionLabel(tab));
-            }
+    private EditText addFinder(LinearLayout body) {
+        LinearLayout field = group(LinearLayout.HORIZONTAL);
+        field.setBackground(pill(0xff232323));
+        field.setPadding(dp(12), 0, dp(4), 0);
+        EditText query = new EditText(this);
+        query.setHint("Αναζήτηση στο μενού");
+        query.setSingleLine();
+        query.setSaveEnabled(false);
+        query.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        query.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        query.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        query.setOnEditorActionListener((entry, action, event) -> {
+            if (event != null && event.getKeyCode() != KeyEvent.KEYCODE_ENTER
+                    && event.getKeyCode() != KeyEvent.KEYCODE_NUMPAD_ENTER) return false;
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(entry.getWindowToken(), 0);
+            return true;
+        });
+        query.setTextColor(WHITE);
+        query.setHintTextColor(0xffc7c7c7);
+        query.setTextSize(16);
+        query.setMinHeight(dp(48));
+        query.setBackground(null);
+        query.setCompoundDrawablesWithIntrinsicBounds(R.drawable.feed_search, 0, 0, 0);
+        query.setCompoundDrawableTintList(ColorStateList.valueOf(FEED_ACCENT));
+        query.setCompoundDrawablePadding(dp(8));
+        field.addView(query, new LinearLayout.LayoutParams(0, -2, 1));
+        Button clear = button("×", v -> query.setText(""));
+        clear.setTextSize(22);
+        clear.setContentDescription("Καθαρισμός αναζήτησης");
+        clear.setTooltipText("Καθαρισμός αναζήτησης");
+        field.addView(clear, dp(48), -2);
+        guide(() -> clear.setVisibility(query.length() > 0 ? View.VISIBLE : View.GONE), query);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(12), dp(8), dp(12), dp(4));
+        body.addView(field, params);
+        return query;
+    }
+
+    private void menuContents(LinearLayout rows, ScrollView scroll, boolean collectionsOnly, EditText query) {
+        EnumMap<Group, TextView> headings = new EnumMap<>(Group.class);
+        EnumMap<Tool, Button> choices = new EnumMap<>(Tool.class);
+        for (Tool tool : Tool.menu(token != null, collectionsOnly, enabled("stories"), enabled("messages"), "")) {
+            if (!collectionsOnly && !headings.containsKey(tool.group))
+                headings.put(tool.group, section(rows, tool.group));
+            choices.put(tool, menuRow(rows, tool));
         }
+        if (query == null) return;
+        TextView empty = text("", 16, WHITE, Typeface.NORMAL);
+        empty.setPadding(dp(18), dp(24), dp(18), dp(24));
+        empty.setGravity(Gravity.CENTER);
+        empty.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        rows.addView(empty, -1, -2);
+        // Keep the text field, focus and row identities stable while filtering.
+        guide(() -> {
+            List<Tool> results = Tool.menu(token != null, false, enabled("stories"), enabled("messages"),
+                    query.getText().toString());
+            EnumSet<Group> groups = EnumSet.noneOf(Group.class);
+            for (Tool tool : results) groups.add(tool.group);
+            choices.forEach((tool, view) -> view.setVisibility(results.contains(tool) ? View.VISIBLE : View.GONE));
+            headings.forEach((group, view) -> view.setVisibility(groups.contains(group) ? View.VISIBLE : View.GONE));
+            empty.setVisibility(results.isEmpty() ? View.VISIBLE : View.GONE);
+            empty.setText(results.isEmpty() ? "Δεν βρέθηκαν επιλογές.\nΔοκίμασε άλλη λέξη ή καθάρισε την αναζήτηση." : "");
+            scroll.scrollTo(0, 0);
+        }, query);
     }
 
     private void openMenu(boolean collectionsOnly) {
@@ -1351,41 +1594,18 @@ public final class FootVersActivity extends Activity {
         rows.setBackgroundColor(SURFACE);
         rows.setPadding(0, 0, 0, dp(12));
         scroll.addView(rows, -1, -2);
-        menuDialog = new AlertDialog.Builder(this).setCustomTitle(title).setView(scroll).create();
+        LinearLayout body = group(LinearLayout.VERTICAL);
+        body.setBackgroundColor(SURFACE);
+        EditText query = token != null && !collectionsOnly ? addFinder(body) : null;
+        body.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1));
+        menuDialog = new AlertDialog.Builder(this).setCustomTitle(title).setView(body).create();
         menuDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (query != null) menuDialog.getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         menuDialog.setOnDismissListener(closed -> {
             if (closed == menuDialog) menuDialog = null;
         });
-        if (collectionsOnly) {
-            collectionRows(rows);
-            menuDialog.show();
-            return;
-        }
-        if (token != null) {
-            section(rows, "Κοινότητα");
-            menuRow(rows, "Εξερεύνηση", null, () -> member("discover", null));
-            menuRow(rows, "Βίντεο", null, this::clips);
-            menuRow(rows, "Ομάδες και επιχειρήσεις", null, () -> member("pages", null));
-            menuRow(rows, "Μηνύματα", "messages", () -> member("inbox", null));
-            menuRow(rows, "Ιστορίες", "stories", () -> member("stories", null));
-            menuRow(rows, "Χάρτης 3D · Λεμεσός", null, () -> member("world", null));
-            menuRow(rows, "Προβλέψεις", null, () -> member("predictions", null));
-            section(rows, "Οι συλλογές μου");
-            collectionRows(rows);
-            section(rows, "Λογαριασμός");
-            menuRow(rows, "Το προφίλ μου", null, () -> member("profile", null));
-            menuRow(rows, "Οι σαρώσεις μου", null, () -> member("scans", null));
-            menuRow(rows, "Ειδοποιήσεις", null, () -> alerts.open(token, enabled("messages"), destination -> {
-                if ("activity".equals(destination) || ("inbox".equals(destination) && enabled("messages")))
-                    member(destination, null);
-            }));
-        } else {
-            section(rows, "Κοινότητα");
-            menuRow(rows, "Σύνδεση στο FootVers", null, this::chooseLogin);
-        }
-        section(rows, "FootVers · έκδοση " + BuildConfig.VERSION_NAME);
-        menuRow(rows, "Έλεγχος ενημέρωσης", null, updates::checkNow);
-        if (token != null) menuRow(rows, "Αποσύνδεση", null, this::logout);
+        menuContents(rows, scroll, collectionsOnly, query);
         menuDialog.show();
     }
 
@@ -1545,9 +1765,7 @@ public final class FootVersActivity extends Activity {
             }
         });
         root.addView(timeline, new LinearLayout.LayoutParams(-1, 0, 1));
-        dock = group(LinearLayout.HORIZONTAL);
-        dock.setBackgroundColor(SURFACE);
-        dock.setPadding(dp(4), dp(2), dp(4), dp(2));
+        dock = new DockRail();
         root.addView(dock, -1, -2);
         updateControls();
         return root;

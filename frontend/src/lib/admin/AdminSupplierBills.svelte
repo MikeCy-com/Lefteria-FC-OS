@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import { untrack } from 'svelte';
   import AdminRecordsTable from './AdminRecordsTable.svelte';
 
@@ -233,12 +234,14 @@
         </small>
         {#if owner==='lefteria_fc_academy'}
           <label for="supplier-location">Τοποθεσία Ακαδημίας</label>
-          <select id="supplier-location" bind:value={locationId} required>
-            <option value="">Επιλέξτε ακριβή τοποθεσία</option>
-            {#each data.sites as site (site.location_id)}
-              <option value={site.location_id}>{site.city_name} · {site.location_name}</option>
-            {/each}
-          </select>
+          <ChoiceSearch title="Τοποθεσία Ακαδημίας">
+            <select id="supplier-location" bind:value={locationId} required>
+              <option value="">Επιλέξτε ακριβή τοποθεσία</option>
+              {#each data.sites as site (site.location_id)}
+                <option value={site.location_id}>{site.city_name} · {site.location_name}</option>
+              {/each}
+            </select>
+          </ChoiceSearch>
           {#if !data.sites.length}
             <p role="alert">Χρειάζεται ενεργή, καταχωρισμένη τοποθεσία για έξοδο Ακαδημίας.</p>
           {/if}

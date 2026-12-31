@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VerificationCode from '../ui/VerificationCode.svelte';
   import {onDestroy} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import {beginHandoff,validSession} from './access.ts';
@@ -9,6 +10,11 @@
   let phone=$state(''),first=$state(''),last=$state(''),birthday=$state(''),code=$state('');
   let busy=$state(false),error=$state(''),resend=$state(0);
   let challenge=$state<Challenge|null>(null);
+  const submitLabel=$derived.by(()=>{
+    if(busy)return mode==='verify'?'Επαλήθευση…':'Αποστολή…';
+    if(mode==='verify')return challenge?.kind==='signup'?'Ολοκλήρωση εγγραφής':'Σύνδεση με SMS';
+    return resend?'Νέος κωδικός σε '+resend+'″':'Αποστολή κωδικού';
+  });
   const today=new Date().toISOString().slice(0,10);
   const closed=new AbortController();
   onDestroy(()=>closed.abort());
@@ -106,8 +112,11 @@
     {:else}
       <form onsubmit={send} aria-busy={busy}>
         {#if mode==='verify'}
-          <p>Γράψε τον εξαψήφιο κωδικό που έλαβες στο <bdi>{phone}</bdi>. Χρησιμοποίησε το πιο πρόσφατο SMS.</p>
-          <label>Κωδικός SMS<input disabled={busy} bind:value={code} autocomplete="one-time-code" inputmode="numeric" pattern={'[0-9]{6}'} maxlength="6" required/></label>
+          <p id="playerx-sms-help">Γράψε τον εξαψήφιο κωδικό που έλαβες στο <bdi>{phone}</bdi>. Χρησιμοποίησε το πιο πρόσφατο SMS.</p>
+          <div class="code-field">
+            <label for="playerx-sms-code">Κωδικός SMS</label>
+            <VerificationCode id="playerx-sms-code" describedBy="playerx-sms-help" bind:value={code} disabled={busy}/>
+          </div>
         {:else}
           {#if mode==='signup'}
             <label>Όνομα<input disabled={busy} bind:value={first} required autocomplete="given-name" maxlength="60"/></label>
@@ -117,7 +126,7 @@
           <label>Κινητό (για Κύπρο αρκούν 8 ψηφία)<input disabled={busy} type="tel" autocomplete="tel" maxlength="30" bind:value={phone} placeholder="+357 99 000000" required/></label>
           <p class="note">Η πρόσβαση στα μαθήματα απαιτεί ενεργή συνδρομή μαθητή. Η σύνδεση δεν σε χρεώνει.</p>
         {/if}
-        <button class="main" disabled={busy||(mode!=='verify'&&resend>0)} type="submit">{busy?'Περίμενε…':mode==='verify'?'Επιβεβαίωση':resend?'Νέος κωδικός σε '+resend+'″':'Αποστολή κωδικού'}</button>
+        <button class="main" disabled={busy||(mode==='verify'?code.length!==6:resend>0)} type="submit">{submitLabel}</button>
         {#if mode==='verify'}<button disabled={busy||resend>0} type="button" onclick={()=>void send()}>Νέο SMS {resend? 'σε '+resend+'″':''}</button>{/if}
         <button type="button" class="link" disabled={busy} onclick={back}>{mode==='verify'?'Διόρθωση στοιχείων':'Πίσω'}</button>
       </form>
@@ -135,7 +144,7 @@
   h1,.pane>p{text-align:center;text-wrap:balance}
   h1{font:800 clamp(1.35rem,2.15vw,1.85rem)/1.15 var(--lf-heading);margin:0}
   p{margin:0 0 8px;line-height:1.6;color:var(--lf-muted)}
-  form,label{display:grid;gap:12px;min-width:0}label{gap:6px}
+  form,label,.code-field{display:grid;gap:12px;min-width:0}label,.code-field{gap:6px}
   button,input{min-height:50px;border:1px solid var(--lf-brand-edge);padding:12px 16px;font:inherit;color:var(--lf-text);background:var(--lf-surface);border-radius:var(--lf-radius);min-width:0;width:100%}
   button{font-weight:700;cursor:pointer}
   .main{background:var(--lf-accent);color:var(--lf-on-accent)}

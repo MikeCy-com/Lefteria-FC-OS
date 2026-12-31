@@ -26,11 +26,11 @@
     background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:var(--admin-radius)
   }
   .choices button[aria-pressed=true] {
-    background:var(--admin-tint);border-color:var(--admin-accent-border);color:var(--admin-accent)
+    background:var(--admin-tint);border-color:var(--admin-accent-border);color:var(--admin-accent);box-shadow:inset 0 0 0 1px currentColor
   }
   .choices button:focus-visible {outline:2px solid var(--admin-accent);outline-offset:2px}
   .choices button:disabled {cursor:default}
-  span {display:inline-grid;place-items:center;min-width:1.5rem;padding:2px 6px;border-radius:var(--admin-radius);
+  span {display:inline-grid;place-items:center;min-width:1.5rem;padding:2px 6px;border-radius:var(--admin-inner-radius);
     background:var(--admin-elevated);color:var(--admin-text);font-variant-numeric:tabular-nums}
   [aria-pressed=true] span {color:var(--admin-ink);background:var(--admin-accent)}
   @container (max-width:36rem) {

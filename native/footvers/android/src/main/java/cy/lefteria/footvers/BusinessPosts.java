@@ -162,21 +162,24 @@ final class BusinessPosts {
         screen.begin(available ? "Επιλογή ανάρτησης" : "Αναρτήσεις σελίδας",
                 available ? () -> open(false) : parent, reload);
         screen.request(() -> new Slice(offset, available), slice -> {
-            LinearLayout header = screen.panel(GOLD);
+            LinearLayout header = screen.panel(slice.owner ? CommunityActivity.LIME : GOLD);
             screen.heading(header, slice.name, WHITE);
             if (!slice.owner && visiting && offset == 0 && !available) BusinessSignals.visit(header, business, page.token);
             if (available) {
-                header.addView(page.label("Επίλεξε δημόσια ανάρτησή σου που έχει ήδη εγκριθεί. " +
-                        "Για νέα ανάρτηση διάλεξε «Κοινότητα» κατά την υποβολή.", 16, WHITE));
-                if (Boolean.TRUE.equals(page.settings.opt("posts")))
-                    header.addView(page.action("Νέα ανάρτηση", () -> page.compose(reload)));
+                header.addView(page.label("Διάλεξε εγκεκριμένη δημόσια ανάρτησή σου.", 16, WHITE));
+                if (Boolean.TRUE.equals(page.settings.opt("posts"))) {
+                    page.primary(header, "Νέα ανάρτηση", R.drawable.feed_compose, () -> page.compose(reload));
+                    header.addView(page.label("Κατά την υποβολή επίλεξε «Κοινότητα».", 14, WHITE));
+                }
             } else {
                 if (slice.owner) {
-                    if (slice.eligible) screen.primary(header, "Προσθήκη ανάρτησης", () -> browse(0, true, false, ""));
+                    if (slice.eligible) page.primary(header, "Προσθήκη ανάρτησης", R.drawable.feed_add,
+                            () -> browse(0, true, false, ""));
                     else header.addView(page.label(WorldOwners.REQUIREMENTS, 15, WHITE));
-                    header.addView(page.action(AdWallet.LINK, () -> new AdWallet(page, business, slice.name, reload).open()));
-                    header.addView(page.action("Στατιστικά σελίδας",
-                            () -> new BusinessInsights(page, business, reload).open()));
+                    page.pair(header, page.task(AdWallet.LINK, android.R.drawable.ic_menu_agenda,
+                                    () -> new AdWallet(page, business, slice.name, reload).open()),
+                            page.task("Στατιστικά σελίδας", android.R.drawable.ic_menu_sort_by_size,
+                                    () -> new BusinessInsights(page, business, reload).open()));
                 }
                 if (fromPromotion && slice.listed)
                     header.addView(page.action("Στοιχεία σελίδας", () -> new ProfilePages(page).business(business, reload)));

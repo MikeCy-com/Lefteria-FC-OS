@@ -232,14 +232,14 @@ internal sealed partial class IdentityHttpChecks
                           VALUES({material.Content},'lefteria_fc_academy','article','published','Synthetic group calendar lesson',true,9,10,'human',
                             {owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
                         INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
-                          VALUES({material.Revision},{material.Content},1,'Synthetic group calendar lesson body','passed','passed');
+                          VALUES({material.Revision},{material.Content},1,'Synthetic group calendar lesson body '||{week}::text,'passed','passed');
                         SELECT hub.admin_manage_training_lesson_band({digest},'approve',{material.Content},{policy},'U10','el',
                           {material.Revision},1,0,'passing',{reason},true);
                         INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,reviewed_by,reviewed_at,published_at,created_by)
                           VALUES({material.Quiz},'lefteria_fc_academy',{week},'passing','all','Synthetic group calendar assessment','published',
                             {owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',{owner});
                         INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation)
-                          SELECT gen_random_uuid(),{material.Quiz},n,'Synthetic question '||n,jsonb_build_array('One','Two','Three','Four'),0,
+                          SELECT gen_random_uuid(),{material.Quiz},n,'Synthetic week '||{week}::text||' question '||n,jsonb_build_array('One','Two','Three','Four'),0,
                             'Synthetic explanation' FROM generate_series(1,3) n;
                         """);
                     var review=await Json(db,$"""
@@ -272,7 +272,7 @@ internal sealed partial class IdentityHttpChecks
                           VALUES({content},'lefteria_fc_academy','article','published','Synthetic pack hold comparison',true,11,12,'human',
                             {owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
                         INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
-                          VALUES({revision},{content},1,'Synthetic comparison lesson','passed','passed');
+                          VALUES({revision},{content},1,'Synthetic comparison lesson '||{week}::text,'passed','passed');
                         SELECT hub.admin_manage_training_lesson_band({digest},'approve',{content},{policy},'U12','el',
                           {revision},1,0,'passing',{reason},true);
                         """);

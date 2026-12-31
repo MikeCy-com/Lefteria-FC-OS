@@ -1,41 +1,24 @@
 import SwiftUI
 
-enum FeedTool: CaseIterable {
-    case profile, pages, stories, inbox, world, predictions, saved, reposts, topics, alerts, signIn, signOut
-
-    var collection: Channel? {
-        switch self {
-        case .saved: return .saved
-        case .reposts: return .reposts
-        case .topics: return .topics
-        default: return nil
-        }
-    }
-
+extension FeedTool {
     var destination: MemberPanel? {
         switch self {
+        case .activity: return .activity
         case .profile: return .profile
         case .pages: return .pages
         case .stories: return .stories
         case .inbox: return .inbox
         case .world: return .world
         case .predictions: return .predictions
-        case .saved, .reposts, .topics, .alerts, .signIn, .signOut: return nil
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .topics: return "Θέματα που ακολουθείς"
-        case .alerts: return "Ειδοποιήσεις συσκευής"
-        case .signIn: return "Σύνδεση"
-        case .signOut: return "Αποσύνδεση"
-        default: return collection?.rawValue ?? destination?.id ?? ""
+        case .saved, .reposts, .topics, .alerts, .discover, .updates, .signIn, .signOut: return nil
         }
     }
 
     var symbol: String {
         switch self {
+        case .discover: return "magnifyingglass"
+        case .activity: return "bell"
+        case .updates: return "arrow.triangle.2.circlepath"
         case .profile: return "person.crop.circle"
         case .pages: return "person.3.fill"
         case .stories: return "circle.dotted"
@@ -52,14 +35,9 @@ enum FeedTool: CaseIterable {
     }
 
     func available(signedIn: Bool, features: FeatureSettings?) -> Bool {
-        if let collection { return FeedDestination.collections(signedIn: signedIn).contains(collection) }
-        guard signedIn else { return self == .signIn }
-        switch self {
-        case .stories: return features?.stories == true
-        case .inbox: return features?.messages == true
-        case .signIn: return false
-        default: return true
-        }
+        // App Store checks stay in their own inline control.
+        self != .updates && available(signedIn: signedIn, stories: features?.stories == true,
+                                      messages: features?.messages == true)
     }
 }
 
@@ -74,85 +52,128 @@ struct FeedMenuSession {
 struct MemberTools: View {
     @ObservedObject var model: StreamModel
     @ObservedObject var updates: AppStoreUpdates
-    let account: String?
-    let collectionsOnly: Bool
+    let session: FeedMenuSession
     let select: (FeedTool) -> Void
     @Environment(\.dismiss) private var close
     @Environment(\.scenePhase) private var phase
+    @State private var query = ""
+    @FocusState private var editing: Bool
 
-    @ViewBuilder private func action(_ tool: FeedTool) -> some View {
-        if tool.available(signedIn: account != nil, features: model.features) {
-            let selected = tool.collection == model.channel
-            Button(role: tool == .signOut ? .destructive : nil) { select(tool) } label: {
-                HStack {
-                    Label(tool.title, systemImage: tool.symbol)
-                    Spacer()
-                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
-                }.frame(minHeight: 44).contentShape(Rectangle())
-            }.accessibilityAddTraits(selected ? .isSelected : [])
+    private var current: Bool {
+        phase == .active && model.token == session.account && model.feedID == session.source
+    }
+
+    private var visibleTools: [FeedTool] {
+        FeedTool.menu(signedIn: session.account != nil, collectionsOnly: session.collectionsOnly,
+                      stories: model.features?.stories == true, messages: model.features?.messages == true,
+                      query: query)
+    }
+
+    private var finder: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(feedAccent).accessibilityHidden(true)
+            TextField("Αναζήτηση στο μενού", text: $query)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .submitLabel(.done).focused($editing)
+                .onSubmit { editing = false }
+                .accessibilityLabel("Αναζήτηση στο μενού")
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.title3)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Καθαρισμός αναζήτησης")
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, 4)
+        .frame(minHeight: 48)
+        .background(Color(white: 35 / 255), in: RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    private func action(_ tool: FeedTool) -> some View {
+        let selected = tool.collection == model.channel
+        return Button(role: tool == .signOut ? .destructive : nil) {
+            guard current, !model.busy, visibleTools.contains(tool) else { return }
+            select(tool)
+        } label: {
+            HStack {
+                Label(tool.title, systemImage: tool.symbol)
+                Spacer()
+                if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private func group(_ title: String, _ tools: [FeedTool], matching results: [FeedTool]) -> some View {
+        let matches = tools.filter { results.contains($0) }
+        if !matches.isEmpty {
+            Section(title) {
+                ForEach(matches, id: \.self) { action($0) }
+            }
         }
     }
 
-    @ViewBuilder private var collections: some View {
-        action(.saved)
-        action(.reposts)
-        action(.topics)
+    private func tools(_ results: [FeedTool]) -> some View {
+        List {
+            if results.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Δεν βρέθηκαν επιλογές").font(.headline)
+                    Text("Δοκίμασε άλλη λέξη ή καθάρισε την αναζήτηση.").foregroundStyle(.secondary)
+                }.padding(.vertical, 12).accessibilityElement(children: .combine)
+            } else if session.collectionsOnly {
+                Section { ForEach(results, id: \.self) { action($0) } }
+            } else if session.account == nil {
+                Section {
+                    action(.signIn)
+                } footer: {
+                    Text("Συνδέσου για αναρτήσεις, ομάδες και επιχειρήσεις.")
+                }
+            } else {
+                group("Συλλογές", [.saved, .reposts, .topics], matching: results)
+                group("Κοινότητα", [.discover, .activity, .pages, .stories, .inbox, .world, .predictions], matching: results)
+                group("Λογαριασμός", [.profile, .alerts], matching: results)
+            }
+            if results.contains(.updates) {
+                Section("Εφαρμογή") {
+                    AppStoreUpdateAction(updates: updates, name: "FootVers")
+                    if updates.hasNotice {
+                        AppStoreUpdatePanel(updates: updates, name: "FootVers", accent: gold)
+                    }
+                }
+            }
+            if results.contains(.signOut) { Section { action(.signOut) } }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: results.isEmpty) { _, empty in
+            if empty && current { UIAccessibility.post(notification: .announcement, argument: "Δεν βρέθηκαν επιλογές") }
+        }
     }
 
     var body: some View {
         NavigationStack {
-            List {
-                if collectionsOnly {
-                    Section { collections }
-                } else if account == nil {
-                    Section {
-                        action(.signIn)
-                    } footer: {
-                        Text("Συνδέσου για αναρτήσεις, ομάδες και επιχειρήσεις.")
-                    }
-                } else {
-                    Section("Συλλογές") { collections }
-                    Section("Κοινότητα") {
-                        action(.pages)
-                        action(.stories)
-                        action(.inbox)
-                        action(.world)
-                        action(.predictions)
-                    }
-                    Section("Λογαριασμός") {
-                        action(.profile)
-                        action(.alerts)
-                    }
-                }
-                if !collectionsOnly {
-                    Section("Εφαρμογή") {
-                        AppStoreUpdateAction(updates: updates, name: "FootVers")
-                        if updates.hasNotice {
-                            AppStoreUpdatePanel(updates: updates, name: "FootVers", accent: gold)
-                        }
-                    }
-                    if account != nil { Section { action(.signOut) } }
-                }
+            VStack(spacing: 0) {
+                if session.account != nil && !session.collectionsOnly { finder }
+                tools(visibleTools)
             }
-            .navigationTitle(collectionsOnly ? "Συλλογές" : "Μενού FootVers")
+            .navigationTitle(session.collectionsOnly ? "Συλλογές" : "Μενού FootVers")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Κλείσιμο") { close() } }
             }
-            .disabled(phase != .active || model.busy || model.token != account)
+            .disabled(!current || model.busy)
         }
         .tint(gold)
         .privacySensitive()
         .overlay {
-            if phase != .active || model.token != account { Color.black.ignoresSafeArea() }
+            if !current { Color.black.ignoresSafeArea() }
         }
         .presentationBackgroundInteraction(.disabled)
-        .presentationDetents([collectionsOnly ? .height(310) : .fraction(0.82), .large])
+        .presentationDetents([session.collectionsOnly ? .height(310) : .fraction(0.82), .large])
         .presentationDragIndicator(.visible)
     }
 }
 
-private let feedAccent = Color(red: 112 / 255, green: 1, blue: 40 / 255) // Stadium lime
+let feedAccent = Color(red: 112 / 255, green: 1, blue: 40 / 255) // Stadium lime
 
 struct FeedHeader: View {
     let signedIn: Bool
@@ -260,8 +281,12 @@ struct FeedChannels: View {
         HStack(spacing: 4) {
             ForEach(Channel.tabs, id: \.self) { tab in
                 let current = channel == tab
+                let locked = !signedIn && tab != .club
                 Button { open(tab) } label: {
-                    Text(tab.rawValue)
+                    HStack(spacing: 5) {
+                        if locked { Image(systemName: "lock").accessibilityHidden(true) }
+                        Text(tab.rawValue)
+                    }
                         .font(.subheadline.weight(current ? .bold : .medium))
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 8)
@@ -270,6 +295,7 @@ struct FeedChannels: View {
                         .contentShape(Rectangle())
                 }
                 .foregroundStyle(current ? feedAccent : Color.white)
+                .accessibilityHint(locked ? "Χρειάζεται σύνδεση" : "")
                 .accessibilityAddTraits(current ? .isSelected : [])
                 .id(tab)
             }
@@ -299,9 +325,9 @@ struct FeedChannels: View {
 }
 
 private extension FeedDestination {
-    var symbol: String {
+    func symbol(nested: Bool) -> String {
         switch self {
-        case .feed: return "house"
+        case .feed: return nested ? "arrow.backward" : "house.fill"
         case .world: return "map"
         case .create: return "plus"
         case .inbox: return "bubble.left"
@@ -312,7 +338,7 @@ private extension FeedDestination {
 
     func title(nested: Bool) -> String {
         switch self {
-        case .feed: return nested ? "Επιστροφή στη ροή" : "Αρχή ροής"
+        case .feed: return nested ? caption(nested: true) : "Feed · Αρχή ροής"
         case .world: return "Χάρτης 3D · Λεμεσός"
         case .create: return "Νέα ανάρτηση"
         case .stadium: return "Περιήγηση στο γήπεδο"
@@ -321,45 +347,134 @@ private extension FeedDestination {
     }
 }
 
+/// Report the full width of every button to ViewThatFits, including the glyph,
+/// caption in the current Dynamic Type size, spacing and padding.
+private struct DockRow: Layout {
+    private func measure(_ buttons: Subviews, available: CGFloat?) -> (FeedDockFit, CGFloat) {
+        let sizes = buttons.map { $0.sizeThatFits(.unspecified) }
+        return (FeedDockFit(natural: sizes.map(\.width), available: available), sizes.map(\.height).max() ?? 44)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (fit, height) = measure(subviews, available: proposal.width)
+        return CGSize(width: fit.span, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (fit, _) = measure(subviews, available: bounds.width)
+        var x = bounds.minX
+        for (index, button) in subviews.enumerated() {
+            let width = fit.widths[index]
+            button.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
+                         proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width
+        }
+    }
+}
+
+private struct DockBounds: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
 struct FeedDock: View {
     let destinations: [FeedDestination]
     let nested: Bool
     let choose: (FeedDestination) -> Void
+    @Environment(\.verticalSizeClass) private var vertical
+    @FocusState private var keyboardFocus: FeedDestination?
 
-    private func item(_ destination: FeedDestination) -> some View {
-        let active = destination == .feed && !nested
+    private func item(_ destination: FeedDestination, inline: Bool) -> some View {
+        let active = destination.active(nested: nested)
         let title = destination.title(nested: nested)
+        let symbol = destination.symbol(nested: nested)
+        let layout = inline ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(spacing: 3))
         return Button { choose(destination) } label: {
-            Group {
-                if destination == .create {
-                    Image(systemName: destination.symbol)
-                        .font(.system(size: 20, weight: .bold)).foregroundStyle(.black)
-                        .frame(width: 46, height: 36).background(feedAccent, in: Capsule())
-                } else {
-                    VStack(spacing: 3) {
-                        Image(systemName: active ? "house.fill" : destination.symbol).font(.system(size: 21, weight: .medium))
-                            .frame(height: 24)
-                        ViewThatFits(in: .horizontal) {
-                            Text(destination.rawValue).font(.caption2.bold()).fixedSize()
-                            Color.clear.frame(width: 0, height: 0)
+            layout {
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: destination == .create ? .bold : .medium))
+                    .foregroundStyle(destination == .create ? Color.black : active ? feedAccent : Color.white)
+                    .frame(width: 40, height: 28)
+                    .background {
+                        if destination == .create {
+                            Capsule().fill(feedAccent)
+                        } else if active {
+                            Capsule().fill(feedAccent.opacity(0.13))
+                                .overlay(Capsule().strokeBorder(feedAccent, lineWidth: 1))
                         }
                     }
+                    .accessibilityHidden(true)
+                Text(destination.caption(nested: nested)).font(.caption.bold()).fixedSize()
                     .foregroundStyle(active ? feedAccent : Color.white)
-                }
             }
-            .frame(maxWidth: .infinity, minHeight: 58)
+            .padding(4)
+            .frame(minWidth: 44, maxWidth: .infinity, minHeight: inline ? 44 : 54, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .focused($keyboardFocus, equals: destination)
         .accessibilityLabel(title)
         .accessibilityAddTraits(active ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer { Label(title, systemImage: destination.symbol) }
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+        .id(destination)
+    }
+
+    private func row(inline: Bool) -> some View {
+        DockRow {
+            ForEach(destinations, id: \.self) { destination in item(destination, inline: inline) }
+        }.padding(.bottom, 5)
+    }
+
+    // Keep an overflow cue visible without covering the labels or adding a focus stop.
+    private func indicator(_ viewport: CGSize, content: CGRect) -> some View {
+        let track = viewport.width
+        let thumb = min(track, max(24, track * track / content.width))
+        let progress = min(1, max(0, -content.minX / (content.width - track)))
+        return ZStack {
+            Capsule().fill(Color.white.opacity(0.16)).frame(width: track, height: 3)
+                .position(x: track / 2, y: viewport.height - 2)
+            Capsule().fill(feedAccent).frame(width: thumb, height: 3)
+                .position(x: thumb / 2 + progress * (track - thumb), y: viewport.height - 2)
+        }
+    }
+
+    private var scrolling: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                row(inline: false).anchorPreference(key: DockBounds.self, value: .bounds) { $0 }
+            }
+            .overlayPreferenceValue(DockBounds.self) { anchor in
+                GeometryReader { viewport in
+                    if let anchor {
+                        let frame = viewport[anchor]
+                        if frame.width > viewport.size.width, viewport.size.width > 0 {
+                            let window = FeedDockWindow(viewport: viewport.size, content: frame.size,
+                                                        nested: nested, items: destinations)
+                            indicator(viewport.size, content: frame)
+                                .onChange(of: window, initial: true) { _, _ in
+                                    if let keyboardFocus, destinations.contains(keyboardFocus) {
+                                        reader.scrollTo(keyboardFocus)
+                                    } else {
+                                        reader.scrollTo(FeedDestination.feed, anchor: .leading)
+                                    }
+                                }
+                        }
+                    }
+                }.accessibilityHidden(true).allowsHitTesting(false)
+            }
+        }
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(destinations, id: \.self) { destination in item(destination) }
+        ViewThatFits(in: .horizontal) {
+            if vertical == .compact { row(inline: true) }
+            row(inline: false)
+            scrolling
         }
-        .padding(.horizontal, 4).padding(.vertical, 2)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 4).padding(.top, 2)
         .frame(maxWidth: .infinity)
         .background(Color(white: 18 / 255).ignoresSafeArea(edges: .bottom))
     }

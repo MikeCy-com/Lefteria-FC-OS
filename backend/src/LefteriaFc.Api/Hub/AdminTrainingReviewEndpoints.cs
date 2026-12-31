@@ -162,6 +162,10 @@ public static class AdminTrainingReviewEndpoints
             var raw=await command.ExecuteScalarAsync(ct) as string;
             return raw is null?Results.Problem(statusCode:503):Results.Content(raw,"application/json");
         }
+        catch(PostgresException e) when(e.SqlState=="PX003")
+        {
+            throw new WebAdminException(409,"repeat_lesson","Choose a different lesson for this unit.");
+        }
         catch(PostgresException e) when(e.SqlState is "42501" or "23505" or "23514" or "23503" or "22023" or "40001" or "55000")
         {
             throw new WebAdminException(e.SqlState switch {

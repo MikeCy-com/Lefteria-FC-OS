@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {onMount} from 'svelte';
   import {TRAINING_BANDS} from '../mobile/training-enrollment.ts';
   import {classroomLabels,classroomTopics,type PlayerClassroomTopic} from '../mobile/player-classrooms.ts';
@@ -78,7 +79,9 @@
       if(data.status!==(action==='approve'?'approved':'withdrawn')||data.version!==expected+1||!uuid(data.unit_version_id))throw new Error();
       busy=false;await load();
       notice=action==='approve'?'Η έκδοση εγκρίθηκε. Δεν ενεργοποιήθηκε αυτόματα παράδοση.':'Η έκδοση αποσύρθηκε.';
-    }catch{if(id===generation){clear();error='Η απόφαση δεν επιβεβαιώθηκε. Φορτώστε ξανά πριν επαναλάβετε.';}}
+    }catch(e){if(id===generation&&e instanceof Error&&e.message==='repeat_lesson'){
+      clearInspection();lesson='';error='Το ίδιο μάθημα υπάρχει σε διπλανή ενότητα. Επιλέξτε μάθημα με διαφορετικό κείμενο.';
+    }else if(id===generation){clear();error='Η απόφαση δεν επιβεβαιώθηκε. Φορτώστε ξανά πριν επαναλάβετε.';}}
     finally{if(id===generation)busy=false;}
   }
 </script>
@@ -89,6 +92,7 @@
   {#if expanded}
     <fieldset disabled={busy}>
       <legend>Πρόγραμμα μάθησης</legend>
+      <p>Συνδέστε ένα εγκεκριμένο μάθημα με δημοσιευμένο κουίζ για την ίδια ενότητα, θέση και θεματική. Αλλάξτε το κείμενο και τις ερωτήσεις μεταξύ διαδοχικών ενοτήτων.</p>
       <label>Έκδοση ηλικιακής πολιτικής<input type="number" min="1" step="1" bind:value={policy} oninput={clear}/></label>
       <label>Κατηγορία<select bind:value={band} onchange={clear}>{#each TRAINING_BANDS as value}<option value={value}>{value}</option>{/each}</select></label>
       <label>Γλώσσα<select bind:value={locale} onchange={clear}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
@@ -102,13 +106,17 @@
       <p>Έκδοση #{version} · {currentApproval?'Ενεργή έγκριση':previous==='approved'?'Απαιτείται επανέλεγχος':previous==='withdrawn'?'Αποσυρμένη':'Χωρίς έγκριση'}</p>
       <fieldset disabled={busy}>
         <legend>Εγκεκριμένο μάθημα και αξιολόγηση</legend>
-        <label>Μάθημα<select value={lesson} onchange={e=>{lesson=e.currentTarget.value;clearInspection();}}>
-          <option value="">Επιλογή</option>{#each lessons as item}<option value={item.id}>{item.title} · {classroomLabels[item.topic].name}</option>{/each}
-        </select></label>
+        <ChoiceSearch title="Μάθημα">
+          <label>Μάθημα<select value={lesson} onchange={e=>{lesson=e.currentTarget.value;clearInspection();}}>
+            <option value="">Επιλογή</option>{#each lessons as item}<option value={item.id}>{item.title} · {classroomLabels[item.topic].name}</option>{/each}
+          </select></label>
+        </ChoiceSearch>
         <label>Ακριβής κωδικός μαθήματος<input bind:value={lesson} oninput={clearInspection} maxlength="36"/></label>
-        <label>Αξιολόγηση<select value={quiz} onchange={e=>{quiz=e.currentTarget.value;clearInspection();}}>
-          <option value="">Επιλογή</option>{#each quizzes as item}<option value={item.id}>{item.title} · {classroomLabels[item.topic].name}</option>{/each}
-        </select></label>
+        <ChoiceSearch title="Αξιολόγηση">
+          <label>Αξιολόγηση<select value={quiz} onchange={e=>{quiz=e.currentTarget.value;clearInspection();}}>
+            <option value="">Επιλογή</option>{#each quizzes as item}<option value={item.id}>{item.title} · {classroomLabels[item.topic].name}</option>{/each}
+          </select></label>
+        </ChoiceSearch>
         <label>Ακριβής κωδικός αξιολόγησης<input bind:value={quiz} oninput={clearInspection} maxlength="36"/></label>
         <button type="button" disabled={!uuid(lesson)||!uuid(quiz)||busy} onclick={()=>void inspect()}>Επιθεώρηση υλικού</button>
       </fieldset>

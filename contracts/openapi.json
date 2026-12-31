@@ -17087,6 +17087,42 @@
         ],
         "type": "object"
       },
+      "PlayerXReadingHints": {
+        "additionalProperties": false,
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "defender": {
+            "type": "string"
+          },
+          "forward": {
+            "type": "string"
+          },
+          "goalkeeper": {
+            "type": "string"
+          },
+          "midfielder": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "video": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "goalkeeper",
+          "defender",
+          "midfielder",
+          "forward",
+          "question",
+          "challenge",
+          "video"
+        ],
+        "type": "object"
+      },
       "PlayerXReadingLesson": {
         "properties": {
           "attempts": {
@@ -17207,6 +17243,7 @@
         "type": "object"
       },
       "PlayerXReadingMarker": {
+        "additionalProperties": false,
         "properties": {
           "cue": {
             "type": "string"
@@ -17252,7 +17289,24 @@
         ],
         "type": "object"
       },
+      "PlayerXReadingMaterial": {
+        "additionalProperties": false,
+        "properties": {
+          "hints": {
+            "$ref": "#/components/schemas/PlayerXReadingHints"
+          },
+          "scene": {
+            "$ref": "#/components/schemas/PlayerXReadingScene"
+          }
+        },
+        "required": [
+          "scene",
+          "hints"
+        ],
+        "type": "object"
+      },
       "PlayerXReadingOutcome": {
+        "additionalProperties": false,
         "properties": {
           "correct": {
             "type": "boolean"
@@ -17317,6 +17371,105 @@
         },
         "required": [
           "tracks"
+        ],
+        "type": "object"
+      },
+      "PlayerXReadingScene": {
+        "additionalProperties": false,
+        "properties": {
+          "ball": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "category": {
+            "type": "string"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerXReadingOutcome"
+            },
+            "type": "array"
+          },
+          "definition": {
+            "type": "string"
+          },
+          "markers": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerXReadingMarker"
+            },
+            "type": "array"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "scene": {
+            "type": "string"
+          },
+          "term": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "category",
+          "title",
+          "position",
+          "objective",
+          "scene",
+          "question",
+          "term",
+          "definition",
+          "ball",
+          "markers",
+          "choices"
+        ],
+        "type": "object"
+      },
+      "PlayerXReadingSlot": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "can_approve": {
+            "type": "boolean"
+          },
+          "material": {
+            "$ref": "#/components/schemas/PlayerXReadingMaterial"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "status",
+          "can_approve",
+          "available",
+          "material"
         ],
         "type": "object"
       },
@@ -17472,6 +17625,93 @@
           "title",
           "focus",
           "steps"
+        ],
+        "type": "object"
+      },
+      "PlayerXReadingWeek": {
+        "properties": {
+          "current_week": {
+            "format": "date",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerXReadingSlot"
+            },
+            "type": "array"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "scheduled_topics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "week_start": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "current_week",
+          "week_start",
+          "scheduled_topics",
+          "items"
+        ],
+        "type": "object"
+      },
+      "PlayerXReadingWeekAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "material": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlayerXReadingMaterial"
+              }
+            ]
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "topic": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "week_start": {
+            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "organization_id",
+          "action",
+          "week_start",
+          "topic",
+          "version",
+          "material"
         ],
         "type": "object"
       },
@@ -22158,6 +22398,586 @@
           "item_id",
           "expected_version",
           "publish"
+        ],
+        "type": "object"
+      },
+      "StudioAssignment": {
+        "properties": {
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fixed_position": {
+            "type": "boolean"
+          },
+          "objective": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "position": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "size": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "week_start": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "position",
+          "fixed_position",
+          "version",
+          "title",
+          "objective",
+          "size",
+          "code",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "StudioAssignmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "position": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "position",
+          "version"
+        ],
+        "type": "object"
+      },
+      "StudioBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "size": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "topic": {
+            "type": "string"
+          },
+          "unit": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "weeks": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "weeks",
+          "unit",
+          "size",
+          "topic"
+        ],
+        "type": "object"
+      },
+      "StudioBoard": {
+        "properties": {
+          "added": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "agent_enabled": {
+            "type": "boolean"
+          },
+          "ai_enabled": {
+            "type": "boolean"
+          },
+          "current_week": {
+            "format": "date",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StudioSlot"
+            },
+            "type": "array"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "remaining": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "week_start": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "week_start",
+          "current_week",
+          "ai_enabled",
+          "agent_enabled",
+          "remaining",
+          "added",
+          "items"
+        ],
+        "type": "object"
+      },
+      "StudioMaterial": {
+        "additionalProperties": false,
+        "properties": {
+          "controlled": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "objective": {
+            "type": "string"
+          },
+          "owner": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "pack": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StudioPack"
+              }
+            ]
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/StudioPoint"
+            },
+            "type": "array"
+          },
+          "size": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "objective",
+          "size",
+          "controlled",
+          "owner",
+          "players",
+          "pack"
+        ],
+        "type": "object"
+      },
+      "StudioPack": {
+        "additionalProperties": false,
+        "properties": {
+          "age_max": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "age_min": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "lesson": {
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/StudioQuestion"
+            },
+            "type": "array"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "unit": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "unit",
+          "topic",
+          "age_min",
+          "age_max",
+          "lesson",
+          "questions"
+        ],
+        "type": "object"
+      },
+      "StudioPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "y": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
+      "StudioQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "correct_index": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "choices",
+          "correct_index",
+          "explanation"
+        ],
+        "type": "object"
+      },
+      "StudioRedemption": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "StudioRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "batch": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StudioBatch"
+              }
+            ]
+          },
+          "material": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StudioMaterial"
+              }
+            ]
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "position": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "week_start": {
+            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "organization_id",
+          "action",
+          "week_start",
+          "position",
+          "version",
+          "material",
+          "batch"
+        ],
+        "type": "object"
+      },
+      "StudioScene": {
+        "properties": {
+          "controlled": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "objective": {
+            "type": "string"
+          },
+          "owner": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/StudioPoint"
+            },
+            "type": "array"
+          },
+          "position": {
+            "type": "string"
+          },
+          "schema": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "size": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "week_start": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "version",
+          "week_start",
+          "position",
+          "title",
+          "objective",
+          "size",
+          "controlled",
+          "owner",
+          "players"
+        ],
+        "type": "object"
+      },
+      "StudioSlot": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "can_approve": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lesson_id": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "material": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StudioMaterial"
+              }
+            ]
+          },
+          "origin": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "quiz_id": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "position",
+          "status",
+          "origin",
+          "error",
+          "can_approve",
+          "available",
+          "material",
+          "lesson_id",
+          "quiz_id"
         ],
         "type": "object"
       },
@@ -37134,6 +37954,176 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PlayerXReadingBoard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "PlayerX"
+        ]
+      }
+    },
+    "/api/admin/playerx/reading/studio": {
+      "post": {
+        "operationId": "ManagePlayerXStudio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioBoard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "PlayerX"
+        ]
+      }
+    },
+    "/api/admin/playerx/reading/weeks": {
+      "post": {
+        "operationId": "ManagePlayerXReadingWeek",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerXReadingWeekAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerXReadingWeek"
                 }
               }
             },
@@ -69186,6 +70176,111 @@
         ]
       }
     },
+    "/api/playerx/reading/assignment": {
+      "post": {
+        "operationId": "ReadPlayerXAssignment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAssignment"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "PlayerX": []
+          }
+        ],
+        "tags": [
+          "PlayerX"
+        ]
+      }
+    },
     "/api/playerx/reading/guided": {
       "get": {
         "operationId": "ReadPlayerXGuidedReading",
@@ -69276,6 +70371,106 @@
             "PlayerX": []
           }
         ],
+        "tags": [
+          "PlayerX"
+        ]
+      }
+    },
+    "/api/playerx/reading/unity": {
+      "post": {
+        "operationId": "RedeemPlayerXUnityScene",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioRedemption"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioScene"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
         "tags": [
           "PlayerX"
         ]

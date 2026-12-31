@@ -2,13 +2,108 @@ import Foundation
 
 @main
 struct ClubDayChecks {
+    static func goals() {
+        let academy = "lefteria_fc_academy", id = "a+b"
+        func target(_ role: String = "parent",_ player: String = "a+b",_ owner: String = "lefteria_fc_academy",
+                    _ actor: String = "actor",_ count: Int = 1) -> ClubDay.GoalTarget? {
+            let profile = ["id":player,"organization_id":owner,"name":"Νίκος"]
+            let page = Record(["identity_id":actor,"organization_id":owner,"role":role,
+                               "selected_player_id":player,"players":Array(repeating:profile,count:count)])
+            return ClubDay.GoalTarget(page,role:role,actor:"actor")
+        }
+        let parent = target()!
+        precondition(parent.path == "/api/mobile/family/children/a%2Bb/athletic-goals")
+        precondition(target("player")?.path == "/api/mobile/player/athletic-goals")
+        precondition(target("player",id,academy,"actor",2) == nil && target("coach") == nil && target("management") == nil)
+        precondition(target("parent","../x") == nil && target("parent",id,"lefteria_fc") == nil)
+        precondition(target("parent",id,academy,"other") == nil && target("parent",id,academy,"actor",0) == nil)
+        let goal: Payload = ["id":"01ae4000-0611-4100-a000-000000000001","title":"Πρώτη επαφή",
+                             "status":"active","progress":40,"target_date":"2028-02-29"]
+        func read(_ rows: [Payload],_ changes: Payload = [:]) -> [ClubDay.Goal]? {
+            let page: Payload = ["identity_id":"actor","organization_id":academy,"player_id":id,"goals":rows]
+            return parent.goals(Record(page.merging(changes) { _,value in value }))
+        }
+        precondition(read([])?.isEmpty == true && read([goal])?.first?.progress == 40)
+        let completion: Payload = ["status":"completed","progress":100,"target_date":NSNull()]
+        precondition(read([goal.merging(completion) { _,value in value }])?.first?.progress == 100)
+        precondition(read([goal,goal]) == nil)
+        for change: Payload in [["identity_id":"other"],["player_id":"other"],["organization_id":"lefteria_fc"],
+                                ["extra":true],["goals":"[]"]] {
+            precondition(read([goal],change) == nil)
+        }
+        for change: Payload in [["progress":true],["progress":11],["progress":100],["progress":-10],
+                                ["status":"completed"],["target_date":"2027-02-29"],["target_date":0],
+                                ["id":"00000000-0000-0000-0000-000000000000"],["id":"bad"],
+                                ["title":" "],["title":"A\nB"],["hidden":true]] {
+            let invalid = goal.merging(change) { _,value in value }
+            precondition(read([invalid]) == nil)
+        }
+    }
+
+    static func nextActivity(_ now: Date) {
+        let home = Record(["id":"training-1","kind":"training","organization_id":"lefteria_fc_academy",
+                           "date":"2027-01-01","end_date":"2027-01-01","start_time":"18:00",
+                           "status":"scheduled","is_cancelled":false,"title":"Προπόνηση"])
+        func changed(_ data: Payload) -> Record { Record(home.values.merging(data) { _,value in value }) }
+        let fresh = changed(["location":"Γήπεδο 2","responses":[["status":"going","player_id":"a"]]])
+        let focus = ClubDay.Focus(home,rows:[fresh],now:now)!
+        precondition(focus.item["location"] == "Γήπεδο 2")
+        precondition(ClubDay.ownReply(focus.item,selected:"a") == .going)
+        precondition(ClubDay.ownReply(focus.item,selected:"b") == nil)
+        precondition(ClubDay.ownReply(home,selected:"a") == nil)
+        precondition(ClubDay.ownReply(changed(["responses":[Payload]()]),selected:"a") == .pending)
+        let legacy = changed(["responses":[["status":"maybe","player_id":"a"]]])
+        precondition(ClubDay.ownReply(legacy,selected:"a") == .pending)
+        precondition(ClubDay.ownReply(legacy,selected:"b") == nil)
+        func verified(_ source: Record,_ rows: [Record],focused: Bool = false) -> Bool {
+            ClubDay.confirmedReply(source,rows:rows,role:"parent",selected:"a",focused:focused,now:now) != nil
+        }
+        let untimed = changed(["start_time":NSNull(),"responses":[Payload]()])
+        precondition(verified(fresh,[fresh],focused:true) && verified(untimed,[untimed]))
+        precondition(!verified(untimed,[untimed],focused:true) && !verified(fresh,[fresh,fresh]))
+        precondition(!verified(fresh,[legacy]) && !verified(legacy,[fresh]) && !verified(legacy,[untimed]))
+        precondition(!verified(legacy,[changed(["is_cancelled":true,"responses":[Payload]()])]))
+        let reply: Payload = ["player_id":"a","status":"unknown"]
+        precondition(ClubDay.ownReply(changed(["responses":[reply]]),selected:"a") == nil)
+        precondition(ClubDay.ownReply(changed(["responses":[reply,reply]]),selected:"a") == nil)
+        precondition(ClubDay.Focus(home,rows:[fresh],now:focus.start) == nil)
+        precondition(ClubDay.Focus(home,rows:[],now:now) == nil)
+        precondition(ClubDay.Focus(home,rows:[fresh,fresh],now:now) == nil)
+        let earlier = changed(["id":"training-2","start_time":"16:00"])
+        precondition(ClubDay.Focus(home,rows:[fresh,earlier],now:now) == nil)
+        for changes: Payload in [["is_cancelled":true],["status":"completed"],["start_time":"18:01"],
+                                 ["id":"other"],["kind":"event"],["organization_id":"lefteria_fc"],
+                                 ["date":"2027-01-02","end_date":"2027-01-02"],["end_date":"2027-01-02"]] {
+            precondition(ClubDay.Focus(home,rows:[changed(changes)],now:now) == nil)
+        }
+    }
+
     static func main() {
+        goals()
         let start = ISO8601DateFormatter().date(from:"2026-12-31T22:00:00Z")!
+        nextActivity(start)
         let day = ClubDay.today(start)
         precondition(day == "2027-01-01")
         precondition(ClubDay.onDay(Record(["date":"2026-12-30","end_date":day]),day))
         precondition(!ClubDay.onDay(Record(["date":"2027-01-02","end_date":"2027-01-02"]),day))
         precondition(!ClubDay.date("2027-02-29"))
+        let days = ClubDay.days("2028-02",items:[
+            Record(["date":"2028-01-30","end_date":"2028-02-01","is_cancelled":false]),
+            Record(["date":"2028-02-01","end_date":"2028-02-03","is_cancelled":true]),
+            Record(["date":"2028-02-29","end_date":"2028-04-04","is_cancelled":false]),
+            Record(["date":"2028-02-29","end_date":"2028-02-01","is_cancelled":false]),
+            Record(["date":"2028-02-01","end_date":"2028-02-30","is_cancelled":true])])
+        precondition(days.count == 29 && days[0].weekday == "Τρί" && days.last?.date == "2028-02-29")
+        precondition(days[0].total == 2 && days[0].cancelled == 1 && days[2].cancelled == 1 &&
+                     days[3].total == 0 && days[28].total == 1)
+        precondition(ClubDay.days("2026-03",items:[]).last?.weekday == "Τρί")
+        precondition(ClubDay.days("2027-13",items:[]).isEmpty)
+        let fixture = Record(["title":"Τελικός Κ12","location":"Γήπεδο Λευτεριά","kind":"match",
+                              "start_time":"18:30","is_cancelled":true,"id":"μυστικό"])
+        precondition(ClubDay.matches(fixture,kind:.all,query:"λευτερια ΤΕΛΙΚΟΣ 18:30"))
+        precondition(ClubDay.matches(fixture,kind:.match,query:"αγωνας ακυρωθηκε"))
+        precondition(!ClubDay.matches(fixture,kind:.training,query:"Κ12"))
+        precondition(!ClubDay.matches(fixture,kind:.all,query:"μυστικο"))
         func activity(_ time: String,_ status: String = "scheduled",_ cancelled: Bool = false,
                       _ startDay: String = "2027-01-01") -> Record {
             Record(["date":startDay,"end_date":startDay,"start_time":time,"kind":"training",

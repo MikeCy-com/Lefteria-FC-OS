@@ -86,7 +86,7 @@
       <strong>{decision.title}</strong>
       <p>{decision.detail}</p>
       <div class="actions">
-        <button class="admin-primary" type="button" disabled={busy} onclick={()=>void sync(decision.command)}>Επιβεβαίωση</button>
+        <button class="admin-primary" type="button" disabled={busy} onclick={()=>void sync(decision.command)}>{decision.title}</button>
         <button class="admin-secondary" type="button" onclick={()=>void cancel()}>Ακύρωση</button>
       </div>
     </div>
@@ -121,7 +121,7 @@
       <label>Τιμή 30 ημερών (€)
         <input bind:value={amount} aria-invalid={!!amount&&cents===null} aria-describedby="plan-hint" inputmode="decimal" maxlength="8" required placeholder="12,50" disabled={busy||!!pending}/>
       </label>
-      <button class="admin-primary" disabled={!ready} type="submit">Νέο προσχέδιο</button>
+      <button class="admin-primary" disabled={!ready} type="submit">Αποθήκευση προσχεδίου</button>
     </form>
     <div id="plan-hint" role="status">
     {#if board.offers.length>=30}<p>Αρχειοθέτησε ένα προσχέδιο για να δημιουργήσεις νέο.</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   // A non-transactional basket preview. Server checkout must re-price all lines.
   type Variant={id:string;name:string;price_cents:number};
   type Product={id:string;name:string;active:boolean;category_id:string;variants:Variant[]};
@@ -48,23 +49,27 @@
   <h2 id="pos-basket-heading">Πρόχειρη παραγγελία</h2>
   <p class="admin-muted">Οι τιμές είναι ενδεικτικές από τον επαληθευμένο κατάλογο. Δεν καταχωρίζεται πώληση, δεν εκδίδεται απόδειξη, δεν μειώνεται απόθεμα και δεν εισπράττεται πληρωμή.</p>
   <div class="admin-pos-basket-fields">
-    <label>Προϊόν
-      <select value={chosenProduct} onchange={e=>{chosenProduct=e.currentTarget.value;chosenVariant='';}}>
-        <option value="">Επιλογή προϊόντος</option>
-        {#each sellable as product (product.id)}
-          <option value={product.id}>{product.name}</option>
-        {/each}
-      </select>
-    </label>
-    <label>Παραλλαγή
-      <select value={chosenVariant} disabled={!selectedProduct}
-        onchange={e=>chosenVariant=e.currentTarget.value}>
-        <option value="">Επιλογή παραλλαγής</option>
-        {#each selectedProduct?.variants??[] as variant (variant.id)}
-          <option value={variant.id}>{variant.name} · {money(variant.price_cents)}</option>
-        {/each}
-      </select>
-    </label>
+    <ChoiceSearch title="Προϊόν">
+      <label>Προϊόν
+        <select value={chosenProduct} onchange={e=>{chosenProduct=e.currentTarget.value;chosenVariant='';}}>
+          <option value="">Επιλογή προϊόντος</option>
+          {#each sellable as product (product.id)}
+            <option value={product.id}>{product.name}</option>
+          {/each}
+        </select>
+      </label>
+    </ChoiceSearch>
+    <ChoiceSearch title="Παραλλαγή">
+      <label>Παραλλαγή
+        <select value={chosenVariant} disabled={!selectedProduct}
+          onchange={e=>chosenVariant=e.currentTarget.value}>
+          <option value="">Επιλογή παραλλαγής</option>
+          {#each selectedProduct?.variants??[] as variant (variant.id)}
+            <option value={variant.id}>{variant.name} · {money(variant.price_cents)}</option>
+          {/each}
+        </select>
+      </label>
+    </ChoiceSearch>
     <label>Ποσότητα
       <input type="number" min="1" max="99" step="1" bind:value={quantity}/>
     </label>

@@ -345,14 +345,14 @@ internal sealed partial class IdentityHttpChecks
                 quizId=Guid.NewGuid();
                 quizzes.Add(key,quizId);
                 await Exec($"INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,reviewed_by,reviewed_at,published_at,created_by) VALUES({quizId},'lefteria_fc_academy',{week},'passing',{position},'Fixture assessment','published',{owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',{owner})");
-                var questionPrompt=locale=="en"?EnglishQuizPrompt(week):"Fixture question ";
+                var questionPrompt=locale=="en"?EnglishQuizPrompt(week):week==1?"Fixture question ":$"Fixture week {week} question ";
                 for(var sequence=1;sequence<=3;sequence++)
                     await Exec($"INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation) VALUES(gen_random_uuid(),{quizId},{sequence},{questionPrompt+sequence},jsonb_build_array('One','Two','Three','Four'),0,{FeedbackFixture(locale,sequence)})");
             }
             var material=(Content:Guid.NewGuid(),Revision:Guid.NewGuid(),Quiz:quizId);
             curriculum.Add(material);
             await Exec($"INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,provenance,approved_by,approved_at,published_at) VALUES({material.Content},'lefteria_fc_academy','article','published','Fixture lesson',true,{ageMin},{ageMax},'human',{owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day')");
-            var lessonBody=locale=="en"?EnglishLessonBody(week):"Fixture lesson body";
+            var lessonBody=locale=="en"?EnglishLessonBody(week):week==1?"Fixture lesson body":$"Fixture week {week} lesson body";
             await Exec($"INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review) VALUES({material.Revision},{material.Content},1,{lessonBody},'passed','passed')");
             await Exec($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'approve',{material.Content},{version},{band},{locale},{material.Revision},1,0,'passing',{reviewReason},true)");
             await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'approve',{version},{band},{locale},{position},{week},{previousVersion},{material.Content},1,{material.Quiz},hub.training_quiz_fingerprint({material.Quiz}),'Fixture passing objective',10,{reviewReason},true)");
@@ -805,7 +805,7 @@ internal sealed partial class IdentityHttpChecks
                           VALUES({content},'lefteria_fc_academy','article','published','Synthetic U14 comparison lesson',true,13,14,'human',
                             {owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
                         INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
-                          VALUES({revision},{content},1,'Synthetic U14 comparison body','passed','passed');
+                          VALUES({revision},{content},1,'Synthetic U14 comparison body '||{week}::text,'passed','passed');
                         SELECT hub.admin_manage_training_lesson_band({adminDigest},'approve',{content},{version},'U14','el',
                           {revision},1,0,'passing',{reviewReason},true);
                         """);

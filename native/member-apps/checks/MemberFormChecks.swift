@@ -21,6 +21,16 @@ struct MemberFormChecks {
             precondition(!MemberForm.codeReady(value))
         }
         precondition(!MemberForm.codeHint("012345").contains("012345"))
-        print("Member form checks passed on Swift")
+        var quiz = MemberForm.Quiz(ids,sizes:[2,2,3])!
+        precondition(quiz.position == 0 && !quiz.move(4) && !quiz.choose(0,-1) && !quiz.choose(0,2))
+        precondition(quiz.choose(0,0) && quiz.move(2) && !quiz.choose(0,1) && quiz.choose(2,2))
+        precondition(quiz.move(3) && quiz.reviewing && quiz.missing == [2] && quiz.take() == nil)
+        precondition(quiz.move(1) && quiz.choose(1,1) && quiz.take() == nil)
+        precondition(quiz.move(2) && quiz.choose(2,0) && quiz.move(3))
+        precondition(quiz.take() == [0,1,0] && quiz.take() == nil && !quiz.move(0))
+        precondition(MemberForm.Quiz(ids,sizes:[2,0,1]) == nil && MemberForm.Quiz(ids,sizes:[2]) == nil)
+        var full = MemberForm.Quiz((0..<50).map(String.init),sizes:Array(repeating:2,count:50))!
+        precondition(full.move(49) && full.choose(49,0) && full.move(50) && full.missing.count == 49)
+        print("Member forms, quiz steps, corrections, order and single submission passed on Swift")
     }
 }

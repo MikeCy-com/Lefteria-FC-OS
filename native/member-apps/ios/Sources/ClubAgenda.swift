@@ -131,7 +131,7 @@ enum ClubAgenda {
                   let replies = item.values["responses"] as? [Payload] else { return false }
             if replies.isEmpty { return true }
             guard replies.count == 1, let reply = replies.first, reply["player_id"] as? String == selected else { return false }
-            return reply["status"] is NSNull || reply["status"] as? String == "no_response"
+            return reply["status"] is NSNull || (reply["status"] as? String).flatMap(Answer.read) == .pending
         }
     }
 
@@ -167,11 +167,18 @@ enum ClubAgenda {
     }
 
     enum Answer: String, CaseIterable {
-        case going, maybe, away = "not_going", pending = "no_response"
+        case going, away = "not_going", pending = "no_response"
+
+        // A legacy tentative reply still requires a definitive answer.
+        static func read(_ raw: String) -> Answer? {
+            raw == "maybe" ? .pending : Answer(rawValue:raw)
+        }
+        static func writable(_ raw: String) -> Bool {
+            raw == going.rawValue || raw == away.rawValue
+        }
         var title: String {
             switch self {
             case .going: return "Θα έρθουν"
-            case .maybe: return "Ίσως"
             case .away: return "Δεν θα έρθουν"
             case .pending: return "Χωρίς απάντηση"
             }
@@ -201,7 +208,7 @@ enum ClubAgenda {
                       player["number"] is Int, boolean(player["number"]) == nil, player["position"] is String
                 else { return nil }
                 let status = player["status"] is NSNull ? "no_response" : (player["status"] as? String ?? "")
-                guard let answer = Answer(rawValue:status) else { return nil }
+                guard let answer = Answer.read(status) else { return nil }
                 groups[answer,default:[]].append(name)
             }
             names = groups

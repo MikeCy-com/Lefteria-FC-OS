@@ -33,6 +33,7 @@ import {verifyMobilePushQuietHours} from './ui-mobile-push-quiet-hours-check.mjs
 import {verifyPlayerCommunication} from './player-communication-browser-check.mjs';
 import {verifyPlayerTeam} from './player-team-browser-check.mjs';
 import {verifyPlayerSchool3d} from './player-school-3d-browser-check.mjs';
+import {mountStudioReference,verifyStudioFocus} from './playerx-studio-focus-browser-check.mjs';
 import {verifyFootballIqCoaching} from './football-iq-coach-browser-check.mjs';
 
 const frontend=fileURLToPath(new URL('../',import.meta.url));
@@ -54,9 +55,12 @@ async function openClubDirectory(page) {
   await page.getByRole('main').getByRole('button',{name:'Ενότητες συλλόγου',exact:true}).click();
 }
 const results=[],failures=[];
-let server,browser,logs='';
+let server,browser,studioReference,logs='';
 try {
   await mkdir(artifacts,{recursive:true});
+  if(process.argv.includes('--player-school-3d-only')||
+    (!process.argv.some(arg=>arg.endsWith('-only'))&&!process.argv.includes('--skip-player-school-3d')))
+    studioReference=await mountStudioReference();
   const portProbe=createServer();
   portProbe.listen(0,'127.0.0.1');
   await once(portProbe,'listening');
@@ -88,6 +92,10 @@ try {
       ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
   const school3d=async()=>{
     try{
+      if(studioReference){
+        await verifyStudioFocus(browser,origin,studioReference.path);
+        results.push({kind:'synthetic-playerx-studio-focus',status:'passed'});
+      }
       const report=await verifyPlayerSchool3d(browser,origin,artifacts);
       results.push({kind:'synthetic-player-school-3d',checks:report.checks,screenshots:report.screenshots});
     }catch(error){failures.push('Player school 3D: '+(error.stack||error.message));}
@@ -1878,4 +1886,5 @@ try {
     const stopped=once(server,'exit');server.kill('SIGTERM');
     await Promise.race([stopped,delay(3000).then(()=>server.kill('SIGKILL'))]);
   }
+  await studioReference?.close();
 }

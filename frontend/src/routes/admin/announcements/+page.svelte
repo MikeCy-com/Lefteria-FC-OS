@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ExpandableText from '../../../lib/ui/ExpandableText.svelte';
+  import ChoiceSearch from '../../../lib/ui/ChoiceSearch.svelte';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import ImageFilePicker from '../../../lib/ui/ImageFilePicker.svelte';
   import { getContext, tick, untrack } from 'svelte';
@@ -455,10 +457,12 @@
         {:else}
           <form onsubmit={e=>{e.preventDefault();void saveDraft();}} data-testid="announcement-draft-form">
             <label for="announcement-group">Ομάδα ή τμήμα</label>
-            <select id="announcement-group" bind:value={groupId} required disabled={busy}>
-              <option value="">Επιλέξτε τμήμα</option>
-              {#each groups as g (g.id)}<option value={g.id}>{g.name} · {g.active_players} ενεργοί παίκτες</option>{/each}
-            </select>
+            <ChoiceSearch title="Ομάδα ή τμήμα">
+              <select id="announcement-group" bind:value={groupId} required disabled={busy}>
+                <option value="">Επιλέξτε τμήμα</option>
+                {#each groups as g (g.id)}<option value={g.id}>{g.name} · {g.active_players} ενεργοί παίκτες</option>{/each}
+              </select>
+            </ChoiceSearch>
             <fieldset class="audience-choice" disabled={busy} data-testid="announcement-audience-choice">
               <legend>Ποιοι θα δουν την ανακοίνωση;</legend>
               <div class="audience-options">
@@ -534,7 +538,7 @@
               <small>{groups.find(g=>g.id===item.group_id)?.name??'Τμήμα μη διαθέσιμο'} · Δημοσιεύτηκε
                 {new Date(item.published_at).toLocaleString('el-CY')}</small>
               <span class="audience-badge">{ANNOUNCEMENT_AUDIENCE_LABELS[item.audience]}</span>
-              <p>{item.body}</p>
+              <p><ExpandableText text={item.body} context={item.title}/></p>
               {#if item.media?.length}
                 <div class="media-row">Υλικό εφαρμογής:
                   {#each item.media as file (file.id)}

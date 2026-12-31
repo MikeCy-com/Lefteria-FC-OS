@@ -32,12 +32,12 @@
 </div>
 
 <style>
-  .controls{display:flex;flex-wrap:wrap;align-items:end;gap:10px;min-width:0}
-  .controls :global(label){display:grid;min-width:0;gap:5px;flex:1 1 11rem;font-size:.875rem}
+  .controls{display:flex;flex-wrap:wrap;align-items:end;gap:var(--admin-field-gap);min-width:0}
+  .controls :global(label){display:grid;min-width:0;gap:var(--admin-label-gap);flex:1 1 11rem;font-size:.875rem}
   .controls .find{flex:2 1 14rem}
   .controls input,.controls :global(select),button{
     width:100%;min-width:0;max-width:100%;min-height:44px;font:inherit;
-    padding:9px 10px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);
+    padding:9px 10px;border:1px solid var(--admin-line);border-radius:var(--admin-inner-radius);
     color:var(--admin-text);background:var(--admin-soft)
   }
   .controls button{width:auto;flex:0 1 auto;cursor:pointer;font-weight:600}
