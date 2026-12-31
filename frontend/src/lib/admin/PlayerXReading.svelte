@@ -58,7 +58,7 @@
       if(change){
         if(!saved||saved.enabled===change.enabled||saved.revision!==change.revision+1||
           saved.preview.version!==change.preview.version)throw Error();
-        notice=saved.enabled?'Η φάση είναι διαθέσιμη στους μαθητές της σχολής.':'Η φάση αποσύρθηκε. Η πρόοδος των μαθητών διατηρείται.';
+        notice=saved.enabled?'Η θεματική ενεργοποιήθηκε. Δείτε τη διαθεσιμότητα στο εβδομαδιαίο πρόγραμμα.':'Η θεματική τέθηκε σε παύση. Η πρόοδος των μαθητών διατηρείται.';
       }
       items=next;
     }catch{
@@ -85,7 +85,7 @@
     {@const s=item.preview}
     <div class="bar">
       <button disabled={busy} onclick={close}><PublicIcon name="back" size={18}/> Όλες οι φάσεις</button>
-      <span class:active={item.enabled}>{item.enabled?'Διαθέσιμη':'Εκτός προβολής'} · Έκδοση {s.version}</span>
+      <span class:active={item.enabled}>{item.enabled?'Ενεργή θεματική':'Σε παύση'} · Πρότυπο {s.version}</span>
     </div>
     <div class="preview">
       <div>
@@ -111,16 +111,16 @@
         {#if canWrite}
           {#if confirm}
             <div class="check">
-              <strong>{item.enabled?'Να αποσυρθεί η φάση;':'Να ενεργοποιηθεί η φάση για τους μαθητές της σχολής;'}</strong>
+              <strong>{item.enabled?'Να τεθεί σε παύση η θεματική;':'Να ενεργοποιηθεί η θεματική για τη σχολή;'}</strong>
               <p>{item.enabled?'Οι νέες προσπάθειες θα σταματήσουν. Το ιστορικό θα παραμείνει διαθέσιμο μετά την επανενεργοποίηση.':
-                'Επιβεβαιώστε ότι ελέγξατε το διάγραμμα, τις απαντήσεις και τις εξηγήσεις αυτής της έκδοσης.'}</p>
+                'Ελέγξτε πρώτα το πρότυπο. Η ενεργοποίηση επιτρέπει την προβολή της θεματικής. Η δημοσίευση εβδομαδιαίας φάσης γίνεται ξεχωριστά.'}</p>
               <div class="bar"><button onclick={()=>confirm=false}>Ακύρωση</button>
-                <button class="primary" onclick={()=>sync(item)}>{item.enabled?'Επιβεβαίωση απόσυρσης':'Επιβεβαίωση ενεργοποίησης'}</button>
+                <button class="primary" onclick={()=>sync(item)}>{item.enabled?'Επιβεβαίωση παύσης':'Επιβεβαίωση ενεργοποίησης'}</button>
               </div>
             </div>
           {:else}
             <button class:primary={!item.enabled} disabled={busy} onclick={()=>confirm=true}>
-              {busy?'Αποθήκευση…':item.enabled?'Απόσυρση φάσης':'Ενεργοποίηση φάσης'}
+              {busy?'Αποθήκευση…':item.enabled?'Παύση θεματικής':'Ενεργοποίηση θεματικής'}
             </button>
           {/if}
         {/if}
@@ -147,7 +147,7 @@
             <strong>{t.title}</strong>
             <span>{t.objective}</span>
             <small>{t.learners===null?'Στατιστικά σε αναμονή':t.learners+' μαθητές · '+t.attempts+' προσπάθειες'}</small>
-            <span class="foot"><span class:active={t.enabled}>{t.enabled?'Διαθέσιμη':'Εκτός προβολής'}</span><PublicIcon name="arrow" size={18}/></span>
+            <span class="foot"><span class:active={t.enabled}>{t.enabled?'Ενεργή θεματική':'Σε παύση'}</span><PublicIcon name="arrow" size={18}/></span>
           </button>
         {:else}<p>Δεν υπάρχουν φάσεις για αυτή την ενότητα.</p>{/each}
       </div>

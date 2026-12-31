@@ -141,7 +141,7 @@ BEGIN
       first_id integer; second_id integer; page jsonb; board jsonb;
       sample jsonb:='{"scene":{"topic":"shoulder_check","category":"scan","title":"Scan","position":"Midfield",
         "objective":"Check pressure","term":"Scan","definition":"Look behind","scene":"Pass from the left",
-        "question":"Where next?","ball":4,"markers":[
+        "question":"Πού παίζεις;","ball":4,"markers":[
           {"number":8,"kind":"self","x":40,"y":50,"label":"You","cue":"Look"},
           {"number":4,"kind":"teammate","x":20,"y":40,"label":"Back","cue":"Pass"},
           {"number":9,"kind":"opponent","x":45,"y":60,"label":"Press","cue":"Near"},
@@ -186,7 +186,8 @@ BEGIN
       EXCEPTION WHEN serialization_failure THEN NULL; END;
       BEGIN
         PERFORM hub.admin_playerx_reading_week(staff_token,academy,'submit',monday+7,slot,0,
-          jsonb_set(sample,'{scene,title}','"New title"'));
+          jsonb_set(jsonb_set(sample,'{scene,title}','"New title"'),'{scene,question}',
+            to_jsonb(normalize(sample#>>'{scene,question}',NFD))));
         RAISE EXCEPTION 'repeat_accepted';
       EXCEPTION WHEN SQLSTATE 'PX001' THEN NULL; END;
       sample:=jsonb_set(sample,'{scene,scene}','"Pass from the right"');

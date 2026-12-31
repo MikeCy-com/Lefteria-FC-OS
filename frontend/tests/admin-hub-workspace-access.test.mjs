@@ -158,7 +158,8 @@ test('editorial changes guard links, history, tab close and explicit logout only
   assert.match(page,/const revisionDirty=\$derived\(textDirty\|\|imageDirty\)/);
   assert.match(page,/const imageDirty=\$derived\(imageFile!==null\|\|!!imageAlt\)/);
   assert.match(page,/const humanDirty=\$derived\(!!humanTitle\|\|!!humanBody\|\|humanKind!==draftDefaults\.kind\|\|\s*humanParent!==draftDefaults\.parent\|\|humanPlayer!==draftDefaults\.player\|\|humanAgeRestricted\)/);
-  assert.match(page,/const hasUnsavedWork=\$derived\(\$auth\.status==='authenticated'&&canWrite&&\(revisionDirty\|\|humanDirty\|\|agentDirty\)\)/);
+  assert.match(page,/const hasUnsavedWork=\$derived\(\$auth\.status==='authenticated'&&canWrite&&\(revisionDirty\|\|humanDirty\|\|agentDirty\|\|readingPanel\?\.editing\(\)\)\)/);
+  assert.match(page,/activeSection==='px-reading'&&section!==activeSection&&readingPanel\?\.editing\(\)&&\s*!window\.confirm/);
   assert.ok(page.includes('agentPanel?.hasUnsavedSettings()===true'));
   assert.match(page,/\{#if activeSection==='px-agents'\|\|agentDirty\}\s*<div hidden=\{activeSection!=='px-agents'\}>\s*<PlayerXAgents bind:this=\{agentPanel\}/);
   assert.match(page,/const mayLeaveHub=\(\)=>!hasUnsavedWork\|\|window\.confirm/);

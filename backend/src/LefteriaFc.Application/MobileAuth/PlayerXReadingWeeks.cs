@@ -69,10 +69,18 @@ public static class PlayerXReadingWeeks
             s.Choices.Any(c => !Line(c.Label, 128) || !Line(c.Explanation, 400) ||
                 !Line(c.Reminder) || !Line(c.Reflection) || !s.Markers.Any(m => m.Number == c.Target)) ||
             s.Choices.DistinctBy(c => c.Label, StringComparer.OrdinalIgnoreCase).Count() != 3) return false;
-        // Creating a fresh title or changing hints alone is not a new exercise.
-        return s.Scene != template.Scene || s.Question != template.Question ||
-            !s.Choices.Select(c => c.Label).Order().SequenceEqual(template.Choices.Select(c => c.Label).Order()) ||
-            !s.Markers.SequenceEqual(template.Markers) || s.Ball != template.Ball;
+        // Compare the actual problem, independent of order, typography, labels on
+        // markers and hints. Keep the editor and weekly adjacency check aligned.
+        return Normalize(s.Scene) != Normalize(template.Scene) || Normalize(s.Question) != Normalize(template.Question) ||
+            !Options(s).SequenceEqual(Options(template)) || !Layout(s).SequenceEqual(Layout(template)) ||
+            s.Ball != template.Ball;
+
+        static string Normalize(string value) =>
+            string.Join(" ", value.Normalize().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+        static IEnumerable<string> Options(PlayerXReadingScene scene) =>
+            scene.Choices.Select(c => Normalize(c.Label)).Order(StringComparer.Ordinal);
+        static IEnumerable<(int, string, int, int)> Layout(PlayerXReadingScene scene) =>
+            scene.Markers.OrderBy(m => m.Number).Select(m => (m.Number, m.Kind, m.X, m.Y));
     }
 
     public static PlayerXReadingLesson Project(PlayerXReadingState state, DateTimeOffset now)

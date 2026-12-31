@@ -16,6 +16,10 @@ internal static class PlayerXReadingWeekChecks
         if (!body.Valid() || (body with { WeekStart = new DateOnly(2026, 12, 29) }).Valid()
             || (body with { Action = "approve", Version = 2 }).Valid()
             || PlayerXReadingWeeks.Valid(template, hints)
+            || PlayerXReadingWeeks.Valid(template with {
+                Question = template.Question.Replace(" ", "   "),
+                Markers = [.. template.Markers.Reverse().Select(m => m with { Cue = "Different hint" })]
+            }, hints)
             || PlayerXReadingWeeks.Valid(scene with { Ball = 99 }, hints)
             || PlayerXReadingWeeks.Valid(scene with { Choices = [.. scene.Choices.Select(c => c with { Correct = true })] }, hints)
             || PlayerXReadingWeeks.Valid(scene, hints with { Forward = " " }))

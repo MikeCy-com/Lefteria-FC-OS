@@ -112,6 +112,12 @@ test('weekly editor keeps templates intact, uses Monday dates through DST and re
   assert.equal(calendarDay('2027-01-04',-7),'2026-12-28');
   assert.ok(nextStepError(draft,item,3));
   assert.ok(nextStepError(draft,item,4));
+  draft.scene.markers[0].cue='Άλλη οδηγία';
+  draft.scene.markers[0].label='Νέα λεζάντα';
+  draft.scene.markers.reverse();
+  draft.scene.question=draft.scene.question.replaceAll(' ','  ');
+  assert.ok(nextStepError(draft,item,4));
+  draft.scene.markers.reverse();
   draft.scene.markers[0].x++;
   assert.equal(item.preview.markers[0].x,12);
   assert.equal(nextStepError(draft,item,4),'');

@@ -66,8 +66,11 @@ export function nextStepError(draft:Material,source:Topic,step:number){
     new Set(s.choices.map(c=>c.label.toLowerCase())).size!==3||s.choices.filter(c=>c.correct).length!==1))
     return 'Χρειάζονται τρεις διαφορετικές επιλογές με εξήγηση και μία σωστή απάντηση.';
   if(step===3&&!Object.values(draft.hints).every(good))return 'Προσθέστε μία οδηγία για κάθε θέση και συμπληρώστε τις ερωτήσεις.';
-  if(step===4&&s.scene===source.preview.scene&&s.question===source.preview.question&&s.ball===source.preview.ball&&
-    JSON.stringify(s.markers)===JSON.stringify(source.preview.markers)&&
-    s.choices.every(c=>source.outcomes.some(o=>o.label===c.label)))return 'Αλλάξτε τη φάση, τη διάταξη, την ερώτηση ή τις επιλογές του προτύπου.';
+  const normalize=(text:string)=>text.normalize().trim().replace(/\s+/gu,' ').toUpperCase();
+  const options=(scene:Lesson|Material['scene'])=>scene.choices.map(c=>normalize(c.label)).sort();
+  const layout=(scene:Lesson|Material['scene'])=>scene.markers.map(m=>[m.number,m.kind,m.x,m.y].join('/')).sort();
+  if(step===4&&normalize(s.scene)===normalize(source.preview.scene)&&normalize(s.question)===normalize(source.preview.question)&&
+    s.ball===source.preview.ball&&JSON.stringify(layout(s))===JSON.stringify(layout(source.preview))&&
+    JSON.stringify(options(s))===JSON.stringify(options(source.preview)))return 'Αλλάξτε τη φάση, τη διάταξη, την ερώτηση ή τις επιλογές του προτύπου.';
   return '';
 }

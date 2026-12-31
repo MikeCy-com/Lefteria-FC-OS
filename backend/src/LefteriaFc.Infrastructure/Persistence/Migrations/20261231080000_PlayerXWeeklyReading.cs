@@ -61,14 +61,14 @@ public sealed class PlayerXWeeklyReading : Migration
         CREATE FUNCTION hub.playerx_problem(_m jsonb) RETURNS jsonb
           LANGUAGE sql IMMUTABLE STRICT SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $problem$
           SELECT jsonb_build_array(
-            lower(regexp_replace(_m#>>'{scene,scene}','[[:space:]]+',' ','g')),
-            lower(regexp_replace(_m#>>'{scene,question}','[[:space:]]+',' ','g')),
+            lower(regexp_replace(normalize(_m#>>'{scene,scene}',NFC),'[[:space:]]+',' ','g')),
+            lower(regexp_replace(normalize(_m#>>'{scene,question}',NFC),'[[:space:]]+',' ','g')),
             _m#>'{scene,ball}',
             (SELECT jsonb_agg(p ORDER BY p) FROM (
               SELECT jsonb_build_array(m->'number',m->'kind',m->'x',m->'y') p
               FROM jsonb_array_elements(_m#>'{scene,markers}') m) points),
             (SELECT jsonb_agg(label ORDER BY label) FROM (
-              SELECT lower(regexp_replace(c->>'label','[[:space:]]+',' ','g')) label
+              SELECT lower(regexp_replace(normalize(c->>'label',NFC),'[[:space:]]+',' ','g')) label
               FROM jsonb_array_elements(_m#>'{scene,choices}') c) labels))
         $problem$;
         REVOKE ALL ON FUNCTION hub.playerx_problem(jsonb) FROM PUBLIC;

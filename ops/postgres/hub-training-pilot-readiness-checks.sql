@@ -80,7 +80,7 @@ BEGIN
       VALUES(v_lesson,'lefteria_fc_academy','article','published','Synthetic week lesson',true,9,10,
         'human',v_writer,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
     INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
-      VALUES(v_revision,v_lesson,1,'Synthetic lesson text','passed','passed');
+      VALUES(v_revision,v_lesson,1,'Synthetic lesson text for week '||v_week,'passed','passed');
     PERFORM hub.admin_manage_training_lesson_band(v_writer_digest,'approve',v_lesson,v_policy,'U10','el',
       v_revision,1,0,'passing',v_reason,true);
     v_lessons:=array_append(v_lessons,v_lesson);
@@ -91,7 +91,7 @@ BEGIN
         VALUES(v_quiz,'lefteria_fc_academy',v_week,'passing',v_position,'Synthetic weekly assessment',
           'published',v_writer,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',v_writer);
       INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation)
-        SELECT gen_random_uuid(),v_quiz,n,'Synthetic question '||n,'["One","Two","Three","Four"]'::jsonb,
+        SELECT gen_random_uuid(),v_quiz,n,'Synthetic week '||v_week||' question '||n,'["One","Two","Three","Four"]'::jsonb,
           0,'Synthetic explanation' FROM generate_series(1,3) n;
       PERFORM hub.admin_review_training_unit(v_writer_digest,'approve',v_policy,'U10','el',v_position,v_week,
         0,v_lesson,1,v_quiz,hub.training_quiz_fingerprint(v_quiz),'Synthetic weekly objective',10,v_reason,true);
