@@ -53,3 +53,23 @@ export function checksSummary(checks:EngineeringChecks|null):string{
   return checks.observed+' από '+checks.total+' checks · '+checks.success+' επιτυχημένα · '+checks.failure+
     ' αποτυχημένα · '+checks.pending+' εκκρεμή · '+checks.other+' λοιπά'+(checks.observed<checks.total?' · Μερική εικόνα':'');
 }
+
+export type EngineeringTriageKind='failed'|'unknown'|'partial'|'pending'|'other'|'draft'|'review';
+export type EngineeringTriage={kind:EngineeringTriageKind;label:string;next:string};
+const triage:Record<EngineeringTriageKind,Omit<EngineeringTriage,'kind'>>={
+  failed:{label:'Απαιτείται διάγνωση',next:'Επαλήθευσε το τρέχον head SHA, άνοιξε τα αποτυχημένα checks και εντόπισε την αιτία από τα αντίστοιχα logs. Προετοίμασε περιορισμένη διόρθωση και νέα tests σε απομονωμένο branch.'},
+  unknown:{label:'Ανεπαρκή στοιχεία',next:'Ανανέωσε την επιθεώρηση και έλεγξε αν υπάρχουν checks για το συγκεκριμένο commit. Μην θεωρήσεις το PR επιτυχημένο.'},
+  partial:{label:'Μερική εικόνα',next:'Έλεγξε όλα τα checks του ακριβούς commit, όχι μόνο τα πρώτα 20, πριν αξιολογήσεις την κατάσταση.'},
+  pending:{label:'Έλεγχοι σε εξέλιξη',next:'Περίμενε την ολοκλήρωση των checks και επιθεώρησε ξανά το τρέχον commit πριν προτείνεις αλλαγή.'},
+  other:{label:'Μη επιβεβαιωμένο αποτέλεσμα',next:'Έλεγξε τα checks που δεν καταγράφηκαν ως επιτυχημένα, όπως ακυρωμένα, ουδέτερα ή παραλειφθέντα.'},
+  draft:{label:'Προσχέδιο προς επανεξέταση',next:'Επιβεβαίωσε την πληρότητα του προσχεδίου, όλα τα απαιτούμενα CI και τις εγκρίσεις. Δεν έχει επιβεβαιωθεί ετοιμότητα για release.'},
+  review:{label:'Χρειάζεται ανεξάρτητος έλεγχος',next:'Επαλήθευσε το τρέχον base και head, τα απαιτούμενα CI, branch protection και τις εγκρίσεις. Η παρατήρηση δεν επιτρέπει merge.'}
+};
+export function engineeringTriage(pull:Pick<EngineeringPull,'checks'|'draft'>):EngineeringTriage{
+  // Derive only from validated snapshot counts; never infer a root cause or permission.
+  const c=engineeringChecks(pull.checks);
+  const kind:EngineeringTriageKind=!c||c.total===0?'unknown':
+    c.failure>0?'failed':c.observed<c.total?'partial':c.pending>0?'pending':
+    c.other>0?'other':pull.draft?'draft':'review';
+  return {kind,...triage[kind]};
+}
