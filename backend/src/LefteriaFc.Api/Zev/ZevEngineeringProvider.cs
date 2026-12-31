@@ -12,6 +12,7 @@ public sealed class ZevEngineeringSettings
     internal string? Token { get; }
     public bool Enabled=>Token is not null;
     public bool SourceEnabled { get; }
+    public bool DiagnosticsEnabled { get; }
     public ZevEngineeringSettings(IConfiguration configuration)
     {
         if(!string.Equals(configuration["Zev:Engineering:Enabled"],"true",StringComparison.OrdinalIgnoreCase))return;
@@ -19,6 +20,7 @@ public sealed class ZevEngineeringSettings
         if(token is {Length:>=30 and <=256}&&token.StartsWith("github_pat_",StringComparison.Ordinal)&&
             token.All(c=>char.IsAsciiLetterOrDigit(c)||c=='_'))Token=token;
         SourceEnabled=Enabled&&string.Equals(configuration["Zev:Engineering:SourceEnabled"],"true",StringComparison.OrdinalIgnoreCase);
+        DiagnosticsEnabled=Enabled&&string.Equals(configuration["Zev:Engineering:DiagnosticsEnabled"],"true",StringComparison.OrdinalIgnoreCase);
     }
 }
 
@@ -26,6 +28,7 @@ public interface IZevEngineeringProvider
 {
     Task<ZevEngineeringResult?> InspectAsync(CancellationToken ct);
     Task<ZevEngineeringSourceExcerpt?> ReadSourceAsync(ZevEngineeringSourceTarget target,CancellationToken ct);
+    Task<ZevEngineeringDiagnostic?> DiagnoseAsync(ZevEngineeringDiagnosticTarget target,CancellationToken ct);
 }
 
 /// <summary>Fixed repository GETs only. Bounded check evidence and explicit source preview.
@@ -50,6 +53,108 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
             lastSourceRead=now;sourceReads++;
             return true;
         }
+    }
+
+    // Share the explicit preview budget with source reads, including failed attempts.
+    public async Task<ZevEngineeringDiagnostic?> DiagnoseAsync(ZevEngineeringDiagnosticTarget target,CancellationToken ct)
+    {
+        if(!settings.DiagnosticsEnabled||settings.Token is not { } token||!ZevEngineeringPolicy.Sha(target.HeadSha)||
+            !ZevEngineeringPolicy.CheckId(target.CheckId)||!ZevEngineeringPolicy.FailureConclusion(target.Conclusion))return null;
+        if(Interlocked.Increment(ref inFlight)>1){Interlocked.Decrement(ref inFlight);return null;}
+        try
+        {
+            if(!ReserveSourceRead())return null;
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            using var client=clients.CreateClient("zev-engineering");
+            using var check=await ReadAsync(client,token,"/check-runs/"+target.CheckId,timeout.Token);
+            if(check is null)return null;
+            var c=check.RootElement;
+            if(Id(c,"id")!=target.CheckId||Field(c,"head_sha")!=target.HeadSha||Field(c,"status")!="completed"||
+                Field(c,"conclusion")!=target.Conclusion||!c.TryGetProperty("app",out var app)||Field(app,"slug")!="github-actions"||
+                !TryJobIdentity(Field(c,"details_url"),out var runId,out var jobId))return null;
+            using var job=await ReadAsync(client,token,"/actions/jobs/"+jobId,timeout.Token);
+            if(job is null)return null;
+            var j=job.RootElement;
+            if(Id(j,"id")!=jobId||Id(j,"run_id")!=runId||Field(j,"head_sha")!=target.HeadSha||
+                Field(j,"check_run_url")!=Root+"/check-runs/"+target.CheckId||
+                Field(j,"status")!="completed"||Field(j,"conclusion")!=target.Conclusion||
+                !j.TryGetProperty("steps",out var rows)||rows.ValueKind!=JsonValueKind.Array||rows.GetArrayLength()>200)return null;
+            var seen=new HashSet<int>();var failed=new List<ZevEngineeringFailedStep>();
+            foreach(var row in rows.EnumerateArray())
+            {
+                if(row.ValueKind!=JsonValueKind.Object||!row.TryGetProperty("number",out var n)||
+                    n.ValueKind!=JsonValueKind.Number||!n.TryGetInt32(out var number)||number<=0||!seen.Add(number))return null;
+                var conclusion=Field(row,"conclusion");
+                if(ZevEngineeringPolicy.FailureConclusion(conclusion))
+                {
+                    if(Field(row,"status")!="completed")return null;
+                    failed.Add(new(number,DiagnosticName(Field(row,"name")),conclusion!));
+                }
+            }
+            IReadOnlyList<string>? codes=null;
+            try
+            {
+                using var optional=CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                optional.CancelAfter(TimeSpan.FromSeconds(2));
+                codes=await ReadErrorCodesAsync(client,token,target.CheckId,optional.Token);
+            }
+            catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+            catch(Exception){/* Optional structured evidence is unavailable. */}
+            var result=new ZevEngineeringDiagnostic(target.HeadSha,target.CheckId,runId,jobId,
+                DiagnosticName(Field(j,"name")),target.Conclusion,failed.OrderBy(s=>s.Number).Take(10).ToArray(),failed.Count>10,codes);
+            return ZevEngineeringPolicy.Valid(result,target)?result:null;
+        }
+        catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+        catch(Exception){return null;}
+        finally{Interlocked.Decrement(ref inFlight);}
+    }
+
+    private static string? Id(JsonElement row,string key)=>row.ValueKind==JsonValueKind.Object&&
+        row.TryGetProperty(key,out var value)&&value.ValueKind==JsonValueKind.Number&&
+        value.TryGetInt64(out var id)&&id>0?id.ToString(CultureInfo.InvariantCulture):null;
+
+    private static bool TryJobIdentity(string? details,out string runId,out string jobId)
+    {
+        runId=jobId="";
+        if(details is not {Length:<=512}||!Uri.TryCreate(details,UriKind.Absolute,out var uri)||
+            uri.Scheme!="https"||uri.Host!="github.com"||!uri.IsDefaultPort||uri.UserInfo.Length!=0||uri.Fragment.Length!=0)return false;
+        // Parse identifiers only; never use the supplied URL as a request destination.
+        var prefix="/"+ZevEngineeringPolicy.Repository+"/actions/runs/";
+        if(!uri.AbsolutePath.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return false;
+        var parts=uri.AbsolutePath[prefix.Length..].Split('/');
+        if(parts.Length!=3||parts[1]!="job"||!ZevEngineeringPolicy.CheckId(parts[0])||!ZevEngineeringPolicy.CheckId(parts[2]))return false;
+        runId=parts[0];jobId=parts[2];return true;
+    }
+
+    private static string? DiagnosticName(string? value)
+    {
+        var name=Clean(value);
+        return ZevEngineeringPolicy.DiagnosticName(name)?name:null;
+    }
+
+    private static async Task<IReadOnlyList<string>?> ReadErrorCodesAsync(HttpClient client,string token,string checkId,CancellationToken ct)
+    {
+        using var page=await ReadAsync(client,token,"/check-runs/"+checkId+"/annotations?per_page=5&page=1",ct);
+        if(page is null||page.RootElement.ValueKind!=JsonValueKind.Array||page.RootElement.GetArrayLength()>5)return null;
+        var codes=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var row in page.RootElement.EnumerateArray())
+        {
+            if(Field(row,"annotation_level")!="failure")continue;
+            foreach(var key in new[]{"title","message"})
+            {
+                var value=Field(row,key);
+                if(value is null)continue;
+                // Extract only known compiler/build diagnostic identifiers, not raw messages.
+                foreach(Match match in Regex.Matches(value[..Math.Min(value.Length,4096)],
+                    @"(?<![A-Za-z0-9])(?:CS|TS|MSB|NETSDK|NU)[0-9]{4,5}(?![A-Za-z0-9])",RegexOptions.CultureInvariant))
+                {
+                    codes.Add(match.Value);
+                    if(codes.Count==10)return codes.Order(StringComparer.Ordinal).ToArray();
+                }
+            }
+        }
+        return codes.Order(StringComparer.Ordinal).ToArray();
     }
 
     public async Task<ZevEngineeringSourceExcerpt?> ReadSourceAsync(ZevEngineeringSourceTarget target,CancellationToken ct)

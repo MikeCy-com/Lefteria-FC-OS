@@ -3,7 +3,8 @@
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
   import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable,
-    type EngineeringBoard,type EngineeringInspection,type EngineeringCommand,type EngineeringPull,type EngineeringFailure,type EngineeringSourceExcerpt} from './zev-engineering.ts';
+    engineeringDiagnosticCommand,engineeringDiagnostic,engineeringJobLink,engineeringDiagnosticHints,
+    type EngineeringBoard,type EngineeringInspection,type EngineeringCommand,type EngineeringPull,type EngineeringFailure,type EngineeringSourceExcerpt,type EngineeringDiagnostic} from './zev-engineering.ts';
 
   let {auth}:{auth:AdminAuthController}=$props();
   let board=$state.raw<EngineeringBoard|null>(null),selected=$state.raw<EngineeringInspection|null>(null);
@@ -12,13 +13,38 @@
   let active:AbortController|undefined,sourceRequest:AbortController|undefined;
   let source=$state.raw<EngineeringSourceExcerpt|null>(null),sourceBusy=$state(false),sourceError=$state('');
   let sourceKey=$state('');
+  let diagnosticRequest:AbortController|undefined;
+  let diagnostic=$state.raw<EngineeringDiagnostic|null>(null),diagnosticBusy=$state(false),diagnosticError=$state(''),diagnosticKey=$state('');
+  function clearDiagnostic(){
+    diagnosticRequest?.abort();diagnosticRequest=undefined;diagnostic=null;diagnosticBusy=false;diagnosticError='';diagnosticKey='';
+  }
+  function clearPreviews(){clearSource();clearDiagnostic();}
+  async function diagnose(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure){
+    const command=engineeringDiagnosticCommand(result,pull,failure);
+    if(!board?.diagnostics_enabled||busy||sourceBusy||diagnosticBusy||!command||document.hidden)return;
+    clearDiagnostic();diagnosticKey=result.id+':'+pull.number+':'+failure.check_id;
+    const c=new AbortController();diagnosticRequest=c;diagnosticBusy=true;
+    const live=()=>diagnosticRequest===c&&!c.signal.aborted&&!document.hidden;
+    try{
+      const api=createApiClient({baseUrl:window.location.origin});
+      const r=await api.POST('/api/admin/zev/engineering/diagnose',{
+        credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-Lefteria-Admin':'1'},
+        signal:AbortSignal.any([c.signal,AbortSignal.timeout(15000)]),body:command});
+      if(!live())return;
+      if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
+      const verified=r.response.ok?engineeringDiagnostic(r.data,pull.head_sha,failure):null;
+      if(!verified){diagnosticError='Δεν επιβεβαιώθηκε το GitHub Actions job ή εξαντλήθηκε το όριο ανάγνωσης.';return;}
+      diagnostic=verified;
+    }catch{if(live())diagnosticError='Η διάγνωση CI δεν είναι διαθέσιμη.';}
+    finally{if(diagnosticRequest===c){diagnosticRequest=undefined;diagnosticBusy=false;}}
+  }
   function clearSource(){
     sourceRequest?.abort();sourceRequest=undefined;source=null;sourceBusy=false;sourceError='';sourceKey='';
   }
   async function preview(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,index:number){
     const command=engineeringSourceCommand(result,pull,failure,index);
     const location=failure.locations?.[index];
-    if(!board?.source_enabled||busy||sourceBusy||!command||!location||document.hidden)return;
+    if(!board?.source_enabled||busy||sourceBusy||diagnosticBusy||!command||!location||document.hidden)return;
     clearSource();sourceKey=result.id+':'+pull.number+':'+failure.check_id+':'+index;
     const c=new AbortController();sourceRequest=c;sourceBusy=true;
     const live=()=>sourceRequest===c&&!c.signal.aborted&&!document.hidden;
@@ -38,12 +64,12 @@
   const dates=new Intl.DateTimeFormat('el-CY',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Nicosia'});
   const status=(value:string)=>engineeringStates[value as keyof typeof engineeringStates]??'Μη επιβεβαιωμένη κατάσταση';
   function deny(code:number){
-    clearSource();board=null;selected=null;pending=null;notice='';error='Η πρόσβαση στο Engineering Engine χρειάζεται επαλήθευση.';
+    clearPreviews();board=null;selected=null;pending=null;notice='';error='Η πρόσβαση στο Engineering Engine χρειάζεται επαλήθευση.';
     if(code===401)auth.invalidateSession();else void auth.bootstrap();
   }
   async function sync(action:'read'|'inspect'='read'){
     if(busy||action==='inspect'&&(!board?.enabled||board.total>=1000&&!pending))return;
-    clearSource();
+    clearPreviews();
     if(action==='inspect'&&!pending)pending={request_id:crypto.randomUUID()};
     const c=new AbortController();active=c;busy=true;notice='';error='';
     const live=()=>active===c&&!c.signal.aborted;
@@ -88,12 +114,12 @@
     }finally{if(active===c){active=undefined;busy=false;}}
   }
   onMount(()=>{
-    const visibility=()=>{if(document.hidden)clearSource();};
+    const visibility=()=>{if(document.hidden)clearPreviews();};
     document.addEventListener('visibilitychange',visibility);
-    window.addEventListener('pagehide',clearSource);
+    window.addEventListener('pagehide',clearPreviews);
     void sync();
-    return()=>{document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',clearSource);
-      clearSource();active?.abort();active=undefined;};
+    return()=>{document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',clearPreviews);
+      clearPreviews();active?.abort();active=undefined;};
   });
 </script>
 
@@ -109,6 +135,7 @@
       <strong>{board.enabled?'GitHub adapter ρυθμισμένος στον host':'GitHub adapter απενεργοποιημένος στον host'}</strong>
       <small>{board.total} καταγεγραμμένες επιθεωρήσεις του λογαριασμού σου</small>
       <small>{board.source_enabled?'Ενεργή περιορισμένη προεπισκόπηση κώδικα':'Προεπισκόπηση κώδικα απενεργοποιημένη στον host'}</small>
+      <small>{board.diagnostics_enabled?'Ενεργή διάγνωση GitHub Actions':'Διάγνωση GitHub Actions απενεργοποιημένη στον host'}</small>
       <p>Μόνο ανάγνωση: commit του main, έως 5 παλαιότερα ανοικτά PRs προς main και έως 20 checks ανά ακριβές head SHA.</p>
       <div class="actions">
         <button class="admin-primary" type="button" disabled={busy||!board.enabled||board.total>=1000&&!pending} onclick={()=>void sync('inspect')}>
@@ -151,6 +178,36 @@
                     <div class="diagnostic">
                       <strong>{failure.name??'Check χωρίς επιβεβαιωμένο όνομα'}</strong>
                       <small>#{failure.check_id} · {failure.conclusion}</small>
+                      {#if board?.diagnostics_enabled}
+                        <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy}
+                          onclick={()=>void diagnose(result,pull,failure)}>Διάγνωση CI</button>
+                        {#if diagnosticKey===result.id+':'+pull.number+':'+failure.check_id}
+                          {#if diagnosticBusy}<p role="status">Επαλήθευση job και βημάτων…</p>{/if}
+                          {#if diagnosticError}<p class="admin-error" role="alert">{diagnosticError}</p>{/if}
+                          {#if diagnostic}
+                            <div class="source-preview">
+                              <strong>{diagnostic.job_name??'Επιβεβαιωμένο GitHub Actions job'}</strong>
+                              <small>Commit {diagnostic.head_sha.slice(0,12)} · Job #{diagnostic.job_id}</small>
+                              <a href={engineeringJobLink(diagnostic.run_id,diagnostic.job_id)??undefined} target="_blank" rel="noopener noreferrer">Άνοιγμα πλήρων logs στο GitHub</a>
+                              {#if diagnostic.failed_steps.length}
+                                <strong>Αποτυχημένα βήματα</strong>
+                                {#each diagnostic.failed_steps as step (step.number)}
+                                  <small>{step.number}. {step.name??'Βήμα χωρίς επιβεβαιωμένο όνομα'} · {step.conclusion}</small>
+                                {/each}
+                                {#if diagnostic.steps_truncated}<small>Εμφανίζονται έως 10 βήματα.</small>{/if}
+                              {:else}<p>Δεν καταγράφηκε συγκεκριμένο αποτυχημένο βήμα.</p>{/if}
+                              {#if diagnostic.error_codes===null}<p>Δεν επιβεβαιώθηκαν κωδικοί από τα annotations.</p>
+                              {:else if diagnostic.error_codes.length}
+                                <strong>Κωδικοί από τα annotations</strong>
+                                <div class="error-codes">{#each diagnostic.error_codes as code}<code>{code}</code>{/each}</div>
+                                {#each engineeringDiagnosticHints(diagnostic.error_codes) as hint}<p>{hint}</p>{/each}
+                              {:else}<p>Δεν βρέθηκε αναγνωρισμένος κωδικός στα περιορισμένα annotations.</p>{/if}
+                              <small>Διαγνωστικές ενδείξεις, όχι επιβεβαιωμένη αιτία. Τα πλήρη logs παραμένουν στο GitHub.</small>
+                              <button type="button" class="admin-secondary" onclick={clearDiagnostic}>Κλείσιμο διάγνωσης</button>
+                            </div>
+                          {/if}
+                        {/if}
+                      {/if}
                       {#if failure.locations===null}
                         <p>Δεν επιβεβαιώθηκαν θέσεις στον κώδικα για αυτό το check.</p>
                       {:else if !failure.locations.length}
@@ -163,7 +220,7 @@
                             </a>
                             <small>{location.level}</small>
                             {#if board?.source_enabled&&engineeringSourceReadable(location.path)}
-                              <button type="button" class="admin-secondary" disabled={busy||sourceBusy}
+                              <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy}
                                 onclick={()=>void preview(result,pull,failure,index)}>Προεπισκόπηση κώδικα</button>
                               {#if sourceKey===result.id+':'+pull.number+':'+failure.check_id+':'+index}
                                 {#if sourceBusy}<p role="status">Ανάγνωση συγκεκριμένου commit…</p>{/if}
@@ -224,6 +281,8 @@
   .triage[data-kind='failed']{border-inline-start:3px solid var(--admin-gold)}
   .diagnostic{display:grid;gap:6px;border-top:1px solid var(--admin-line);padding:10px 0;overflow-wrap:anywhere}
   .diagnostics summary{font-weight:600}
+  .error-codes{display:flex;flex-wrap:wrap;gap:6px}
+  .error-codes code{padding:4px 8px;border:1px solid var(--admin-line);border-radius:var(--admin-radius)}
   .source-location,.source-preview{display:grid;gap:6px;min-width:0}
   .source-preview{border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px}
   .source-preview pre{margin:0;max-height:24rem;overflow:auto;white-space:pre;font-size:.78rem;line-height:1.55}

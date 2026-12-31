@@ -15,12 +15,19 @@ public sealed record ZevEngineeringInspection(Guid Id,string State,DateTimeOffse
     string? MainSha,IReadOnlyList<ZevEngineeringPull> Pulls);
 public sealed record ZevEngineeringIntake(bool Claimed,ZevEngineeringInspection Inspection);
 public sealed record ZevEngineeringHistory(int Total,IReadOnlyList<ZevEngineeringInspection> Inspections);
-public sealed record ZevEngineeringBoard(bool Enabled,int Total,IReadOnlyList<ZevEngineeringInspection> Inspections,bool SourceEnabled);
+public sealed record ZevEngineeringBoard(bool Enabled,int Total,IReadOnlyList<ZevEngineeringInspection> Inspections,bool SourceEnabled,bool DiagnosticsEnabled);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ZevEngineeringSourceCommand([property:JsonRequired] Guid InspectionId,[property:JsonRequired] int PullNumber,
     [property:JsonRequired] string CheckId,[property:JsonRequired] int LocationIndex);
 public sealed record ZevEngineeringSourceExcerpt(string HeadSha,string Path,int StartLine,IReadOnlyList<string> Lines);
 public sealed record ZevEngineeringSourceTarget(string HeadSha,ZevEngineeringLocation Location);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ZevEngineeringDiagnosticCommand([property:JsonRequired] Guid InspectionId,
+    [property:JsonRequired] int PullNumber,[property:JsonRequired] string CheckId);
+public sealed record ZevEngineeringDiagnosticTarget(string HeadSha,string CheckId,string Conclusion);
+public sealed record ZevEngineeringFailedStep(int Number,string? Name,string Conclusion);
+public sealed record ZevEngineeringDiagnostic(string HeadSha,string CheckId,string RunId,string JobId,string? JobName,
+    string Conclusion,IReadOnlyList<ZevEngineeringFailedStep> FailedSteps,bool StepsTruncated,IReadOnlyList<string>? ErrorCodes);
 
 public static class ZevEngineeringPolicy
 {
@@ -29,6 +36,31 @@ public static class ZevEngineeringPolicy
     public static bool Valid(ZevEngineeringCommand command)=>command.RequestId!=Guid.Empty;
     public static bool Valid(ZevEngineeringSourceCommand command)=>command.InspectionId!=Guid.Empty&&
         command.PullNumber>0&&CheckId(command.CheckId)&&command.LocationIndex is >=0 and <5;
+    public static bool Valid(ZevEngineeringDiagnosticCommand command)=>command.InspectionId!=Guid.Empty&&
+        command.PullNumber>0&&CheckId(command.CheckId);
+    public static ZevEngineeringDiagnosticTarget? ResolveDiagnostic(ZevEngineeringHistory history,ZevEngineeringDiagnosticCommand command)
+    {
+        if(!Valid(command)||!Valid(history))return null;
+        var pull=history.Inspections.SingleOrDefault(i=>i.Id==command.InspectionId&&i.State=="completed")
+            ?.Pulls.SingleOrDefault(p=>p.Number==command.PullNumber);
+        var failure=pull?.Checks?.FailureDetails?.SingleOrDefault(f=>f.CheckId==command.CheckId);
+        return pull is not null&&failure is not null?new(pull.HeadSha,failure.CheckId,failure.Conclusion):null;
+    }
+    public static bool DiagnosticName(string? name)=>name is null||name.Length is >0 and <=120&&name==name.Trim()&&
+        !name.Any(c=>char.IsControl(c)||char.IsSurrogate(c)||char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format);
+    public static bool ErrorCode(string? code)=>code is {Length:>=6 and <=11}&&
+        System.Text.RegularExpressions.Regex.IsMatch(code,@"\A(?:CS|TS|MSB|NETSDK|NU)[0-9]{4,5}\z",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    public static bool Valid(ZevEngineeringDiagnostic d,ZevEngineeringDiagnosticTarget target)=>
+        d.HeadSha==target.HeadSha&&Sha(d.HeadSha)&&d.CheckId==target.CheckId&&CheckId(d.CheckId)&&
+        CheckId(d.RunId)&&CheckId(d.JobId)&&d.Conclusion==target.Conclusion&&FailureConclusion(d.Conclusion)&&
+        DiagnosticName(d.JobName)&&d.FailedSteps is {Count:<=10}&&
+        (!d.StepsTruncated||d.FailedSteps.Count==10)&&
+        d.FailedSteps.All(s=>s is not null&&s.Number>0&&DiagnosticName(s.Name)&&FailureConclusion(s.Conclusion))&&
+        d.FailedSteps.Select(s=>s.Number).Distinct().Count()==d.FailedSteps.Count&&
+        d.FailedSteps.Select(s=>s.Number).SequenceEqual(d.FailedSteps.Select(s=>s.Number).Order())&&
+        (d.ErrorCodes is null||d.ErrorCodes.Count<=10&&d.ErrorCodes.All(ErrorCode)&&
+            d.ErrorCodes.Distinct(StringComparer.Ordinal).Count()==d.ErrorCodes.Count);
     public static bool SourceReadable(string? path)
     {
         if(!SourcePath(path)||path is null)return false;

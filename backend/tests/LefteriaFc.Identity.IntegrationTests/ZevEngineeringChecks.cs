@@ -163,7 +163,37 @@ internal static class ZevEngineeringChecks
             ZevEngineeringPolicy.ResolveSource(history,command with{CheckId="3"}) is null&&
             ZevEngineeringPolicy.ResolveSource(new ZevEngineeringHistory(0,[]),command) is null,
             "Unobserved or inaccessible source location was resolved.");
+        var diagnosticTarget=new ZevEngineeringDiagnosticTarget(Sha,"2","failure");
+        var diagnosticCommand=new ZevEngineeringDiagnosticCommand(receiptId,annotatedPull.Number,"2");
+        Check.True(ZevEngineeringPolicy.ResolveDiagnostic(history,diagnosticCommand)==diagnosticTarget&&
+            ZevEngineeringPolicy.ResolveDiagnostic(history,diagnosticCommand with{CheckId="3"}) is null&&
+            ZevEngineeringPolicy.ResolveDiagnostic(new ZevEngineeringHistory(0,[]),diagnosticCommand) is null,
+            "Diagnostic target resolution failed.");
+        var diagnosticBefore=fake.Calls;
+        Check.True(await provider.DiagnoseAsync(diagnosticTarget,default) is null&&fake.Calls==diagnosticBefore,
+            "Diagnostics enabled by default.");
+        config["Zev:Engineering:DiagnosticsEnabled"]="true";
+        var diagnosticProvider=new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake);
+        var diagnostic=await diagnosticProvider.DiagnoseAsync(diagnosticTarget,default);
+        Check.True(diagnostic is not null&&diagnostic.RunId=="30"&&diagnostic.JobId=="40"&&diagnostic.CheckId=="2"&&
+            diagnostic.FailedSteps is {Count:1} steps&&steps[0].Number==8&&steps[0].Name=="Build tests"&&
+            diagnostic.ErrorCodes is {Count:2} codes&&codes.SequenceEqual(new[]{"CS0712","TS2322"})&&
+            fake.Calls==diagnosticBefore+3,"Exact CI job and structured diagnostics not verified.");
+        diagnosticBefore=fake.Calls;
+        Check.True(await diagnosticProvider.DiagnoseAsync(diagnosticTarget,default) is null&&fake.Calls==diagnosticBefore,
+            "Diagnostic cooldown failed.");
+        fake.ForeignJobUrl=true;
+        Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake).DiagnoseAsync(diagnosticTarget,default) is null&&
+            fake.Calls==diagnosticBefore+1,"Foreign details URL reached another request.");
+        fake.ForeignJobUrl=false;fake.WrongJobCheck=true;
+        diagnosticBefore=fake.Calls;
+        Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake).DiagnoseAsync(diagnosticTarget,default) is null&&
+            fake.Calls==diagnosticBefore+2,"Mismatched check/job binding was accepted.");
+        fake.WrongJobCheck=false;
         fake.AnnotationUnavailable=true;
+        diagnostic=await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake).DiagnoseAsync(diagnosticTarget,default);
+        Check.True(diagnostic is not null&&diagnostic.ErrorCodes is null&&diagnostic.FailedSteps.Count==1,
+            "Unavailable annotations erased verified job or appeared as an empty result.");
         result=await provider.InspectAsync(default);
         Check.True(result is not null&&result.Pulls[0].Checks is {Failure:1,FailureDetails:{Count:1} unavailable}&&
             unavailable[0].Locations is null,"Unavailable annotation request erased counts or became a verified empty response.");
@@ -188,6 +218,8 @@ internal static class ZevEngineeringChecks
         public bool AnnotationUnavailable{get;set;}
         public bool SourceSymlink{get;set;}
         public bool SourceWrongBlob{get;set;}
+        public bool ForeignJobUrl{get;set;}
+        public bool WrongJobCheck{get;set;}
         public HttpClient CreateClient(string name)=>new(this,disposeHandler:false);
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
         {
@@ -219,12 +251,28 @@ internal static class ZevEngineeringChecks
                 else reply=new{path="backend/src/Foo.cs",type="file",sha=SourceWrongBlob?Main:blob,size=bytes.Length,
                     encoding="base64",content=Convert.ToBase64String(bytes)};
             }
+            else if(path.EndsWith("/check-runs/2",StringComparison.Ordinal))
+            {
+                Check.True(uri.Query.Length==0,"Unexpected check query.");
+                reply=new{id=2,head_sha=Sha,status="completed",conclusion="failure",app=new{slug="github-actions"},
+                    details_url=ForeignJobUrl?"https://foreign.example/actions/runs/30/job/40":
+                        "https://github.com/"+ZevEngineeringPolicy.Repository+"/actions/runs/30/job/40?pr=1078"};
+            }
+            else if(path.EndsWith("/actions/jobs/40",StringComparison.Ordinal))
+            {
+                Check.True(uri.Query.Length==0,"Unexpected job query.");
+                reply=new{id=40,run_id=30,head_sha=Sha,status="completed",conclusion="failure",name="Build",
+                    check_run_url="https://api.github.com/repos/"+ZevEngineeringPolicy.Repository+"/check-runs/"+(WrongJobCheck?"3":"2"),
+                    steps=new[]{
+                        new{number=2,name="Setup",status="completed",conclusion="success"},
+                        new{number=8,name="Build tests",status="completed",conclusion="failure"}}};
+            }
             else if(path.EndsWith("/check-runs/2/annotations",StringComparison.Ordinal))
             {
                 Check.True(uri.Query=="?per_page=5&page=1","Unexpected annotation lookup.");
                 if(AnnotationUnavailable)return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
                 reply=new[]{
-                    new{path="backend/Foo.cs",start_line=12,end_line=13,annotation_level="failure",message="untrusted fixture; never stored"},
+                    new{path="backend/Foo.cs",start_line=12,end_line=13,annotation_level="failure",message="error CS0712 and TS2322; CS0712; unrelated secret fixture never returned"},
                     new{path="../secret",start_line=1,end_line=1,annotation_level="failure",message="untrusted fixture"},
                     new{path="/runner/secret",start_line=1,end_line=2,annotation_level="warning",message="untrusted fixture"}};
             }

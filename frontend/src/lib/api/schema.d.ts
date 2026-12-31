@@ -3186,6 +3186,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/engineering/diagnose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DiagnoseZevEngineering"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/engineering/inspect": {
         parameters: {
             query?: never;
@@ -12785,6 +12801,7 @@ export interface components {
             status: string;
         };
         ZevEngineeringBoard: {
+            diagnostics_enabled: boolean;
             enabled: boolean;
             inspections: components["schemas"]["ZevEngineeringInspection"][];
             source_enabled: boolean;
@@ -12809,6 +12826,30 @@ export interface components {
         ZevEngineeringCommand: {
             /** Format: uuid */
             request_id: string;
+        };
+        ZevEngineeringDiagnostic: {
+            check_id: string;
+            conclusion: string;
+            error_codes: null | string[];
+            failed_steps: components["schemas"]["ZevEngineeringFailedStep"][];
+            head_sha: string;
+            job_id: string;
+            job_name: null | string;
+            run_id: string;
+            steps_truncated: boolean;
+        };
+        ZevEngineeringDiagnosticCommand: {
+            check_id: string;
+            /** Format: uuid */
+            inspection_id: string;
+            /** Format: int32 */
+            pull_number: number | string;
+        };
+        ZevEngineeringFailedStep: {
+            conclusion: string;
+            name: null | string;
+            /** Format: int32 */
+            number: number | string;
         };
         ZevEngineeringFailure: {
             check_id: string;
@@ -26030,6 +26071,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZevEngineeringBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    DiagnoseZevEngineering: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZevEngineeringDiagnosticCommand"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevEngineeringDiagnostic"];
                 };
             };
             /** @description Bad Request */

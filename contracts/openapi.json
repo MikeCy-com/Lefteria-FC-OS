@@ -24283,6 +24283,9 @@
       },
       "ZevEngineeringBoard": {
         "properties": {
+          "diagnostics_enabled": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -24308,7 +24311,8 @@
           "enabled",
           "total",
           "inspections",
-          "source_enabled"
+          "source_enabled",
+          "diagnostics_enabled"
         ],
         "type": "object"
       },
@@ -24392,6 +24396,114 @@
         },
         "required": [
           "request_id"
+        ],
+        "type": "object"
+      },
+      "ZevEngineeringDiagnostic": {
+        "properties": {
+          "check_id": {
+            "type": "string"
+          },
+          "conclusion": {
+            "type": "string"
+          },
+          "error_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "failed_steps": {
+            "items": {
+              "$ref": "#/components/schemas/ZevEngineeringFailedStep"
+            },
+            "type": "array"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "job_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "steps_truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "head_sha",
+          "check_id",
+          "run_id",
+          "job_id",
+          "job_name",
+          "conclusion",
+          "failed_steps",
+          "steps_truncated",
+          "error_codes"
+        ],
+        "type": "object"
+      },
+      "ZevEngineeringDiagnosticCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "check_id": {
+            "type": "string"
+          },
+          "inspection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "pull_number": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "inspection_id",
+          "pull_number",
+          "check_id"
+        ],
+        "type": "object"
+      },
+      "ZevEngineeringFailedStep": {
+        "properties": {
+          "conclusion": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "number",
+          "name",
+          "conclusion"
         ],
         "type": "object"
       },
@@ -43234,6 +43346,101 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ZevEngineeringBoard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Engineering"
+        ]
+      }
+    },
+    "/api/admin/zev/engineering/diagnose": {
+      "post": {
+        "operationId": "DiagnoseZevEngineering",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZevEngineeringDiagnosticCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevEngineeringDiagnostic"
                 }
               }
             },

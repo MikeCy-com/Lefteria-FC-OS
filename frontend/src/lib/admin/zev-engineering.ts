@@ -6,9 +6,13 @@ export type EngineeringFailure={check_id:string;name:string|null;conclusion:'fai
 export type EngineeringChecks={total:number;observed:number;success:number;failure:number;pending:number;other:number;failure_details?:EngineeringFailure[]|null};
 export type EngineeringPull=Omit<S['ZevEngineeringPull'],'number'|'checks'>&{number:number;checks:EngineeringChecks|null};
 export type EngineeringInspection=Omit<S['ZevEngineeringInspection'],'pulls'>&{pulls:EngineeringPull[]};
-export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[];source_enabled:boolean};
+export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[];source_enabled:boolean;diagnostics_enabled:boolean};
 export type EngineeringSourceCommand={inspection_id:string;pull_number:number;check_id:string;location_index:number};
 export type EngineeringSourceExcerpt={head_sha:string;path:string;start_line:number;lines:string[]};
+export type EngineeringDiagnosticCommand={inspection_id:string;pull_number:number;check_id:string};
+export type EngineeringFailedStep={number:number;name:string|null;conclusion:EngineeringFailure['conclusion']};
+export type EngineeringDiagnostic={head_sha:string;check_id:string;run_id:string;job_id:string;job_name:string|null;
+  conclusion:EngineeringFailure['conclusion'];failed_steps:EngineeringFailedStep[];steps_truncated:boolean;error_codes:string[]|null};
 export const engineeringStates={reserved:'Χωρίς επιβεβαιωμένο αποτέλεσμα',completed:'Ολοκληρώθηκε',failed:'Αποτυχία επιθεώρησης'} as const;
 const rec=(v:unknown,keys:readonly string[]):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)&&
   Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -63,6 +67,41 @@ export function engineeringSourceExcerpt(v:unknown,head:string,location:Engineer
     v.lines.some(line=>typeof line!=='string'||line.length>500||/[\x00-\x08\x0a-\x1f\x7f-\x9f\p{Cf}]/u.test(line)))return null;
   return v as unknown as EngineeringSourceExcerpt;
 }
+const failedConclusion=(v:unknown):v is EngineeringFailure['conclusion']=>v==='failure'||v==='timed_out'||v==='action_required'||v==='startup_failure';
+const diagnosticName=(v:unknown):v is string|null=>v===null||(typeof v==='string'&&v.length<=120&&title(v)&&!/[\ud800-\udfff\p{Cf}]/u.test(v));
+const errorCode=(v:unknown):v is string=>typeof v==='string'&&/^(?:CS|TS|MSB|NETSDK|NU)[0-9]{4,5}$/.test(v);
+export function engineeringDiagnosticCommand(inspection:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure):EngineeringDiagnosticCommand|null{
+  const verified=engineeringInspection(inspection);
+  if(!verified||verified.state!=='completed')return null;
+  const observed=verified.pulls.find(p=>p.number===pull.number&&p.head_sha===pull.head_sha);
+  const item=observed?.checks?.failure_details?.find(f=>f.check_id===failure.check_id&&f.conclusion===failure.conclusion);
+  return observed&&item?{inspection_id:verified.id,pull_number:observed.number,check_id:item.check_id}:null;
+}
+export function engineeringDiagnostic(v:unknown,head:string,failure:EngineeringFailure):EngineeringDiagnostic|null{
+  if(!sha(head)||!engineeringFailure(failure)||!rec(v,['head_sha','check_id','run_id','job_id','job_name','conclusion','failed_steps','steps_truncated','error_codes'])||
+    v.head_sha!==head||v.check_id!==failure.check_id||v.conclusion!==failure.conclusion||!checkId(v.run_id)||!checkId(v.job_id)||
+    !diagnosticName(v.job_name)||typeof v.steps_truncated!=='boolean'||!Array.isArray(v.failed_steps)||v.failed_steps.length>10||
+    (v.steps_truncated&&v.failed_steps.length!==10))return null;
+  let previous=0;
+  for(const s of v.failed_steps){
+    if(!rec(s,['number','name','conclusion'])||!number(s.number,1,2147483647)||s.number<=previous||
+      !diagnosticName(s.name)||!failedConclusion(s.conclusion))return null;
+    previous=s.number;
+  }
+  if(v.error_codes!==null&&(!Array.isArray(v.error_codes)||v.error_codes.length>10||
+    !v.error_codes.every(errorCode)||new Set(v.error_codes).size!==v.error_codes.length))return null;
+  return v as unknown as EngineeringDiagnostic;
+}
+export const engineeringJobLink=(run:unknown,job:unknown)=>checkId(run)&&checkId(job)?repo+'/actions/runs/'+run+'/job/'+job:null;
+export function engineeringDiagnosticHints(codes:readonly string[]|null):string[]{
+  if(!codes?.length)return [];
+  const hints:string[]=[];
+  if(codes.some(c=>/^CS[0-9]/.test(c)))hints.push('C#: έλεγξε τα αναφερόμενα αρχεία, τους τύπους και τις υπογραφές στο ακριβές commit.');
+  if(codes.some(c=>/^TS[0-9]/.test(c)))hints.push('TypeScript: έλεγξε τους τύπους, τα imports και τις συμβάσεις API στο ακριβές commit.');
+  if(codes.some(c=>/^NU[0-9]/.test(c)))hints.push('NuGet: έλεγξε την επαναφορά πακέτων και τη συμβατότητα εκδόσεων.');
+  if(codes.some(c=>/^(MSB|NETSDK)[0-9]/.test(c)))hints.push('.NET build: έλεγξε το SDK, τις αναφορές έργων και τη ρύθμιση build.');
+  return hints;
+}
 export function engineeringChecks(v:unknown):EngineeringChecks|null{
   const keys=['total','observed','success','failure','pending','other'];
   if(!(rec(v,keys)||rec(v,[...keys,'failure_details']))||!number(v.total,0,2147483647)||
@@ -92,8 +131,8 @@ export function engineeringInspection(v:unknown):EngineeringInspection|null{
   return v as unknown as EngineeringInspection;
 }
 export function engineeringBoard(v:unknown):EngineeringBoard|null{
-  if(!rec(v,['enabled','total','inspections','source_enabled'])||typeof v.enabled!=='boolean'||typeof v.source_enabled!=='boolean'||
-    (v.source_enabled&&!v.enabled)||!number(v.total,0,1000)||
+  if(!rec(v,['enabled','total','inspections','source_enabled','diagnostics_enabled'])||typeof v.enabled!=='boolean'||typeof v.source_enabled!=='boolean'||
+    typeof v.diagnostics_enabled!=='boolean'||((v.source_enabled||v.diagnostics_enabled)&&!v.enabled)||!number(v.total,0,1000)||
     !Array.isArray(v.inspections)||v.inspections.length!==Math.min(v.total,20))return null;
   const results=v.inspections.map(engineeringInspection);
   return results.every(r=>r!==null)&&new Set(results.map(r=>r?.id)).size===results.length?v as unknown as EngineeringBoard:null;

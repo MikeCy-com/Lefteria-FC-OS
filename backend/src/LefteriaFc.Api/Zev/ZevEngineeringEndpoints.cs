@@ -23,7 +23,7 @@ public static class ZevEngineeringEndpoints
             ZevEngineeringSettings settings,CancellationToken ct)=>{
             var digest=Require(http,secrets);
             var history=await ZevEngineeringStore.ReadAsync(db,digest,ct);
-            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections,settings.SourceEnabled));
+            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections,settings.SourceEnabled,settings.DiagnosticsEnabled));
         }),"ReadZevEngineering").Produces<ZevEngineeringBoard>();
         Register(group.MapPost("/inspect",async (ZevEngineeringCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,CancellationToken ct)=>{
@@ -51,6 +51,19 @@ public static class ZevEngineeringEndpoints
                 throw new WebAdminException(503,"zev_source_unavailable","The bounded source preview is unavailable or its budget was reached.");
             return TypedResults.Ok(excerpt);
         }),"ReadZevEngineeringSource").Produces<ZevEngineeringSourceExcerpt>();
+        Register(group.MapPost("/diagnose",async (ZevEngineeringDiagnosticCommand input,HttpContext http,WebAdminConnections db,
+            IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            if(!ZevEngineeringPolicy.Valid(input))throw Invalid();
+            if(!settings.DiagnosticsEnabled)throw new WebAdminException(409,"zev_diagnostics_disabled","CI diagnostics are not enabled on this host.");
+            var target=ZevEngineeringPolicy.ResolveDiagnostic(await ZevEngineeringStore.ReadAsync(db,digest,ct),input);
+            if(target is null)throw Invalid();
+            var diagnostic=await provider.DiagnoseAsync(target,ct);
+            if(ZevEngineeringPolicy.ResolveDiagnostic(await ZevEngineeringStore.ReadAsync(db,digest,ct),input)!=target)throw Invalid();
+            if(diagnostic is null||!ZevEngineeringPolicy.Valid(diagnostic,target))
+                throw new WebAdminException(503,"zev_diagnostics_unavailable","The check could not be tied to a verified GitHub Actions job or the preview budget was reached.");
+            return TypedResults.Ok(diagnostic);
+        }),"DiagnoseZevEngineering").Produces<ZevEngineeringDiagnostic>();
     }
 
     private static RouteHandlerBuilder Register(RouteHandlerBuilder route,string name)=>

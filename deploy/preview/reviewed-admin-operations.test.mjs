@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,253);
+  assert.equal(guarded.length,254);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,236);
+  assert.equal(reviewed.size,237);
   for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
     const path='/api/admin/footvers/finance/'+suffix;
     assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
@@ -52,13 +52,13 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,253);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,254);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
-test('ZEV engineering exposes only the exact authenticated history, inspection and source operations',()=>{
+test('ZEV engineering exposes only the exact authenticated history, inspection, source and diagnosis operations',()=>{
   const base='/api/admin/zev/engineering';
-  for(const [method,path] of [['GET',base],['POST',base+'/inspect'],['POST',base+'/source']]){
+  for(const [method,path] of [['GET',base],['POST',base+'/inspect'],['POST',base+'/source'],['POST',base+'/diagnose']]){
     assert.ok(permitted(method,path));
     for(const wrong of ['GET','PUT','POST','DELETE','PATCH'].filter(verb=>verb!==method))
       assert.equal(permitted(wrong,path),false);
@@ -69,6 +69,8 @@ test('ZEV engineering exposes only the exact authenticated history, inspection a
   assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
   const sourceChanged=structuredClone(contract);sourceChanged.paths[base+'/source'].post.security=[];
   assert.throws(()=>entryRouteGroups(sourceChanged),/entry security changed/);
+  const diagnosticChanged=structuredClone(contract);diagnosticChanged.paths[base+'/diagnose'].post.security=[];
+  assert.throws(()=>entryRouteGroups(diagnosticChanged),/entry security changed/);
 });
 test('ZEV scheduled research has only the exact authenticated read and settings routes',()=>{
   const path='/api/admin/zev/research/schedule';
