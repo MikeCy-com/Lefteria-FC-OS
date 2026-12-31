@@ -23498,6 +23498,15 @@
               "string"
             ]
           },
+          "failure_details": {
+            "items": {
+              "$ref": "#/components/schemas/ZevEngineeringFailure"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "observed": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -23562,6 +23571,38 @@
         ],
         "type": "object"
       },
+      "ZevEngineeringFailure": {
+        "properties": {
+          "check_id": {
+            "type": "string"
+          },
+          "conclusion": {
+            "type": "string"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/ZevEngineeringLocation"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "check_id",
+          "name",
+          "conclusion",
+          "locations"
+        ],
+        "type": "object"
+      },
       "ZevEngineeringInspection": {
         "properties": {
           "finished_at": {
@@ -23602,6 +23643,39 @@
           "finished_at",
           "main_sha",
           "pulls"
+        ],
+        "type": "object"
+      },
+      "ZevEngineeringLocation": {
+        "properties": {
+          "end_line": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "level": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "start_line": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "start_line",
+          "end_line",
+          "level"
         ],
         "type": "object"
       },

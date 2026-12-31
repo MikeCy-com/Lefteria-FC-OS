@@ -71,13 +71,19 @@ internal static class ZevEngineeringChecks
             Check.True(!(await Reserve(owner.Digest,id)).Claimed,"Engineering replay claimed a second dispatch.");
             await Refuse("23505",reserveSql,("digest",other.Digest),("id",id));
             var at=DateTimeOffset.Parse(At,System.Globalization.CultureInfo.InvariantCulture);
-            var pull=new ZevEngineeringPull(1078,"Synthetic PR",Sha,true,at,at,new LefteriaFc.Application.WebAdmin.ZevEngineeringChecks(4,4,1,1,1,1));
+            var failure=new ZevEngineeringFailure("2","Build","failure",[new("backend/Foo.cs",12,13,"failure")]);
+            var pull=new ZevEngineeringPull(1078,"Synthetic PR",Sha,true,at,at,new LefteriaFc.Application.WebAdmin.ZevEngineeringChecks(4,4,1,1,1,1,[failure]));
             string Json(params ZevEngineeringPull[] pulls)=>JsonSerializer.Serialize(pulls,Wire);
             await Refuse("22023",finishSql,("digest",owner.Digest),("id",id),("main",Main),("pulls",Json(pull,pull)));
             await Refuse("22023",finishSql,("digest",owner.Digest),("id",id),("main",Main),("pulls",Json(pull with{Checks=new(4,4,5,0,0,0)})));
+            await Refuse("22023",finishSql,("digest",owner.Digest),("id",id),("main",Main),
+                ("pulls",Json(pull with{Checks=pull.Checks! with{FailureDetails=[failure with{Locations=[new("../secret",1,1,"failure")]}]}})));
+            await Refuse("22023",finishSql,("digest",owner.Digest),("id",id),("main",Main),
+                ("pulls",Json(pull with{Checks=pull.Checks! with{FailureDetails=[]}})));
             await Refuse("42501",finishSql,("digest",other.Digest),("id",id),("main",Main),("pulls",Json(pull)));
             var completed=await Read<ZevEngineeringInspection>(finishSql,("digest",owner.Digest),("id",id),("main",Main),("pulls",Json(pull)));
-            Check.True(ZevEngineeringPolicy.Valid(completed)&&completed.MainSha==Main&&completed.Pulls.Single().Checks?.Failure==1,
+            Check.True(ZevEngineeringPolicy.Valid(completed)&&completed.MainSha==Main&&completed.Pulls.Single().Checks?.Failure==1&&
+                completed.Pulls.Single().Checks?.FailureDetails?.Single().Locations?.Single().Path=="backend/Foo.cs",
                 "Exact engineering observation was not persisted.");
             var replay=await Read<ZevEngineeringInspection>(finishSql,("digest",owner.Digest),("id",id),("main",Sha),("pulls",Json(pull)));
             Check.True(replay.MainSha==Main,"Terminal engineering receipt was overwritten.");
@@ -115,8 +121,15 @@ internal static class ZevEngineeringChecks
         var provider=new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake);
         var result=await provider.InspectAsync(default);
         Check.True(result is not null&&ZevEngineeringPolicy.Valid(result)&&result.MainSha==Main&&result.Pulls.Count==2&&
-            result.Pulls[0].Checks==new LefteriaFc.Application.WebAdmin.ZevEngineeringChecks(4,4,1,1,1,1)&&fake.Calls==3,
+            result.Pulls[0].Checks is {Total:4,Observed:4,Success:1,Failure:1,Pending:1,Other:1,FailureDetails:{Count:1} details}&&
+            details[0].CheckId=="2"&&details[0].Name=="Build"&&details[0].Locations is {Count:1} locations&&
+            locations[0]==new ZevEngineeringLocation("backend/Foo.cs",12,13,"failure")&&fake.Calls==4,
             "GitHub inspection or shared SHA lookup failed.");
+        fake.AnnotationUnavailable=true;
+        result=await provider.InspectAsync(default);
+        Check.True(result is not null&&result.Pulls[0].Checks is {Failure:1,FailureDetails:{Count:1} unavailable}&&
+            unavailable[0].Locations is null,"Unavailable annotation request erased counts or became a verified empty response.");
+        fake.AnnotationUnavailable=false;
         fake.BadCheckSha=true;
         result=await provider.InspectAsync(default);
         Check.True(result is not null&&result.Pulls.All(p=>p.Checks is null),"Wrong check SHA was accepted.");
@@ -134,6 +147,7 @@ internal static class ZevEngineeringChecks
         public bool BadCheckSha{get;set;}
         public bool CheckUnavailable{get;set;}
         public bool BadBase{get;set;}
+        public bool AnnotationUnavailable{get;set;}
         public HttpClient CreateClient(string name)=>new(this,disposeHandler:false);
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
         {
@@ -154,6 +168,15 @@ internal static class ZevEngineeringChecks
                     created_at=At,updated_at=At,@base=new{@ref="main",repo=new{full_name=BadBase?"foreign/repository":ZevEngineeringPolicy.Repository}},
                     head=new{sha=Sha},html_url="https://invalid.example/not-followed"}).ToArray();
             }
+            else if(path.EndsWith("/check-runs/2/annotations",StringComparison.Ordinal))
+            {
+                Check.True(uri.Query=="?per_page=5&page=1","Unexpected annotation lookup.");
+                if(AnnotationUnavailable)return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+                reply=new[]{
+                    new{path="backend/Foo.cs",start_line=12,end_line=13,annotation_level="failure",message="untrusted fixture; never stored"},
+                    new{path="../secret",start_line=1,end_line=1,annotation_level="failure",message="untrusted fixture"},
+                    new{path="/runner/secret",start_line=1,end_line=2,annotation_level="warning",message="untrusted fixture"}};
+            }
             else
             {
                 Check.True(path=="/repos/"+ZevEngineeringPolicy.Repository+"/commits/"+Sha+"/check-runs"&&
@@ -161,10 +184,10 @@ internal static class ZevEngineeringChecks
                 if(CheckUnavailable)return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
                 var checkSha=BadCheckSha?Main:Sha;
                 reply=new{total_count=4,check_runs=new[]{
-                    new{id=1,head_sha=checkSha,status="completed",conclusion=(string?)"success"},
-                    new{id=2,head_sha=checkSha,status="completed",conclusion=(string?)"failure"},
-                    new{id=3,head_sha=checkSha,status="in_progress",conclusion=(string?)null},
-                    new{id=4,head_sha=checkSha,status="completed",conclusion=(string?)"cancelled"}}};
+                    new{id=1,name="Lint",head_sha=checkSha,status="completed",conclusion=(string?)"success"},
+                    new{id=2,name="Build",head_sha=checkSha,status="completed",conclusion=(string?)"failure"},
+                    new{id=3,name="Tests",head_sha=checkSha,status="in_progress",conclusion=(string?)null},
+                    new{id=4,name="Other",head_sha=checkSha,status="completed",conclusion=(string?)"cancelled"}}};
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){
                 Content=new StringContent(JsonSerializer.Serialize(reply),Encoding.UTF8,"application/json")});

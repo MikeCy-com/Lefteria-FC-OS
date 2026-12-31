@@ -24,8 +24,8 @@ public interface IZevEngineeringProvider
     Task<ZevEngineeringResult?> InspectAsync(CancellationToken ct);
 }
 
-/// <summary>Fixed repository GETs only. No raw file, log, issue body,
-/// executable instruction, arbitrary destination or write-capable operation.</summary>
+/// <summary>Fixed repository GETs only. Check names and bounded annotation locations,
+/// not raw source, messages, logs, arbitrary destinations or repository writes.</summary>
 public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttpClientFactory clients):IZevEngineeringProvider
 {
     private const string Root="https://api.github.com/repos/"+ZevEngineeringPolicy.Repository;
@@ -82,6 +82,31 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
                 }
                 pulls[i]=pulls[i] with{Checks=checks};
             }
+            // Read all count observations before the optional diagnostic budget.
+            var remainingAnnotations=2;
+            foreach(var pair in checksBySha.ToArray())
+            {
+                if(remainingAnnotations==0||timeout.IsCancellationRequested)break;
+                var checks=pair.Value;
+                if(checks?.FailureDetails is not {Count:>0} details)continue;
+                var enriched=details.ToArray();
+                for(var i=0;i<enriched.Length&&remainingAnnotations>0&&!timeout.IsCancellationRequested;i++)
+                {
+                    remainingAnnotations--;
+                    IReadOnlyList<ZevEngineeringLocation>? locations=null;
+                    try
+                    {
+                        using var diagnosticTimeout=CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                        diagnosticTimeout.CancelAfter(TimeSpan.FromSeconds(2));
+                        locations=await ReadAnnotationsAsync(client,token,enriched[i].CheckId,diagnosticTimeout.Token);
+                    }
+                    catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+                    catch(Exception){/* Optional evidence unavailable; counts remain authoritative. */}
+                    enriched[i]=enriched[i] with{Locations=locations};
+                }
+                checksBySha[pair.Key]=checks with{FailureDetails=enriched};
+            }
+            for(var i=0;i<pulls.Count;i++)pulls[i]=pulls[i] with{Checks=checksBySha[pulls[i].HeadSha]};
             return ZevEngineeringPolicy.Valid(result)?result:null;
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
@@ -112,6 +137,7 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
             !root.TryGetProperty("check_runs",out var rows)||rows.ValueKind!=JsonValueKind.Array||
             rows.GetArrayLength()!=Math.Min(total,20))return null;
         var ids=new HashSet<long>();int success=0,failure=0,pending=0,other=0;
+        var failures=new List<ZevEngineeringFailure>();
         foreach(var row in rows.EnumerateArray())
         {
             if(row.ValueKind!=JsonValueKind.Object||Field(row,"head_sha")!=sha||
@@ -121,7 +147,16 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
             if(status=="completed")
             {
                 if(conclusion=="success")success++;
-                else if(conclusion is "failure" or "timed_out" or "action_required" or "startup_failure")failure++;
+                else if(ZevEngineeringPolicy.FailureConclusion(conclusion))
+                {
+                    failure++;
+                    if(failures.Count<5)
+                    {
+                        var name=Clean(Field(row,"name"));
+                        failures.Add(new ZevEngineeringFailure(number.ToString(CultureInfo.InvariantCulture),
+                            name is {Length:<=120}?name:null,conclusion!,null));
+                    }
+                }
                 else other++;
             }
             else if(status is "queued" or "in_progress" or "waiting" or "pending" or "requested")
@@ -131,8 +166,27 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
             }
             else other++;
         }
-        var result=new ZevEngineeringChecks(total,rows.GetArrayLength(),success,failure,pending,other);
+        var result=new ZevEngineeringChecks(total,rows.GetArrayLength(),success,failure,pending,other,failures);
         return ZevEngineeringPolicy.Valid(result)?result:null;
+    }
+
+    private static async Task<IReadOnlyList<ZevEngineeringLocation>?> ReadAnnotationsAsync(HttpClient client,string token,string id,CancellationToken ct)
+    {
+        if(!ZevEngineeringPolicy.CheckId(id))return null;
+        using var page=await ReadAsync(client,token,"/check-runs/"+id+"/annotations?per_page=5&page=1",ct);
+        if(page is null||page.RootElement.ValueKind!=JsonValueKind.Array||page.RootElement.GetArrayLength()>5)return null;
+        var locations=new List<ZevEngineeringLocation>();
+        foreach(var row in page.RootElement.EnumerateArray())
+        {
+            // Keep only safe relative repository locations, never annotation messages.
+            if(row.ValueKind!=JsonValueKind.Object||Field(row,"path") is not { } path||
+                Field(row,"annotation_level") is not { } level||
+                !row.TryGetProperty("start_line",out var first)||first.ValueKind!=JsonValueKind.Number||!first.TryGetInt32(out var start)||
+                !row.TryGetProperty("end_line",out var last)||last.ValueKind!=JsonValueKind.Number||!last.TryGetInt32(out var end))continue;
+            var location=new ZevEngineeringLocation(path,start,end,level);
+            if(ZevEngineeringPolicy.Valid(location)&&!locations.Contains(location))locations.Add(location);
+        }
+        return locations;
     }
 
     private static string? Field(JsonElement row,string key)=>row.ValueKind==JsonValueKind.Object&&

@@ -12532,6 +12532,7 @@ export interface components {
         ZevEngineeringChecks: {
             /** Format: int32 */
             failure: number | string;
+            failure_details?: null | components["schemas"]["ZevEngineeringFailure"][];
             /** Format: int32 */
             observed: number | string;
             /** Format: int32 */
@@ -12547,6 +12548,12 @@ export interface components {
             /** Format: uuid */
             request_id: string;
         };
+        ZevEngineeringFailure: {
+            check_id: string;
+            conclusion: string;
+            locations: null | components["schemas"]["ZevEngineeringLocation"][];
+            name: null | string;
+        };
         ZevEngineeringInspection: {
             /** Format: date-time */
             finished_at: null | string;
@@ -12557,6 +12564,14 @@ export interface components {
             /** Format: date-time */
             requested_at: string;
             state: string;
+        };
+        ZevEngineeringLocation: {
+            /** Format: int32 */
+            end_line: number | string;
+            level: string;
+            path: string;
+            /** Format: int32 */
+            start_line: number | string;
         };
         ZevEngineeringPull: {
             checks: null | components["schemas"]["ZevEngineeringChecks"];

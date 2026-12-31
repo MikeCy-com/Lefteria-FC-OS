@@ -79,6 +79,7 @@ public sealed class ZevEngineeringInspection : Migration
         DECLARE actor uuid; prior zev.engineering_inspections%ROWTYPE; item jsonb; checks jsonb;
           seen bigint[]:=ARRAY[]::bigint[]; n bigint; fields text[]; key text; value_num bigint;
           observed bigint; total bigint; classified bigint; previous_created timestamptz; created timestamptz; updated timestamptz;
+          details jsonb; detail jsonb; locations jsonb; location jsonb; check_ids text[]; check_id text; source_path text;
         BEGIN
           actor:=zev.assert_monitor_admin(_digest);
           IF _id IS NULL OR (_main IS NULL AND _pulls IS NOT NULL) OR (_main IS NOT NULL AND
@@ -109,7 +110,7 @@ public sealed class ZevEngineeringInspection : Migration
               IF checks<>'null'::jsonb THEN
                 fields:=ARRAY['total','observed','success','failure','pending','other'];
                 IF jsonb_typeof(checks) IS DISTINCT FROM 'object' OR NOT (checks ?& fields)
-                  OR (SELECT count(*) FROM jsonb_object_keys(checks))<>6
+                  OR (SELECT count(*) FROM jsonb_object_keys(checks))<>6+(CASE WHEN checks ? 'failure_details' THEN 1 ELSE 0 END)
                   THEN RAISE EXCEPTION 'zev_invalid_engineering_checks' USING ERRCODE='22023'; END IF;
                 FOREACH key IN ARRAY fields LOOP
                   IF jsonb_typeof(checks->key) IS DISTINCT FROM 'number' OR checks->>key !~ '^(0|[1-9][0-9]{0,9})$'
@@ -122,6 +123,48 @@ public sealed class ZevEngineeringInspection : Migration
                   (checks->>'pending')::bigint+(checks->>'other')::bigint;
                 IF observed<>least(total,20) OR classified<>observed
                   THEN RAISE EXCEPTION 'zev_invalid_engineering_checks' USING ERRCODE='22023'; END IF;
+                details:=checks->'failure_details';
+                IF details IS NOT NULL AND details<>'null'::jsonb THEN
+                  IF jsonb_typeof(details) IS DISTINCT FROM 'array' OR
+                     jsonb_array_length(details)<>least((checks->>'failure')::bigint,5)
+                    THEN RAISE EXCEPTION 'zev_invalid_engineering_failures' USING ERRCODE='22023'; END IF;
+                  check_ids:=ARRAY[]::text[];
+                  FOR detail IN SELECT value FROM jsonb_array_elements(details) LOOP
+                    IF jsonb_typeof(detail) IS DISTINCT FROM 'object' OR NOT(detail ?& ARRAY['check_id','name','conclusion','locations'])
+                       OR (SELECT count(*) FROM jsonb_object_keys(detail))<>4
+                       OR jsonb_typeof(detail->'check_id') IS DISTINCT FROM 'string' OR detail->>'check_id' !~ '^[1-9][0-9]{0,18}$'
+                       OR jsonb_typeof(detail->'conclusion') IS DISTINCT FROM 'string' OR
+                          detail->>'conclusion' NOT IN ('failure','timed_out','action_required','startup_failure')
+                       OR jsonb_typeof(detail->'name') NOT IN ('null','string')
+                       OR (jsonb_typeof(detail->'name')='string' AND
+                         (length(detail->>'name') NOT BETWEEN 1 AND 120 OR detail->>'name'<>btrim(detail->>'name') OR detail->>'name' ~ '[[:cntrl:]]'))
+                      THEN RAISE EXCEPTION 'zev_invalid_engineering_failures' USING ERRCODE='22023'; END IF;
+                    check_id:=detail->>'check_id';
+                    IF check_id::numeric>9223372036854775807 OR check_id=ANY(check_ids)
+                      THEN RAISE EXCEPTION 'zev_invalid_engineering_failures' USING ERRCODE='22023'; END IF;
+                    check_ids:=array_append(check_ids,check_id);
+                    locations:=detail->'locations';
+                    IF locations<>'null'::jsonb THEN
+                      IF jsonb_typeof(locations) IS DISTINCT FROM 'array' OR jsonb_array_length(locations)>5
+                         OR (SELECT count(DISTINCT value) FROM jsonb_array_elements(locations))<>jsonb_array_length(locations)
+                        THEN RAISE EXCEPTION 'zev_invalid_engineering_locations' USING ERRCODE='22023'; END IF;
+                      FOR location IN SELECT value FROM jsonb_array_elements(locations) LOOP
+                        IF jsonb_typeof(location) IS DISTINCT FROM 'object' OR NOT(location ?& ARRAY['path','start_line','end_line','level'])
+                           OR (SELECT count(*) FROM jsonb_object_keys(location))<>4
+                           OR jsonb_typeof(location->'path') IS DISTINCT FROM 'string'
+                           OR jsonb_typeof(location->'level') IS DISTINCT FROM 'string' OR location->>'level' NOT IN ('failure','warning','notice')
+                           OR jsonb_typeof(location->'start_line') IS DISTINCT FROM 'number' OR location->>'start_line' !~ '^[1-9][0-9]{0,9}$'
+                           OR jsonb_typeof(location->'end_line') IS DISTINCT FROM 'number' OR location->>'end_line' !~ '^[1-9][0-9]{0,9}$'
+                          THEN RAISE EXCEPTION 'zev_invalid_engineering_locations' USING ERRCODE='22023'; END IF;
+                        source_path:=location->>'path';
+                        IF source_path !~ '^[A-Za-z0-9._/-]{1,200}$' OR source_path ~ '(^/|/$|//|(^|/)([.]|[.][.])(/|$))'
+                           OR (location->>'start_line')::bigint>2147483647 OR (location->>'end_line')::bigint>2147483647
+                           OR (location->>'end_line')::bigint<(location->>'start_line')::bigint
+                          THEN RAISE EXCEPTION 'zev_invalid_engineering_locations' USING ERRCODE='22023'; END IF;
+                      END LOOP;
+                    END IF;
+                  END LOOP;
+                END IF;
               END IF;
             END LOOP;
           END IF;

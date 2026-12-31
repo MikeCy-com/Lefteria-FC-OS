@@ -1,7 +1,9 @@
 import type {components} from '../api/schema';
 type S=components['schemas'];
 export type EngineeringCommand=S['ZevEngineeringCommand'];
-export type EngineeringChecks={total:number;observed:number;success:number;failure:number;pending:number;other:number};
+export type EngineeringLocation={path:string;start_line:number;end_line:number;level:'failure'|'warning'|'notice'};
+export type EngineeringFailure={check_id:string;name:string|null;conclusion:'failure'|'timed_out'|'action_required'|'startup_failure';locations:EngineeringLocation[]|null};
+export type EngineeringChecks={total:number;observed:number;success:number;failure:number;pending:number;other:number;failure_details?:EngineeringFailure[]|null};
 export type EngineeringPull=Omit<S['ZevEngineeringPull'],'number'|'checks'>&{number:number;checks:EngineeringChecks|null};
 export type EngineeringInspection=Omit<S['ZevEngineeringInspection'],'pulls'>&{pulls:EngineeringPull[]};
 export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[]};
@@ -17,10 +19,34 @@ const repo='https://github.com/MikeCy-com/Lefteria-FC-OS';
 export const mainCommitLink=(value:unknown)=>sha(value)?repo+'/commit/'+value:null;
 export const pullLink=(value:unknown)=>number(value,1,2147483647)?repo+'/pull/'+value:null;
 export const checkLink=(value:unknown)=>sha(value)?repo+'/commit/'+value+'/checks':null;
+const checkId=(v:unknown):v is string=>typeof v==='string'&&/^[1-9][0-9]{0,18}$/.test(v)&&
+  (v.length<19||v<='9223372036854775807');
+const sourcePath=(v:unknown):v is string=>typeof v==='string'&&v.length<=200&&v.split('/').every(s=>
+  /^[A-Za-z0-9._-]+$/.test(s)&&s!=='.'&&s!=='..');
+function engineeringLocation(v:unknown):v is EngineeringLocation{
+  return rec(v,['path','start_line','end_line','level'])&&sourcePath(v.path)&&number(v.start_line,1,2147483647)&&
+    number(v.end_line,v.start_line,2147483647)&&(v.level==='failure'||v.level==='warning'||v.level==='notice');
+}
+function engineeringFailure(v:unknown):v is EngineeringFailure{
+  return rec(v,['check_id','name','conclusion','locations'])&&checkId(v.check_id)&&
+    (v.name===null||typeof v.name==='string'&&v.name.length<=120&&title(v.name)&&!/[\ud800-\udfff]/.test(v.name))&&
+    (v.conclusion==='failure'||v.conclusion==='timed_out'||v.conclusion==='action_required'||v.conclusion==='startup_failure')&&
+    (v.locations===null||Array.isArray(v.locations)&&v.locations.length<=5&&v.locations.every(engineeringLocation)&&
+      new Set(v.locations.map(x=>JSON.stringify([x.path,x.start_line,x.end_line,x.level]))).size===v.locations.length);
+}
+export function engineeringSourceLink(head:unknown,location:unknown):string|null{
+  if(!sha(head)||!engineeringLocation(location))return null;
+  const {path,start_line,end_line}=location;
+  return repo+'/blob/'+head+'/'+path+'#L'+start_line+(end_line===start_line?'':'-L'+end_line);
+}
 export function engineeringChecks(v:unknown):EngineeringChecks|null{
-  if(!rec(v,['total','observed','success','failure','pending','other'])||!number(v.total,0,2147483647)||
+  const keys=['total','observed','success','failure','pending','other'];
+  if(!(rec(v,keys)||rec(v,[...keys,'failure_details']))||!number(v.total,0,2147483647)||
     !number(v.observed,0,20)||v.observed!==Math.min(v.total,20)||!number(v.success,0,20)||!number(v.failure,0,20)||
     !number(v.pending,0,20)||!number(v.other,0,20)||v.success+v.failure+v.pending+v.other!==v.observed)return null;
+  const details=v.failure_details;
+  if(details!==undefined&&details!==null&&(!Array.isArray(details)||details.length!==Math.min(v.failure,5)||
+    !details.every(engineeringFailure)||new Set(details.map(d=>d.check_id)).size!==details.length))return null;
   return v as unknown as EngineeringChecks;
 }
 export function engineeringInspection(v:unknown):EngineeringInspection|null{

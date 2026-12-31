@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage} from '../src/lib/admin/zev-engineering.ts';
+import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink} from '../src/lib/admin/zev-engineering.ts';
 const id='11111111-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
 const checks=()=>({total:4,observed:4,success:1,failure:1,pending:1,other:1});
 const pull=()=>({number:1078,title:'Synthetic PR',head_sha:sha,draft:true,created_at:at,updated_at:at,checks:checks()});
@@ -41,4 +41,25 @@ test('triage treats failures, incomplete evidence and release review distinctly'
   assert.equal(classify(counts(2,0,0,0)),'review');
   assert.equal(classify(counts(21,0,0,0)),'unknown');
   assert.match(engineeringTriage({checks:counts(2,0,0,0),draft:false}).next,/δεν επιτρέπει merge/);
+});
+
+test('failure evidence is exact, bounded and only links to safe relative paths on the observed SHA',()=>{
+  const location={path:'backend/Foo.cs',start_line:12,end_line:13,level:'failure'};
+  const detail={check_id:'9223372036854775807',name:'Build',conclusion:'failure',locations:[location]};
+  const full={...checks(),failure_details:[detail]};
+  assert.ok(engineeringChecks(full));
+  assert.ok(engineeringChecks({...checks(),failure_details:null}));
+  assert.ok(engineeringChecks({...checks(),failure_details:[{...detail,locations:null}]}));
+  assert.equal(engineeringSourceLink(sha,location),'https://github.com/MikeCy-com/Lefteria-FC-OS/blob/'+sha+'/backend/Foo.cs#L12-L13');
+  for(const path of ['../secret','/absolute','backend//file','backend/./file','backend/../file','https://foreign.test/file','backend/%2e%2e/file']){
+    const bad={...location,path};
+    assert.equal(engineeringSourceLink(sha,bad),null);
+    assert.equal(engineeringChecks({...full,failure_details:[{...detail,locations:[bad]}]}),null);
+  }
+  assert.equal(engineeringSourceLink('main',location),null);
+  assert.equal(engineeringChecks({...full,failure_details:[]}),null);
+  assert.equal(engineeringChecks({...full,failure_details:[{...detail,check_id:'9223372036854775808'}]}),null);
+  assert.equal(engineeringChecks({...full,failure_details:[{...detail,conclusion:'success'}]}),null);
+  assert.equal(engineeringChecks({...full,failure_details:[{...detail,locations:[location,location]}]}),null);
+  assert.equal(engineeringChecks({...full,failure_details:[{...detail,message:'unexpected'}]}),null);
 });

@@ -2,7 +2,7 @@
   import {onMount} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
-  import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,
+  import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,
     type EngineeringBoard,type EngineeringInspection,type EngineeringCommand} from './zev-engineering.ts';
 
   let {auth}:{auth:AdminAuthController}=$props();
@@ -91,6 +91,7 @@
           <p>Επιστράφηκαν {result.pulls.length} παλαιότερα ανοικτά PRs προς main{result.pulls.length===5?' (περιορισμένη πρώτη σελίδα)':''}.</p>
           {#each result.pulls as pull (pull.number)}
             {@const assessment=engineeringTriage(pull)}
+            {@const failures=pull.checks?.failure_details??[]}
             <div class="pull">
               <strong>#{pull.number} · {pull.title}</strong>
               <small>{pull.draft?'Προσχέδιο':'Ανοικτό'} · Δημιουργία {dates.format(new Date(pull.created_at))}</small>
@@ -109,6 +110,32 @@
                 <p>{assessment.next}</p>
                 <small>Πρόταση βάσει της καταγεγραμμένης επιθεώρησης, όχι αυτόματη ενέργεια.</small>
               </div>
+              {#if failures.length}
+                <details class="diagnostics">
+                  <summary>Στοιχεία αποτυχημένων checks ({failures.length})</summary>
+                  {#each failures as failure (failure.check_id)}
+                    <div class="diagnostic">
+                      <strong>{failure.name??'Check χωρίς επιβεβαιωμένο όνομα'}</strong>
+                      <small>#{failure.check_id} · {failure.conclusion}</small>
+                      {#if failure.locations===null}
+                        <p>Δεν επιβεβαιώθηκαν θέσεις στον κώδικα για αυτό το check.</p>
+                      {:else if !failure.locations.length}
+                        <p>Δεν βρέθηκαν έγκυρες σχετικές θέσεις στην περιορισμένη απάντηση.</p>
+                      {:else}
+                        {#each failure.locations as location}
+                          <a href={engineeringSourceLink(pull.head_sha,location)??undefined} target="_blank" rel="noopener noreferrer">
+                            <code>{location.path}:{location.start_line}{location.end_line!==location.start_line?'–'+location.end_line:''}</code>
+                          </a>
+                          <small>{location.level}</small>
+                        {/each}
+                      {/if}
+                    </div>
+                  {/each}
+                  <small>Έως 5 αποτυχημένα checks ανά commit και 5 θέσεις ανά επιλεγμένο check. Οι θέσεις είναι ενδείξεις του GitHub, όχι επιβεβαιωμένη αιτία σφάλματος.</small>
+                </details>
+              {:else if pull.checks?.failure}
+                <p>Η επιθεώρηση δεν περιέχει αναλυτικά στοιχεία αποτυχιών.</p>
+              {/if}
               <div class="actions">
                 <a href={pullLink(pull.number)??undefined} target="_blank" rel="noopener noreferrer">Άνοιγμα PR</a>
                 <a href={checkLink(pull.head_sha)??undefined} target="_blank" rel="noopener noreferrer">Checks συγκεκριμένου commit</a>
@@ -143,6 +170,8 @@
   .counts>div{display:grid;gap:4px;padding:8px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);min-width:0}
   .triage{display:grid;gap:4px;padding:10px;border:1px solid var(--admin-line);border-radius:var(--admin-radius)}
   .triage[data-kind='failed']{border-inline-start:3px solid var(--admin-gold)}
+  .diagnostic{display:grid;gap:6px;border-top:1px solid var(--admin-line);padding:10px 0;overflow-wrap:anywhere}
+  .diagnostics summary{font-weight:600}
   .actions{justify-content:flex-start;align-items:center}.notice{color:var(--admin-success-ink)}
   details{border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px}summary{cursor:pointer;min-height:32px}
   @media(max-width:600px){.counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
