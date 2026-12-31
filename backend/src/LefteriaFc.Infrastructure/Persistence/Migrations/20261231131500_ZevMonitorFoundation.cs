@@ -19,10 +19,15 @@ public sealed class ZevMonitorFoundation : Migration
           enabled boolean NOT NULL,
           interval_minutes integer NOT NULL CHECK(interval_minutes BETWEEN 5 AND 60),
           next_due_at timestamptz,
+          last_tick_at timestamptz,
+          last_tick_state text,
+          CHECK ((last_tick_at IS NULL AND last_tick_state IS NULL) OR
+                 (last_tick_at IS NOT NULL AND isfinite(last_tick_at) AND last_tick_state IS NOT NULL AND
+                  last_tick_state IN ('paused','idle','completed','expired','capacity'))),
           CHECK ((enabled AND next_due_at IS NOT NULL AND isfinite(next_due_at)) OR
                  (NOT enabled AND next_due_at IS NULL))
         );
-        INSERT INTO zev.monitor_control VALUES(true,0,false,15,NULL);
+        INSERT INTO zev.monitor_control(singleton,revision,enabled,interval_minutes,next_due_at) VALUES(true,0,false,15,NULL);
         CREATE TABLE zev.monitor_control_events (
           revision bigint PRIMARY KEY CHECK(revision>0),
           changed_at timestamptz NOT NULL CHECK(isfinite(changed_at)),
@@ -119,7 +124,7 @@ public sealed class ZevMonitorFoundation : Migration
         -- No caller-supplied SQL, HTTP destination, payload or result.
         -- There is no externally visible side effect to retry or lease here:
         -- a rollback loses the entire observation and schedule advance.
-        CREATE FUNCTION zev.monitor_tick() RETURNS text
+        CREATE FUNCTION zev.monitor_tick_internal() RETURNS text
           LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $f$
         DECLARE cfg zev.monitor_control%ROWTYPE; job zev.monitor_jobs%ROWTYPE;
           tick timestamptz; result_club boolean; result_playerx boolean; result_footvers boolean;
@@ -151,7 +156,7 @@ public sealed class ZevMonitorFoundation : Migration
           result_playerx:=to_regclass('hub.playerx_agents') IS NOT NULL
             AND to_regclass('hub.ai_education_briefs') IS NOT NULL
             AND to_regprocedure('hub.read_playerx_agents(text,text)') IS NOT NULL;
-          result_footvers:=to_regclass('club.footvers_controls') IS NOT NULL
+          result_footvers:=to_regclass('footvers.footvers_controls') IS NOT NULL
             AND to_regclass('footvers.subscription_plans') IS NOT NULL
             AND to_regprocedure('club.footvers_manage_settings(text,text,jsonb)') IS NOT NULL;
           UPDATE zev.monitor_jobs SET state='completed',finished_at=greatest(clock_timestamp(),requested_at),
@@ -160,6 +165,17 @@ public sealed class ZevMonitorFoundation : Migration
           RETURN 'completed';
         END $f$;
 
+        -- A database tick records a real invocation even when paused or idle.
+        -- It is not proof of process uptime. The private implementation keeps
+        -- the same transaction lock until this observation is committed.
+        CREATE FUNCTION zev.monitor_tick() RETURNS text
+          LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $f$
+        DECLARE observed text;
+        BEGIN
+          observed:=zev.monitor_tick_internal();
+          UPDATE zev.monitor_control SET last_tick_at=clock_timestamp(),last_tick_state=observed WHERE singleton;
+          RETURN observed;
+        END $f$;
         REVOKE ALL ON ALL FUNCTIONS IN SCHEMA zev FROM PUBLIC;
         """);
 
@@ -167,11 +183,12 @@ public sealed class ZevMonitorFoundation : Migration
         LOCK TABLE zev.monitor_control,zev.monitor_control_events,zev.monitor_jobs IN ACCESS EXCLUSIVE MODE;
         DO $protect$ BEGIN
           IF EXISTS(SELECT 1 FROM zev.monitor_jobs) OR EXISTS(SELECT 1 FROM zev.monitor_control_events)
-            OR EXISTS(SELECT 1 FROM zev.monitor_control WHERE enabled OR revision<>0) THEN
+            OR EXISTS(SELECT 1 FROM zev.monitor_control WHERE enabled OR revision<>0 OR last_tick_at IS NOT NULL) THEN
             RAISE EXCEPTION 'zev_history_requires_forward_recovery';
           END IF;
         END $protect$;
         DROP FUNCTION zev.monitor_tick();
+        DROP FUNCTION zev.monitor_tick_internal();
         DROP FUNCTION zev.cancel_monitor(uuid);
         DROP FUNCTION zev.enqueue_monitor(uuid);
         DROP FUNCTION zev.configure_monitor(boolean,integer,bigint);

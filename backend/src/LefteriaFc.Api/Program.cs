@@ -277,6 +277,7 @@ app.MapMobileWebPush();
 app.MapRotationDeviceAlerts();
 app.MapWebAdmin();
 app.MapAdminAssistant();
+app.MapZevMonitor();
 app.MapAdminUserDirectory();
 app.MapAdminProviderSettings();
 app.MapAdminNativeCoach();

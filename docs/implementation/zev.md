@@ -20,7 +20,13 @@ Migration `20261231131500_ZevMonitorFoundation` adds a private PostgreSQL schema
 
 The `ZevMonitorWorker` is a logically separate, disabled-by-default .NET hosted service in the existing API process for this increment; no new dependencies or public ports. It wakes at most once per minute, uses independently configured restricted database credentials and invokes only `zev.monitor_tick()`. The database starts paused even if the worker is enabled. Scheduling, enqueue, cancellation and atomic execution take the same row lock; one tick handles at most one job. There are no external side effects or leases in this fixed SQL transaction: a crash rolls the entire transaction back. A future adapter that calls an external service will require durable leases and idempotent execution before activation.
 
-Operator controls remain migration-owner-only. There is deliberately no admin API or UI for this storage yet. The future API must revalidate current super-admin authority and both grants, retain the generated contract, and expose only a bounded projection. The existing Control Center still uses its live API probes; it cannot represent this worker as online.
+## Increment 3: audited administrator commands
+
+Migration `20261231133000_ZevMonitorAdmin` adds a bounded 50-job snapshot (all pending jobs first), audited operator changes and a live database session guard requiring both organization grants and the super-admin role. A successful database tick records a timestamp and outcome even when paused or idle; it does not prove process or service uptime. The first monitor also now checks the actual FootVers storage schema after its operational-storage migration.
+
+The staff API under `/api/admin/zev/monitor` has four named operations: read, revision-checked settings, idempotent enqueue and cancellation. The existing authenticated staff policy, exact scope and database grant checks apply to every operation. Turning on scheduling also requires explicit host opt-in. The default remains off; the operator can still pause or cancel queued work when the host is disabled. Ordinary staff, PlayerX and FootVers managers, mobile runtime and the monitor worker cannot exercise these commands.
+
+The standard web-admin grant entry point installs only the four reviewed functions, with no direct ZEV table grants and no worker authority. The API returns no credentials, arbitrary commands, personal data or SQL. Only actual changes are audited; retries do not duplicate jobs or audit events. The generated HTTP contract and Control Center client must be kept in sync with this API before merge. No production migration, grant or activation has occurred.
 
 ### Disposable rollout and recovery
 

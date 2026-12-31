@@ -185,12 +185,21 @@ internal static class TestRunner
             {
                 await WebAdminSessionExpiryChecks.RunAsync(fixture);
                 Console.WriteLine("PASS elapsed web-admin session bounds, DST and transactional recovery.");
-                await ZevMonitorChecks.RunAsync(fixture);
-                Console.WriteLine("PASS ZEV durable monitor intake, cadence, pause, expiry and scope.");
             }
             catch (Exception error)
             {
                 Console.Error.WriteLine("FAIL web-admin session expiry checks: " + error.GetType().Name);
+                return 1;
+            }
+            try
+            {
+                await ZevMonitorChecks.RunAsync(fixture);
+                await ZevMonitorAdminChecks.RunAsync(fixture);
+                Console.WriteLine("PASS ZEV durable monitor, cadence, audited administrator commands and live scope.");
+            }
+            catch(Exception error)
+            {
+                Console.Error.WriteLine("FAIL ZEV monitor checks: "+error.GetType().Name+": "+error.Message);
                 return 1;
             }
             try
