@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount,type Snippet} from 'svelte';
+  import {loadSceneModules} from '../football-iq-venue-loader.ts';
   import {diagramHit,type PracticeHit} from '../football-iq-gesture.ts';
   import type {FilmFrame} from '../football-iq-film.ts';
   import type {PassingScenario,PassingFrame} from '../football-iq-engine.ts';
@@ -144,10 +145,13 @@
         scene=softwarePractice(target,scenario,options);
         software=true;renderState='ready';return;
       }
-      const module=await import('../football-iq-scene.ts');
+      // The stadium is an optional enhancement, not a condition for play.
+      const [module,venue]=await loadSceneModules(!!practiceCamera,
+        ()=>import('../football-iq-scene.ts'),
+        ()=>import('../../playerx/stadium.ts'));
       if(!alive)return;
       try{
-        const view=module.createFootballScene(target,scenario,options);
+        const view=module.createFootballScene(target,scenario,options,venue?.playerXVenue);
         if(!alive||renderState==='fallback'){view.dispose();return;}
         scene=view;renderState='ready';
       }catch{unavailable();}
