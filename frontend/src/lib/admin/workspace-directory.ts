@@ -1,6 +1,7 @@
 import type {WebAdminSession} from './controller.ts';
 import {adminSectionsFor} from './module-catalog.ts';
 import {hasAdminPermission} from './permissions.ts';
+import {canOpenZev} from './zev-access.ts';
 import {footballNavigationFor} from './football-navigation.ts';
 import {canReadCoachingMethodology,methodologyHref} from './coaching-methodology.ts';
 import {academyArchiveHref,canOpenAcademyArchive} from './crm-archive-navigation.ts';
@@ -93,7 +94,7 @@ export function workspaceDirectoryFor(user:User,hubQuery?:Pick<URLSearchParams,'
   section('app','Εφαρμογή & Επικοινωνία',[entry('communications'),entry('announcements'),entry('polls'),
     custom(user.role==='coach'&&has('messages:write_assigned')&&user.organizations.some(org=>org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'),
       'family-reports','Αναφορές προς οικογένειες','/admin/family-reports')]);
-  section('management','Διοίκηση συλλόγου',[entry('staff'),entry('users'),entry('club'),
+  section('management','Διοίκηση συλλόγου',[custom(canOpenZev(user),'zev','ZÆVROX · Κεντρική νοημοσύνη','/admin/zev'),entry('staff'),entry('users'),entry('club'),
     custom(admin&&user.organizations.length>0,'providers','SMS / OTP & πάροχοι','/admin/settings/providers'),entry('onboarding')]);
   const order=['crm','football','marketing','education','app','finance','pos','management'];
   return areas.sort((left,right)=>order.indexOf(left.id)-order.indexOf(right.id));
