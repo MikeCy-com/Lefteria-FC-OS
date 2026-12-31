@@ -99,7 +99,7 @@ public sealed class ZevEngineeringBuildEvidence : Migration
           IF job.state<>'awaiting_build' OR job.revision<>rev OR job.bundle_sha256 IS DISTINCT FROM p->>'bundle_sha256' OR
              job.head_sha IS DISTINCT FROM p->>'head_sha' OR job.check_id IS DISTINCT FROM p->>'check_id' OR
              job.location->>'path' IS DISTINCT FROM p->>'path' OR
-             p->>'profile' IS DISTINCT FROM CASE WHEN job.location->>'path' LIKE 'backend/%' THEN 'backend' ELSE 'frontend' END
+             p->>'profile' IS DISTINCT FROM (CASE WHEN job.location->>'path' LIKE 'backend/%' THEN 'backend' ELSE 'frontend' END)
             THEN RAISE EXCEPTION 'zev_stale_build_evidence' USING ERRCODE='40001'; END IF;
           SELECT * INTO prior FROM zev.engineering_build_evidence WHERE cycle_id=job_id AND revision=rev;
           IF FOUND THEN
