@@ -3,7 +3,7 @@
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
   import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleStates,cycleNext,cycleCanCancel,cycleCanRetry,
-    engineeringBuildBoard,engineeringBuildResult,matchingBuild,buildImport,cycleBuildHandoff,buildStates,
+    engineeringBuildBoard,engineeringBuildResult,matchingBuild,buildImport,cycleBuildHandoff,buildStates,matchingBuildDispatch,dispatchStates,
     engineeringPublicationBoard,engineeringPublicationResult,matchingPublication,ciObservationLabel,type CyclePublicationBoard,type CyclePublicationCommand,
     type CycleBuildBoard,type CycleBuildCommand,type EngineeringCycle,type CycleBoard,type CycleSelection,type CycleControl,type CycleDispatchCommand,type CycleDispatch,type CycleEnqueue} from './zev-engineering-cycle.ts';
 
@@ -11,11 +11,11 @@
   let board=$state.raw<CycleBoard|null>(null),preview=$state.raw<CycleDispatch|null>(null);
   let builds=$state.raw<CycleBuildBoard|null>(null),buildError=$state('');
   let publications=$state.raw<CyclePublicationBoard|null>(null),publicationError=$state('');
-  let priority=$state<0|1>(0),consent=$state(false),busy=$state(false),error=$state(''),notice=$state('');
+  let priority=$state<0|1>(0),consent=$state(false),autoBuild=$state(false),busy=$state(false),error=$state(''),notice=$state('');
   let active:AbortController|undefined;
   let next=$derived(cycleNext(board));
   const dates=new Intl.DateTimeFormat('el-CY',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Nicosia'});
-  function clearDraft(){preview=null;consent=false;}
+  function clearDraft(){preview=null;consent=false;autoBuild=false;}
   function stop(){
     active?.abort();active=undefined;busy=false;clearDraft();builds=null;publications=null;
   }
@@ -105,7 +105,7 @@
   }
   function dispatch(){
     if(!next||!consent||busy)return;
-    void perform({kind:'dispatch',body:{request_id:crypto.randomUUID(),id:next.id,expected_revision:next.revision,consent:true}});
+    void perform({kind:'dispatch',body:{request_id:crypto.randomUUID(),id:next.id,expected_revision:next.revision,consent:true,auto_build:autoBuild&&builds?.dispatch_enabled===true}});
   }
   function control(row:EngineeringCycle,action:'cancel'|'retry'){
     if(action==='retry'&&!board?.enabled)return;
@@ -190,6 +190,10 @@
         <code>{next.location.path}:{next.location.start_line} · {next.head_sha.slice(0,12)}</code>
         <p>Θα σταλούν στο ρυθμισμένο μοντέλο OpenAI έως 31 γραμμές ιδιωτικού κώδικα, οι σχετικοί κωδικοί και η περιοχή αλλαγής. Ο έλεγχος ευαίσθητων δεδομένων δεν είναι απόλυτος.</p>
         <label class="consent"><input type="checkbox" bind:checked={consent} disabled={busy}/> Επιτρέπω την αποστολή του αποσπάσματος της συγκεκριμένης εργασίας.</label>
+        {#if builds?.dispatch_enabled}
+          <label><input type="checkbox" bind:checked={autoBuild} disabled={busy}/> Αυτόματη αποστολή του πακέτου στον απομονωμένο runner μετά τη δημιουργία του draft</label>
+          <small>Κρυπτογραφημένη ουρά, περιορισμένη δοκιμή και ανεξάρτητη επαλήθευση. Δεν εγκρίνει δημοσίευση ή merge.</small>
+        {/if}
         <button type="button" class="admin-primary" disabled={!consent||busy} onclick={dispatch}>Εκτέλεση επόμενης εργασίας</button>
       </div>
     {/if}
@@ -209,6 +213,7 @@
     {#if !board.cycles.length}<p>Δεν υπάρχουν εργασίες. Επίλεξε επιλέξιμη αποτυχία στο ιστορικό επιθεώρησης.</p>{/if}
     {#each board.cycles as row (row.id)}
       {@const evidence=matchingBuild(builds,row)}
+      {@const runner=matchingBuildDispatch(builds,row)}
       {@const published=matchingPublication(publications,row,evidence)}
       <div class="job">
         <strong>PR #{row.pull_number} · {published&&row.state!=='cancelled'?'Draft PR επαληθευμένο':evidence?buildStates[evidence.state]:cycleStates[row.state]}</strong>
@@ -216,6 +221,12 @@
         <small>{row.priority?'Υψηλή':'Κανονική'} προτεραιότητα · {row.attempts}/2 προσπάθειες · {dates.format(new Date(row.updated_at))}</small>
         {#if row.state==='drafting'}<small>Κράτηση έως {dates.format(new Date(row.lease_until!))}. Ανανέωσε για την πραγματική κατάσταση.</small>{/if}
         {#if row.state==='awaiting_build'}<small>Αποτύπωμα εξαγωγής: <code>{row.bundle_sha256}</code>. Δεν αποτελεί επιτυχία CI.</small>{/if}
+        {#if runner}
+          <strong>{dispatchStates[runner.state]}</strong>
+          <small>Runner · {dates.format(new Date(runner.updated_at))}</small>
+          {#if runner.lease_until}<small>Κράτηση έως {dates.format(new Date(runner.lease_until))}</small>{/if}
+          <small>Η αποστολή ή υποβολή δεν αποδεικνύει επιτυχή δοκιμή.</small>
+        {/if}
         {#if evidence}
           <small>Υπογεγραμμένη αναφορά · {evidence.profile} · {dates.format(new Date(evidence.finished_at))}</small>
           <small>Candidate blob: <code>{evidence.candidate_blob_sha}</code></small>

@@ -13,6 +13,9 @@ public static class ZevEngineeringEndpoints
         services.AddSingleton<ZevEngineeringAnalysisModel>();
         services.AddSingleton<ZevEngineeringRepairModel>();
         services.AddSingleton<ZevEngineeringBuildVerifier>();
+        services.AddSingleton<ZevEngineeringBuildEncryptor>();
+        services.AddSingleton<ZevEngineeringBuildIntakeSettings>();
+        services.AddHostedService<ZevEngineeringBuildIntakeWorker>();
         services.AddSingleton<ZevEngineeringCiWorkerSettings>();
         services.AddSingleton<ZevEngineeringCiObserver>();
         services.AddHostedService<ZevEngineeringCiWorker>();
@@ -92,9 +95,10 @@ public static class ZevEngineeringEndpoints
             return TypedResults.Ok(await ZevEngineeringStore.EnqueueCycleAsync(db,digest,input,ct));
         }),"EnqueueZevEngineeringCycle").Produces<ZevEngineeringCycle>();
         Register(group.MapGet("/cycles/builds",async (HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
-            ZevEngineeringBuildVerifier verifier,CancellationToken ct)=>{
+            ZevEngineeringBuildVerifier verifier,ZevEngineeringBuildEncryptor encryptor,ZevEngineeringBuildIntakeSettings intake,CancellationToken ct)=>{
             var digest=Require(http,secrets);
-            return TypedResults.Ok(new ZevCycleBuildBoard(verifier.Available,await ZevEngineeringStore.ReadCycleBuildsAsync(db,digest,ct)));
+            return TypedResults.Ok(new ZevCycleBuildBoard(verifier.Available,await ZevEngineeringStore.ReadCycleBuildsAsync(db,digest,ct),
+                verifier.Available&&encryptor.Available&&intake.Enabled,await ZevEngineeringStore.ReadBuildDispatchesAsync(db,digest,ct)));
         }),"ReadZevEngineeringBuilds").Produces<ZevCycleBuildBoard>();
         Register(group.MapPost("/cycles/builds",async (ZevCycleBuildCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevEngineeringBuildVerifier verifier,CancellationToken ct)=>{
@@ -138,10 +142,13 @@ public static class ZevEngineeringEndpoints
         }),"ControlZevEngineeringCycle").Produces<ZevEngineeringCycle>();
         Register(group.MapPost("/cycles/dispatch",async (ZevCycleDispatchCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,IConfiguration configuration,ZevEngineeringSettings settings,IZevEngineeringProvider provider,
-            ZevEngineeringRepairModel repair,CancellationToken ct)=>{
+            ZevEngineeringRepairModel repair,ZevEngineeringBuildEncryptor encryptor,ZevEngineeringBuildVerifier verifier,
+            ZevEngineeringBuildIntakeSettings intake,CancellationToken ct)=>{
             var digest=Require(http,secrets);
             if(!ZevEngineeringCyclePolicy.Valid(input))throw Invalid();
             if(!CyclesEnabled(configuration,settings,repair))throw CycleDisabled();
+            if(input.AutoBuild&&(!encryptor.Available||!verifier.Available||!intake.Enabled))
+                throw new WebAdminException(409,"zev_build_dispatch_disabled","Automatic build dispatch is not configured.");
             var claim=await ZevEngineeringStore.ClaimCycleAsync(db,digest,input,ct);
             if(!claim.Claimed||claim.Cycle is not { } reserved)
                 return TypedResults.Ok(new ZevCycleDispatch(false,claim.Cycle,null,null));
@@ -151,7 +158,11 @@ public static class ZevEngineeringEndpoints
             async Task<ZevCycleDispatch> FinishAsync(string state,ZevEngineeringRepairDraft? draft=null,string? bundle=null)
             {
                 var hash=bundle is null?null:ZevEngineeringCyclePolicy.Digest(bundle);
-                var finished=await ZevEngineeringStore.FinishCycleAsync(db,digest,reserved,input.RequestId,state,hash,ct);
+                var encrypted=input.AutoBuild&&bundle is not null?encryptor.Encrypt(reserved.Id,reserved.Revision+1,bundle):null;
+                if(input.AutoBuild&&bundle is not null&&encrypted is null){state="failed";draft=null;bundle=null;hash=null;}
+                var finished=encrypted is null?
+                    await ZevEngineeringStore.FinishCycleAsync(db,digest,reserved,input.RequestId,state,hash,ct):
+                    await ZevEngineeringStore.FinishCycleWithBuildAsync(db,digest,reserved,input.RequestId,encrypted,ct);
                 // A cancellation, stale revision, lease expiry or denial cannot disclose a late draft.
                 var accepted=finished.State=="awaiting_build"&&finished.Revision==reserved.Revision+1&&
                     hash is not null&&finished.BundleSha256==hash;

@@ -15,7 +15,7 @@ public sealed record ZevCycleBuildResult(Guid CycleId,int Revision,string Bundle
     string Profile,string ImageId,string CandidateBlobSha,string PatchSha256,string ReceiptSha256,
     string SignerSha256,string AttestationSha256,DateTimeOffset FinishedAt,DateTimeOffset RecordedAt);
 
-public sealed record ZevCycleBuildBoard(bool Enabled,IReadOnlyList<ZevCycleBuildResult> Builds);
+public sealed record ZevCycleBuildBoard(bool Enabled,IReadOnlyList<ZevCycleBuildResult> Builds,bool DispatchEnabled,IReadOnlyList<ZevBuildDispatchStatus> Dispatches);
 public sealed record ZevVerifiedBuild(ZevCycleBuildPayload Payload,string PayloadText,string Signature,string SignerSha256,string AttestationSha256);
 
 public static class ZevEngineeringBuildPolicy

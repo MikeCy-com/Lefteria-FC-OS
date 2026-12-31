@@ -12851,12 +12851,28 @@ export interface components {
             plan_total: number | string;
             plans: components["schemas"]["ZevPlanView"][];
         };
+        ZevBuildDispatchStatus: {
+            bundle_sha256: string;
+            /** Format: uuid */
+            cycle_id: string;
+            /** Format: date-time */
+            lease_until: null | string;
+            /** Format: date-time */
+            queued_at: string;
+            /** Format: int32 */
+            revision: number | string;
+            state: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         ZevCycleBoard: {
             cycles: components["schemas"]["ZevEngineeringCycle"][];
             enabled: boolean;
         };
         ZevCycleBuildBoard: {
             builds: components["schemas"]["ZevCycleBuildResult"][];
+            dispatch_enabled: boolean;
+            dispatches: components["schemas"]["ZevBuildDispatchStatus"][];
             enabled: boolean;
         };
         ZevCycleBuildCommand: {
@@ -12915,6 +12931,8 @@ export interface components {
             draft: null | components["schemas"]["ZevEngineeringRepairDraft"];
         };
         ZevCycleDispatchCommand: {
+            /** @default false */
+            auto_build: boolean;
             consent: boolean;
             /** Format: int32 */
             expected_revision: number | string;

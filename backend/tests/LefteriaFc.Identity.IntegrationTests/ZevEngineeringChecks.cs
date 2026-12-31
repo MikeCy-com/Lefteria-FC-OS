@@ -139,6 +139,90 @@ internal static class ZevEngineeringChecks
             var nextDispatch=Guid.NewGuid();
             var next=await Read<ZevCycleClaim>(claimSql,("digest",owner.Digest),("dispatch",nextDispatch),("job",normal),("revision",0));
             Check.True(next.Claimed&&next.Cycle?.Id==normal,"Next cycle was not claimed.");
+            // Exercise the encrypted runner mailbox and its independently verified
+            // report in a savepoint, then retain the original manual-path fixture.
+            await transaction.SaveAsync("build_dispatch_fixture");
+            using(var encryptionKey=RSA.Create(3072))
+            using(var dispatchSigningKey=ECDsa.Create(ECCurve.NamedCurves.nistP256))
+            {
+                const string autoFinishSql="SELECT zev.admin_finish_cycle_with_build(@digest,@job,@revision,@dispatch,@hash,@envelope::jsonb)::text";
+                const string dispatchReadSql="SELECT zev.admin_read_build_dispatches(@digest)::text";
+                const string runnerClaimSql="SELECT zev.build_dispatch_claim(@key)::text";
+                const string runnerSubmitSql="SELECT zev.build_dispatch_submit(@job,@revision,@lease,@payload,@signature)";
+                const string verifierNextSql="SELECT zev.build_verify_next()::text";
+                const string verifierFinishSql="SELECT zev.build_verify_finish(@job,@revision,@report,@signer)";
+                var autoConfig=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+                    ["Zev:Engineering:BuildDispatchPublicKey"]=Convert.ToBase64String(encryptionKey.ExportSubjectPublicKeyInfo()),
+                    ["Zev:Engineering:BuildVerifierPublicKey"]=Convert.ToBase64String(dispatchSigningKey.ExportSubjectPublicKeyInfo())
+                }).Build();
+                var bundleText="{\"fixture\":\"encrypted private handoff\"}\n";
+                Check.True(new ZevEngineeringBuildEncryptor(autoConfig).Encrypt(normal,2,bundleText) is null,
+                    "Build dispatch was enabled by default.");
+                autoConfig["Zev:Engineering:BuildDispatchEnabled"]="true";
+                autoConfig["Zev:Engineering:BuildEvidenceEnabled"]="true";
+                var encrypted=new ZevEngineeringBuildEncryptor(autoConfig).Encrypt(normal,2,bundleText)
+                    ??throw new InvalidOperationException("Encrypted runner handoff unavailable.");
+                var key=encryptionKey.Decrypt(Convert.FromBase64String(encrypted.WrappedKey),RSAEncryptionPadding.OaepSHA256);
+                var cipher=Convert.FromBase64String(encrypted.Ciphertext);var plain=new byte[cipher.Length];
+                using(var aes=new AesGcm(key,16))
+                    aes.Decrypt(Convert.FromBase64String(encrypted.Nonce),cipher,Convert.FromBase64String(encrypted.Tag),plain,
+                        Encoding.UTF8.GetBytes(ZevEngineeringBuildDispatchPolicy.AssociatedData(normal,2,encrypted.BundleSha256,encrypted.KeySha256)));
+                Check.True(Encoding.UTF8.GetString(plain)==bundleText&&encrypted.BundleSha256==ZevEngineeringCyclePolicy.Digest(bundleText),
+                    "Encrypted handoff did not preserve the exact bundle bytes.");
+                CryptographicOperations.ZeroMemory(key);CryptographicOperations.ZeroMemory(plain);
+                var envelopeText=JsonSerializer.Serialize(encrypted,Wire);
+                var autoDraft=await Read<ZevEngineeringCycle>(autoFinishSql,("digest",owner.Digest),("job",normal),("revision",1),
+                    ("dispatch",nextDispatch),("hash",encrypted.BundleSha256),("envelope",envelopeText));
+                Check.True(autoDraft.State=="awaiting_build"&&autoDraft.BundleSha256==encrypted.BundleSha256,
+                    "Draft and encrypted mailbox were not committed together.");
+                var dispatchRows=await Read<ZevBuildDispatchStatus[]>(dispatchReadSql,("digest",owner.Digest));
+                Check.True(ZevEngineeringBuildDispatchPolicy.Valid(dispatchRows)&&dispatchRows.Single().State=="queued"&&
+                    (await Read<ZevBuildDispatchStatus[]>(dispatchReadSql,("digest",other.Digest))).Length==0,
+                    "Encrypted mailbox owner isolation failed.");
+                Check.True((await Run(runnerClaimSql,("key",new string('f',64)))) is null or DBNull,
+                    "A different runner key claimed the encrypted job.");
+                await transaction.SaveAsync("cancel_dispatch_fixture");
+                var stoppedAuto=await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","cancel"));
+                Check.True(stoppedAuto.State=="cancelled"&&
+                    (await Read<ZevBuildDispatchStatus[]>(dispatchReadSql,("digest",owner.Digest))).Single().State=="cancelled"&&
+                    (await Run(runnerClaimSql,("key",encrypted.KeySha256))) is null or DBNull,
+                    "Cancelled encrypted job could still be claimed.");
+                await transaction.RollbackAsync("cancel_dispatch_fixture");
+                await transaction.ReleaseAsync("cancel_dispatch_fixture");
+                using var leaseDoc=JsonDocument.Parse((string)(await Run(runnerClaimSql,("key",encrypted.KeySha256))
+                    ??throw new InvalidOperationException("Missing encrypted runner lease.")));
+                var lease=leaseDoc.RootElement.GetProperty("lease").GetGuid();
+                var received=leaseDoc.RootElement.GetProperty("envelope").Deserialize<ZevBuildEnvelope>(Wire);
+                Check.True(received==encrypted&&(await Run(runnerClaimSql,("key",encrypted.KeySha256))) is null or DBNull,
+                    "Runner claim did not consume the exact ciphertext once.");
+                var autoPayload=new ZevCycleBuildPayload(1,normal,2,encrypted.BundleSha256,Sha,"2","backend/src/Foo.cs","backend",
+                    "sha256:"+new string('1',64),new string('b',40),new string('c',40),new string('2',64),new string('3',64),
+                    new string('4',64),"profile_passed",0,true,false,false,false,DateTimeOffset.UtcNow.AddSeconds(1));
+                var autoPayloadText=JsonSerializer.Serialize(autoPayload,Wire);
+                var autoSignature=Convert.ToBase64String(dispatchSigningKey.SignData(Encoding.UTF8.GetBytes(
+                    ZevEngineeringBuildPolicy.Domain+autoPayloadText),HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+                var submitArgs=new (string Name,object Value)[]{("job",normal),("revision",2),("lease",lease),("payload",autoPayloadText),("signature",autoSignature)};
+                Check.True(await Run(runnerSubmitSql,submitArgs.Select(a=>a.Name=="lease"?("lease",(object)Guid.NewGuid()):a).ToArray()) is false&&
+                    await Run(runnerSubmitSql,submitArgs) is true&&await Run(runnerSubmitSql,submitArgs) is false,
+                    "Runner accepted a foreign or replayed lease.");
+                Check.True((await Read<ZevCycleBuildResult[]>("SELECT zev.admin_read_cycle_builds(@digest)::text",("digest",owner.Digest))).Length==0,
+                    "An unverified runner submission became trusted evidence.");
+                var pendingReport=await Read<ZevBuildReport>(verifierNextSql);
+                var acceptedReport=new ZevEngineeringBuildVerifier(autoConfig).Verify(new(pendingReport.Payload,pendingReport.Signature))
+                    ??throw new InvalidOperationException("Runner report did not verify.");
+                var verifyArgs=new (string Name,object Value)[]{("job",normal),("revision",2),("report",pendingReport.ReportSha256),("signer",acceptedReport.SignerSha256)};
+                Check.True(await Run(verifierFinishSql,verifyArgs.Select(a=>a.Name=="report"?("report",(object)new string('0',64)):a).ToArray()) is false,
+                    "Verification accepted a different submitted report.");
+                Check.True(await Run(verifierFinishSql,verifyArgs) is true&&await Run(verifierFinishSql,verifyArgs) is false,
+                    "Verifier completion was not single-use.");
+                var autoEvidence=(await Read<ZevCycleBuildResult[]>("SELECT zev.admin_read_cycle_builds(@digest)::text",("digest",owner.Digest))).Single();
+                Check.True(autoEvidence.AttestationSha256==acceptedReport.AttestationSha256&&autoEvidence.BundleSha256==encrypted.BundleSha256&&
+                    (await Read<ZevBuildDispatchStatus[]>(dispatchReadSql,("digest",owner.Digest))).Single().State=="verified",
+                    "Verified runner report was not imported atomically.");
+                Check.True((await Run(verifierNextSql)) is null or DBNull,"Verified report remained in the mailbox.");
+            }
+            await transaction.RollbackAsync("build_dispatch_fixture");
+            await transaction.ReleaseAsync("build_dispatch_fixture");
             var drafted=await Read<ZevEngineeringCycle>(cycleFinishSql,("digest",owner.Digest),("job",normal),("revision",1),("dispatch",nextDispatch),("state","awaiting_build"),("hash",hash));
             Check.True(ZevEngineeringCyclePolicy.Valid(drafted)&&drafted.State=="awaiting_build"&&drafted.BundleSha256==hash,
                 "Cycle draft digest was not retained.");
@@ -281,6 +365,9 @@ internal static class ZevEngineeringChecks
                   NOT has_function_privilege(@role,'zev.admin_read_cycle_publications(text)','EXECUTE') AND
                   NOT has_table_privilege(@role,'zev.engineering_publication_evidence','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_ci_attempts','SELECT') AND
+                  NOT has_table_privilege(@role,'zev.engineering_build_dispatches','SELECT') AND
+                  NOT has_function_privilege(@role,'zev.build_dispatch_claim(text)','EXECUTE') AND
+                  NOT has_function_privilege(@role,'zev.build_verify_next()','EXECUTE') AND
                   NOT has_function_privilege(@role,'zev.engineering_ci_claim()','EXECUTE')
                 """,("role",fixture.AppUsername)) is true,"Mobile role gained engineering authority.");
         }

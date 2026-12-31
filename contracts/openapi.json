@@ -24104,6 +24104,53 @@
         ],
         "type": "object"
       },
+      "ZevBuildDispatchStatus": {
+        "properties": {
+          "bundle_sha256": {
+            "type": "string"
+          },
+          "cycle_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lease_until": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "queued_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cycle_id",
+          "revision",
+          "bundle_sha256",
+          "state",
+          "queued_at",
+          "updated_at",
+          "lease_until"
+        ],
+        "type": "object"
+      },
       "ZevCycleBoard": {
         "properties": {
           "cycles": {
@@ -24130,13 +24177,24 @@
             },
             "type": "array"
           },
+          "dispatch_enabled": {
+            "type": "boolean"
+          },
+          "dispatches": {
+            "items": {
+              "$ref": "#/components/schemas/ZevBuildDispatchStatus"
+            },
+            "type": "array"
+          },
           "enabled": {
             "type": "boolean"
           }
         },
         "required": [
           "enabled",
-          "builds"
+          "builds",
+          "dispatch_enabled",
+          "dispatches"
         ],
         "type": "object"
       },
@@ -24377,6 +24435,10 @@
       "ZevCycleDispatchCommand": {
         "additionalProperties": false,
         "properties": {
+          "auto_build": {
+            "default": false,
+            "type": "boolean"
+          },
           "consent": {
             "type": "boolean"
           },

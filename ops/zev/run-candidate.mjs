@@ -153,6 +153,12 @@ function localDocker(){
   return (args,timeout=20000,discard=false)=>spawnSync('docker',['--host','unix://'+socket,...args],{
     env,encoding:'utf8',timeout,maxBuffer:256*1024,stdio:['ignore',discard?'ignore':'pipe','ignore']});
 }
+export function assertIdleCandidateRunner(){
+  const docker=localDocker();
+  if(!validEngine(parse(docker(['info','--format','{{json .}}']),'engine_unavailable')))fail('engine_isolation_requirements');
+  const existing=docker(['ps','--all','--quiet','--filter','label=org.lefteria.zev=isolated-candidate']);
+  if(existing.error||existing.status!==0||existing.stdout.trim()!=='')fail('candidate_cleanup_requires_review');
+}
 function parse(result,code){
   if(result.error||result.status!==0)fail(code);
   try{return JSON.parse(result.stdout);}catch{fail(code);}

@@ -11,7 +11,7 @@ public sealed record ZevCycleEnqueue([property:JsonRequired] Guid RequestId,[pro
     [property:JsonRequired] int Priority);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ZevCycleDispatchCommand([property:JsonRequired] Guid RequestId,[property:JsonRequired] Guid Id,
-    [property:JsonRequired] int ExpectedRevision,[property:JsonRequired] bool Consent);
+    [property:JsonRequired] int ExpectedRevision,[property:JsonRequired] bool Consent,bool AutoBuild=false);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ZevCycleControl([property:JsonRequired] Guid Id,[property:JsonRequired] int ExpectedRevision,
     [property:JsonRequired] string Action);

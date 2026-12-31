@@ -11,7 +11,7 @@ export type EngineeringCycle={
 export type CycleBoard={enabled:boolean;cycles:EngineeringCycle[]};
 export type CycleEnqueue={request_id:string;inspection_id:string;pull_number:number;check_id:string;location_index:number;priority:0|1};
 export type CycleSelection=Omit<CycleEnqueue,'priority'>&{path:string;head_sha:string;start_line:number};
-export type CycleDispatchCommand={request_id:string;id:string;expected_revision:number;consent:true};
+export type CycleDispatchCommand={request_id:string;id:string;expected_revision:number;consent:true;auto_build:boolean};
 export type CycleControl={id:string;expected_revision:number;action:'cancel'|'retry'};
 export type CycleDispatch={claimed:boolean;cycle:EngineeringCycle|null;draft:EngineeringRepairDraft|null;bundle_json:string|null};
 
@@ -88,7 +88,24 @@ export type CycleBuildCommand={payload:string;signature:string};
 export type CycleBuildResult={cycle_id:string;revision:number;bundle_sha256:string;state:'profile_passed'|'profile_failed'|'timed_out'|'unconfirmed';
   exit_code:number|null;profile:'backend'|'frontend';image_id:string;candidate_blob_sha:string;patch_sha256:string;receipt_sha256:string;
   signer_sha256:string;attestation_sha256:string;finished_at:string;recorded_at:string};
-export type CycleBuildBoard={enabled:boolean;builds:CycleBuildResult[]};
+export type BuildDispatchStatus={cycle_id:string;revision:number;bundle_sha256:string;state:'queued'|'leased'|'submitted'|'verified'|'rejected'|'failed'|'expired'|'cancelled';
+  queued_at:string;updated_at:string;lease_until:string|null};
+export type CycleBuildBoard={enabled:boolean;builds:CycleBuildResult[];dispatch_enabled:boolean;dispatches:BuildDispatchStatus[]};
+export const dispatchStates={queued:'Στην κρυπτογραφημένη ουρά runner',leased:'Παραλήφθηκε από τον runner',
+  submitted:'Αναμονή ανεξάρτητης επαλήθευσης',verified:'Υπογεγραμμένη αναφορά επαληθευμένη',
+  rejected:'Η αναφορά απορρίφθηκε',failed:'Ο runner δεν παρήγαγε αναφορά',expired:'Έληξε η κράτηση ή η αναμονή',cancelled:'Η αποστολή ακυρώθηκε'} as const;
+export function engineeringBuildDispatch(v:unknown):BuildDispatchStatus|null{
+  if(!rec(v,['cycle_id','revision','bundle_sha256','state','queued_at','updated_at','lease_until'])||
+    !guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||!hex(v.bundle_sha256,64)||typeof v.state!=='string'||
+    !Object.hasOwn(dispatchStates,v.state)||!date(v.queued_at)||!date(v.updated_at)||Date.parse(v.updated_at)<Date.parse(v.queued_at))return null;
+  if(v.state==='leased'?(!date(v.lease_until)||Date.parse(v.lease_until)<=Date.parse(v.updated_at)):v.lease_until!==null)return null;
+  return v as unknown as BuildDispatchStatus;
+}
+export function matchingBuildDispatch(board:CycleBuildBoard|null,cycle:EngineeringCycle):BuildDispatchStatus|null{
+  return board?.dispatches.find(d=>d.cycle_id===cycle.id&&
+    (cycle.state==='awaiting_build'&&cycle.revision===d.revision&&cycle.bundle_sha256===d.bundle_sha256||
+     cycle.state==='cancelled'&&cycle.revision===d.revision+1))??null;
+}
 export const buildStates={profile_passed:'Επιτυχία περιορισμένης δοκιμής',profile_failed:'Αποτυχία περιορισμένης δοκιμής',
   timed_out:'Υπέρβαση χρόνου',unconfirmed:'Μη επιβεβαιωμένο αποτέλεσμα'} as const;
 export function engineeringBuildResult(v:unknown):CycleBuildResult|null{
@@ -102,8 +119,11 @@ export function engineeringBuildResult(v:unknown):CycleBuildResult|null{
   return v as unknown as CycleBuildResult;
 }
 export function engineeringBuildBoard(v:unknown):CycleBuildBoard|null{
-  if(!rec(v,['enabled','builds'])||typeof v.enabled!=='boolean'||!Array.isArray(v.builds)||v.builds.length>50||
-    !v.builds.every(b=>engineeringBuildResult(b)!==null)||new Set(v.builds.map(b=>b.cycle_id)).size!==v.builds.length)return null;
+  if(!rec(v,['enabled','builds','dispatch_enabled','dispatches'])||typeof v.enabled!=='boolean'||typeof v.dispatch_enabled!=='boolean'||
+    (v.dispatch_enabled&&!v.enabled)||!Array.isArray(v.builds)||v.builds.length>50||
+    !v.builds.every(b=>engineeringBuildResult(b)!==null)||new Set(v.builds.map(b=>b.cycle_id)).size!==v.builds.length||
+    !Array.isArray(v.dispatches)||v.dispatches.length>50||!v.dispatches.every(d=>engineeringBuildDispatch(d)!==null)||
+    new Set(v.dispatches.map(d=>d.cycle_id)).size!==v.dispatches.length)return null;
   return v as unknown as CycleBuildBoard;
 }
 export function matchingBuild(board:CycleBuildBoard|null,cycle:EngineeringCycle):CycleBuildResult|null{
