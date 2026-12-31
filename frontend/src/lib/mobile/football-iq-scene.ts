@@ -9,7 +9,7 @@ import type {FootballCamera,FootballScene,FootballSceneOptions,FootballSceneFail
 import {BROADCAST_SAFE_NDC,solveBroadcastFraming} from './football-iq-broadcast-framing.ts';
 import {lookDelta,turnYaw} from './football-iq-practice-view.ts';
 import {footballCameraPose,practiceCameraPose,normalisedPitchPointer,scenarioToWorld,worldToScenario} from './football-iq-input.ts';
-import {createFootballResources,FOOTBALL_COLOURS} from './football-iq-environment.ts';
+import {createFootballResources,createFootballEnvironment,FOOTBALL_COLOURS} from './football-iq-environment.ts';
 import {createFootballBall} from '../football/equipment.ts';
 import {configureFootballRenderer,footballPixelRatio} from '../football/renderer.ts';
 import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
@@ -22,7 +22,7 @@ import {poseRecordedPlayers,practiceCloseView} from './football-iq-film-pose.ts'
 import type {FilmFrame} from './football-iq-film.ts';
 import {focusFootballPlayer} from '../football/player-pose.ts';
 import {createGroundContact} from '../football/ground-contact.ts';
-import {playerXVenue} from '../playerx/stadium.ts';
+import {addFootballConcourse} from './football-iq-concourse.ts';
 import {footballSegmentProgress,FOOTBALL_SEGMENT_MS,FOOTBALL_KICK_MS,FOOTBALL_RECEIVE_MS} from './football-iq-motion.ts';
 
 const FLIGHT_CAMERA_CAP_METERS=32;
@@ -32,7 +32,8 @@ const BALL_FRAME_HALF_METERS=.12;
 const CATCH_POSITION_METERS_PER_SECOND=16;
 const CATCH_LOOK_METERS_PER_SECOND=8;
 
-export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingScenario,options:FootballSceneOptions):FootballScene{
+export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingScenario,options:FootballSceneOptions,
+  practiceVenue?:typeof import('../playerx/stadium.ts').playerXVenue):FootballScene{
   let renderer:THREE.WebGLRenderer;
   try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:options.quality==='high'?'high-performance':'low-power'});}
   catch{options.onFailure('webgl-unavailable');throw new Error('Football IQ 3D is unavailable.');}
@@ -48,7 +49,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   const flightCamera=new THREE.PerspectiveCamera(camera.fov,camera.aspect,camera.near,camera.far);
   let flightFramed=false,returningFromFlight=false;
   const venueLifetime=new AbortController();
-  let protectRoofView:ReturnType<typeof playerXVenue>;
+  let protectRoofView:(position:THREE.Vector3,delta:number)=>void;
   const models=new Map<number,FootballAthlete>();
   const paths=new Map<number,ReturnType<typeof createMatchRun>>();
   const {pressure,pressurePending,resetPressure}=createFootballPressure(models);
@@ -448,7 +449,14 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   }
   try{
     configureFootballRenderer(renderer);
-    protectRoofView=playerXVenue(scene,r,scenario,runLoop,venueLifetime.signal);const makeAthlete=createFootballAthletes(r);
+    // Graded Football IQ keeps its own arena, lighting and network boundary.
+    // The local PlayerX practice host alone supplies the match venue.
+    if(practiceVenue)protectRoofView=practiceVenue(scene,r,scenario,runLoop,venueLifetime.signal);
+    else{
+      protectRoofView=createFootballEnvironment(scene,r,scenario,{upperDeck:true});
+      addFootballConcourse(scene,r,fieldWidth,fieldDepth);
+    }
+    const makeAthlete=createFootballAthletes(r);
     for(const actor of scenario.actors){
       const model=makeAthlete(actor),pos=scenarioToWorld(actor.start,scenario);
       model.group.position.set(pos.x,0,pos.z);model.group.rotation.y=model.angle;model.origin.copy(model.group.position);model.destination.copy(model.group.position);

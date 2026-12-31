@@ -144,10 +144,13 @@
         scene=softwarePractice(target,scenario,options);
         software=true;renderState='ready';return;
       }
-      const module=await import('../football-iq-scene.ts');
+      const [module,venue]=await Promise.all([
+        import('../football-iq-scene.ts'),
+        practiceCamera ? import('../../playerx/stadium.ts') : undefined
+      ]);
       if(!alive)return;
       try{
-        const view=module.createFootballScene(target,scenario,options);
+        const view=module.createFootballScene(target,scenario,options,venue?.playerXVenue);
         if(!alive||renderState==='fallback'){view.dispose();return;}
         scene=view;renderState='ready';
       }catch{unavailable();}
