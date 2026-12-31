@@ -185,6 +185,8 @@ internal static class TestRunner
             {
                 await WebAdminSessionExpiryChecks.RunAsync(fixture);
                 Console.WriteLine("PASS elapsed web-admin session bounds, DST and transactional recovery.");
+                await ZevMonitorChecks.RunAsync(fixture);
+                Console.WriteLine("PASS ZEV durable monitor intake, cadence, pause, expiry and scope.");
             }
             catch (Exception error)
             {

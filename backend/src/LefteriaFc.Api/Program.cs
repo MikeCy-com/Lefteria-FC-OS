@@ -1,6 +1,7 @@
 using LefteriaFc.Infrastructure;
 using LefteriaFc.Api.Health;
 using LefteriaFc.Api.AdminAssistant;
+using LefteriaFc.Api.Zev;
 using LefteriaFc.Api.Identity;
 using LefteriaFc.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -177,6 +178,8 @@ builder.Services.AddWebAdmin(builder.Configuration);
 LefteriaFc.Api.FootVersWorld.FootVersWorldEndpoints.AddFootVersWorld(builder.Services);
 LefteriaFc.Api.FootVersAlerts.FootVersAlertEndpoints.AddFootVersAlerts(builder.Services);
 builder.Services.AddAdminAssistant();
+builder.Services.AddSingleton<ZevMonitorSettings>();
+builder.Services.AddHostedService<ZevMonitorWorker>();
 builder.Services.AddPayabl(builder.Configuration);
 builder.Services.AddPublicContent();
 builder.Services.AddPublicSections();

@@ -14,7 +14,24 @@ Checks are bounded, on demand, use the generated client and report exactly what 
 
 There is no new database migration, background worker, new API contract, external provider, deployment, or automatic GitHub write in this increment. Existing assistant conversation history is ephemeral. The first release needs independent review and exact-head CI. Sidebar work is deferred to avoid overlapping the active AdminFrame change in #1075.
 
-## Next increment: durable, bounded server core
+## Increment 2: durable first monitor
+
+Migration `20261231131500_ZevMonitorFoundation` adds a private PostgreSQL schema with persistent request IDs, a bounded queue (32 outstanding), completed/cancelled/expired history (25,000 total), a revisioned pause/cadence and control history. The fixed first action observes the presence of the reviewed schema objects for all three products. It is not end-to-end availability, provider status or VPS uptime.
+
+The `ZevMonitorWorker` is a logically separate, disabled-by-default .NET hosted service in the existing API process for this increment; no new dependencies or public ports. It wakes at most once per minute, uses independently configured restricted database credentials and invokes only `zev.monitor_tick()`. The database starts paused even if the worker is enabled. Scheduling, enqueue, cancellation and atomic execution take the same row lock; one tick handles at most one job. There are no external side effects or leases in this fixed SQL transaction: a crash rolls the entire transaction back. A future adapter that calls an external service will require durable leases and idempotent execution before activation.
+
+Operator controls remain migration-owner-only. There is deliberately no admin API or UI for this storage yet. The future API must revalidate current super-admin authority and both grants, retain the generated contract, and expose only a bounded projection. The existing Control Center still uses its live API probes; it cannot represent this worker as online.
+
+### Disposable rollout and recovery
+
+1. Apply the migration on a disposable database first. Provision a separate NOINHERIT LOGIN with no memberships, CREATE/TEMP or existing product privileges; then run `psql -v zev_worker_role=<restricted_role> -f ops/postgres/zev-monitor-grants.sql` as the migration owner. Never reuse API, admin or migration credentials. The grants and worker each verify effective privileges.
+2. Keep `Zev__MonitorEnabled` unset or false and the DB paused until independent exact-head CI, grant review and resource checks. Set `Zev__MonitorConnection` privately only for an approved environment. Do not copy credentials into files, logs or fixtures.
+3. For disposable tests only, the migration owner may call `SELECT zev.enqueue_monitor(gen_random_uuid());`, `SELECT zev.configure_monitor(true,15,0);` and `SELECT zev.monitor_tick();`. Check the fixed three boolean observations, queue deduplication and cadence in `zev.monitor_jobs`. The current revision is read from `zev.monitor_control`; pass it explicitly to `configure_monitor(false,15,<revision>)` to pause. Repeated request IDs return the same job; pending manual requests expire after 24 hours or can be cancelled. Pause prevents queued and scheduled work; an already locked atomic transaction may complete first. No backlog of missed schedule slots is replayed.
+4. Rollback: stop the worker and pause the database. The migration refuses downgrade once control or job history exists; recover forward and review archival before capacity is exhausted. No automatic history deletion or arbitrary commands. No production migration, grants or service activation have been performed by this PR.
+
+The disposable identity fixture checks default pause, request retries, cancellation, expiry, scheduling, persisted observations, control events and denial for the existing mobile role. No providers or production data are used.
+
+## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.
 
