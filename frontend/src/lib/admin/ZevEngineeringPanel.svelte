@@ -1,0 +1,141 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import {createApiClient} from '../api/client.ts';
+  import type {AdminAuthController} from './controller.ts';
+  import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,
+    type EngineeringBoard,type EngineeringInspection,type EngineeringCommand} from './zev-engineering.ts';
+
+  let {auth}:{auth:AdminAuthController}=$props();
+  let board=$state.raw<EngineeringBoard|null>(null),selected=$state.raw<EngineeringInspection|null>(null);
+  let pending=$state.raw<EngineeringCommand|null>(null);
+  let busy=$state(false),notice=$state(''),error=$state('');
+  let active:AbortController|undefined;
+  const dates=new Intl.DateTimeFormat('el-CY',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Nicosia'});
+  const status=(value:string)=>engineeringStates[value as keyof typeof engineeringStates]??'Μη επιβεβαιωμένη κατάσταση';
+  function deny(code:number){
+    board=null;selected=null;pending=null;notice='';error='Η πρόσβαση στο Engineering Engine χρειάζεται επαλήθευση.';
+    if(code===401)auth.invalidateSession();else void auth.bootstrap();
+  }
+  async function sync(action:'read'|'inspect'='read'){
+    if(busy||action==='inspect'&&(!board?.enabled||board.total>=1000&&!pending))return;
+    if(action==='inspect'&&!pending)pending={request_id:crypto.randomUUID()};
+    const c=new AbortController();active=c;busy=true;notice='';error='';
+    const live=()=>active===c&&!c.signal.aborted;
+    const api=createApiClient({baseUrl:location.origin});
+    const options={credentials:'same-origin' as const,cache:'no-store' as const,redirect:'error' as const,
+      signal:AbortSignal.any([c.signal,AbortSignal.timeout(30000)])};
+    let committed=false;
+    try{
+      if(action==='inspect'&&pending){
+        const command=pending;
+        const r=await api.POST('/api/admin/zev/engineering/inspect',{...options,headers:{'X-Lefteria-Admin':'1'},body:command});
+        if(!live())return;
+        if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
+        if(r.response.status===409||r.response.status===422){
+          pending=null;error='Το αίτημα δεν έγινε δεκτό. Έλεγξε τη ρύθμιση ή τα ημερήσια όρια.';return;
+        }
+        const result=r.response.ok?engineeringInspection(r.data):null;
+        if(!result||result.id!==command.request_id)throw Error();
+        selected=result;pending=null;committed=true;
+        notice=result.state==='completed'?'Η επιθεώρηση GitHub καταγράφηκε.':
+          result.state==='failed'?'Δεν επιβεβαιώθηκαν τα στοιχεία του repository.':
+          'Η κράτηση βρέθηκε, αλλά δεν επιβεβαιώθηκε το αποτέλεσμα. Το ίδιο αίτημα δεν θα αποσταλεί ξανά.';
+      }
+      const r=await api.GET('/api/admin/zev/engineering',options);
+      if(!live())return;
+      if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
+      const next=r.response.ok?engineeringBoard(r.data):null;
+      if(!next)throw Error();
+      board=next;
+      if(pending){
+        const recovered=next.inspections.find(i=>i.id===pending?.request_id);
+        if(recovered){selected=recovered;pending=null;notice='Η προηγούμενη επιθεώρηση βρέθηκε στο ιστορικό.';}
+      }
+      if(selected)selected=next.inspections.find(i=>i.id===selected?.id)??null;
+      else if(next.inspections.length)selected=next.inspections[0];
+    }catch{
+      if(!live())return;
+      board=null;selected=null;
+      error=committed?'Η επιθεώρηση καταγράφηκε, αλλά το ιστορικό δεν ανανεώθηκε.':
+        action==='inspect'?'Το αποτέλεσμα δεν επιβεβαιώθηκε. Ανανέωσε το ιστορικό πριν επαναλάβεις το ίδιο αίτημα.':
+        'Δεν επιβεβαιώθηκε το ιστορικό επιθεώρησης.';
+    }finally{if(active===c){active=undefined;busy=false;}}
+  }
+  onMount(()=>{void sync();return()=>{active?.abort();active=undefined;};});
+</script>
+
+<section class="admin-panel engineering" aria-labelledby="zev-engineering-title" aria-busy={busy} data-testid="zev-engineering-panel">
+  <header class="heading"><div><p class="eyebrow">ZEV ENGINEERING ENGINE</p><h2 id="zev-engineering-title">Επιθεώρηση GitHub</h2>
+    <p>MikeCy-com/Lefteria-FC-OS · Κοινό repository για ΛΕΥΤΕΡΙΑ FC OS, PlayerX και FootVers.</p></div>
+    <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void sync()}>Ανανέωση</button>
+  </header>
+  {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
+  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  {#if board}
+    <div class="summary">
+      <strong>{board.enabled?'GitHub adapter ρυθμισμένος στον host':'GitHub adapter απενεργοποιημένος στον host'}</strong>
+      <small>{board.total} καταγεγραμμένες επιθεωρήσεις του λογαριασμού σου</small>
+      <p>Μόνο ανάγνωση: commit του main, έως 5 παλαιότερα ανοικτά PRs προς main και έως 20 checks ανά ακριβές head SHA.</p>
+      <div class="actions">
+        <button class="admin-primary" type="button" disabled={busy||!board.enabled||board.total>=1000&&!pending} onclick={()=>void sync('inspect')}>
+          {pending?'Επανάληψη ίδιου αιτήματος':'Επιθεώρηση repository'}
+        </button>
+        {#if pending}<button class="admin-secondary" type="button" disabled={busy} onclick={()=>{pending=null;}}>Νέο αίτημα</button>{/if}
+      </div>
+    </div>
+    {#snippet reportCard(result:EngineeringInspection)}
+      <article class="result">
+        <header class="heading"><div><h3>{status(result.state)}</h3><small>{dates.format(new Date(result.requested_at))} · Κύπρος</small></div></header>
+        {#if result.state==='completed'&&result.main_sha}
+          <div class="commit"><small>Παρατηρημένο main commit</small><a href={mainCommitLink(result.main_sha)??undefined} target="_blank" rel="noopener noreferrer"><code>{result.main_sha}</code></a></div>
+          <p>Επιστράφηκαν {result.pulls.length} παλαιότερα ανοικτά PRs προς main{result.pulls.length===5?' (περιορισμένη πρώτη σελίδα)':''}.</p>
+          {#each result.pulls as pull (pull.number)}
+            <div class="pull">
+              <strong>#{pull.number} · {pull.title}</strong>
+              <small>{pull.draft?'Προσχέδιο':'Ανοικτό'} · Δημιουργία {dates.format(new Date(pull.created_at))}</small>
+              <code>{pull.head_sha.slice(0,12)}</code>
+              {#if pull.checks}
+                <div class="counts" aria-label="Παρατηρημένοι έλεγχοι">
+                  <div><small>Επιτυχία</small><strong>{pull.checks.success}</strong></div>
+                  <div><small>Αποτυχία</small><strong>{pull.checks.failure}</strong></div>
+                  <div><small>Εκκρεμή</small><strong>{pull.checks.pending}</strong></div>
+                  <div><small>Λοιπά</small><strong>{pull.checks.other}</strong></div>
+                </div>
+              {/if}
+              <p>{checksSummary(pull.checks)}</p>
+              <div class="actions">
+                <a href={pullLink(pull.number)??undefined} target="_blank" rel="noopener noreferrer">Άνοιγμα PR</a>
+                <a href={checkLink(pull.head_sha)??undefined} target="_blank" rel="noopener noreferrer">Checks συγκεκριμένου commit</a>
+              </div>
+            </div>
+          {/each}
+          {#if !result.pulls.length}<p>Η συγκεκριμένη αναζήτηση δεν επέστρεψε ανοικτά PRs προς main.</p>{/if}
+        {:else}<p>Δεν υπάρχουν επιβεβαιωμένα στοιχεία repository από αυτό το αίτημα.</p>{/if}
+      </article>
+    {/snippet}
+    {#if selected}{@render reportCard(selected)}{/if}
+    <h3>Ιστορικό επιθεωρήσεων</h3>
+    {#if !board.inspections.length}<p>Δεν υπάρχει ακόμη ιστορικό.</p>{/if}
+    {#each board.inspections.filter(i=>i.id!==selected?.id) as result (result.id)}
+      <details><summary>{dates.format(new Date(result.requested_at))} · {status(result.state)}</summary>{@render reportCard(result)}</details>
+    {/each}
+    <p>Παρατηρήσεις σε συγκεκριμένη χρονική στιγμή, όχι επιβεβαίωση ετοιμότητας για merge. Ακόμη και αν όλα τα εμφανιζόμενα checks πέρασαν, απαιτούνται έλεγχος του τρέχοντος commit, απαιτούμενα CI, εγκρίσεις και πολιτική release.</p>
+  {:else}
+    <p role="status">{busy?'Έλεγχος ιστορικού…':'Δεν υπάρχει επιβεβαιωμένο ιστορικό.'}</p>
+  {/if}
+</section>
+<style>
+  .engineering,.summary,.result,.pull,.commit{display:grid;gap:10px;min-width:0}
+  .heading,.actions{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .eyebrow{font-size:.7rem;letter-spacing:.13em;color:var(--admin-gold);font-weight:650}
+  h2,h3,p{margin:0}h2{font:650 1.15rem/1.35 var(--admin-type)}h3{font:650 1rem/1.35 var(--admin-type)}
+  p,small{font-size:.875rem;line-height:1.55;color:var(--admin-muted)}
+  .summary,.result{border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:12px}
+  .pull{border-top:1px solid var(--admin-line);padding:12px 0;overflow-wrap:anywhere}
+  code{overflow-wrap:anywhere;font-size:.8rem}
+  .counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .counts>div{display:grid;gap:4px;padding:8px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);min-width:0}
+  .actions{justify-content:flex-start;align-items:center}.notice{color:var(--admin-success-ink)}
+  details{border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px}summary{cursor:pointer;min-height:32px}
+  @media(max-width:600px){.counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>

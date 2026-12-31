@@ -138,7 +138,7 @@ public static class ZevBrainPolicy
                 steps.Add(Step("footvers_approve","Ελεγχόμενη απόφαση","Επανέλεγξε πολιτική ασφαλείας και αρμοδιότητα πριν από αλλαγές σε λογαριασμούς.","review"));
                 break;
             case "engineering_review":
-                steps.Add(Step("engineering_inspect","Επιθεώρηση repository","Καταγραφή στόχου, τρέχοντος commit, PRs και ευρημάτων. Ο αυτόματος adapter GitHub δεν είναι ενεργός.","planned"));
+                steps.Add(Step("engineering_inspect","Επιθεώρηση repository","Παρατήρηση του main commit, των παλαιότερων ανοικτών PRs και των checks του ακριβούς head, μέσω του προαιρετικού read-only GitHub adapter.","operator","/admin/zev#zev-engineering-title"));
                 steps.Add(Step("engineering_test","Απομονωμένη αλλαγή και tests","Πρόταση αλλαγής σε branch, χωρίς μυστικά ή πρόσβαση παραγωγής.","planned"));
                 steps.Add(Step("engineering_release","Ανεξάρτητος έλεγχος και CI","Εγκεκριμένο PR και πολιτική release πριν από merge ή deployment.","review"));
                 break;

@@ -1,0 +1,55 @@
+import type {components} from '../api/schema';
+type S=components['schemas'];
+export type EngineeringCommand=S['ZevEngineeringCommand'];
+export type EngineeringChecks={total:number;observed:number;success:number;failure:number;pending:number;other:number};
+export type EngineeringPull=Omit<S['ZevEngineeringPull'],'number'|'checks'>&{number:number;checks:EngineeringChecks|null};
+export type EngineeringInspection=Omit<S['ZevEngineeringInspection'],'pulls'>&{pulls:EngineeringPull[]};
+export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[]};
+export const engineeringStates={reserved:'Χωρίς επιβεβαιωμένο αποτέλεσμα',completed:'Ολοκληρώθηκε',failed:'Αποτυχία επιθεώρησης'} as const;
+const rec=(v:unknown,keys:readonly string[]):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)&&
+  Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const number=(v:unknown,min:number,max:number):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
+const id=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
+const sha=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{40}$/.test(v);
+const time=(v:unknown):v is string=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+const title=(v:unknown):v is string=>typeof v==='string'&&v.length>=1&&v.length<=256&&v.trim()===v&&!/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/u.test(v);
+const repo='https://github.com/MikeCy-com/Lefteria-FC-OS';
+export const mainCommitLink=(value:unknown)=>sha(value)?repo+'/commit/'+value:null;
+export const pullLink=(value:unknown)=>number(value,1,2147483647)?repo+'/pull/'+value:null;
+export const checkLink=(value:unknown)=>sha(value)?repo+'/commit/'+value+'/checks':null;
+export function engineeringChecks(v:unknown):EngineeringChecks|null{
+  if(!rec(v,['total','observed','success','failure','pending','other'])||!number(v.total,0,2147483647)||
+    !number(v.observed,0,20)||v.observed!==Math.min(v.total,20)||!number(v.success,0,20)||!number(v.failure,0,20)||
+    !number(v.pending,0,20)||!number(v.other,0,20)||v.success+v.failure+v.pending+v.other!==v.observed)return null;
+  return v as unknown as EngineeringChecks;
+}
+export function engineeringInspection(v:unknown):EngineeringInspection|null{
+  if(!rec(v,['id','state','requested_at','finished_at','main_sha','pulls'])||!id(v.id)||typeof v.state!=='string'||
+    !Object.hasOwn(engineeringStates,v.state)||!time(v.requested_at)||!Array.isArray(v.pulls)||v.pulls.length>5)return null;
+  if(v.state==='reserved')return v.finished_at===null&&v.main_sha===null&&!v.pulls.length?v as unknown as EngineeringInspection:null;
+  if(!time(v.finished_at)||Date.parse(v.finished_at)<Date.parse(v.requested_at))return null;
+  if(v.state==='failed')return v.main_sha===null&&!v.pulls.length?v as unknown as EngineeringInspection:null;
+  if(!sha(v.main_sha))return null;
+  const seen=new Set<number>();
+  let previous=-Infinity;
+  for(const p of v.pulls){
+    if(!rec(p,['number','title','head_sha','draft','created_at','updated_at','checks'])||
+      !number(p.number,1,2147483647)||seen.has(p.number)||!title(p.title)||!sha(p.head_sha)||typeof p.draft!=='boolean'||
+      !time(p.created_at)||!time(p.updated_at)||Date.parse(p.updated_at)<Date.parse(p.created_at)||
+      Date.parse(p.created_at)<previous||p.checks!==null&&!engineeringChecks(p.checks))return null;
+    seen.add(p.number);previous=Date.parse(p.created_at);
+  }
+  return v as unknown as EngineeringInspection;
+}
+export function engineeringBoard(v:unknown):EngineeringBoard|null{
+  if(!rec(v,['enabled','total','inspections'])||typeof v.enabled!=='boolean'||!number(v.total,0,1000)||
+    !Array.isArray(v.inspections)||v.inspections.length!==Math.min(v.total,20))return null;
+  const results=v.inspections.map(engineeringInspection);
+  return results.every(r=>r!==null)&&new Set(results.map(r=>r?.id)).size===results.length?v as unknown as EngineeringBoard:null;
+}
+export function checksSummary(checks:EngineeringChecks|null):string{
+  if(!checks)return 'Τα checks δεν επιβεβαιώθηκαν.';
+  if(checks.total===0)return 'Δεν επιστράφηκαν checks για αυτό το commit.';
+  return checks.observed+' από '+checks.total+' checks · '+checks.success+' επιτυχημένα · '+checks.failure+
+    ' αποτυχημένα · '+checks.pending+' εκκρεμή · '+checks.other+' λοιπά'+(checks.observed<checks.total?' · Μερική εικόνα':'');
+}

@@ -7,6 +7,7 @@
   import ZevMonitorPanel from './ZevMonitorPanel.svelte';
   import ZevBrainPanel from './ZevBrainPanel.svelte';
   import ZevResearchPanel from './ZevResearchPanel.svelte';
+  import ZevEngineeringPanel from './ZevEngineeringPanel.svelte';
   let brainPanel=$state<{refreshKnowledge:()=>void}>();
   import ZevActionPanel from './ZevActionPanel.svelte';
   import ZevSchedulePanel from './ZevSchedulePanel.svelte';
@@ -165,6 +166,7 @@
   <ZevMonitorPanel {auth}/>
   <ZevBrainPanel bind:this={brainPanel} {auth} onExecute={next=>{if(next.goal==='club_match')scheduleSelection=next;else actionSelection=next;}}/>
   <ZevResearchPanel {auth} onImported={()=>brainPanel?.refreshKnowledge()}/>
+  <ZevEngineeringPanel {auth}/>
   <ZevActionPanel {auth} selection={actionSelection}/>
   <ZevSchedulePanel {auth} {user} selection={scheduleSelection} onChange={()=>revision++}/>
   <ZevDebtorsPanel {auth}/>

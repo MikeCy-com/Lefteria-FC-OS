@@ -75,7 +75,9 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
                 var sha=pulls[i].HeadSha;
                 if(!checksBySha.TryGetValue(sha,out var checks))
                 {
-                    checks=await CheckAsync(client,token,sha,timeout.Token);
+                    try{checks=await CheckAsync(client,token,sha,timeout.Token);}
+                    catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+                    catch(Exception){checks=null;}
                     checksBySha.Add(sha,checks);
                 }
                 pulls[i]=pulls[i] with{Checks=checks};

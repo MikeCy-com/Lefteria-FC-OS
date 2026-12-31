@@ -188,6 +188,8 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/zev/research/drafts'],
   ['get','/api/admin/zev/research/schedule'],
   ['put','/api/admin/zev/research/schedule'],
+  ['get','/api/admin/zev/engineering'],
+  ['post','/api/admin/zev/engineering/inspect'],
   ['put','/api/admin/football/coach-assignments'],
   ['get','/api/admin/football/coaches'],
   ['get','/api/admin/football/first-team-profiles/{teamId}/publication'],

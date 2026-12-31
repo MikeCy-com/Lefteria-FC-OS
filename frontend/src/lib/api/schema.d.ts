@@ -3138,6 +3138,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/engineering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadZevEngineering"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/zev/engineering/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InspectZevEngineering"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/monitor": {
         parameters: {
             query?: never;
@@ -12490,6 +12522,53 @@ export interface components {
             brief_id: string;
             language: string;
             status: string;
+        };
+        ZevEngineeringBoard: {
+            enabled: boolean;
+            inspections: components["schemas"]["ZevEngineeringInspection"][];
+            /** Format: int32 */
+            total: number | string;
+        };
+        ZevEngineeringChecks: {
+            /** Format: int32 */
+            failure: number | string;
+            /** Format: int32 */
+            observed: number | string;
+            /** Format: int32 */
+            other: number | string;
+            /** Format: int32 */
+            pending: number | string;
+            /** Format: int32 */
+            success: number | string;
+            /** Format: int32 */
+            total: number | string;
+        };
+        ZevEngineeringCommand: {
+            /** Format: uuid */
+            request_id: string;
+        };
+        ZevEngineeringInspection: {
+            /** Format: date-time */
+            finished_at: null | string;
+            /** Format: uuid */
+            id: string;
+            main_sha: null | string;
+            pulls: components["schemas"]["ZevEngineeringPull"][];
+            /** Format: date-time */
+            requested_at: string;
+            state: string;
+        };
+        ZevEngineeringPull: {
+            checks: null | components["schemas"]["ZevEngineeringChecks"];
+            /** Format: date-time */
+            created_at: string;
+            draft: boolean;
+            head_sha: string;
+            /** Format: int32 */
+            number: number | string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         ZevFeeResult: {
             currency: string;
@@ -25446,6 +25525,158 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZevPlanView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadZevEngineering: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevEngineeringBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    InspectZevEngineering: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZevEngineeringCommand"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevEngineeringInspection"];
                 };
             };
             /** @description Bad Request */

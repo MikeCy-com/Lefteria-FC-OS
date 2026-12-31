@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary} from '../src/lib/admin/zev-engineering.ts';
+const id='11111111-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
+const checks=()=>({total:4,observed:4,success:1,failure:1,pending:1,other:1});
+const pull=()=>({number:1078,title:'Synthetic PR',head_sha:sha,draft:true,created_at:at,updated_at:at,checks:checks()});
+const result=()=>({id,state:'completed',requested_at:at,finished_at:at,main_sha:sha,pulls:[pull()]});
+test('engineering validates exact SHA, bounded checks and explicit unknown state',()=>{
+  assert.ok(engineeringInspection(result()));
+  assert.ok(engineeringChecks({total:0,observed:0,success:0,failure:0,pending:0,other:0}));
+  assert.match(checksSummary(null),/δεν επιβεβαιώθηκαν/);
+  const partial={total:21,observed:20,success:20,failure:0,pending:0,other:0};
+  assert.ok(engineeringChecks(partial));assert.match(checksSummary(partial),/Μερική εικόνα/);
+  for(const mutate of [r=>r.main_sha='main',r=>r.pulls[0].head_sha='https://example.invalid',
+    r=>r.pulls[0].checks.success=5,r=>r.pulls[0].checks.total=6,r=>r.pulls[0].body='unexpected',
+    r=>r.pulls.push(pull()),r=>r.pulls[0].updated_at='2025-01-01',r=>r.state='reserved']){
+    const r=result();mutate(r);assert.equal(engineeringInspection(r),null);
+  }
+  assert.ok(engineeringInspection({...result(),pulls:[{...pull(),checks:null}]}));
+});
+test('history and links are fixed to authorized repository and exact identifiers',()=>{
+  assert.ok(engineeringBoard({enabled:false,total:1,inspections:[result()]}));
+  assert.equal(engineeringBoard({enabled:true,total:2,inspections:[result(),result()]}),null);
+  assert.equal(mainCommitLink(sha),'https://github.com/MikeCy-com/Lefteria-FC-OS/commit/'+sha);
+  assert.equal(checkLink(sha),'https://github.com/MikeCy-com/Lefteria-FC-OS/commit/'+sha+'/checks');
+  assert.equal(pullLink(1078),'https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1078');
+  assert.equal(pullLink('1078'),null);assert.equal(mainCommitLink('main'),null);assert.equal(checkLink('../main'),null);
+});

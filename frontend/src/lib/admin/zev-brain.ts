@@ -69,7 +69,7 @@ const stepRoutes:Record<string,readonly [string,string|null]>={
   finance_read:['operator','/admin/finance?organization_id=lefteria_fc_academy#academy-fees'],finance_verify:['review',null],
   playerx_draft:['operator','/admin/playerx?organization_id=lefteria_fc_academy'],playerx_approve:['review',null],
   footvers_report:['operator','/footvers-admin?section=reports'],footvers_approve:['review',null],
-  engineering_inspect:['planned',null],engineering_test:['planned',null],engineering_release:['review',null],
+  engineering_inspect:['operator','/admin/zev#zev-engineering-title'],engineering_test:['planned',null],engineering_release:['review',null],
   research_sources:['planned',null],research_memory:['operator','/admin/zev#zev-brain-title'],research_review:['review',null]
 };
 const goalSteps:Record<keyof typeof goals,readonly string[]>={

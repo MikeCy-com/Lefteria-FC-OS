@@ -1,0 +1,173 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using LefteriaFc.Api.Zev;
+using LefteriaFc.Application.WebAdmin;
+using Microsoft.Extensions.Configuration;
+using Npgsql;
+
+namespace LefteriaFc.Identity.IntegrationTests;
+
+internal static class ZevEngineeringChecks
+{
+    private static readonly JsonSerializerOptions Wire=new()
+    {PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower,RespectRequiredConstructorParameters=true,RespectNullableAnnotations=true};
+    private static readonly string Sha=new('a',40);
+    private static readonly string Main=new('b',40);
+    private const string At="2026-12-31T12:00:00Z";
+
+    internal static async Task RunAsync(FixtureConfiguration fixture)
+    {
+        await ProviderChecksAsync();
+        FixtureConfiguration.ValidateConnection(fixture.AdminConnectionString,fixture.AdminUsername);
+        await using var connection=new NpgsqlConnection(fixture.AdminConnectionString);
+        await connection.OpenAsync();
+        await using var transaction=await connection.BeginTransactionAsync();
+        async Task<object?> Run(string sql,params (string Name,object Value)[] parameters)
+        {
+            await using var cmd=new NpgsqlCommand(sql,connection,transaction);
+            foreach(var (name,value) in parameters)cmd.Parameters.AddWithValue(name,value);
+            return await cmd.ExecuteScalarAsync();
+        }
+        async Task<T> Read<T>(string sql,params (string Name,object Value)[] p) where T:class =>
+            JsonSerializer.Deserialize<T>((string)(await Run(sql,p)??throw new InvalidOperationException("Missing engineering result.")),Wire)
+              ??throw new InvalidOperationException("Invalid engineering result.");
+        async Task<(Guid Id,string Digest)> Seed(string role,bool both)
+        {
+            var id=Guid.NewGuid();var digest=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
+            await Run("""
+                INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash,invite_pending,otp2fa_enabled)
+                VALUES(@id,@username,'Synthetic ZEV engineering',@role,true,'$2b$12$'||repeat('A',53),false,false);
+                INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id) VALUES(@id,'lefteria_fc');
+                INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
+                SELECT gen_random_uuid(),@digest,@id,repeat('2',64),t,t+interval '1 hour' FROM (SELECT clock_timestamp() AS t) q;
+                """,("id",id),("username","ZevEngineeringFixture-"+id.ToString("N")),("role",role),("digest",digest));
+            if(both)await Run("INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id) VALUES(@id,'lefteria_fc_academy')",("id",id));
+            return(id,digest);
+        }
+        async Task Refuse(string state,string sql,params (string Name,object Value)[] p)
+        {
+            await transaction.SaveAsync("engineering_refusal");
+            try{await Run(sql,p);}
+            catch(PostgresException error) when(error.SqlState==state)
+            {await transaction.RollbackAsync("engineering_refusal");await transaction.ReleaseAsync("engineering_refusal");return;}
+            throw new InvalidOperationException("ZEV accepted an invalid engineering request.");
+        }
+        const string boardSql="SELECT zev.admin_read_engineering(@digest)::text";
+        const string reserveSql="SELECT zev.admin_reserve_engineering(@digest,@id)::text";
+        const string finishSql="SELECT zev.admin_finish_engineering(@digest,@id,@main,@pulls::jsonb)::text";
+        async Task<ZevEngineeringIntake> Reserve(string digest,Guid id)=>
+            await Read<ZevEngineeringIntake>(reserveSql,("digest",digest),("id",id));
+        try
+        {
+            var owner=await Seed("super_admin",true);var other=await Seed("super_admin",true);
+            var third=await Seed("super_admin",true);var manager=await Seed("manager",true);
+            var narrow=await Seed("super_admin",false);
+            await Refuse("42501",boardSql,("digest",manager.Digest));
+            await Refuse("42501",reserveSql,("digest",narrow.Digest),("id",Guid.NewGuid()));
+            await Refuse("22023",reserveSql,("digest",owner.Digest),("id",Guid.Empty));
+            var id=Guid.NewGuid();var intake=await Reserve(owner.Digest,id);
+            Check.True(intake.Claimed&&intake.Inspection.State=="reserved"&&ZevEngineeringPolicy.Valid(intake.Inspection),"Engineering reservation failed.");
+            Check.True(!(await Reserve(owner.Digest,id)).Claimed,"Engineering replay claimed a second dispatch.");
+            await Refuse("23505",reserveSql,("digest",other.Digest),("id",id));
+            var at=DateTimeOffset.Parse(At,System.Globalization.CultureInfo.InvariantCulture);
+            var pull=new ZevEngineeringPull(1078,"Synthetic PR",Sha,true,at,at,new ZevEngineeringChecks(4,4,1,1,1,1));
+            string Json(params ZevEngineeringPull[] pulls)=>JsonSerializer.Serialize(pulls,Wire);
+            await Refuse("22023",finishSql,("digest",owner.Digest),("id",id),("main",Main),("pulls",Json(pull,pull)));
+            await Refuse("22023",finishSql,("digest",owner.Digest),("id",id),("main",Main),("pulls",Json(pull with{Checks=new(4,4,5,0,0,0)})));
+            await Refuse("42501",finishSql,("digest",other.Digest),("id",id),("main",Main),("pulls",Json(pull)));
+            var completed=await Read<ZevEngineeringInspection>(finishSql,("digest",owner.Digest),("id",id),("main",Main),("pulls",Json(pull)));
+            Check.True(ZevEngineeringPolicy.Valid(completed)&&completed.MainSha==Main&&completed.Pulls.Single().Checks?.Failure==1,
+                "Exact engineering observation was not persisted.");
+            var replay=await Read<ZevEngineeringInspection>(finishSql,("digest",owner.Digest),("id",id),("main",Sha),("pulls",Json(pull)));
+            Check.True(replay.MainSha==Main,"Terminal engineering receipt was overwritten.");
+            var failedId=Guid.NewGuid();await Reserve(owner.Digest,failedId);
+            var failed=await Read<ZevEngineeringInspection>("SELECT zev.admin_finish_engineering(@digest,@id,NULL,NULL)::text",("digest",owner.Digest),("id",failedId));
+            Check.True(ZevEngineeringPolicy.Valid(failed)&&failed.State=="failed","Failed engineering request became success.");
+            await Reserve(owner.Digest,Guid.NewGuid());await Reserve(owner.Digest,Guid.NewGuid());
+            await Refuse("55000",reserveSql,("digest",owner.Digest),("id",Guid.NewGuid()));
+            var history=await Read<ZevEngineeringHistory>(boardSql,("digest",owner.Digest));
+            Check.True(ZevEngineeringPolicy.Valid(history)&&history.Total==4,"Engineering history or actor budget inconsistent.");
+            Check.True((await Read<ZevEngineeringHistory>(boardSql,("digest",other.Digest))).Total==0,"Engineering history crossed actor scope.");
+            for(var i=0;i<4;i++){await Reserve(other.Digest,Guid.NewGuid());await Reserve(third.Digest,Guid.NewGuid());}
+            var fourth=await Seed("super_admin",true);
+            await Refuse("55000",reserveSql,("digest",fourth.Digest),("id",Guid.NewGuid()));
+            await Run("DELETE FROM identity.admin_organization_grants WHERE admin_account_id=@id AND organization_id='lefteria_fc_academy'",("id",owner.Id));
+            await Refuse("42501",boardSql,("digest",owner.Digest));
+            Check.True(await Run("""
+                SELECT NOT has_schema_privilege(@role,'zev','USAGE') AND
+                  NOT has_function_privilege(@role,'zev.admin_read_engineering(text)','EXECUTE') AND
+                  NOT has_table_privilege(@role,'zev.engineering_inspections','SELECT')
+                """,("role",fixture.AppUsername)) is true,"Mobile role gained engineering authority.");
+        }
+        finally{await transaction.RollbackAsync();}
+    }
+
+    private static async Task ProviderChecksAsync()
+    {
+        using var fake=new FakeProvider();
+        var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+            ["Zev:Engineering:Token"]="github_pat_synthetic_engineering_fixture_only"
+        }).Build();
+        Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake).InspectAsync(default) is null&&fake.Calls==0,
+            "Disabled engineering reached GitHub.");
+        config["Zev:Engineering:Enabled"]="true";
+        var provider=new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake);
+        var result=await provider.InspectAsync(default);
+        Check.True(result is not null&&ZevEngineeringPolicy.Valid(result)&&result.MainSha==Main&&result.Pulls.Count==2&&
+            result.Pulls[0].Checks==new ZevEngineeringChecks(4,4,1,1,1,1)&&fake.Calls==3,
+            "GitHub inspection or shared SHA lookup failed.");
+        fake.BadCheckSha=true;
+        result=await provider.InspectAsync(default);
+        Check.True(result is not null&&result.Pulls.All(p=>p.Checks is null),"Wrong check SHA was accepted.");
+        fake.BadCheckSha=false;fake.CheckUnavailable=true;
+        result=await provider.InspectAsync(default);
+        Check.True(result is not null&&result.Pulls.All(p=>p.Checks is null),"Unavailable checks became zero.");
+        fake.CheckUnavailable=false;fake.BadBase=true;
+        var before=fake.Calls;
+        Check.True(await provider.InspectAsync(default) is null&&fake.Calls==before+2,"Cross-repository pull caused extra lookup.");
+    }
+
+    private sealed class FakeProvider:HttpMessageHandler,IHttpClientFactory
+    {
+        public int Calls{get;private set;}
+        public bool BadCheckSha{get;set;}
+        public bool CheckUnavailable{get;set;}
+        public bool BadBase{get;set;}
+        public HttpClient CreateClient(string name)=>new(this,disposeHandler:false);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            Calls++;
+            var uri=request.RequestUri!;
+            Check.True(request.Method==HttpMethod.Get&&uri.Scheme=="https"&&uri.Host=="api.github.com"&&
+                uri.AbsolutePath.StartsWith("/repos/"+ZevEngineeringPolicy.Repository+"/",StringComparison.Ordinal)&&
+                request.Headers.Authorization?.Parameter=="github_pat_synthetic_engineering_fixture_only"&&
+                request.Content is null&&!request.Headers.Contains("Cookie"),"Unexpected GitHub request.");
+            var path=uri.AbsolutePath;
+            object reply;
+            if(path.EndsWith("/git/ref/heads/main",StringComparison.Ordinal))
+                reply=new{@ref="refs/heads/main",@object=new{type="commit",sha=Main}};
+            else if(path.EndsWith("/pulls",StringComparison.Ordinal))
+            {
+                Check.True(uri.Query=="?state=open&base=main&sort=created&direction=asc&per_page=5&page=1","Unexpected PR selection.");
+                reply=Enumerable.Range(1077,2).Select(n=>new{number=n,title="Synthetic PR "+n,state="open",draft=true,
+                    created_at=At,updated_at=At,@base=new{@ref="main",repo=new{full_name=BadBase?"foreign/repository":ZevEngineeringPolicy.Repository}},
+                    head=new{sha=Sha},html_url="https://invalid.example/not-followed"}).ToArray();
+            }
+            else
+            {
+                Check.True(path=="/repos/"+ZevEngineeringPolicy.Repository+"/commits/"+Sha+"/check-runs"&&
+                    uri.Query=="?filter=latest&per_page=20&page=1","Unexpected check lookup.");
+                if(CheckUnavailable)return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+                var checkSha=BadCheckSha?Main:Sha;
+                reply=new{total_count=4,check_runs=new[]{
+                    new{id=1,head_sha=checkSha,status="completed",conclusion=(string?)"success"},
+                    new{id=2,head_sha=checkSha,status="completed",conclusion=(string?)"failure"},
+                    new{id=3,head_sha=checkSha,status="in_progress",conclusion=(string?)null},
+                    new{id=4,head_sha=checkSha,status="completed",conclusion=(string?)"cancelled"}}};
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){
+                Content=new StringContent(JsonSerializer.Serialize(reply),Encoding.UTF8,"application/json")});
+        }
+    }
+}

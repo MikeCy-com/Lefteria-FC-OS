@@ -9,7 +9,7 @@ const command=()=>{const {revision,created_at,updated_at,...fields}=note();retur
 const plan=()=>({plan:{id,goal:'engineering_review',priority:'quality',requested_mode:'assisted',approach:'thorough',
   model_tier:'advanced',model_state:'completed',created_at:at,policy_version:1,knowledge_refs:[]},
   steps:[{code:'review_context',title:'Context',detail:'Review',authority:'review',href:null},
-    {code:'engineering_inspect',title:'Inspect',detail:'Repository review',authority:'planned',href:null},
+    {code:'engineering_inspect',title:'Inspect',detail:'Repository review',authority:'operator',href:'/admin/zev#zev-engineering-title'},
     {code:'engineering_test',title:'Test',detail:'Isolated tests',authority:'planned',href:null},
     {code:'engineering_release',title:'Review',detail:'Independent release review',authority:'review',href:null}]});
 test('knowledge is bounded, sourced and versioned; only safe public URLs are accepted',()=>{
