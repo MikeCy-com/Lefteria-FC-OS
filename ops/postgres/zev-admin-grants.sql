@@ -30,7 +30,11 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA zev FROM PUBLIC, :"app_role", :"admin_auth
 GRANT USAGE ON SCHEMA zev TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION zev.admin_read_monitor(text),
   zev.admin_configure_monitor(text,boolean,integer,bigint),
-  zev.admin_enqueue_monitor(text,uuid),zev.admin_cancel_monitor(text,uuid) TO :"admin_auth_role";
+  zev.admin_enqueue_monitor(text,uuid),zev.admin_cancel_monitor(text,uuid),
+  zev.admin_read_brain(text,text,text),
+  zev.admin_put_brain_knowledge(text,uuid,bigint,text,text,text,text,text,text,date),
+  zev.admin_create_brain_plan(text,uuid,text,text,text,text),
+  zev.admin_finish_brain_plan(text,uuid,text) TO :"admin_auth_role";
 DO $verify$
 DECLARE a text:=current_setting('lefteria.zev_admin_role'); m text:=current_setting('lefteria.zev_app_role');
 BEGIN
@@ -47,7 +51,11 @@ BEGIN
           (p.oid IN ('zev.admin_read_monitor(text)'::regprocedure,
                      'zev.admin_configure_monitor(text,boolean,integer,bigint)'::regprocedure,
                      'zev.admin_enqueue_monitor(text,uuid)'::regprocedure,
-                     'zev.admin_cancel_monitor(text,uuid)'::regprocedure))))
+                     'zev.admin_cancel_monitor(text,uuid)'::regprocedure,
+                     'zev.admin_read_brain(text,text,text)'::regprocedure,
+                     'zev.admin_put_brain_knowledge(text,uuid,bigint,text,text,text,text,text,text,date)'::regprocedure,
+                     'zev.admin_create_brain_plan(text,uuid,text,text,text,text)'::regprocedure,
+                     'zev.admin_finish_brain_plan(text,uuid,text)'::regprocedure))))
   THEN RAISE EXCEPTION 'Unsafe effective ZEV administrator grants'; END IF;
 END $verify$;
 COMMIT;
