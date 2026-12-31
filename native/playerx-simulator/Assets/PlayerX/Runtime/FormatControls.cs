@@ -30,8 +30,11 @@ namespace PlayerX.Practice
         private Rect Restart => new Rect(Window.x+22,Window.y+157,608,68);
         private Rect SwitchCam => new Rect(MatchWidth-244,10,135,52);
         private Rect PauseGame => new Rect(MatchWidth-103,10,93,52);
+        private bool OffBall => match.Weekly!=null && match.Owner!=match.Controlled;
+        private bool CanPass => !OffBall || match.Owner>=0 && match.Owner<match.Field.Size;
+        private bool InGoal => match.Weekly?.Role==FormatRole.Keeper;
 
-        private void StartMatch(int size)
+        private void StartMatch(int size, WeeklyScene scene=null)
         {
             Cancel();
             if (view != null)
@@ -47,7 +50,7 @@ namespace PlayerX.Practice
             arena=null;
             try
             {
-                match=new FormatGame(size);
+                match=scene==null ? new FormatGame(size) : new FormatGame(scene);
                 arena=new FormatView(transform,match,savedQuality,savedLight,savedTakes);
                 choosing=matchPaused=false;
                 waitForRelease=true;
@@ -78,20 +81,29 @@ namespace PlayerX.Practice
             return new Vector2(r.x+point.X*r.width/match.Field.Length,r.y+point.Y*r.height/match.Field.Width);
         }
 
+        private static bool Press(Key key) => Keyboard.current!=null && Keyboard.current[key].wasPressedThisFrame;
+
+        private bool Tap(Rect rect)
+        {
+            var mouse=Mouse.current;
+            if (mouse!=null && mouse.leftButton.wasPressedThisFrame &&
+                rect.Contains(hud.Local(mouse.position.ReadValue()))) return true;
+            var touches=FingerTouch.activeTouches;
+            for (int i=0;i<touches.Count;i++)
+                if (touches[i].began && rect.Contains(hud.Local(touches[i].screenPosition))) return true;
+            return false;
+        }
+
         private bool HandleMatch()
         {
             var keys=Keyboard.current;
             var mouse=Mouse.current;
             var touches=FingerTouch.activeTouches;
             bool Held(Key k) => keys!=null && keys[k].isPressed;
-            bool Press(Key k) => keys!=null && keys[k].wasPressedThisFrame;
-            bool Tap(Rect rect)
+            if (weeklyOpen || match?.Weekly!=null && (matchPaused || match.Finished))
             {
-                if (mouse!=null && mouse.leftButton.wasPressedThisFrame &&
-                    rect.Contains(hud.Local(mouse.position.ReadValue()))) return true;
-                for (int i=0;i<touches.Count;i++)
-                    if (touches[i].began && rect.Contains(hud.Local(touches[i].screenPosition))) return true;
-                return false;
+                HandleWeekly();
+                return true;
             }
             if (choosing)
             {
@@ -102,6 +114,12 @@ namespace PlayerX.Practice
             }
             if (match==null)
             {
+                if (Press(Key.U) || Tap(OpenWeekly))
+                {
+                    Cancel();
+                    weeklyOpen=true;
+                    return true;
+                }
                 if (!(Press(Key.M) || Tap(OpenMatch))) return false;
                 Cancel();
                 choosing=true;
@@ -131,15 +149,16 @@ namespace PlayerX.Practice
             var direction=new Vector2(Axis(Key.D,Key.A)+Axis(Key.RightArrow,Key.LeftArrow),
                                       Axis(Key.W,Key.S)+Axis(Key.UpArrow,Key.DownArrow));
             bool sprint=Held(Key.LeftShift)||Held(Key.RightShift);
-            kick=Press(Key.Space)||Tap(hud.Pass) ? Kick.Pass : Press(Key.X)||Tap(hud.Cross) ? Kick.Cross :
-                 Press(Key.F)||Tap(hud.Shot) ? Kick.Shot : Kick.None;
+            kick=CanPass && (Press(Key.Space)||Tap(hud.Pass)) ? Kick.Pass :
+                 !OffBall && (Press(Key.X)||Tap(hud.Cross)) ? Kick.Cross :
+                 !OffBall && (Press(Key.F)||Tap(hud.Shot)) ? Kick.Shot : Kick.None;
             target=0;
             void Touch(int id, Vector2 at, Vector2 delta, bool began, bool ended)
             {
                 if (began)
                 {
                     if ((at-hud.Stick).sqrMagnitude<90*90 && stick==NoPointer) stick=id;
-                    else if (hud.Map.Contains(at))
+                    else if (!OffBall && hud.Map.Contains(at))
                     {
                         float closest=19;
                         for (int i=1;i<match.Field.Size;i++)
@@ -180,7 +199,7 @@ namespace PlayerX.Practice
             if (stick!=NoPointer) { direction=travel; sprint=direction.magnitude>.91f; }
             Point move=arena.Direction(Vector2.ClampMagnitude(direction,1));
             match.Advance(dt,new Controls(move,sprint,kick,target,move.Y*match.Field.GoalWidth*.44f,
-                                          cut:Press(Key.Z)||Tap(hud.Cut)));
+                                          cut:!InGoal && (Press(Key.Z)||Tap(hud.Cut))));
             arena.Draw(dt);
             return true;
         }
@@ -209,7 +228,17 @@ namespace PlayerX.Practice
                 matchText.normal.textColor=colour==Ground.Lime ? Color.black : Color.white;
                 GUI.Label(r,value,matchText);
             }
-            if (match==null) Box(OpenMatch,"Αγώνας   M",Ground.Lime);
+            if (weeklyOpen || match?.Weekly!=null && (matchPaused || match.Finished))
+            {
+                DrawWeekly();
+                GUI.matrix=old;
+                return;
+            }
+            if (match==null)
+            {
+                Box(OpenMatch,"Αγώνας   M",Ground.Lime);
+                Box(OpenWeekly,"Άσκηση εβδομάδας   U");
+            }
             else
             {
                 int sec=match.Tick/20;
@@ -220,10 +249,13 @@ namespace PlayerX.Practice
                 Box(new Rect(10,65,191,34),$"#{match.Players[match.Controlled].Number}   {Notices[(int)match.Event]}",dark);
                 Box(SwitchCam,"Κάμερα   "+Angles[arena.CameraMode]+"  C");
                 Box(PauseGame,"Παύση  P");
-                Box(hud.Pass,"Πάσα  Space");
-                Box(hud.Cross,"Σέντρα  X");
-                Box(hud.Cut,"Τάκλιν  Z");
-                Box(hud.Shot,"Σουτ  F",Ground.Lime);
+                if (CanPass) Box(hud.Pass,OffBall ? "Ζήτα πάσα" : "Πάσα  Space");
+                if (!InGoal) Box(hud.Cut,"Τάκλιν  Z");
+                if (!OffBall)
+                {
+                    Box(hud.Cross,"Σέντρα  X");
+                    Box(hud.Shot,InGoal ? "Διώξε  F" : "Σουτ  F",Ground.Lime);
+                }
                 var stickPos=hud.Stick;
                 Fill(new Rect(stickPos.x-61,stickPos.y-61,122,122),dark,158);
                 var dot=stickPos+new Vector2(travel.x,-travel.y)*44;
@@ -240,6 +272,8 @@ namespace PlayerX.Practice
                 Fill(new Rect(ball.x-3,ball.y-3,6,6),Ground.White);
                 Box(new Rect(MatchWidth/2-204,MatchHeight-44,408,32),arena.CameraMode==2 ?
                     "Q/E ή σύρε για περιστροφή   ·   Ροδέλα για ζουμ" :
+                    OffBall ? (InGoal ? "Κινήσου στη γραμμή" : "Κινήσου στον χώρο") +
+                        (CanPass ? "   ·   Space για να ζητήσεις πάσα" : "") :
                     "WASD   ·   Shift  Σπριντ   ·   Χάρτης για πάσα",dark,14);
             }
             if (choosing || match!=null && (matchPaused || match.Finished))

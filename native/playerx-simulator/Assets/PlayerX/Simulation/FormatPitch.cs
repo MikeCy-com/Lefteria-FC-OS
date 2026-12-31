@@ -28,6 +28,9 @@ namespace PlayerX.Simulation
             };
         }
 
+        internal FormatRole Role(int local) => local==0 ? FormatRole.Keeper : local<=Defenders ? FormatRole.Back :
+            local<=Defenders+Midfielders ? FormatRole.Midfield : FormatRole.Forward;
+
         internal Point Limit(Point p, float inset=.35f) =>
             new Point(Math.Clamp(p.X,inset,Length-inset),Math.Clamp(p.Y,inset,Width-inset));
     }

@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Assets/PlayerX/Simulation/*.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/WeeklyLoad.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/Anatomy.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/HumanoidMotion.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/ScanRelief*.cs" />
@@ -33,6 +34,7 @@
     <Compile Include="../Assets/PlayerX/Runtime/MatchBall.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/MatchMotion*.cs" />
     <None Include="../Assets/PlayerX/Resources/Footballer/playerx-boot-mesh.bytes;../Assets/PlayerX/Resources/Footballer/playerx-boot.jpg" CopyToOutputDirectory="PreserveNewest" Link="Footballer/%(Filename)%(Extension)" />
+    <None Update="weekly-scene.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Assets/PlayerX/Resources/ModernStand.bytes" CopyToOutputDirectory="PreserveNewest" Link="ModernStand.bytes" />
     <None Include="../Assets/PlayerX/Resources/Footballer/*.json" CopyToOutputDirectory="PreserveNewest" Link="Footballer/%(Filename)%(Extension)" />
   </ItemGroup>

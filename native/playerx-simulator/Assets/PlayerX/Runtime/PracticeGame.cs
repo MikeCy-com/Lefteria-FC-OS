@@ -86,6 +86,7 @@ namespace PlayerX.Practice
 #if UNITY_EDITOR
             stopCheck?.Invoke();
 #endif
+            CloseWeekly();
             stick = look = NoPointer;
             travel = Vector2.zero;
             shot.Cancel();
@@ -98,7 +99,7 @@ namespace PlayerX.Practice
         {
             // A paused final frame must still lose a withdrawn or expired sponsor.
             // These calls do not poll, rotate, advance the match or redraw the pitch.
-            if (unfocused || paused || credits || choosing || waitForRelease || matchPaused ||
+            if (unfocused || paused || credits || choosing || weeklyOpen || waitForRelease || matchPaused ||
                 match?.Finished == true || (match == null && game.WaitingForNeutral))
             {
                 view?.RefreshStillSigns();

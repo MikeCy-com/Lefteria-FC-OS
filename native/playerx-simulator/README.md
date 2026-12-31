@@ -4,6 +4,22 @@ The practice mode starts with four attackers, three defenders and a goalkeeper f
 
 Open **Αγώνας** or press **M** for a three-minute local match against the computer. Choose a format by tapping a card or pressing **1–4**. Use **C** for TV, Pro or orbit view and **P** to pause. **Esc** opens pause and exits from the pause panel. Restarts are simplified. Match controls and the pitch adapt to the selected squad size. The optional reviewed practice prefab remains specific to practice.
 
+## Weekly exercise from PlayerX
+
+On Android, iOS or Windows, open **Άσκηση εβδομάδας** or press **U**. Get a single-use code in the signed-in PlayerX app. The code lasts five minutes. Use the keypad, a physical keyboard or **Επικόλληση** (Ctrl+V). Separate groups with spaces or hyphens if needed. Confirm with **Φόρτωση**. The Unity Editor stays offline.
+
+Check the date, numbered red player, starting positions and objective before pressing **Έναρξη**. The lime outline marks your position. The white marker shows possession. Your shirt stays selected after passes, changes of possession and restarts.
+
+- Move into space and tap **Ζήτα πάσα** or press Space when a teammate has the ball. With possession, use a pass, cross or shot as in a local match.
+- As goalkeeper, move across the goal with the stick or W/S in TV view. The dive and gloves react to incoming shots. After a save, choose when and where to distribute.
+- Pause to reread the objective, continue or restart the exercise. At full time use **Ξανά** for another local attempt. **Πίσω** or Esc from the panel returns to practice and discards the exercise. No score, completion or award is sent to PlayerX.
+
+The game reads the clipboard only on explicit paste. It sends one JSON POST containing the code to `https://playerx.lefteriafc.cy/api/playerx/reading/unity` with cookies and redirects disabled. The game never stores a code in preferences, logs it, or writes to the clipboard. Leaving the entry panel or losing focus clears input and cancels pending requests. If loading fails, request a fresh code. The game never substitutes another exercise.
+
+The server supplies a schema-1 snapshot. The date is a Monday selected by the server. Slots start at zero, red first and then blue. Each team starts with a keeper, followed by defenders, midfielders and forwards. Coordinates are integer percentages of pitch length and width measured from the top left. The role and starting owner are independent. Local replay starts from the same immutable snapshot.
+
+Run the simulation checks below with `Checks/weekly-scene.json` unchanged. The suite uses a fake HTTP handler and never requests a live code. In installed builds, verify entry and paste, cancellation, a rejected or expired code, all four sizes, a save and distribution, a full match and replay, and the original practice replay after returning. Check long Greek instructions and safe areas on each target.
+
 ## Match sizes
 
 The selector uses metres for the touchline and goal line and measures goals between the posts and below the crossbar. The three smaller formats follow the [Cyprus FA Grassroots 2026–27 table](https://cfa.com.cy/images/DownloadsGr/%CE%A0%CE%91%CE%99%CE%94%CE%99%CE%9A%CE%91%20%CE%A0%CE%A1%CE%A9%CE%A4%CE%91%CE%98%CE%9B%CE%97%CE%9C%CE%91%CE%A4%CE%91%20GRASSROOTS%202026-2027.pdf). The club chose 105 × 65 m for 11v11 with [full-size goals](https://www.theifab.com/laws/latest/the-field-of-play/).

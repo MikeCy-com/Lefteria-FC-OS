@@ -28,8 +28,7 @@ namespace PlayerX.Simulation
             Number=local+1;
             Appearance=local==0 ? Pitch.Count : (local-1+Side*3)%Pitch.Count;
             int backs=field.Defenders, mids=field.Midfielders;
-            Role=local==0 ? FormatRole.Keeper : local<=backs ? FormatRole.Back :
-                 local<=backs+mids ? FormatRole.Midfield : FormatRole.Forward;
+            Role=field.Role(local);
             int row=Role==FormatRole.Forward ? backs+mids+1 : Role==FormatRole.Midfield ? backs+1 : 1;
             int count=Role==FormatRole.Forward ? field.Size-1-backs-mids :
                       Role==FormatRole.Midfield ? mids : backs;

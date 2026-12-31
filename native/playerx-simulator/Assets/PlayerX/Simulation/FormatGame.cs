@@ -9,6 +9,7 @@ namespace PlayerX.Simulation
     {
         public const int Duration = 180;
         public readonly FormatPitch Field;
+        public readonly WeeklyScene Weekly;
         public readonly FormatPlayer[] Players;
         public int Tick { get; private set; }
         public int Owner { get; private set; }
@@ -34,12 +35,25 @@ namespace PlayerX.Simulation
         private Controls pending;
         private Point restartAt;
 
-        public FormatGame(int size)
+        public FormatGame(int size) : this(new FormatPitch(size)) { KickOff(0); }
+
+        public FormatGame(WeeklyScene scene) : this(scene?.Field ?? throw new ArgumentNullException(nameof(scene)))
         {
-            Field=new FormatPitch(size);
-            Players=new FormatPlayer[2*size];
+            Weekly=scene;
+            Controlled=scene.Controlled;
+            foreach (var p in Players) p.Reset(scene.At(p.Index));
+            Gain(scene.Owner);
+            Event=FormatEvent.Play;
+            LastBall=Ball;
+            LastHeight=Height;
+            foreach (var p in Players) { p.Record(this,true); p.Record(this,true); }
+        }
+
+        private FormatGame(FormatPitch pitch)
+        {
+            Field=pitch;
+            Players=new FormatPlayer[2*pitch.Size];
             for (int i=0; i<Players.Length; i++) Players[i]=new FormatPlayer(Field,i);
-            KickOff(0);
         }
 
         public void ClearInput() => pending=default;
@@ -68,7 +82,7 @@ namespace PlayerX.Simulation
             LastBall=Ball;
             LastHeight=Height;
             Event=FormatEvent.KickOff;
-            Controlled=side==0 ? striker : Nearest(0,Ball);
+            if (Weekly==null) Controlled=side==0 ? striker : Nearest(0,Ball);
             // Set both interpolation samples to the restarted pose.
             foreach (var p in Players) { p.Record(this,true); p.Record(this,true); }
         }
@@ -93,11 +107,11 @@ namespace PlayerX.Simulation
             received=Tick;
             receiver=-1;
             Event=Players[slot].Role==FormatRole.Keeper ? FormatEvent.Save : FormatEvent.Play;
-            if (Players[slot].Side==0 && Players[slot].Role!=FormatRole.Keeper) Controlled=slot;
+            if (Weekly==null && Players[slot].Side==0 && Players[slot].Role!=FormatRole.Keeper) Controlled=slot;
             body.Place(Players[slot].Position+Players[slot].Heading*.38f);
         }
 
-        private void TrackKeeper(FormatPlayer keeper)
+        private void TrackKeeper(FormatPlayer keeper, Controls input)
         {
             float ahead=(Ball.X-keeper.Position.X)*keeper.Direction;
             float closing=-keeper.Direction*body.Velocity.X;
@@ -112,7 +126,16 @@ namespace PlayerX.Simulation
             float hands=read ? Math.Clamp(Height+time*(body.Velocity.Y-4.905f*time),.26f,1.8f) : .94f;
             keeper.Dive+=Math.Clamp(dive-keeper.Dive,-.17f,.17f);
             keeper.Hands+=Math.Clamp(hands-keeper.Hands,-.19f,.19f);
-            keeper.Velocity=new Point(0,Math.Clamp((target-keeper.Position.Y)*6,-3.15f,3.15f));
+            float lateral=Math.Clamp((target-keeper.Position.Y)*6,-3.15f,3.15f);
+            if (Weekly!=null && keeper.Index==Controlled)
+            {
+                // Learner owns the line. Keep the glove and dive solve for a
+                // real incoming ball, without steering back against the stick.
+                float range=Field.GoalWidth*.5f+.65f;
+                float offset=keeper.Position.Y-Field.Centre.Y;
+                lateral=Math.Clamp(input.Move.Y*4.2f,(-range-offset)/Pitch.Step,(range-offset)/Pitch.Step);
+            }
+            keeper.Velocity=new Point(0,lateral);
         }
 
         private Point Target(FormatPlayer p)
@@ -153,13 +176,13 @@ namespace PlayerX.Simulation
         {
             redPress=Nearest(0,Ball);
             bluePress=Nearest(1,Ball);
-            if (Owner<0 || Players[Owner].Side!=0 || Players[Owner].Role==FormatRole.Keeper)
+            if (Weekly==null && (Owner<0 || Players[Owner].Side!=0 || Players[Owner].Role==FormatRole.Keeper))
                 Controlled=receiver>=0 && Players[receiver].Side==0 ? receiver : redPress;
             foreach (var p in Players)
             {
                 p.Previous=p.Position;
-                if (p.Role==FormatRole.Keeper) { TrackKeeper(p); continue; }
-                bool manual=Controlled==p.Index && (Owner==p.Index || input.Move.Length>.01f || tackle);
+                if (p.Role==FormatRole.Keeper) { TrackKeeper(p,input); continue; }
+                bool manual=Controlled==p.Index && (Weekly!=null || Owner==p.Index || input.Move.Length>.01f || tackle);
                 float speed=manual ? input.Sprint ? 7.6f : 5.2f :
                     p.Index==Owner ? 5.35f : p.Index==redPress || p.Index==bluePress || p.Index==receiver ? 6.7f : 4.65f;
                 Point desired=manual ? input.Move*speed : ((Target(p)-p.Position)*2.1f).Limit(speed);
@@ -197,8 +220,10 @@ namespace PlayerX.Simulation
             int target=-1;
             foreach (var p in Players)
             {
-                if (p.Side!=passer.Side || p==passer || p.Role==FormatRole.Keeper) continue;
-                if (p.Number==input.Receiver) return p.Index;
+                if (p.Side!=passer.Side || p==passer) continue;
+                if (p.Number==input.Receiver && (p.Role!=FormatRole.Keeper || Weekly!=null && p.Index==Controlled))
+                    return p.Index;
+                if (p.Role==FormatRole.Keeper) continue;
                 var d=p.Position-passer.Position;
                 float progress=d.X*passer.Direction;
                 float alignment=Point.Dot(d.Unit,input.Move.Length>.1f ? input.Move.Unit : passer.Heading);
@@ -246,8 +271,14 @@ namespace PlayerX.Simulation
             float ahead=.38f+.11f*MathF.Sin(p.Phase*2)*Math.Min(1,p.Velocity.Length/5);
             body.Place(Field.Limit(p.Position+p.Heading*ahead,.04f));
             int held=Tick-received;
-            bool keeper=p.Role==FormatRole.Keeper;
-            if (keeper)
+            // Stay in role after a pass. The red teammates run the same AI
+            // as blue, and the learner can ask for the ball with Pass.
+            if (Weekly!=null && p.Side==0 && p.Index!=Controlled && action.Action==Kick.Pass)
+            {
+                Deliver(p,new Controls(p.Heading,action:Kick.Pass,receiver:Players[Controlled].Number));
+                return;
+            }
+            if (p.Role==FormatRole.Keeper && p.Index!=Controlled)
             {
                 if (held>=17) Deliver(p,new Controls(p.Heading,action:Kick.Pass));
                 return;
@@ -259,12 +290,12 @@ namespace PlayerX.Simulation
                 Gain(challenger);
                 return;
             }
-            if (p.Side==0)
+            if (p.Index==Controlled)
             {
                 if (action.Action!=Kick.None) Deliver(p,action);
                 return;
             }
-            float distance=p.Position.X;
+            float distance=p.Side==0 ? Field.Length-p.Position.X : p.Position.X;
             if (held>5 && distance<Math.Min(20,Field.Length*.31f))
             {
                 float target=(Tick/7%2==0 ? 1 : -1)*Field.GoalWidth*.37f;

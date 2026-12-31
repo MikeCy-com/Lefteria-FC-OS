@@ -130,7 +130,10 @@ namespace PlayerX.Practice
             {
                 float scale=Mathf.Lerp(.81f,1.22f,Mathf.InverseLerp(20,65,game.Field.Width));
                 float separation=Mathf.Min(1,Vector3.Distance(player,ball)/26f);
-                target=ball+Vector3.ClampMagnitude(player-ball,7)*.23f;
+                // In a position exercise the ball may be a full pitch away.
+                // Keep the learner visible and show distant play on the radar.
+                target=game.Weekly==null ? ball+Vector3.ClampMagnitude(player-ball,7)*.23f :
+                    player+Vector3.ClampMagnitude(ball-player,16)*.44f;
                 target.y=.68f+ball.y*.42f;
                 eye=target+new Vector3(0,14,-20)*scale;
                 fov=42+7*separation+Mathf.Min(4,ball.y);
