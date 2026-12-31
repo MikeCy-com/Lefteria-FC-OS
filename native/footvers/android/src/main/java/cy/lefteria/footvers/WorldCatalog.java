@@ -100,7 +100,7 @@ final class WorldCatalog {
         advertising = data.getBoolean("ads");
         canCreateBusiness = Boolean.TRUE.equals(data.opt("can_create_business"));
         invites = listings && data.getBoolean("meetups_enabled");
-        sharing = data.getBoolean("presence_enabled");
+        sharing = Boolean.TRUE.equals(data.opt("presence_enabled"));
         JSONArray businesses = data.getJSONArray("businesses");
         unique(businesses, 200, "id");
         Instant now = clock.current();
@@ -219,6 +219,17 @@ final class WorldCatalog {
                 if (kind.equals(c.kind) && c.sponsored && c.current(at)) return c;
             }
             return null;
+        }
+
+        BoardLayout.Offer board() {
+            if (mine || !clock.fresh()) return null;
+            Instant at = clock.current();
+            Campaign listing = live("listing", at), ad = live("ad", at);
+            if (listing == null || ad == null) return null;
+            long end = Math.min(clock.deliveryEnd(), Math.min(clock.deadline(listing.expiry), clock.deadline(ad.expiry)));
+            BoardLayout.Offer offer = new BoardLayout.Offer(id, revision, listing.id, listing.revision,
+                    ad.id, ad.revision, ad.delivery, ad.copy, end);
+            return offer.current(SystemClock.elapsedRealtime()) ? offer : null;
         }
     }
 

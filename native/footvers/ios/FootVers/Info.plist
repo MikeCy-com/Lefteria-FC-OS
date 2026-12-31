@@ -24,8 +24,10 @@
     <string>UIInterfaceOrientationLandscapeRight</string>
     <string>UIInterfaceOrientationPortraitUpsideDown</string>
   </array>
+  <key>NSCameraUsageDescription</key>
+  <string>Για ζωντανή σάρωση 3D στο Τσίρειο χωρίς εγγραφή ή αποστολή βίντεο. Μπορείς ξεχωριστά να τραβήξεις τρεις φωτογραφίες για ιδιωτική υποβολή.</string>
   <key>NSLocationWhenInUseUsageDescription</key>
-  <string>Μοιράσου προσωρινά τη θέση σου με τον φίλο που επέλεξες, μόνο όσο είναι ανοιχτός ο χάρτης. Η ταχύτητα κοινοποιείται μόνο με ξεχωριστή επιλογή.</string>
+  <string>Η ακριβής θέση δείχνει την περιοχή της ζωντανής σάρωσης μόνο στη συσκευή. Με χωριστή συγκατάθεση συνδέεται με τρεις φωτογραφίες για ιδιωτική υποβολή στο Τσίρειο. Ξεχωριστά, μπορείς να μοιραστείς τη θέση σου με έναν φίλο όσο είναι ανοιχτός ο χάρτης. Η ταχύτητα απαιτεί επιπλέον επιλογή.</string>
   <key>AppHost</key><string>$(FOOTVERS_HOST)</string>
   <key>IssuerHost</key><string>$(FOOTVERS_ISSUER)</string>
   <key>FootVersAppStoreID</key><string>$(FOOTVERS_APP_STORE_ID)</string>

@@ -96,31 +96,7 @@ struct PublicFeed: Decodable {
     }
 }
 
-struct Post: Decodable, Identifiable {
-    struct Author: Decodable { let display_name: String; let member_id: UUID? }
-    struct Video: Decodable { let id: UUID; let state: String }
-    let id: UUID
-    let body, state: String
-    let revision: Int
-    let audience: String
-    let is_story, story_active: Bool?
-    let story_expires_at: String?
-    struct Signals: Decodable {
-        let can_share: Bool
-        let saved, can_repost, reposted: Bool?
-    }
-    let signals: Signals?
-    let own: Bool
-    let author: Author
-    let images: [Int]
-    let video: Video?
-    var liked: Bool
-    var likes_count: Int
-    var regularPost: Bool {
-        state == "published" && is_story == false && revision > 0 &&
-            ["public", "followers", "friends"].contains(audience)
-    }
-    var reportable: Bool { !own && regularPost }
+extension Post {
     var cover: String? {
         let base = API.social + "/posts/" + id.uuidString
         if let slot = images.first, (1...4).contains(slot) { return base + "/images/\(slot)" }
@@ -128,7 +104,6 @@ struct Post: Decodable, Identifiable {
         return nil
     }
 }
-struct SocialFeed: Decodable { let items: [Post]; let next_offset: Int? }
 struct RelationshipChange: Decodable { let updated: Bool }
 struct Like: Decodable { let liked: Bool; let likes_count: Int }
 struct Login: Decodable { let token: String }
@@ -306,7 +281,7 @@ enum API {
     // Reuse the same origin allowlist, bearer, byte limits and redirect rejection.
     static func worldResponse(_ route: WorldRoute, token: String, body: [String: Any]? = nil)
         async throws -> (data: Data, date: String?) {
-        guard (route == .read) == (body == nil) else { throw ClientFailure.invalidInput }
+        guard !token.isEmpty, route == .scans || (route == .read) == (body == nil) else { throw ClientFailure.invalidInput }
         return try await transfer(path: auth + "/world" + route.rawValue, method: body == nil ? "GET" : "POST",
                                   token: token, body: body, image: false, movie: false, upload: nil)
     }
@@ -319,6 +294,21 @@ enum API {
         let query = member.map { "?member_id=\($0.uuidString.lowercased())" } ?? ""
         return try await transfer(path: auth + "/profile-page" + query, method: edit == nil ? "GET" : "PUT",
                                   token: token, body: edit, image: false, movie: false, upload: nil)
+    }
+
+    static func subscriptionOrders(token: String, change: SubscriptionOrderChange? = nil)
+        async throws -> (data: Data, date: String?) {
+        guard !token.isEmpty else { throw ClientFailure.invalidSession }
+        return try await transfer(path: auth + "/subscription-orders", method: change == nil ? "GET" : "PUT",
+                                  token: token, body: change?.body, image: false, movie: false, upload: nil)
+    }
+
+    static func subscriptionPlans(token: String, change: [String: Any]? = nil) async throws -> SubscriptionCatalog {
+        guard !token.isEmpty else { throw ClientFailure.invalidSession }
+        let result: SubscriptionCatalog = try await request(auth + "/subscription-plans",
+            change == nil ? "GET" : "PUT", token: token, body: change)
+        guard result.valid else { throw ClientFailure.unavailable }
+        return result
     }
 
     static func removeComment(post: UUID, comment: UUID, token: String) async throws {
@@ -341,9 +331,10 @@ enum API {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
         if path.hasPrefix(auth + "/world") || path == auth + "/alerts" ||
-            path.hasPrefix(auth + "/profile-page") || path == auth + "/pages" {
+            path.hasPrefix(auth + "/profile-page") || path == auth + "/pages" ||
+            path == auth + "/subscription-plans" || path == auth + "/subscription-orders" {
             request.setValue("no-store, no-cache", forHTTPHeaderField: "Cache-Control")
-            request.timeoutInterval = 10
+            request.timeoutInterval = path == auth + "/world/scans" && method == "POST" ? 45 : 10
         }
         let media = image ? "image/jpeg, image/png, image/webp" : "application/json"
         request.setValue(movie ? "video/mp4" : media, forHTTPHeaderField: "Accept")
@@ -353,7 +344,8 @@ enum API {
         }
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let options: JSONSerialization.WritingOptions = path == auth + "/world/scans" ? .withoutEscapingSlashes : []
+            request.httpBody = try JSONSerialization.data(withJSONObject: body, options: options)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         let (bytes, result) = try await session.bytes(for: request)
@@ -363,11 +355,17 @@ enum API {
         if response.statusCode == 404 && path.hasPrefix(auth + "/profile-page?member_id=") {
             throw ClientFailure.unauthorised
         }
+        if response.statusCode == 404 && path.hasPrefix(network + "/members/") && path.contains("/messages") {
+            throw ClientFailure.unauthorised
+        }
         if response.statusCode == 404 && path.hasPrefix(social + "/activity/thread") { throw ClientFailure.conflict }
         if response.statusCode == 404 && path.hasPrefix(social + "/posts/") && path.contains("/comments") {
             throw ClientFailure.unauthorised
         }
-        if response.statusCode == 404 && path.hasSuffix("/reports") { throw ClientFailure.conflict }
+        if response.statusCode == 404 && path.hasPrefix(social + "/posts/") &&
+            (path.hasSuffix("/reports") || path.hasSuffix("/save") || path.hasSuffix("/repost")) {
+            throw ClientFailure.conflict
+        }
         if response.statusCode == 409 { throw ClientFailure.conflict }
         if response.statusCode == 429 { throw ClientFailure.limited }
         if [400, 413, 422].contains(response.statusCode) { throw ClientFailure.invalidInput }
@@ -376,7 +374,8 @@ enum API {
             return (Data(), nil)
         }
         let types = movie ? ["video/mp4"] : image ? (token == nil ? ["image/jpeg", "image/png", "image/webp"] : ["image/jpeg"]) : ["application/json"]
-        let limit: Int64 = movie ? 26_214_400 : image && token != nil ? 1_048_576 : 5_242_880
+        let limit: Int64 = path == auth + "/subscription-plans" || path == auth + "/subscription-orders" ? 32_768 :
+            movie ? 26_214_400 : image && token != nil ? 1_048_576 : 5_242_880
         let accepted = response.statusCode == 200 || (upload != nil && method == "PUT" && response.statusCode == 202)
         guard accepted, types.contains(response.mimeType ?? ""),
               response.expectedContentLength <= limit else { throw ClientFailure.unavailable }

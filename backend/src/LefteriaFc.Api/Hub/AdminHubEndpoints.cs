@@ -30,6 +30,8 @@ public static class AdminHubEndpoints
 {
     public static IEndpointRouteBuilder MapAdminHub(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapAdminPlayerXProgress();
+
         // Structured AI brief intake. No provider execution, child records,
         // coach attribution, content publication or automatic delivery.
         endpoints.MapPost("/api/admin/hub/ai/education-briefs",
@@ -57,7 +59,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    !AdminPermissions.Has(session.User.Role, "news:write"))
+                    !AdminPermissions.CanAccessSchoolEditorial(session.User.Role, write: true))
                     return Failure(403, "not_authorized");
 
                 try
@@ -95,6 +97,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("RequestAdminHubAiEducation")
             .Produces(201, contentType: "application/json")
@@ -186,7 +189,7 @@ public static class AdminHubEndpoints
                 var session = await admin.CurrentAsync(cookie, token);
                 if (session is null) return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    !AdminPermissions.Has(session.User.Role, "news:read"))
+                    !AdminPermissions.CanAccessSchoolEditorial(session.User.Role))
                     return Failure(403, "not_authorized");
                 if (string.IsNullOrWhiteSpace(cookie) || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
@@ -214,6 +217,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("GetAdminHubEditorial")
             .Produces(200, contentType: "application/json")
@@ -238,7 +242,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    !AdminPermissions.Has(session.User.Role, "news:write"))
+                    !AdminPermissions.CanAccessSchoolEditorial(session.User.Role, write: true))
                     return Failure(403, "not_authorized");
 
                 if (draft.Kind is not ("article" or "drill" or "video" or "visual" or "course") ||
@@ -290,6 +294,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("CreateAdminHubDraft")
             .Produces(201, contentType: "application/json")
@@ -324,7 +329,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    session.User.Role is not ("manager" or "super_admin"))
+                    !AdminPermissions.CanManageSchoolContent(session.User.Role))
                     return Failure(403, "not_authorized");
                 try
                 {
@@ -371,6 +376,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("PreviewAdminHubQuarantinedImage")
             .Produces(200, contentType: "image/jpeg")
@@ -406,7 +412,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    !AdminPermissions.Has(session.User.Role, "news:write"))
+                    !AdminPermissions.CanAccessSchoolEditorial(session.User.Role, write: true))
                     return Failure(403, "not_authorized");
                 byte[] raw;
                 try { raw = Convert.FromBase64String(body.Base64); }
@@ -455,6 +461,7 @@ public static class AdminHubEndpoints
                 }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("QuarantineAdminHubImage")
             .Produces(201, contentType: "application/json")
@@ -490,7 +497,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    !AdminPermissions.Has(session.User.Role, "news:write"))
+                    !AdminPermissions.CanAccessSchoolEditorial(session.User.Role, write: true))
                     return Failure(403, "not_authorized");
                 try
                 {
@@ -524,6 +531,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("ReviseAdminHubDraft")
             .Produces(200, contentType: "application/json")
@@ -554,7 +562,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    !AdminPermissions.Has(session.User.Role, "news:write"))
+                    !AdminPermissions.CanAccessSchoolEditorial(session.User.Role, write: true))
                     return Failure(403, "not_authorized");
                 try
                 {
@@ -590,6 +598,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("SubmitAdminHubDraftReview")
             .Produces(200, contentType: "application/json")
@@ -619,7 +628,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    !AdminPermissions.Has(session.User.Role, "news:read"))
+                    !AdminPermissions.CanAccessSchoolEditorial(session.User.Role))
                     return Failure(403, "not_authorized");
                 try
                 {
@@ -655,6 +664,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("GetAdminHubEditorialDetail")
             .Produces(200, contentType: "application/json")
@@ -685,7 +695,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    session.User.Role is not ("manager" or "super_admin"))
+                    !AdminPermissions.CanManageSchoolContent(session.User.Role))
                     return Failure(403, "not_authorized");
                 try
                 {
@@ -718,6 +728,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("ReturnAdminHubDraftForRevision")
             .Produces(200, contentType: "application/json")
@@ -751,7 +762,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    session.User.Role is not ("manager" or "super_admin"))
+                    !AdminPermissions.CanManageSchoolContent(session.User.Role))
                     return Failure(403, "not_authorized");
                 try
                 {
@@ -786,6 +797,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("RejectAdminHubImage")
             .Produces(200, contentType: "application/json")
@@ -820,7 +832,7 @@ public static class AdminHubEndpoints
                 // Review is intentionally limited to management, not content
                 // editors or marketing role, even when they can create drafts.
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    session.User.Role is not ("manager" or "super_admin"))
+                    !AdminPermissions.CanManageSchoolContent(session.User.Role))
                     return Failure(403, "not_authorized");
                 try
                 {
@@ -860,6 +872,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("ReviewAdminHubText")
             .Produces(200, contentType: "application/json")
@@ -892,7 +905,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    session.User.Role is not ("manager" or "super_admin"))
+                    !AdminPermissions.CanManageSchoolContent(session.User.Role))
                     return Failure(403, "not_authorized");
                 try
                 {
@@ -931,6 +944,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("ApproveAdminHubVisual")
             .Produces(200, contentType: "application/json")
@@ -964,7 +978,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    session.User.Role is not ("manager" or "super_admin"))
+                    !AdminPermissions.CanManageSchoolContent(session.User.Role))
                     return Failure(403, "not_authorized");
                 try
                 {
@@ -1003,6 +1017,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("ApproveAdminHubContent")
             .Produces(200, contentType: "application/json")
@@ -1036,7 +1051,7 @@ public static class AdminHubEndpoints
                 if (session is null || !secrets.IsToken(cookie))
                     return Failure(401, "not_authenticated");
                 if (!session.User.Organizations.Any(org => org.Id == organization_id) ||
-                    session.User.Role is not ("manager" or "super_admin"))
+                    !AdminPermissions.CanManageSchoolContent(session.User.Role))
                     return Failure(403, "not_authorized");
                 try
                 {
@@ -1075,6 +1090,7 @@ public static class AdminHubEndpoints
                 catch (Exception) { return Failure(503, "hub_unavailable"); }
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("PublishAdminHubContent")
             .Produces(200, contentType: "application/json")

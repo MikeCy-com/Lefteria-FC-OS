@@ -11,7 +11,7 @@ const boundary=read('ops/postgres/admin-hub-editorial-boundary.sql');
 
 test('preview endpoint serves only verified JPEG to management',()=>{
   assert.match(api,/MapGet\("\/api\/admin\/hub\/editorial\/\{id:guid\}\/images\/\{mediaId:guid\}\/preview"/);
-  assert.match(api,/session\.User\.Role is not \("manager" or "super_admin"\)/);
+  assert.match(api,/!AdminPermissions\.CanManageSchoolContent\(session\.User\.Role\)/);
   assert.match(api,/SELECT hub\.read_admin_quarantined_image\(@digest,@owner,@id,@media\)::text/);
   assert.match(api,/SHA256\.HashData\(jpeg\)/);
   assert.match(api,/Convert\.FromBase64String\(raw\)/);

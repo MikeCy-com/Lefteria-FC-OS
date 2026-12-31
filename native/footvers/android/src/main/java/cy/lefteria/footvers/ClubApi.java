@@ -47,10 +47,15 @@ final class ClubApi {
         ReportReason(String code, String label) { this.code = code; this.label = label; }
     }
     enum ReportResult { ACCEPTED, STALE, UNCONFIRMED }
-    static final class Card {
+    static final class Card extends FeedPolicy.MediaPosition {
         String id, headline, body, cover, authorId, videoPath;
         int revision;
-        boolean shareable;
+        boolean shareable, photosUnavailable;
+        FeedPolicy.Post post;
+
+        String image() {
+            return slots.length == 0 ? cover : SOCIAL + "/posts/" + id + "/images/" + slots[photo];
+        }
         long likes;
         boolean liked;
         boolean member;
@@ -62,6 +67,7 @@ final class ClubApi {
             return member && regularPost && revision > 0 && ("public".equals(audience)
                     || "friends".equals(audience) || "followers".equals(audience));
         }
+        boolean clip() { return DiscoveryPolicy.clip(post, videoPath, slots.length, photosUnavailable); }
         boolean reportable() { return !own && discussion(); }
     }
     static final class Page {
@@ -96,6 +102,25 @@ final class ClubApi {
         return new JSONObject(new String(response, StandardCharsets.UTF_8));
     }
 
+    static JSONObject subscriptionOrders(SubscriptionOrderPolicy.Change change, String token, WorldCatalog.Clock clock)
+            throws Exception {
+        if (token == null || token.isEmpty()) throw new Denied();
+        JSONObject body = change == null ? null : new JSONObject()
+                .put("action", change.action).put("order_id", change.id).put("status", change.status)
+                .put("plan_id", change.terms.id).put("revision", change.terms.revision)
+                .put("amount_cents", change.terms.cents).put("duration_days", change.terms.days).put("method", change.method);
+        byte[] response = transfer(AUTH + "/subscription-orders", body == null ? "GET" : "PUT", body, token,
+                false, false, null, null, clock);
+        return new JSONObject(new String(response, StandardCharsets.UTF_8));
+    }
+
+    static JSONObject subscriptionPlans(SubscriptionPlanPolicy.Plan choice, String token) throws Exception {
+        if (token == null || token.isEmpty()) throw new Denied();
+        JSONObject body = choice == null ? null : new JSONObject()
+                .put("plan_id", choice.id).put("revision", choice.revision).put("interested", !choice.interested);
+        return json(AUTH + "/subscription-plans", body == null ? "GET" : "PUT", body, token);
+    }
+
     /** A foreground share may end while its request is still connecting. */
     static final class LocationUpload {
         private volatile boolean closed;
@@ -120,7 +145,8 @@ final class ClubApi {
             try {
                 byte[] data = transfer(WorldCatalog.PATH + "/presence/update", "POST", sample, token,
                         false, false, null, this, null);
-                if (!new JSONObject(new String(data, StandardCharsets.UTF_8)).getBoolean("updated")) throw new Changed();
+                if (!Boolean.TRUE.equals(new JSONObject(new String(data, StandardCharsets.UTF_8)).opt("updated")))
+                    throw new Changed();
             } finally { valid = null; }
         }
     }
@@ -128,6 +154,19 @@ final class ClubApi {
     private static byte[] transfer(String path, String method, JSONObject input, String token,
                                    boolean image, boolean movie, NativeMedia.Upload upload,
                                    LocationUpload fix, WorldCatalog.Clock clock) throws Exception {
+        return transfer(path, method, input, token, image, movie, upload, fix, clock, null);
+    }
+
+    static void submitScan(WorldScans.Payload frames, String token) throws Exception {
+        byte[] receipt = transfer(WorldCatalog.PATH + "/scans", "POST", null, token,
+                false, false, null, null, null, frames);
+        if (!Boolean.TRUE.equals(new JSONObject(new String(receipt, StandardCharsets.UTF_8)).opt("updated")))
+            throw new Changed();
+    }
+
+    private static byte[] transfer(String path, String method, JSONObject input, String token,
+                                   boolean image, boolean movie, NativeMedia.Upload upload,
+                                   LocationUpload fix, WorldCatalog.Clock clock, WorldScans.Payload scan) throws Exception {
         if (BuildConfig.ORIGIN.equals(BuildConfig.ISSUER) || BuildConfig.ORIGIN.endsWith(".invalid")
                 || BuildConfig.ISSUER.endsWith(".invalid")) throw new IOException();
         URI uri = URI.create(path.startsWith("/") ? BuildConfig.ORIGIN + path : path);
@@ -140,8 +179,10 @@ final class ClubApi {
             http.setInstanceFollowRedirects(false);
             http.setRequestMethod(method);
             http.setUseCaches(false);
+            boolean plans = path.equals(AUTH + "/subscription-plans") || path.equals(AUTH + "/subscription-orders");
+            if (plans) http.setRequestProperty("Cache-Control", "no-store, no-cache");
             // A data-only FCM wakeup must revalidate consent within its short execution window.
-            boolean brief = path.equals(AUTH + "/alerts") || path.equals(WorldCatalog.PATH + "/sponsored")
+            boolean brief = plans || path.equals(AUTH + "/alerts") || path.equals(WorldCatalog.PATH + "/sponsored")
                     || path.equals(WorldCatalog.PATH + "/interaction");
             http.setConnectTimeout(brief ? 3_000 : fix == null ? 12_000 : 5_000);
             http.setReadTimeout(brief ? 4_000 : fix == null ? 15_000 : 7_000);
@@ -149,6 +190,7 @@ final class ClubApi {
             if (token != null) http.setRequestProperty("Authorization", "Bearer " + token);
             if (movie) http.setRequestProperty("Accept", "video/mp4");
             if (upload != null) upload.write(http);
+            if (scan != null) scan.write(http);
             if (input != null) {
                 http.setRequestProperty("Content-Type", "application/json");
                 http.setDoOutput(true);
@@ -165,8 +207,11 @@ final class ClubApi {
             if (status == 403 || status == 404 && (path.startsWith(AUTH + "/profile-page")
                     || path.equals(AUTH + "/pages"))) throw new Denied();
             boolean comment = token != null && path.startsWith(SOCIAL + "/posts/") && path.contains("/comments");
-            if (status == 404 && (comment || path.startsWith(SOCIAL + "/activity/thread"))) throw new Denied();
-            if (status == 409 || (status == 404 && path.startsWith(SOCIAL + "/posts/") && path.endsWith("/reports")))
+            if (status == 404 && (comment || path.startsWith(SOCIAL + "/activity/thread")
+                    || path.startsWith(NETWORK + "/members/") && path.contains("/messages")
+                    || path.startsWith(SOCIAL + "/posts/") && "GET".equals(method))) throw new Denied();
+            if (status == 409 || (status == 404 && path.startsWith(SOCIAL + "/posts/")
+                    && (path.endsWith("/reports") || path.endsWith("/save") || path.endsWith("/repost"))))
                 throw new Changed();
             if (status == 429) throw new Limited();
             if (status == 400 || status == 413 || status == 422) throw new InputError();
@@ -181,7 +226,7 @@ final class ClubApi {
             boolean supported = movie ? mime.equals("video/mp4") : image ? mime.equals("image/jpeg") ||
                     (token == null && (mime.equals("image/png") || mime.equals("image/webp")))
                     : mime.equals("application/json");
-            int max = path.equals(AUTH + "/alerts") ? 4_096 : movie ? 26_214_400 : image && token != null ? 1_048_576 : 5_242_880;
+            int max = plans ? 32_768 : path.equals(AUTH + "/alerts") ? 4_096 : movie ? 26_214_400 : image && token != null ? 1_048_576 : 5_242_880;
             if (!supported || http.getContentLengthLong() > max) throw new IOException();
             try (InputStream stream = http.getInputStream(); ByteArrayOutputStream body = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];
@@ -193,6 +238,7 @@ final class ClubApi {
             }
         } finally {
             if (fix != null) fix.sending = null;
+            if (scan != null) scan.sending = null;
             http.disconnect();
         }
     }
@@ -353,53 +399,105 @@ final class ClubApi {
         return page;
     }
 
-    static Page social(boolean following, int offset, String token) throws Exception {
-        String view = following ? "following" : "for-you";
-        JSONObject feed = json(SOCIAL + "/feed?view=" + view + "&offset=" + offset, "GET", null, token);
+    static Page social(int tab, int offset, String token) throws Exception {
+        return social(tab, offset, token, null, null);
+    }
+
+    static Page social(int tab, int offset, String token, String tag, UUID author) throws Exception {
+        if (token == null || token.isEmpty() || (tab == FeedPolicy.TAG) != (tag != null)
+                || tag != null && !tag.equals(DiscoveryPolicy.tag(tag))
+                || author != null && tab != FeedPolicy.FOR_YOU) throw new Denied();
+        String view = FeedPolicy.view(tab);
+        FeedPolicy.next(offset, 0, null);
+        String query = tag != null ? "&tag=" + android.net.Uri.encode(tag) : author == null ? "" : "&author=" + author;
+        JSONObject feed = json(SOCIAL + "/feed?view=" + view + "&offset=" + offset + query, "GET", null, token);
         Page page = new Page();
-        int next = feed.optInt("next_offset", -1);
-        if (next > offset && next <= 10_000) page.next = next;
         JSONArray items = feed.getJSONArray("items");
+        page.next = FeedPolicy.next(offset, items.length(), feed.isNull("next_offset") ? null : feed.get("next_offset"));
         for (int i = 0; i < items.length(); i++) {
-            JSONObject item = items.getJSONObject(i);
-            page.items.add(socialCard(item));
+            Card card = socialCard(items.getJSONObject(i));
+            if (!card.post.belongs(tab) || author != null && !DiscoveryPolicy.author(card.post, author))
+                throw new Changed();
+            card.sourceOffset = offset;
+            page.items.add(card);
         }
         return page;
     }
 
+    static Card current(String post, int revision, String token) throws Exception {
+        if (token == null || token.isEmpty()) throw new Denied();
+        Card reply = socialCard(json(SOCIAL + "/posts/" + PostComments.uuid(post), "GET", null, token));
+        if (!reply.post.regular || !reply.id.equals(post) || reply.revision != revision) throw new Changed();
+        return reply;
+    }
+
+    static Card currentClip(Card selected, String token) throws Exception {
+        Card reply = current(selected.id, selected.revision, token);
+        if (!reply.clip() || !selected.post.sameRevision(reply.post)
+                || !reply.videoPath.equals(selected.videoPath)) throw new Changed();
+        reply.retainPosition(selected);
+        return reply;
+    }
+
+    static Card mark(FeedPolicy.Post post, FeedPolicy.Mark mark, boolean enable, boolean posts, String token)
+            throws Exception {
+        if (token == null || token.isEmpty() || !post.allows(mark, enable, posts)) throw new Denied();
+        JSONObject body = new JSONObject().put("expected_revision", post.revision).put("enabled", enable);
+        JSONObject result = json(SOCIAL + "/posts/" + post.id + "/" + mark.path, "PUT", body, token);
+        final Card reply;
+        try { reply = socialCard(result); }
+        catch (Exception malformed) { throw new Changed(); }
+        if (!post.confirms(reply.post, mark, enable)) throw new Changed();
+        return reply;
+    }
+
     static Card businessPost(JSONObject item, boolean owned) throws Exception {
         Card card = socialCard(item);
-        if (!card.discussion() || !"public".equals(card.audience) || card.own != owned ||
+        if (!card.discussion() || card.photosUnavailable || !"public".equals(card.audience) || card.own != owned ||
                 !PostComments.uuid(item.get("id")).toString().equals(card.id)) throw new Denied();
         return card;
     }
 
     private static Card socialCard(JSONObject item) throws Exception {
-        if (!"published".equals(item.getString("state")) || item.optBoolean("is_story", false)) throw new IOException();
+        if (!"published".equals(item.opt("state")) || (item.has("is_story") && !Boolean.FALSE.equals(item.opt("is_story")))
+                || !(item.opt("revision") instanceof Integer version) || version < 1
+                || !(item.opt("own") instanceof Boolean owner)) throw new IOException();
         Card card = new Card();
         card.member = true;
-        card.id = UUID.fromString(item.getString("id")).toString();
+        card.id = PostComments.uuid(item.get("id")).toString();
         JSONObject author = item.getJSONObject("author");
         card.headline = author.getString("display_name");
-        card.own = item.getBoolean("own");
+        card.own = owner;
         // Older feeds can omit story metadata. Keep reading them but require
         // explicit booleans and an exact version before offering reporting.
-        card.regularPost = Boolean.FALSE.equals(item.opt("is_story")) && item.opt("own") instanceof Boolean;
-        if (!card.own && !author.isNull("member_id"))
-            card.authorId = UUID.fromString(author.getString("member_id")).toString();
+        card.regularPost = Boolean.FALSE.equals(item.opt("is_story"));
+        String member = author.isNull("member_id") ? null : PostComments.uuid(author.get("member_id")).toString();
+        if (!card.own) card.authorId = member;
         card.body = item.getString("body");
-        card.revision = Integer.parseInt(item.getString("revision"));
+        card.revision = version;
         JSONObject signals = item.optJSONObject("signals");
         card.audience = item.getString("audience");
-        card.shareable = "public".equals(card.audience) && signals != null && signals.optBoolean("can_share");
+        if (!"public".equals(card.audience) && !"friends".equals(card.audience)
+                && !"followers".equals(card.audience)) throw new Denied();
+        card.post = new FeedPolicy.Post(card.id, version, card.regularPost, owner, card.audience, member,
+                signals == null ? null : signals.opt("saved"), signals == null ? null : signals.opt("reposted"),
+                signals == null ? null : signals.opt("can_repost"));
+        card.shareable = "public".equals(card.audience) && signals != null && Boolean.TRUE.equals(signals.opt("can_share"));
         card.likes = item.getLong("likes_count");
         card.liked = item.getBoolean("liked");
         String base = SOCIAL + "/posts/" + card.id;
-        int slot = item.getJSONArray("images").optInt(0, -1);
+        JSONArray images = item.optJSONArray("images");
         JSONObject video = item.optJSONObject("video");
-        if (slot >= 1 && slot <= 4) card.cover = base + "/images/" + slot;
-        else if (video != null && "ready".equals(video.getString("state"))) {
-            String movie = base + "/video/" + UUID.fromString(video.getString("id"));
+        if (images == null || images.length() > 4) {
+            card.photosUnavailable = true;
+        } else if (images.length() > 0) {
+            Object[] slots = new Object[images.length()];
+            for (int i = 0; i < slots.length; i++) slots[i] = images.get(i);
+            card.slots = FeedPolicy.gallery(slots, card.post.regular, !item.isNull("video"));
+            if (card.slots.length > 0) card.cover = card.image();
+            else card.photosUnavailable = true;
+        } else if (video != null && "ready".equals(video.getString("state"))) {
+            String movie = base + "/video/" + PostComments.uuid(video.get("id"));
             card.cover = movie + "/thumbnail";
             card.videoPath = movie + "/content";
         }

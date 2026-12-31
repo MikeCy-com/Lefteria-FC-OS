@@ -11,6 +11,9 @@
   const limited=$derived(summaries.some(group=>group.limited));
   const failed=$derived(snapshot?.status==='error'||snapshot?.status==='denied'||summaries.some(group=>group.unavailable||group.partial));
   const partial=$derived(limited||failed);
+  let view=$state('all');
+  const visible=$derived(summaries.filter(group=>view==='all'||(view==='pending'?
+    group.count>0:group.unavailable||group.partial||group.limited||group.unassigned)));
   const label=$derived(count?'Ειδοποιήσεις · '+(partial?'τουλάχιστον ':'')+count+(count===1?' εκκρεμότητα':' εκκρεμότητες'):failed?'Ειδοποιήσεις · μη διαθέσιμα στοιχεία':'Ειδοποιήσεις');
   let popup=$state<HTMLDialogElement>();
   let opened=$state(false);
@@ -21,6 +24,7 @@
   });
   function open(){
     if(!popup||popup.open||!key)return;
+    view='all';
     onOpen?.();
     popup.showModal();
     opened=true;
@@ -45,7 +49,15 @@
         <button type="button" aria-label="Κλείσιμο ειδοποιήσεων" onclick={()=>popup?.close()}>×</button>
       </header>
       {#if snapshot?.status==='ready'}
-        {#each summaries as group (group.id)}
+        <label>Προβολή ειδοποιήσεων
+          <select bind:value={view}>
+            <option value="all">Όλες οι πηγές</option>
+            <option value="pending">Με εκκρεμότητες</option>
+            <option value="check">Χρειάζονται έλεγχο</option>
+          </select>
+        </label>
+        <p role="status">Πηγές · {visible.length} από {summaries.length}</p>
+        {#each visible as group (group.id)}
           <a href={group.denied?undefined:group.href} onclick={()=>popup?.close()}>
             <span>{group.source==='contact'?'Ενεργά μηνύματα ιστοσελίδας':'Παραγγελίες POS'}
               {#if group.owner}<small>{inboxOwner(group.owner)}</small>{/if}
@@ -53,7 +65,8 @@
             </span>
             <strong>{group.denied?'Χωρίς πρόσβαση':group.unavailable?'Μη διαθέσιμο':group.unassigned?'Χωρίς σημείο':group.count?group.count+(group.limited||group.partial?'+':''):group.partial?'—':group.limited?'Πρόσφατες μόνο':'0'}</strong>
           </a>
-        {/each}
+        {:else}<p>Δεν υπάρχουν πηγές σε αυτή την προβολή.</p>{/each}
+        {#if failed&&view==='pending'}<p>Ορισμένα στοιχεία λείπουν. Δες τις πηγές που χρειάζονται έλεγχο.</p>{/if}
         {#if limited}<p>Ο έλεγχος καλύπτει έως 50 πρόσφατες εγγραφές ανά οργανισμό ή σημείο POS.</p>{/if}
       {:else if failed}
         <p role="alert">{snapshot?.status==='denied'?'Η πρόσβαση άλλαξε.':'Οι ειδοποιήσεις δεν είναι διαθέσιμες.'}</p>
@@ -75,5 +88,8 @@
   .inbox-popup a:hover,.inbox-popup strong { color:var(--admin-accent); }
   .inbox-popup p,.inbox-popup small { display:block; color:var(--admin-muted); font-size:.82rem; line-height:1.45; }
   .inbox-popup button { margin-top:8px; }
+  .inbox-popup label { display:grid;gap:6px;margin-block:8px;font-size:.875rem; }
+  .inbox-popup select { width:100%;min-height:44px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:8px; }
+  .inbox-popup select:focus-visible { outline:2px solid var(--admin-accent);outline-offset:2px; }
   .inbox-popup header button { font-size:1.5rem; margin:0; }
 </style>

@@ -1,0 +1,3 @@
+<resources>
+    <item type="drawable" name="member_header">@drawable/crest</item>
+</resources>

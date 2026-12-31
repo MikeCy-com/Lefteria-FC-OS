@@ -30,6 +30,11 @@ export interface FanHubStatus{
  audience_parent:boolean;audience_player:boolean;
  expires_at:string|null;checkout_url:string|null;
 }
+// The OS entitlement survives the learner move, including a dual subscription.
+export function fanLessonAllowed(status:FanHubStatus|null, audience:FanHubAudience, parentsOnly:boolean){
+ return status?.status==='active'&&
+   (audience==='parent'?status.audience_parent:!parentsOnly&&status.audience_player);
+}
 export interface FanHubCheckout{
  id:string;status:'pending'|'active'|'past_due';created:boolean;
  payment_id:string|null;amount_cents:number|null;checkout_url:string|null;

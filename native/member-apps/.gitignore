@@ -1,0 +1,10 @@
+.gradle/
+build/
+DerivedData/
+*.xcodeproj/
+local.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+xcuserdata/

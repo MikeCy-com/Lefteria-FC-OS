@@ -3,9 +3,11 @@
   import type { Snippet } from 'svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
   import SignInPitch from '../public/SignInPitch.svelte';
+  import PlayerXBrand from '../playerx/PlayerXBrand.svelte';
   import type { AdminRememberDays } from './controller.ts';
 
-  let { busy = false, error = null, smsPending = false, onLogin, onVerifySms, onCancelSms, children }: {
+  let { busy = false, error = null, smsPending = false, onLogin, onVerifySms, onCancelSms, children, school = false }: {
+    school?: boolean;
     busy?: boolean; error?: string | null; children?: Snippet; smsPending?: boolean;
     onVerifySms?: (code: string) => Promise<boolean>; onCancelSms?: () => void;
     onLogin: (username: string, password: string, rememberDays: AdminRememberDays) => Promise<boolean>;
@@ -29,15 +31,16 @@
   }
 </script>
 
-<main class="admin-signin admin-signin-editorial" data-testid="admin-login-page">
+<main class="admin-signin admin-signin-editorial" class:playerx-admin={school} class:playerx-surface={school} data-testid="admin-login-page">
   <header class="admin-access-header">
-    <a href="/" class="admin-access-brand"><img src="/mobile/club-logo.png" alt="" width="37" height="44" /><span>Λευτεριά FC</span></a>
+    {#if school}<PlayerXBrand variant="header"/>
+    {:else}<a href="/" class="admin-access-brand"><img src="/mobile/club-logo.png" alt="" width="37" height="44" /><span>Λευτεριά FC</span></a>{/if}
     <a class="admin-home-link" href="/"><PublicIcon name="back" size={17} /> Ιστοσελίδα</a>
   </header>
   <div class="admin-signin-grid">
     <section class="admin-panel" aria-labelledby="admin-login-title">
       <div class="admin-signin-heading">
-        <span class="admin-signin-icon"><PublicIcon name="lock" size={17} /> Διαχείριση συλλόγου</span>
+        <span class="admin-signin-icon"><PublicIcon name="lock" size={17} /> {school?'PlayerX · Διαχείριση σχολής':'Διαχείριση συλλόγου'}</span>
         <h1 id="admin-login-title">{smsPending ? 'Επαλήθευση ασφαλείας' : 'Σύνδεση προσωπικού'}</h1>
       </div>
       {#if error}<p class="admin-error" role="alert" data-testid="admin-login-error">{error}</p>{/if}
@@ -94,12 +97,15 @@
       {@render children?.()}
       {/if}
     </section>
-    <aside class="admin-signin-story" aria-hidden="true"><SignInPitch /></aside>
+    <aside class="admin-signin-story" aria-hidden="true">{#if school}<PlayerXBrand alt=""/>{:else}<SignInPitch />{/if}</aside>
   </div>
   <footer class="admin-access-footer"><a href="/privacy">Πολιτική απορρήτου</a><a href="/contact">Επικοινωνήστε με τον σύλλογο <PublicIcon name="external" size={15} /></a></footer>
 </main>
 
 <style>
+  .playerx-admin .admin-access-header,.playerx-admin .admin-signin-story{background:var(--playerx-black)}
+  .playerx-admin .admin-signin-story::before{display:none}
+  .playerx-admin .admin-signin-story :global(img){width:78%;margin:auto}
   #admin-duration-help,.signin-help p{font-size:.875rem;line-height:1.45;color:var(--admin-muted);margin:0}
   .signin-help{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;border-top:1px solid var(--admin-line);font-size:.9375rem;font-weight:650}
   .signin-help a,.admin-signin-editorial .admin-access-footer a{min-height:44px}

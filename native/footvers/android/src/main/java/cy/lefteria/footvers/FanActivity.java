@@ -1,18 +1,24 @@
 package cy.lefteria.footvers;
 
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 
@@ -93,9 +99,13 @@ final class FanActivity {
     void open() { load(Filter.ALL, 0); }
 
     private void load(Filter filter, int offset) {
+        load(filter, offset, "");
+    }
+
+    private void load(Filter filter, int offset, String search) {
         if (offset < 0 || offset > 10_000 || offset % 20 != 0) return;
         page.page("Δραστηριότητα", null);
-        page.button("Ανανέωση δραστηριότητας", () -> load(filter, offset));
+        page.button("Ανανέωση δραστηριότητας", () -> load(filter, offset, search));
         request(() -> ClubApi.json(PATH + "?filter=" + filter.key + "&offset=" + offset, "GET", null, session), data -> {
             JSONArray items = data.getJSONArray("items");
             if (items.length() > 20 || !data.has("next_offset")) throw new IOException();
@@ -110,11 +120,20 @@ final class FanActivity {
                     throw new IOException();
                 rows.add(event);
             }
-            render(filter, offset, rows, more);
+            render(filter, offset, rows, more, search);
         });
     }
 
-    private void render(Filter filter, int offset, List<Event> rows, boolean more) {
+    private static String folded(String value) {
+        return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+            .toLowerCase(Locale.ROOT).replace('ς', 'σ');
+    }
+
+    private Runnable backToPage(Filter filter, int offset, String search) {
+        return () -> load(filter, offset, search);
+    }
+
+    private void render(Filter filter, int offset, List<Event> rows, boolean more, String search) {
         page.page("Δραστηριότητα", null);
         page.paragraph("Τελευταίες 30 ημέρες");
         LinearLayout row = null;
@@ -128,17 +147,51 @@ final class FanActivity {
             button.setTextColor(tab == filter ? CommunityActivity.GOLD : CommunityActivity.WHITE);
             row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        page.button("Ανανέωση", () -> load(filter, 0));
-        if (rows.isEmpty()) page.paragraph("Δεν υπάρχουν άλλες ενημερώσεις σε αυτή την προβολή.");
-        Runnable back = () -> load(filter, offset);
+        EditText field = page.input("Αναζήτηση στη σελίδα", search, 80);
+        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        page.button("Ανανέωση", () -> load(filter, offset, field.getText().toString()));
+        Button reset = page.action("Καθαρισμός αναζήτησης", () -> field.setText(""));
+        page.fields.addView(reset);
+        TextView summary = page.label("", 15, CommunityActivity.GOLD);
+        summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        page.fields.addView(summary);
+        List<String> indexed = new ArrayList<>();
+        List<List<View>> groups = new ArrayList<>();
         for (Event event : rows) {
+            indexed.add(folded(event.label + " " + event.excerpt));
+            int first = page.fields.getChildCount();
             page.fields.addView(page.label(event.date, 14, CommunityActivity.GOLD));
             page.paragraph(event.label);
             if (!event.excerpt.isEmpty()) page.paragraph(event.excerpt);
-            page.button(event.comment == null ? "Άνοιγμα ανάρτησης" : "Άνοιγμα συζήτησης", () -> focus(event, back));
+            page.button(event.comment == null ? "Άνοιγμα ανάρτησης" : "Άνοιγμα συζήτησης",
+                () -> focus(event, backToPage(filter, offset, field.getText().toString())));
+            List<View> group = new ArrayList<>();
+            for (int i = first; i < page.fields.getChildCount(); i++) group.add(page.fields.getChildAt(i));
+            groups.add(group);
         }
-        if (offset > 0) page.button("Νεότερες ενημερώσεις", () -> load(filter, offset - 20));
-        if (more) page.button("Παλαιότερες ενημερώσεις", () -> load(filter, offset + 20));
+        TextWatcher watcher = new TextWatcher() {
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            public void onTextChanged(CharSequence value, int start, int before, int count) {}
+            public void afterTextChanged(Editable value) {
+                String term = folded(value.toString().trim());
+                reset.setVisibility(value.length() == 0 ? View.GONE : View.VISIBLE);
+                int shown = 0;
+                for (int i = 0; i < indexed.size(); i++) {
+                    boolean match = indexed.get(i).contains(term);
+                    if (match) shown++;
+                    for (View part : groups.get(i)) part.setVisibility(match ? View.VISIBLE : View.GONE);
+                }
+                String status = "Σελίδα " + (offset / 20 + 1) + " · " + shown + " από " + indexed.size();
+                if (indexed.isEmpty()) status += "\nΔεν υπάρχουν άλλες ενημερώσεις σε αυτή την προβολή.";
+                else if (shown == 0) status += "\nΔεν βρέθηκαν αποτελέσματα σε αυτή τη σελίδα.";
+                summary.setText(status);
+            }
+        };
+        field.addTextChangedListener(watcher);
+        watcher.afterTextChanged(field.getText());
+        if (offset > 0) page.button("Νεότερες ενημερώσεις", () -> load(filter, offset - 20, field.getText().toString()));
+        if (more) page.button("Παλαιότερες ενημερώσεις", () -> load(filter, offset + 20, field.getText().toString()));
     }
 
     private void focus(Event event, Runnable back) {

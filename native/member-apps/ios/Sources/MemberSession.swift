@@ -1,0 +1,1255 @@
+import Foundation
+import Combine
+import UIKit
+
+@MainActor
+final class MemberSession: ObservableObject {
+    enum Screen: Equatable {
+        case signIn, register, sms, identities, consent, home, checking, blocked
+        case alerts, finance, report, schoolNotices, account, classes
+        case calendar, announcements, subscription, lesson, classroom, weekly, enrollment, unit, questions, score
+        #if PLAYER_X
+        case reading(ReadingPage)
+        #endif
+    }
+    static let clubRoles = ["player":"Παίκτης", "parent":"Γονέας", "coach":"Προπονητής", "management":"Διοίκηση"]
+    private let transport = MemberAPI()
+    #if PLAYER_X
+    let film = ReadingFilm()
+    #endif
+    private var token: String?
+    private var subscriptionActive = false
+    private var handoff: Handoff?
+    private var consent: Consent?
+    private var queued: URL?
+    private var revision = 0
+    private var launched = false
+    private var revisit = false
+    private(set) var role = ""
+    private(set) var name = ""
+    private(set) var available: [String] = []
+    private(set) var organization: ClubWorkspace?
+    @Published private(set) var organizationFilter: String?
+    @Published private(set) var pendingOnly = false
+    @Published private(set) var activeReplies: ClubAgenda.ResponseTarget?
+    @Published private(set) var staffReplies: ClubAgenda.Replies?
+    @Published private(set) var agendaRevision = 0
+    @Published private(set) var archive: ClubAnnouncements?
+    @Published private(set) var noticeQuery = ""
+    @Published private(set) var fullNotice: (id:String, body:String)?
+    private var noticeGeneration = 0
+    // Each club screen owns its transient data. Never retain a previous fee, roster
+    // or acknowledgement after an account, workspace or lifecycle change.
+    @Published private(set) var dayOnly = false
+    @Published private(set) var report: ClubDay.Report?
+    @Published private(set) var match: ClubMatch?
+    @Published private(set) var matchTarget: ClubAgenda.ResponseTarget?
+    @Published private(set) var checked = Set<String>()
+    @Published private(set) var matchSaved = false
+    @Published private(set) var matchReview: ClubMatch.Review?
+    @Published var squadQuery = ""
+    @Published private(set) var postgame: (id:String,owner:String,lines:[String])?
+    @Published private(set) var inbox: ClubDay.Inbox?
+    @Published private(set) var alertDetail: (item:ClubAnnouncements.Notice,text:String)?
+    @Published private(set) var schoolInbox: SchoolNotices?
+    @Published private(set) var schoolReview: SchoolNotices.Review?
+    @Published var unreadOnly = false
+    @Published var schoolTopic: SchoolNotices.Topic = .all
+    @Published var feeFilter: ClubFinance.Filter = .all
+    @Published var inboxQuery = ""
+    @Published private(set) var wallet: ClubFinance?
+    private(set) var familyChoice: MemberNavigation.Child?
+    @Published private(set) var feeChoiceUnavailable = false
+    @Published private(set) var childFilter: String?
+    #if PLAYER_X
+    @Published private(set) var lastPosition: MemberNavigation.Position?
+    @Published private(set) var practiceFilter = ReadingGuide.Filter.all
+    private var practiceRetry: (position: String?, startNext: Bool)?
+    #endif
+    private func forgetChoices() {
+        familyChoice = nil
+        #if PLAYER_X
+        lastPosition = nil
+        practiceFilter = .all
+        #endif
+    }
+    @Published private(set) var receiptData: Data?
+    struct HomeAgenda {
+        let day, selected: String
+        let children: [Record]
+        let sequence: Int
+        let pending: Int
+        let next: Record?
+        let expires: Date
+    }
+    enum AgendaLink { case today, pending, next }
+    @Published private(set) var homeAgenda: HomeAgenda?
+    @Published private(set) var homeReadFailed = false
+    var homeSelectionFailed: Bool { homeReadFailed && familyChoice != nil }
+    private(set) var eventAnchor: Int?
+    @Published private(set) var dailySummary = ""
+    @Published private(set) var homeUnread = 0
+    private var badgeTask: Task<Void,Never>?
+    private var summaryTask: Task<Void,Never>?
+    private var summarySequence = 0
+
+    var agendaReady: Bool {
+        !Client.school && Self.clubRoles[role] != nil &&
+            (role != "management" || organization?.requiresSelection == false)
+    }
+    var scheduleTitle: String { ClubAgenda.titles[role] ?? "Πρόγραμμα" }
+    func filterOrganization(_ id: String?) {
+        guard screen == .home, role == "management", let organization, organization.combined,
+              id.map(organization.allows) ?? true else { return }
+        organizationFilter = id
+        glance()
+    }
+    func visibleRows(_ key: String) -> [Record] {
+        let rows = result.rows(key)
+        guard let organizationFilter else { return rows }
+        return rows.filter { $0["organization_id"] == organizationFilter }
+    }
+    private var identity = ""
+    private(set) var schoolCode = ""
+    private(set) var result = Record([:])
+    private(set) var pageOffset = 0
+    @Published private(set) var screen: Screen = .checking
+    @Published private(set) var busy = false
+    @Published var warning = ""
+    @Published var phone = ""
+    @Published var code = ""
+    @Published var first = ""
+    @Published var last = ""
+    @Published var birthday = ""
+    @Published var answers: [String:Int] = [:]
+    var signedIn: Bool { token != nil }
+    var external: Bool { Client.school && role == "fan" }
+    #if !PLAYER_X
+    var clubAppActions: Bool {
+        !Client.school && !busy && queued == nil && consent == nil && (screen == .signIn || screen == .home)
+    }
+    #endif
+
+    private func show(_ view: Screen, _ page: Record = Record([:])) {
+        if view == .checking || view == .blocked || view == .signIn { subscriptionActive = false }
+        if view == .subscription { subscriptionActive = external && page["status"] == "active" }
+        if view == .blocked || view == .signIn || (view == .subscription && !subscriptionActive) { forgetChoices() }
+        #if PLAYER_X
+        practiceRetry = nil
+        if case .reading(.video) = screen { film.close() }
+        #endif
+        if screen == .announcements {
+            closeNotice()
+            archive = nil
+            if view != .announcements { noticeQuery = "" }
+        }
+        summarySequence += 1
+        summaryTask?.cancel()
+        summaryTask = nil
+        badgeTask?.cancel()
+        badgeTask = nil
+        homeUnread = 0
+        dailySummary = ""
+        homeAgenda = nil
+        homeReadFailed = false
+        eventAnchor = nil
+        report = nil
+        postgame = nil
+        inbox = nil
+        alertDetail = nil
+        schoolReview = nil
+        schoolInbox = nil
+        if view != screen || (view != .alerts && view != .schoolNotices) {
+            unreadOnly = false
+            schoolTopic = .all
+            inboxQuery = ""
+        }
+        wallet = nil
+        feeFilter = .all
+        childFilter = nil
+        feeChoiceUnavailable = false
+        receiptData = nil
+        matchReview = nil
+        squadQuery = ""
+        match = nil
+        matchTarget = nil
+        matchSaved = false
+        checked = []
+        activeReplies = nil
+        staffReplies = nil
+        dayOnly = false
+        pendingOnly = false
+        if view == .calendar || view == .announcements { agendaRevision += 1 }
+        result = page
+        warning = ""
+        answers = [:]
+        screen = view
+    }
+    func start() {
+        guard !launched else { return }
+        launched = true
+        token = Vault.read()
+        if token == nil { show(.signIn) } else { refresh() }
+    }
+    func suspend() {
+        guard token != nil else { return }
+        #if PLAYER_X
+        // The system picker temporarily owns the screen. No clip is open yet.
+        // Its return path makes a fresh, session-scoped guidance request.
+        if case .reading(.video) = screen, film.picking { return }
+        #endif
+        forgetChoices()
+        revisit = true
+        show(.checking)
+    }
+    func resume() {
+        if revisit && !busy { revisit = false; refresh() }
+    }
+    private func send(_ path: String, _ method: String = "GET", _ body: Payload? = nil,
+                      then: @escaping (Record) throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        revision += 1
+        let sent = revision
+        warning = ""
+        Task {
+            defer {
+                if !busy && revisit && UIApplication.shared.applicationState == .active { resume() }
+                if !busy, let url = queued { queued = nil; route(url) }
+                if !busy && !revisit && screen == .home && agendaReady && homeAgenda == nil && dailySummary.isEmpty {
+                    glance()
+                }
+            }
+            do {
+                let received = try await transport.send(path,method,body,token)
+                guard revision == sent else { return }
+                busy = false
+                try then(received)
+            } catch {
+                guard sent == revision else { return }
+                busy = false
+                let reason = error as? ApiError ?? .transport
+                if reason == .expired { clear() }
+                else if signedIn && path == "/api/mobile/management/workspace" {
+                    organization = nil
+                    organizationFilter = nil
+                    home()
+                }
+                else if signedIn && (reason == .denied || reason == .changed || screen == .checking) { show(.blocked) }
+                warning = reason.explanation
+            }
+        }
+    }
+    func form(_ register: Bool = false) {
+        code = ""; first = ""; last = ""; birthday = ""; handoff = nil
+        show(register ? .register : .signIn)
+    }
+    var signInHint: String? {
+        MemberForm.missing(phone:phone, registration:screen == .register, first:first, last:last, birthday:birthday)
+    }
+    func sms() {
+        if let signInHint { warning = signInHint; return }
+        let registration = screen == .register
+        var body: Payload = ["phone":phone]
+        if registration { body["first_name"] = first; body["last_name"] = last; body["birthday"] = birthday }
+        handoff = nil
+        send(MemberAPI.mobile + (registration ? "register-fan" : "request-otp"),"POST",body) { [self] r in
+            guard !r["phone"].isEmpty else { throw ApiError.invalid }
+            first = ""; last = ""; birthday = ""; phone = r["phone"]; code = ""
+            show(.sms)
+        }
+    }
+    func verify(_ selected: String? = nil) {
+        guard MemberForm.codeReady(code) else {
+            warning = "Συμπλήρωσε τον εξαψήφιο κωδικό."; return
+        }
+        var body: Payload = ["phone":phone,"code":code]
+        if let selected { body["role"] = selected }
+        let path = (Client.school ? MemberAPI.playerx + "auth/" : MemberAPI.mobile) + "verify-otp"
+        send(path,"POST",body) { [self] r in
+            if !Client.school && r.flag("multi_role") { show(.identities,r) }
+            else { try accept(r,expected: Client.school ? "fan" : selected) }
+        }
+    }
+    private func accept(_ response: Record, expected: String?) throws {
+        let credential = response["token"], current = response["role"]
+        guard !credential.isEmpty, expected == nil || expected == current,
+              Client.school ? credential.hasPrefix("px1.") : Self.clubRoles[current] != nil
+        else { throw ApiError.denied }
+        try Vault.store(credential)
+        code = ""; phone = ""; token = credential
+        refresh()
+    }
+    func refresh() {
+        forgetChoices()
+        guard token != nil else { form(); return }
+        show(.checking)
+        send(Client.school ? MemberAPI.playerx + "auth/me" : MemberAPI.mobile + "me") { [self] r in
+            let current = r["role"]
+            guard Client.school ? ["fan","player"].contains(current) :
+                    Self.clubRoles[current] != nil && r.flag("current_role_available") else {
+                clear(); warning = "Ο λογαριασμός δεν είναι διαθέσιμος."; return
+            }
+            role = current; name = r["name"]
+            identity = r[Client.school ? "identity_id" : "id"]
+            guard !identity.isEmpty else { throw ApiError.denied }
+            let displayCode = r["school_code"]
+            schoolCode = Client.school && displayCode.range(of: #"^PX-[0-9A-F]{12}$"#,
+                options: .regularExpression) != nil ? displayCode : ""
+            available = r.options("available_roles").filter { Self.clubRoles[$0] != nil && $0 != current }
+            organization = nil
+            organizationFilter = nil
+            if !Client.school && role == "management" {
+                consent = nil
+                send("/api/mobile/management/workspace") { [self] data in
+                    organization = ClubWorkspace(data)
+                    home()
+                }
+                return
+            }
+            if consent != nil && current == "player" { show(.consent) }
+            else if consent != nil {
+                home(); warning = "Η σύνδεση στο PlayerX απαιτεί ενεργό λογαριασμό παίκτη."
+            } else { home() }
+        }
+    }
+    func clear() {
+        forgetChoices()
+        revision += 1
+        token = nil; Vault.clear()
+        queued = nil; consent = nil; revisit = false; handoff = nil
+        role = ""; name = ""; phone = ""; busy = false
+        identity = ""; organization = nil; organizationFilter = nil; available = []
+        schoolCode = ""
+        form()
+    }
+    func logout() {
+        forgetChoices()
+        show(.checking)
+        send(Client.school ? MemberAPI.playerx+"auth/logout" : MemberAPI.mobile+"training-session/logout","POST") { [self] _ in clear() }
+    }
+    private func open(_ raw: String) {
+        guard Client.configured, let url = URL(string: raw) else { warning = ApiError.transport.explanation; return }
+        UIApplication.shared.open(url,options: [.universalLinksOnly:true]) { [weak self] opened in
+            if !opened { self?.warning = "Η άλλη εφαρμογή δεν είναι διαθέσιμη σε αυτή τη συσκευή." }
+        }
+    }
+    func launchSchool() { open(Client.start) }
+    func begin() {
+        do { let next = try Handoff(); handoff = next; open(next.request) }
+        catch { warning = ApiError.transport.explanation }
+    }
+    func route(_ url: URL) {
+        start()
+        guard Client.configured else { return }
+        if busy { queued = url; return }
+        do {
+            if !Client.school {
+                if url.absoluteString == Client.club + "/app/open" {
+                    consent = nil
+                    if token == nil { form() } else { refresh() }
+                    return
+                }
+                consent = try Consent(url)
+                if token == nil { form() } else { refresh() }
+            } else if url.absoluteString == Client.start {
+                if token == nil { form(); begin() } else { refresh() }
+            } else {
+                guard token == nil, let proof = handoff else { throw ApiError.denied }
+                let body = try proof.exchange(url)
+                handoff = nil
+                send(MemberAPI.playerx+"auth/exchange","POST",body) { [self] r in try accept(r,expected:"player") }
+            }
+        } catch { warning = "Μη έγκυρη αίτηση. Ξεκίνησε ξανά από το PlayerX." }
+    }
+    func approve() {
+        guard !Client.school, role == "player", let request = consent,
+              let data = try? request.approve() else { home(); warning = "Η αίτηση έληξε."; return }
+        consent = nil
+        send(MemberAPI.mobile+"playerx/authorize","POST",data) { [self] r in
+            let url = try request.destination(r)
+            home(); open(url)
+        }
+    }
+    func home() {
+        consent = nil
+        if external { subscription() }
+        else { show(.home); if !Client.school { glance() } }
+    }
+
+    enum PracticeTarget { case track, next }
+    private func subscription(continuing destination: MemberNavigation.Route? = nil,
+                              practice: PracticeTarget? = nil) {
+        guard external, signedIn, !busy, !revisit else { return }
+        let actor = identity
+        show(.checking)
+        send(MemberAPI.playerx+"subscription") { [self] r in
+            guard actor == identity, external, signedIn, !revisit, screen == .checking else { return }
+            show(.subscription,r)
+            #if PLAYER_X
+            if let practice, subscriptionActive, let lastPosition {
+                readGuide(lastPosition.rawValue,startNext:practice == .next)
+                return
+            }
+            #endif
+            if let destination, subscriptionActive || destination == .updates { navigate(destination) }
+        }
+    }
+
+    var navigation: MemberNavigation {
+        MemberNavigation(school:Client.school,role:role,agendaReady:agendaReady,
+                         active:subscriptionActive,hasCode:!schoolCode.isEmpty)
+    }
+    var hasHeader: Bool {
+        guard signedIn, !identity.isEmpty, !revisit, consent == nil else { return false }
+        switch screen {
+        case .signIn,.register,.sms,.identities,.consent,.checking,.blocked: return false
+        default: return true
+        }
+    }
+    /// Detail and confirmation views keep a contextual Back action, without tab shortcuts.
+    var section: MemberNavigation.Route? {
+        guard hasHeader, receiptData == nil, schoolReview == nil, matchTarget == nil,
+              activeReplies == nil, alertDetail == nil, answers.isEmpty else { return nil }
+        switch screen {
+        case .home,.subscription: return .home
+        case .account: return .account
+        case .calendar: return dayOnly ? .today : .calendar
+        case .alerts: return .alerts
+        case .finance: return .finance
+        case .report: return .report
+        case .announcements: return .news
+        case .schoolNotices: return .updates
+        case .enrollment,.unit: return .journey
+        case .classes: return .classes
+        case .lesson:
+            if external { return .lesson }
+            return role == "parent" ? .parents : nil
+        #if PLAYER_X
+        case .reading(.waiting),.reading(.list): return .practice
+        #endif
+        default: return nil
+        }
+    }
+    var canNavigate: Bool { section != nil && !busy && queued == nil }
+    func navigate(_ destination: MemberNavigation.Route) {
+        guard canNavigate, navigation.menu.contains(destination), section != destination else { return }
+        // No client-side subscription cache can authorize a different learning task.
+        if external && screen != .subscription && [.journey,.practice,.lesson,.updates].contains(destination) {
+            subscription(continuing:destination)
+            return
+        }
+        // Home-only API handlers keep their original ownership and screen checks.
+        if !external && screen != .home && [.news,.alerts,.finance,.report,.parents,.practice].contains(destination) {
+            show(.home)
+        }
+        switch destination {
+        case .home: home()
+        case .account: show(.account)
+        case .calendar,.today:
+            calendar(ClubAgenda.current(),role == "parent" ? familyChoice?.id ?? "" : "",today:destination == .today)
+        case .finance: finances(familyChoice?.id)
+        case .report: attendanceReport()
+        case .news: announcements()
+        case .alerts: alerts()
+        case .parents,.lesson: article(.academy)
+        case .playerX: launchSchool()
+        case .journey: journey()
+        case .classes: show(.classes)
+        case .practice:
+            #if PLAYER_X
+            readingList()
+            #else
+            return
+            #endif
+        case .updates: schoolUpdates()
+        }
+    }
+
+    enum ClassTask { case classroom, lesson, quiz }
+    func openClass(_ owner: ClassroomOwner, _ task: ClassTask) {
+        guard canNavigate, screen == .classes, owner.allowsClassroom(role) else { return }
+        show(.home)
+        switch task {
+        case .classroom: classroom(owner)
+        case .lesson: article(owner)
+        case .quiz: weekly(owner)
+        }
+    }
+
+    func back(discard: Bool = false) {
+        guard hasHeader, !busy, queued == nil, receiptData == nil, answers.isEmpty || discard else { return }
+        if schoolReview != nil { cancelSchoolReview(); return }
+        if matchReview != nil { cancelReview(); return }
+        if matchTarget != nil { closeMatch(); return }
+        if activeReplies != nil { closeResponses(); return }
+        if alertDetail != nil { closeAlert(); return }
+        if screen == .announcements && fullNotice != nil { closeNotice(); return }
+        if screen == .calendar && postgame != nil { postgame = nil; return }
+        if Client.school && role == "player" && [.classroom,.lesson,.weekly].contains(screen) {
+            show(.classes)
+            return
+        }
+        #if PLAYER_X
+        if case .reading(let page) = screen {
+            switch page {
+            case .track: readingList()
+            case .tutor(let step),.feedback(let step,_,_),.video(let step): readingList(step.position)
+            case .scan(let step,_): readingStep(.tutor(step))
+            case .decide(let step): readingStep(.scan(step,0))
+            default: home()
+            }
+            return
+        }
+        #endif
+        home()
+    }
+    func selectRole(_ choice: String) {
+        guard !Client.school, available.contains(choice) else { return }
+        consent = nil
+        send(MemberAPI.mobile+"switch-role","POST",["role":choice]) { [self] r in
+            if r.flag("noop") { refresh() } else { try accept(r,expected:choice) }
+        }
+    }
+    func selectOrganization(_ id: String) {
+        guard role == "management", screen == .home, let current = organization,
+              !current.combined, current.options.contains(id) else { return }
+        send("/api/mobile/management/organization","POST",["organization_id":id]) { [self] r in
+            guard let next = ClubWorkspace(r), next.owner == id else { throw ApiError.denied }
+            organization = next
+            organizationFilter = nil
+            home()
+        }
+    }
+    /// A slow calendar must never block the other home actions.
+    func glance() { glance(confirmed:nil) }
+    private func glance(confirmed: Record?) {
+        summarySequence += 1
+        summaryTask?.cancel()
+        badgeTask?.cancel()
+        homeUnread = 0
+        homeAgenda = nil
+        homeReadFailed = false
+        dailySummary = "Έλεγχος προγράμματος…"
+        let preference = role == "parent" ? familyChoice : nil
+        let childID = preference?.id ?? ""
+        guard screen == .home, agendaReady, !revisit, let token, !identity.isEmpty,
+              let path = ClubAgenda.path(role,month:ClubAgenda.current(),child:childID,offset:0) else { return }
+        let sequence = summarySequence, actor = identity, viewer = role
+        let scope = organization, filter = organizationFilter, day = ClubDay.today()
+        let current = { [weak self] in
+            guard let self else { return false }
+            return self.screen == .home && self.summarySequence == sequence && !self.revisit &&
+                self.identity == actor && self.role == viewer && self.token == token &&
+                self.organization == scope && self.organizationFilter == filter
+        }
+        // A filtered workspace cannot use a combined unread total.
+        if filter == nil {
+            badgeTask = Task { [weak self] in
+                guard let self,
+                      let page = try? await transport.send("/api/mobile/app/notifications?offset=0","GET",nil,token),
+                      current(), ClubDay.today() == day, !Task.isCancelled,
+                      let inbox = ClubDay.Inbox(page,offset:0,role:viewer,scope:scope,filter:nil), inbox.enabled
+                else { return }
+                homeUnread = inbox.unread
+            }
+        }
+        summaryTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let page: Record
+                if let confirmed { page = confirmed }
+                else { page = try await transport.send(path,"GET",nil,token) }
+                guard current(), !Task.isCancelled else { return }
+                guard day == ClubDay.today() else { glance(); return }
+                guard ClubAgenda.accepts(page,role:viewer,identity:actor,workspace:scope,month:String(day.prefix(7)),child:childID),
+                      preference == nil || preference?.organization == page["organization_id"]
+                else { throw ApiError.denied }
+                let visible = page.rows("items").filter { filter == nil || $0["organization_id"] == filter }
+                let today = visible.filter { ClubDay.onDay($0,day) }
+                let active = today.filter { !$0.flag("is_cancelled") }
+                let pending = ClubAgenda.unanswered(visible,role:viewer,selected:page["selected_player_id"])
+                var lines = [String]()
+                let children = viewer == "parent" ? page.rows("players") : []
+                if children.count == 1, let child = children.first {
+                    lines.append(child["name"])
+                }
+                let partial = !(page.values["next_offset"] is NSNull)
+                if partial { lines.append("Στοιχεία πρώτης σελίδας") }
+                if !active.isEmpty {
+                    lines.append("Σήμερα · \(active.count) "+(active.count == 1 ? "δραστηριότητα" : "δραστηριότητες"))
+                } else if !partial { lines.append("Δεν υπάρχει ενεργή δραστηριότητα σήμερα.") }
+                if today.count > active.count { lines.append("Ακυρώσεις σήμερα · \(today.count-active.count)") }
+                let upcoming = ClubDay.upcoming(visible)
+                var calendar = Calendar(identifier:.gregorian)
+                calendar.timeZone = TimeZone(identifier:"Asia/Nicosia")!
+                let midnight = calendar.dateInterval(of:.day,for:Date())!.end
+                homeAgenda = HomeAgenda(day:day,selected:page["selected_player_id"],children:children,
+                                        sequence:sequence,pending:pending.count,
+                                        next:upcoming?.item,expires:min(midnight,upcoming?.start ?? midnight))
+                dailySummary = lines.joined(separator:"\n")
+            } catch {
+                if current() && !Task.isCancelled {
+                    homeReadFailed = true
+                    dailySummary = "Δεν επιβεβαιώθηκε το πρόγραμμα. Δοκίμασε ξανά."
+                }
+            }
+        }
+    }
+
+    private func clubRequest(_ path: String,_ method: String = "GET",_ body: Payload? = nil,
+                             then: @escaping (Record) throws -> Void) {
+        guard agendaReady, signedIn, !identity.isEmpty, !revisit, !busy else { return }
+        let origin = screen, key = agendaRevision, actor = identity, viewer = role
+        let scope = organization, filter = organizationFilter
+        send(path,method,body) { [self] data in
+            guard screen == origin, agendaRevision == key, agendaReady, signedIn, !revisit,
+                  actor == identity, viewer == role, scope == organization, filter == organizationFilter else { return }
+            try then(data)
+        }
+    }
+
+    func reviewSchoolUpdates() {
+        guard screen == .schoolNotices, external, signedIn, !busy, !revisit,
+              let review = schoolInbox?.review(actor:identity,code:schoolCode,topic:schoolTopic,query:inboxQuery)
+        else { return }
+        schoolReview = review
+        agendaRevision += 1
+    }
+    func cancelSchoolReview() {
+        schoolReview = nil
+        agendaRevision += 1
+    }
+    func schoolUpdates(mark: Bool = false) {
+        guard external, signedIn, !identity.isEmpty, !schoolCode.isEmpty, !busy, !revisit,
+              screen == .subscription || screen == .schoolNotices else { return }
+        let expected = schoolCode, actor = identity
+        var through: Int64 = 0
+        if mark {
+            guard screen == .schoolNotices, let page = schoolInbox, let review = schoolReview,
+                  review.matches(page,actor:actor,code:expected,topic:schoolTopic,query:inboxQuery)
+            else { return }
+            through = review.through
+        }
+        let limit = through
+        let body: Payload? = mark ? ["action":"seen", "through":limit] : nil
+        show(.schoolNotices)
+        send(MemberAPI.playerx+"subscription/center",mark ? "POST" : "GET",body) { [self] response in
+            guard screen == .schoolNotices, external, signedIn, !revisit,
+                  actor == identity, schoolCode == expected else { return }
+            guard let page = SchoolNotices(response.values,code:expected,through:limit)
+            else { throw ApiError.transport }
+            schoolInbox = page
+        }
+    }
+
+    func alerts(_ offset: Int = 0) {
+        guard (screen == .home || screen == .alerts), !busy, (0...100000).contains(offset), offset % 30 == 0 else { return }
+        show(.alerts)
+        clubRequest("/api/mobile/app/notifications?offset=\(offset)") { [self] response in
+            guard let page = ClubDay.Inbox(response,offset:offset,role:role,scope:organization,filter:organizationFilter)
+            else { throw ApiError.denied }
+            inbox = page
+            agendaRevision += 1
+        }
+    }
+    func openAlert(_ item: ClubAnnouncements.Notice) {
+        guard screen == .alerts, !busy, item.alert, inbox?.visible.contains(item) == true else { return }
+        alertDetail = nil
+        clubRequest(item.path) { [self] response in
+            guard inbox?.visible.contains(item) == true, let body = item.fullText(response) else { throw ApiError.denied }
+            alertDetail = (item,body)
+            agendaRevision += 1
+        }
+    }
+    func markSeen() {
+        guard screen == .alerts, !busy, let item = alertDetail?.item, let inbox,
+              item.alert, inbox.visible.contains(item), inbox.unseen.contains(item.id) else { return }
+        alertDetail = nil
+        clubRequest(item.seenPath,"POST") { [self] reply in
+            guard reply["announcement_id"] == item.id, ClubAgenda.boolean(reply.values["seen"]) == true
+            else { throw ApiError.changed }
+            alerts(inbox.offset)
+        }
+    }
+    func closeAlert() {
+        guard screen == .alerts, !busy else { return }
+        alertDetail = nil
+        agendaRevision += 1
+    }
+    func attendanceReport(_ month: String = ClubAgenda.current()) {
+        guard role == "coach", agendaReady, !busy, ClubAgenda.month(month) == month,
+              [.home,.calendar,.report].contains(screen) else { return }
+        show(.report)
+        clubRequest("/api/mobile/coach/attendance/stats?month="+month) { [self] data in
+            guard let summary = ClubDay.Report(data,role:role,month:month) else { throw ApiError.denied }
+            report = summary
+        }
+    }
+    func finances(_ selected: String?) {
+        guard role == "parent", agendaReady, !busy, screen == .home || screen == .finance else { return }
+        show(.finance)
+        // Keep a failed request's target distinct from an explicit family-wide choice.
+        childFilter = selected
+        if let selected, let familyChoice, selected == familyChoice.id, !familyChoice.academy {
+            feeChoiceUnavailable = true
+            return
+        }
+        clubRequest(ClubFinance.familyPath) { [self] family in
+            guard let children = ClubFinance.family(family,role:role) else { throw ApiError.denied }
+            if let selected, !children.contains(where:{ $0.id == selected }) {
+                feeChoiceUnavailable = true
+                return
+            }
+            clubRequest(ClubFinance.feesPath) { [self] data in
+                guard let verified = ClubFinance(data,role:role,family:children) else { throw ApiError.denied }
+                wallet = verified
+                familyChoice = selected.flatMap { MemberNavigation.Child($0,"lefteria_fc_academy") }
+                agendaRevision += 1
+            }
+        }
+    }
+    func dismissPDF() { receiptData = nil }
+    func receipt(_ fee: ClubFinance.Fee) {
+        guard !busy, !revisit, let token, screen == .finance, role == "parent", agendaReady,
+              wallet?.allows(fee,childFilter) == true, let path = fee.receipt else { return }
+        let actor = identity, child = childFilter
+        busy = true
+        receiptData = nil
+        warning = ""
+        revision += 1
+        let key = revision
+        Task {
+            defer {
+                if !busy && revisit && UIApplication.shared.applicationState == .active { resume() }
+                if !busy, let url = queued { queued = nil; route(url) }
+            }
+            do {
+                let bytes = try await transport.receipt(path,token)
+                guard key == revision else { return }
+                busy = false
+                guard screen == .finance, !revisit, self.token == token, role == "parent", identity == actor,
+                      child == childFilter, wallet?.allows(fee,child) == true, queued == nil else { return }
+                receiptData = bytes
+            } catch {
+                guard key == revision else { return }
+                busy = false
+                if (error as? ApiError) == .expired { clear() }
+                else if (error as? ApiError) == .denied { show(.blocked) }
+                warning = "Η λήψη της απόδειξης δεν ολοκληρώθηκε."
+            }
+        }
+    }
+
+    func recap(_ item: Record) {
+        let player = result["selected_player_id"]
+        guard screen == .calendar, !busy, activeReplies == nil, !revisit, result["identity_id"] == identity,
+              result["role"] == role, let path = ClubDay.recapPath(item,role:role,player:player),
+              visibleRows("items").contains(where:{
+                  $0["organization_id"] == item["organization_id"] &&
+                  ClubDay.recapPath($0,role:role,player:player) == path
+              }) else { return }
+        let closing = postgame?.id == item["id"] && postgame?.owner == item["organization_id"]
+        postgame = nil
+        if closing { return }
+        clubRequest(path) { [self] data in
+            guard player == result["selected_player_id"],
+                  let lines = ClubDay.recap(data,item:item,role:role,player:player) else { throw ApiError.denied }
+            postgame = (item["id"],item["organization_id"],lines)
+        }
+    }
+
+    func openMatch(_ target: ClubAgenda.ResponseTarget) {
+        guard screen == .calendar, !busy, activeReplies == nil,
+              result["role"] == role, result["identity_id"] == identity,
+              visibleRows("items").contains(where:{ responseTarget($0) == target }),
+              let path = ClubMatch.path(target) else { return }
+        matchReview = nil
+        squadQuery = ""
+        matchTarget = target
+        matchSaved = false
+        checked = []
+        match = nil
+        agendaRevision += 1
+        clubRequest(path) { [self] page in
+            guard matchTarget == target,
+                  let verified = ClubMatch(page,id:target.id,owner:target.owner,date:target.date,role:role)
+            else { throw ApiError.denied }
+            match = verified
+            checked = verified.present
+        }
+    }
+    func togglePlayer(_ id: String) {
+        guard screen == .calendar, !busy, !revisit, matchReview == nil, let match, match.canEdit(), match.squad.contains(where:{ $0.id == id })
+        else { return }
+        if !checked.insert(id).inserted { checked.remove(id) }
+    }
+    func reviewPlayers() {
+        guard screen == .calendar, role == "coach", !busy, !revisit, signedIn, agendaReady,
+              matchReview == nil, let match, result["identity_id"] == identity else { return }
+        matchReview = match.review(checked,actor:identity,request:revision)
+        if matchReview == nil { warning = "Ανανέωσε την αποστολή πριν συνεχίσεις." }
+    }
+    func cancelReview() { matchReview = nil }
+    func confirmPlayers(_ review: ClubMatch.Review) {
+        guard matchReview?.id == review.id else { return }
+        matchReview = nil
+        guard screen == .calendar, role == "coach", !busy, !revisit, signedIn, agendaReady,
+              result["identity_id"] == identity, result["role"] == role,
+              let target = matchTarget, let before = match, let path = ClubMatch.path(target),
+              visibleRows("items").contains(where:{ responseTarget($0) == target }),
+              before.current(review,checked:checked,actor:identity,request:revision),
+              let command = before.command(review.ids) else {
+            warning = "Ανανέωσε την αποστολή πριν συνεχίσεις."
+            return
+        }
+        let selected = review.ids
+        squadQuery = ""
+        // Discard the write affordance before sending. A lost response requires a fresh GET.
+        match = nil
+        checked = []
+        clubRequest(path,"POST",command) { [self] data in
+            guard matchTarget == target, let saved = ClubMatch(data,id:target.id,owner:target.owner,date:target.date,role:role),
+                  before.accepts(saved,selected) else { throw ApiError.changed }
+            match = saved
+            checked = saved.present
+            matchSaved = true
+            agendaRevision += 1
+        }
+    }
+    func closeMatch() {
+        guard screen == .calendar, !busy, matchTarget != nil else { return }
+        matchReview = nil
+        squadQuery = ""
+        matchTarget = nil
+        match = nil
+        checked = []
+        matchSaved = false
+        agendaRevision += 1
+        calendar(result["month"],"",pageOffset,keepFilter:true)
+    }
+
+    private func closeNotice() {
+        fullNotice = nil
+        noticeGeneration += 1
+    }
+    func searchNotices(_ value: String) {
+        guard screen == .announcements else { return }
+        closeNotice()
+        noticeQuery = String(value.prefix(120))
+    }
+    var matchingNotices: [ClubAnnouncements.Notice] {
+        archive?.visible.filter { $0.matches(noticeQuery) } ?? []
+    }
+    private func noticeRead(_ path: String, consume: @escaping (Record) throws -> Void) {
+        guard agendaReady, signedIn, !identity.isEmpty, !revisit, !busy,
+              screen == .home || screen == .announcements || screen == .alerts else { return }
+        let viewer = role, actor = identity, filter = organizationFilter, scope = organization
+        let origin = screen, page = agendaRevision
+        send(path) { [self] response in
+            guard screen == origin, agendaRevision == page, !revisit, signedIn, agendaReady,
+                  role == viewer, identity == actor, organization == scope, organizationFilter == filter
+            else { return }
+            try consume(response)
+        }
+    }
+    func announcements(_ offset: Int = 0) {
+        guard ClubAnnouncements.validOffset(offset), !busy else { return }
+        closeNotice()
+        noticeRead("/api/mobile/app/announcements?offset=\(offset)") { [self] result in
+            guard let page = ClubAnnouncements(result,offset:offset,role:role,
+                                               scope:organization,filter:organizationFilter)
+            else { throw ApiError.denied }
+            show(.announcements)
+            archive = page
+        }
+    }
+    func toggleNotice(_ item: ClubAnnouncements.Notice) {
+        guard screen == .announcements, !busy, item.expandable, matchingNotices.contains(item) else { return }
+        let closing = fullNotice?.id == item.id
+        closeNotice()
+        if closing { return }
+        let generation = noticeGeneration
+        noticeRead(item.path) { [self] response in
+            guard generation == noticeGeneration, matchingNotices.contains(item) else { return }
+            guard let text = item.fullText(response) else { throw ApiError.denied }
+            fullNotice = (item.id,text)
+        }
+    }
+    func chooseHomeChild(_ id: String,sequence: Int) {
+        guard role == "parent", screen == .home, canNavigate, let card = homeAgenda, card.sequence == sequence,
+              let player = card.children.first(where:{ $0["id"] == id }),
+              let choice = MemberNavigation.Child(id,player["organization_id"]), choice != familyChoice,
+              let path = ClubAgenda.path(role,month:ClubAgenda.current(),child:id,offset:0) else { return }
+        clubRequest(path) { [self] page in
+            guard summarySequence == sequence, card.day == ClubDay.today() else { glance(); return }
+            guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,
+                                     month:ClubAgenda.current(),child:id),
+                  page["organization_id"] == choice.organization else { throw ApiError.changed }
+            familyChoice = choice
+            glance(confirmed:page)
+        }
+    }
+
+    func retryHomeAgenda() {
+        guard screen == .home, canNavigate, homeReadFailed else { return }
+        glance()
+    }
+
+    func resetHomeChild() {
+        guard screen == .home, canNavigate, role == "parent", homeSelectionFailed else { return }
+        familyChoice = nil
+        glance()
+    }
+
+    /// The view cancels this one-shot refresh as soon as the card leaves the screen.
+    func expireAgenda(_ expires: Date) async {
+        let delay = max(0,expires.timeIntervalSinceNow)
+        do { try await Task.sleep(nanoseconds:UInt64(delay*1_000_000_000)+1_000_000) }
+        catch { return }
+        guard !Task.isCancelled, screen == .home, !revisit, homeAgenda?.expires == expires else { return }
+        // Invalidate immediately even when another read owns the navigation transition.
+        if busy { homeAgenda = nil; dailySummary = ""; return }
+        glance()
+    }
+
+    /// Re-read the current page. Never open the row or send a reply from a Home snapshot.
+    func openAgenda(_ link: AgendaLink) {
+        guard screen == .home, canNavigate, agendaReady, let card = homeAgenda,
+              navigation.menu.contains(link == .today ? .today : .calendar) else { return }
+        guard card.day == ClubDay.today() else { glance(); return }
+        if link == .pending && (card.pending == 0 || card.selected.isEmpty || !["parent","player"].contains(role)) { return }
+        if link == .next && card.next == nil { return }
+        let month = String(card.day.prefix(7)), revision = summarySequence
+        guard let path = ClubAgenda.path(role,month:month,child:card.selected,offset:0) else { return }
+        clubRequest(path) { [self] page in
+            guard summarySequence == revision, card.day == ClubDay.today() else { glance(); return }
+            guard ClubAgenda.accepts(page,role:role,identity:identity,workspace:organization,
+                                     month:month,child:card.selected),
+                  page["selected_player_id"] == card.selected,
+                  familyChoice == nil || familyChoice?.organization == page["organization_id"] else { throw ApiError.changed }
+            pageOffset = 0
+            show(.calendar,page)
+            dayOnly = link == .today
+            pendingOnly = link == .pending
+            if link == .next, let wanted = card.next {
+                let rows = visibleRows("items")
+                func sameEvent(_ item: Record) -> Bool {
+                    ["id","kind","organization_id"].allSatisfy { !wanted[$0].isEmpty && wanted[$0] == item[$0] }
+                }
+                if let next = ClubDay.upcoming(rows), sameEvent(next.item),
+                   rows.filter(sameEvent).count == 1 {
+                    eventAnchor = rows.firstIndex(where:sameEvent)
+                } else { warning = "Το πρόγραμμα άλλαξε. Δες τις ενημερωμένες δραστηριότητες." }
+            }
+        }
+    }
+
+    func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0,
+                  keepFilter: Bool = false, today: Bool = false, picking: MemberNavigation.Child? = nil) {
+        guard agendaReady, let path = ClubAgenda.path(role,month: month,child: child,offset: offset)
+        else { return }
+        let expected = picking ?? familyChoice
+        if let expected, role != "parent" || child != expected.id { return }
+        let pending = keepFilter && pendingOnly
+        let day = today || (keepFilter && dayOnly && month == ClubAgenda.current())
+        clubRequest(path) { [self] r in
+            guard !revisit else { return }
+            guard ClubAgenda.accepts(r,role: role,identity: identity,workspace: organization,
+                                    month: month,child: child),
+                  expected == nil || expected?.organization == r["organization_id"] else { throw ApiError.denied }
+            if let picking { familyChoice = picking }
+            pageOffset = offset
+            show(.calendar,r)
+            pendingOnly = pending
+            dayOnly = day
+        }
+    }
+    func chooseCalendarChild(_ id: String,revision: Int) {
+        guard role == "parent", screen == .calendar, canNavigate, revision == agendaRevision,
+              let profile = result.rows("players").first(where:{ $0["id"] == id }),
+              let choice = MemberNavigation.Child(id,profile["organization_id"]), choice != familyChoice else { return }
+        calendar(result["month"],id,keepFilter:true,picking:choice)
+    }
+    func changeMonth(_ delta: Int) {
+        guard let month = ClubAgenda.month(result["month"],shift: delta) else { return }
+        calendar(month,result["selected_player_id"],keepFilter:delta == 0)
+    }
+    func toggleDay() {
+        guard screen == .calendar, !busy, result["month"] == ClubAgenda.current() else { return }
+        eventAnchor = nil
+        dayOnly.toggle()
+        pendingOnly = false
+        agendaRevision += 1
+    }
+    func togglePending() {
+        guard screen == .calendar, !busy, ["player","parent"].contains(role) else { return }
+        eventAnchor = nil
+        pendingOnly.toggle()
+        dayOnly = false
+        agendaRevision += 1
+    }
+    func responseTarget(_ item: Record, _ offset: Int = 0) -> ClubAgenda.ResponseTarget? {
+        ClubAgenda.ResponseTarget(item,role:role,workspace:organization,filter:organizationFilter,offset:offset)
+    }
+    func responses(_ target: ClubAgenda.ResponseTarget) {
+        guard screen == .calendar, !busy, !revisit, signedIn, agendaReady,
+              result["role"] == role, result["identity_id"] == identity,
+              visibleRows("items").contains(where: { responseTarget($0,target.offset) == target })
+        else { return }
+        let actor = identity, currentRole = role, scope = organization, filter = organizationFilter
+        let month = result["month"], offset = pageOffset
+        staffReplies = nil
+        activeReplies = target
+        agendaRevision += 1
+        send(target.path) { [self] data in
+            guard screen == .calendar, !revisit, signedIn, activeReplies == target,
+                  actor == identity, currentRole == role, scope == organization, filter == organizationFilter,
+                  result["month"] == month, pageOffset == offset else { return }
+            guard let page = ClubAgenda.Replies(data,target:target) else { throw ApiError.denied }
+            staffReplies = page
+        }
+    }
+    func changeResponses(_ offset: Int) {
+        guard let active = activeReplies,
+              offset == active.offset - 200 || offset == staffReplies?.next,
+              let item = visibleRows("items").first(where: { responseTarget($0,active.offset) == active }),
+              let target = responseTarget(item,offset) else { return }
+        responses(target)
+    }
+    func closeResponses() {
+        guard !busy, activeReplies != nil else { return }
+        staffReplies = nil
+        activeReplies = nil
+        agendaRevision += 1
+        calendar(result["month"],"",pageOffset,keepFilter:true)
+    }
+    func reply(_ item: Record, _ status: String) {
+        let selected = result["selected_player_id"]
+        guard screen == .calendar, agendaReady, ["going","not_going","maybe"].contains(status),
+              ClubAgenda.canReply(item,role: role,selected: selected),
+              result.rows("items").contains(where: {
+                  $0["id"] == item["id"] && $0["kind"] == item["kind"] &&
+                  $0["organization_id"] == item["organization_id"] && ClubAgenda.canReply($0,role: role,selected: selected)
+              }) else { return }
+        let data = ["player_id":selected,"event_id":item["id"],"event_type":item["kind"],"status":status]
+        clubRequest("/api/mobile/availability","POST",data) { [self] r in
+            guard data.allSatisfy({ r[$0.key] == $0.value }) else { throw ApiError.changed }
+            calendar(result["month"],selected,pageOffset,keepFilter:true)
+        }
+    }
+    #if PLAYER_X
+    private var readingAllowed: Bool {
+        guard signedIn, !busy, !revisit, Client.school else { return false }
+        switch screen {
+        case .home: return role == "player"
+        case .subscription: return external && result["status"] == "active"
+        case .reading: return role == "player" || (external && subscriptionActive)
+        default: return false
+        }
+    }
+
+    func resumePractice(_ target: PracticeTarget) {
+        guard readingAllowed, section == .home, canNavigate, let lastPosition else { return }
+        if external { subscription(practice:target) }
+        else { readGuide(lastPosition.rawValue,startNext:target == .next) }
+    }
+
+    func choosePracticeFilter(_ value: ReadingGuide.Filter) {
+        guard readingAllowed, case .reading(.track(let track)) = screen,
+              track.position == lastPosition?.rawValue else { return }
+        practiceFilter = value
+    }
+
+    private func rememberPosition(_ track: ReadingGuide.Track) {
+        let position = MemberNavigation.Position(rawValue:track.position)
+        practiceFilter = practiceFilter.forPosition(track.position,previous:lastPosition?.rawValue)
+        lastPosition = position
+    }
+
+    func practiceListTitle(_ position: String) -> String {
+        practiceFilter.forPosition(position,previous:lastPosition?.rawValue).listTitle
+    }
+    func readingList(_ position: String? = nil) { readGuide(position,startNext:false) }
+
+    func retryPractice() {
+        guard readingAllowed, screen == .reading(.waiting), let target = practiceRetry else { return }
+        readGuide(target.position,startNext:target.startNext)
+    }
+
+    private func readGuide(_ position: String?,startNext: Bool) {
+        guard readingAllowed else { return }
+        show(.reading(.waiting))
+        practiceRetry = (position,startNext)
+        send(MemberAPI.playerx+"reading/guided") { [self] data in
+            guard readingAllowed, screen == .reading(.waiting) else { return }
+            let guide = try ReadingGuide(data.values)
+            if guide.lessons.isEmpty {
+                lastPosition = nil
+                practiceFilter = .all
+            }
+            guard let track = guide.tracks.first(where: { $0.position == position }), track.recommendation != nil else {
+                show(.reading(.list(guide)))
+                return
+            }
+            if startNext {
+                show(.reading(.list(guide)))
+                startRecommended(track)
+            } else {
+                rememberPosition(track)
+                show(.reading(.track(track)))
+            }
+        }
+    }
+
+    func pickedFilm(_ result: Result<URL,Error>) {
+        guard readingAllowed, case .reading(.video(let step)) = screen else { return }
+        guard case .success(let local) = result, local.isFileURL else {
+            readingList(step.position)
+            return
+        }
+        send(MemberAPI.playerx+"reading/guided") { [self] data in
+            guard readingAllowed, screen == .reading(.video(step)) else { return }
+            guard try ReadingGuide(data.values).contains(step) else { throw ApiError.changed }
+            film.open(local)
+        }
+    }
+
+    /// The shortcut traverses the same two validated transitions as opening the track first.
+    func startRecommended(_ track: ReadingGuide.Track) {
+        guard readingAllowed, case .reading(.list(let guide)) = screen, guide.tracks.contains(track),
+              let first = track.recommendation else { return }
+        readingStep(.track(track))
+        readingStep(.tutor(first))
+    }
+
+    func readingStep(_ next: ReadingPage) {
+        guard readingAllowed, case .reading(let current) = screen else { return }
+        switch (current,next) {
+        case let (.list(guide),.track(track)) where guide.tracks.contains(track) && track.recommendation != nil:
+            rememberPosition(track)
+        case let (.track(track),.tutor(item)) where track.steps.contains(item): break
+        case let (.tutor(item),.video(source)) where item == source: break
+        case let (.tutor(item),.scan(source,0)) where item == source: break
+        case let (.scan(item,_),.tutor(source)) where item == source: break
+        case let (.decide(item),.tutor(source)) where item == source: break
+        case let (.scan(item,step),.scan(lesson,index))
+            where item == lesson && abs(step-index) == 1 && item.lesson.scan.indices.contains(index): break
+        case let (.scan(item,2),.decide(lesson)) where item == lesson: break
+        case let (.decide(item),.scan(lesson,0)) where item == lesson: break
+        default: return
+        }
+        show(.reading(next))
+    }
+
+    func submitReading(_ choice: ReadingLesson.Choice) {
+        guard readingAllowed, case .reading(.decide(let step)) = screen,
+              let data = try? step.lesson.submission(choice) else { return }
+        // A timeout leaves only a read action. Never resend a choice implicitly.
+        show(.reading(.waiting))
+        practiceRetry = (step.position,false)
+        send(MemberAPI.playerx+"reading/answer","POST",data) { [self] response in
+            guard readingAllowed, screen == .reading(.waiting) else { return }
+            let result = try step.lesson.feedback(response.values)
+            show(.reading(.feedback(step,choice,result)))
+        }
+    }
+    #endif
+
+    // A validated response holds the owner of the current view. Going home
+    // drops both the response and all answers. There is no global team selector.
+    var classroomOwner: ClassroomOwner? { ClassroomOwner(rawValue:result["organization_id"]) }
+    func article(_ owner: ClassroomOwner) {
+        guard owner.allowsLesson(role),
+              screen == .home || screen == .subscription ||
+                  ((screen == .lesson || screen == .classroom) && classroomOwner == owner)
+        else { return }
+        let actor = role
+        let audience = external ? "player" : role
+        let path = external ? MemberAPI.playerx+"lessons/next" : MemberAPI.hub+"learning/next"+owner.query
+        send(path) { [self] r in
+            guard actor == role, r["audience"] == audience, r["organization_id"] == owner.rawValue else { throw ApiError.denied }
+            if let item = r.nested("next") {
+                guard item["audience"] == audience, item["organization_id"] == owner.rawValue,
+                      !item["id"].isEmpty, !item["revision_id"].isEmpty else { throw ApiError.denied }
+            }
+            show(.lesson,r)
+        }
+    }
+    func complete(_ item: Record) {
+        let audience = external ? "player" : role
+        guard screen == .lesson, let owner = classroomOwner, owner.allowsLesson(role),
+              item["organization_id"] == owner.rawValue, item["audience"] == audience,
+              let current = result.nested("next"), current["id"] == item["id"],
+              current["revision_id"] == item["revision_id"] else { return }
+        let path = external ? MemberAPI.playerx+"lessons/complete" : MemberAPI.hub+"learning/complete"+owner.query
+        send(path,"POST",["content_id":item["id"],"revision_id":item["revision_id"]]) { [self] r in
+            guard classroomOwner == owner, r["organization_id"] == owner.rawValue, r["audience"] == audience,
+                  r["completed_id"] == item["id"], r["completed_revision_id"] == item["revision_id"]
+            else { throw ApiError.changed }
+            article(owner)
+        }
+    }
+    func classroom(_ owner: ClassroomOwner) {
+        guard screen == .home, owner.allowsClassroom(role) else { return }
+        send(MemberAPI.hub+"player-classrooms"+owner.query) { [self] r in
+            guard owner.allowsClassroom(role), r["organization_id"] == owner.rawValue,
+                  r["audience"] == "player" else { throw ApiError.denied }
+            show(.classroom,r)
+        }
+    }
+    func weekly(_ owner: ClassroomOwner, start: Bool = false) {
+        guard owner.allowsClassroom(role),
+              screen == .home || ((screen == .classroom || screen == .weekly) && classroomOwner == owner),
+              !start || (screen == .weekly && !result.flag("started")) else { return }
+        send(MemberAPI.hub+"player-quizzes/"+(start ? "start":"next")+owner.query,start ? "POST":"GET") { [self] r in
+            guard owner.allowsClassroom(role), r["organization_id"] == owner.rawValue else { throw ApiError.denied }
+            if start { weekly(owner) } else { show(.weekly,r) }
+        }
+    }
+    func journey(_ enroll: Bool = false) {
+        send(MemberAPI.hub+"training-enrollment"+(enroll ? "/start" : ""),enroll ? "POST":"GET") { [self] r in
+            if enroll { journey() }
+            else if r["status"] == "enrolled" { delivery("read") }
+            else { show(.enrollment,r) }
+        }
+    }
+    func delivery(_ operation: String, locale: String? = nil, replies: [Payload]? = nil) {
+        var data: Payload = ["operation":operation]
+        if let locale { data["locale"] = locale }
+        if let replies { data["answers"] = replies }
+        let current = result
+        if ["complete","advance","assessment","submit"].contains(operation) {
+            data["assignment_id"] = current["assignment_id"]
+            data["unit_version_id"] = current["unit_version_id"]
+        }
+        send(MemberAPI.hub+"training-delivery","POST",data) { [self] r in
+            let status = r["status"]
+            if ["ready","assessed"].contains(status) || (operation == "complete" && status == "released") {
+                guard !current["assignment_id"].isEmpty, r["assignment_id"] == current["assignment_id"],
+                      r["unit_version_id"] == current["unit_version_id"] else { throw ApiError.changed }
+            }
+            show(status == "ready" ? .questions : status == "assessed" ? .score : .unit,r)
+        }
+    }
+    func submit(_ quiz: Record, owner: ClassroomOwner?) {
+        let questions = quiz.rows("questions")
+        guard !busy, !revisit, questions.count == answers.count,
+              MemberForm.unanswered(questions.map { $0["id"] },answers:answers)?.isEmpty == true,
+              questions.allSatisfy({ $0.options("choices").indices.contains(answers[$0["id"]] ?? -1) }) else {
+            warning = "Απάντησε σε όλες τις ερωτήσεις."; return
+        }
+        let replies: [Payload] = questions.map { ["question_id":$0["id"], "selected_index":answers[$0["id"]] ?? -1] }
+        if screen == .questions && owner == nil { delivery("submit",replies:replies) }
+        else if screen == .weekly {
+            guard let owner, owner == classroomOwner, owner.allowsClassroom(role), !quiz["id"].isEmpty,
+                  result.nested("quiz")?["id"] == quiz["id"] else { return }
+            send(MemberAPI.hub+"player-quizzes/submit"+owner.query,"POST",["quiz_id":quiz["id"],"answers":replies]) { [self] r in
+                guard classroomOwner == owner, owner.allowsClassroom(role),
+                      r["organization_id"] == owner.rawValue, r["quiz_id"] == quiz["id"], r.flag("submitted")
+                else { throw ApiError.changed }
+                show(.score,r)
+            }
+        }
+    }
+}

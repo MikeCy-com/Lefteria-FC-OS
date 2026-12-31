@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.PointF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.SystemClock;
@@ -18,6 +19,7 @@ import static cy.lefteria.footvers.CommunityActivity.GOLD;
 import static cy.lefteria.footvers.CommunityActivity.INK;
 import static cy.lefteria.footvers.CommunityActivity.SURFACE;
 import static cy.lefteria.footvers.CommunityActivity.WHITE;
+import static cy.lefteria.footvers.FriendMapPolicy.Focus;
 
 /** North-up projection with a local scale bar. No tile requests, history, screenshots or provider keys. */
 final class WorldMap extends View {
@@ -49,6 +51,8 @@ final class WorldMap extends View {
     private final List<Marker> venues = new ArrayList<>();
     private final Consumer<WorldCatalog.Page> select;
     private Marker self, peer;
+    private final FriendPins friends;
+    private Focus lens = Focus.PAIR;
     private WorldCatalog.Page focus;
     private float downX, downY;
     private double zoom = 1;
@@ -58,6 +62,8 @@ final class WorldMap extends View {
         super(host);
         this.host = host;
         this.select = select;
+        friends = new FriendPins(getResources().getDisplayMetrics().density);
+        setFilterTouchesWhenObscured(true);
         setSaveEnabled(false);
         setBackgroundColor(SURFACE);
         if (select == null) setOnClickListener(view -> changeView());
@@ -70,6 +76,16 @@ final class WorldMap extends View {
     }
 
     private String nextView() { return perspective ? "2D" : "3D"; }
+
+    // Outside the local mesh this view only represents relative geographic positions.
+    void flatOnly() {
+        perspective = false;
+        if (select == null) {
+            setOnClickListener(null);
+            setClickable(false);
+            setContentDescription("Ιδιωτικός σχηματικός χάρτης φίλων");
+        }
+    }
 
     void changeView() {
         perspective = !perspective;
@@ -112,11 +128,17 @@ final class WorldMap extends View {
         self = new Marker(lat, lon, "Ε", WHITE, null, until);
         invalidate();
     }
-    void peer(double lat, double lon, long until) {
-        peer = new Marker(lat, lon, "Φ", GOLD, null, until);
+    void peer(double lat, double lon, String initials, long until) {
+        peer = new Marker(lat, lon, initials, GOLD, null, until);
         invalidate();
     }
-    void clearPeer() { peer = null; invalidate(); }
+    void focusFriends(Focus next) {
+        if (select != null) return;
+        lens = next;
+        zoom = 1;
+        invalidate();
+    }
+    void clearPeer() { peer = null; focusFriends(Focus.PAIR); }
     void clearPrivate() { self = null; clearPeer(); }
 
     // Center on a local meridian, avoiding a long arc across the date line.
@@ -130,7 +152,8 @@ final class WorldMap extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float w = getWidth(), h = getHeight(), pad = host.dp(30);
+        float w = getWidth(), h = getHeight();
+        float pad = select == null ? Math.min(host.dp(58), Math.min(w, h) * .3f) : host.dp(30);
         if (w <= 2 * pad || h <= 2 * pad) return;
         ArrayList<Marker> points = new ArrayList<>();
         for (Marker venue : venues) if (venue.current()) points.add(venue);
@@ -155,6 +178,12 @@ final class WorldMap extends View {
         double floor = select == null ? 500 : 4000;
         double scale = zoom * Math.min((w - 2 * pad) / Math.max(floor, right - left),
                 (h - 2 * pad) / Math.max(floor, top - bottom));
+        if (select == null && lens != Focus.PAIR) {
+            Marker anchor = lens == Focus.FRIEND && points.contains(peer) ? peer : self;
+            centerX = east(anchor.lon, meridian);
+            centerY = north(anchor.lat);
+            scale = zoom * Math.min(w - 2 * pad, h - 2 * pad) / 220;
+        }
         double pixelsPerMeter = scale * Math.cosh(centerY / RADIUS);
         double distance = Math.pow(10, Math.floor(Math.log10(w / 3 / pixelsPerMeter)));
         if (distance * 5 * pixelsPerMeter < w / 3) distance *= 5;
@@ -198,7 +227,7 @@ final class WorldMap extends View {
             String unit = distance >= 1000 ? Math.round(distance / 1000) + " χλμ." : Math.round(distance) + " μ.";
             canvas.drawText("≈ " + unit, host.dp(12), h - host.dp(17), brush);
         }
-        if (select == null) {
+        if (select == null && isClickable()) {
             brush.setTextAlign(Paint.Align.RIGHT);
             canvas.drawText("Πάτησε για " + nextView(), w - host.dp(10), host.dp(17), brush);
         }
@@ -208,9 +237,18 @@ final class WorldMap extends View {
             float y = (float) (h / 2 - (north(point.lat) - centerY) * scale);
             point.x = screenX(x, y, w, h);
             point.y = screenY(y, h) - (perspective ? host.dp(18) : 0);
-            if (point.page == null || point.page != focus) drawMarker(canvas, point);
+            if (point.page != null && point.page != focus) drawMarker(canvas, point);
+        }
+        if (select == null && self != null && self.current()) {
+            boolean live = points.contains(peer) && peer.current();
+            friends.draw(canvas, getWidth(), visible(self), live ? visible(peer) : null, live ? peer.text : "");
         }
         if (focus != null) for (Marker point : points) if (point.page == focus) drawMarker(canvas, point);
+    }
+
+    private PointF visible(Marker point) {
+        return point.x >= 0 && point.x < getWidth() && point.y >= 0 && point.y < getHeight()
+                ? new PointF(point.x, point.y) : null;
     }
 
     private void drawMarker(Canvas canvas, Marker point) {

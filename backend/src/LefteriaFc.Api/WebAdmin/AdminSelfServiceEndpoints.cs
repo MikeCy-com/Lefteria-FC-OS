@@ -90,6 +90,7 @@ public static class AdminSelfServiceEndpoints
             return Results.NoContent();
         })
         .RequireAuthorization(WebAdminServices.Policy)
+        .WithMetadata(PlayerXAdminAction.Allowed)
         .WithName("RotateOwnAdminPassword")
         .WithTags("Web administration")
         .Accepts<AdminOwnPasswordCommand>("application/json")

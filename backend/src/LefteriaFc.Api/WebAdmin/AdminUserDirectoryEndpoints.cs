@@ -53,7 +53,7 @@ public static class AdminUserDirectoryEndpoints
                 context.Request.Query.Any(k=>k.Value.Count>1) ||
                 offset is <0 or >20000 || limit is <1 or >50 ||
                 (search?.Length??0)>100 || term.Any(char.IsControl) ||
-                roleFilter is not ("all" or "super_admin" or "manager" or "editor" or "marketing" or "coach" or "matchday_editor" or "accountant" or "cashier" or "footvers_manager") ||
+                roleFilter is not ("all" or "super_admin" or "manager" or "editor" or "marketing" or "coach" or "matchday_editor" or "accountant" or "cashier" or "school_manager" or "footvers_manager") ||
                 stateFilter is not ("all" or "active" or "inactive" or "invited"))
                 return Results.Json(new WebAdminError("Invalid page.", "invalid_filters"),statusCode:400);
 
@@ -177,7 +177,7 @@ public static class AdminUserDirectoryEndpoints
             var owners=request.Organizations;
             var granted=session.User.Organizations.Select(o=>o.Id).ToHashSet(StringComparer.Ordinal);
             var permittedRoles=new HashSet<string>(StringComparer.Ordinal){
-                "manager","editor","marketing","coach","matchday_editor","accountant","cashier","footvers_manager"
+                "manager","editor","marketing","coach","matchday_editor","accountant","cashier","school_manager","footvers_manager"
             };
             int bytes=0;
             try {if(password is not null)bytes=new UTF8Encoding(false,true).GetByteCount(password);}
@@ -260,7 +260,7 @@ public static class AdminUserDirectoryEndpoints
             try {if(next is not null)bytes=new UTF8Encoding(false,true).GetByteCount(next);}
             catch(EncoderFallbackException) { }
             if(request.Id is null || request.Id==Guid.Empty || request.Id==session.User.Id ||
-                request.ExpectedRole is not ("manager" or "editor" or "marketing" or "coach" or "matchday_editor" or "accountant" or "cashier" or "footvers_manager") ||
+                request.ExpectedRole is not ("manager" or "editor" or "marketing" or "coach" or "matchday_editor" or "accountant" or "cashier" or "school_manager" or "footvers_manager") ||
                 request.ExpectedActive is null || next is not {Length:>=12 and <=72} ||
                 bytes<12 || bytes>72 || next.Contains('\0') || next==request.CurrentPassword ||
                 request.CurrentPassword is not {Length:>=1 and <=4096})
@@ -328,7 +328,7 @@ public static class AdminUserDirectoryEndpoints
                 throw new WebAdminException(422,"managed_admin_status_invalid",
                     "Select an eligible account other than your own.");
             if(request.ExpectedRole is not ("manager" or "editor" or "marketing"
-                  or "coach" or "matchday_editor" or "accountant" or "footvers_manager"))
+                  or "coach" or "matchday_editor" or "accountant" or "school_manager" or "footvers_manager"))
                 throw new WebAdminException(422,"managed_admin_status_invalid",
                     "The expected role is not an eligible delegated role.");
             if(request.Active is null || request.ExpectedActive is null ||
@@ -408,7 +408,7 @@ public static class AdminUserDirectoryEndpoints
                 throw new WebAdminException(403,"not_authorized","Super administrator required.");
 
             var allowed=new HashSet<string>(StringComparer.Ordinal){
-                "manager","coach","editor","marketing","matchday_editor","accountant","footvers_manager"
+                "manager","coach","editor","marketing","matchday_editor","accountant","school_manager","footvers_manager"
             };
             if(request.Id is null || request.Id==Guid.Empty ||
                 request.Id==session.User.Id ||

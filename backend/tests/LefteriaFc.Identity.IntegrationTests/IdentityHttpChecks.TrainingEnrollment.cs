@@ -45,12 +45,13 @@ internal sealed partial class IdentityHttpChecks
 
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
         bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false,bool academyEnglish=false,
-        bool safeSupportCalibration=false,bool academyLessonStart=false,bool academyLegacyQuizReconciliation=false,bool footballIqAgeCutoff=false,bool academyExactReminders=false,bool academyPassingSupplemental=false,string continuationLocale="el")
+        bool safeSupportCalibration=false,bool academyLessonStart=false,bool academyLegacyQuizReconciliation=false,bool footballIqAgeCutoff=false,bool academyExactReminders=false,bool academyPassingSupplemental=false,string continuationLocale="el",bool playerX=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
                 new Dictionary<string,string?>{
                     ["MobileAuth:TrainingSessionTrackingEnabled"]="true",
+                    ["PlayerX:Enabled"]=playerX?"true":"false",
                     ["TrainingHub:EnrollmentEnabled"]="true",
                     ["TrainingHub:FanEnrollmentEnabled"]="true",
                     ["TrainingHub:DeliveryEnabled"]="true",
@@ -1050,6 +1051,24 @@ internal sealed partial class IdentityHttpChecks
             }
             var login=await LoginAsync(client,phone,"player");
             var playerToken=login.GetProperty("token").GetString()!;
+            if(playerX)
+            {
+                await Exec($"INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+                await CheckPlayerXAsync(client,db,phone,playerIdentity,fanIdentity,player,playerToken,
+                    async () =>
+                    {
+                        await Exec($"SELECT hub.admin_training_fan_age_review({adminDigest},'verify',{fanIdentity},{version},'U12','reviewed_guardian','in_person_document',{reviewCase},true)");
+                        await SeedRenewal(parentRenewal,"parent");
+                        await VerifyRenewalPayment(parentRenewal,"parent","capture");
+                    },
+                    async () =>
+                    {
+                        await VerifyRenewalPayment(parentRenewal,"parent","refund");
+                        await SeedRenewal(mainPlayerCheckout,"player");
+                    },
+                    kind=>VerifyRenewalPayment(mainPlayerCheckout,"player",kind));
+                return;
+            }
             if(academyLegacyQuizReconciliation)
             {
                 await VerifyAcademyLegacyQuizReconciliationAsync(db,client,player,owner,playerIdentity,adminDigest);

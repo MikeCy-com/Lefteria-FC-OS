@@ -7,7 +7,7 @@ export type MeshPiece={shape:THREE.BufferGeometry;surface:THREE.Material;
   position:[number,number,number];scale:[number,number,number];rotation?:[number,number,number]};
 export type FootballResources=ReturnType<typeof createFootballResources>;
 
-export function createFootballResources(renderer:THREE.WebGLRenderer,onTextureChange?:()=>void){
+export function createFootballResources(renderer:THREE.WebGLRenderer|null,onTextureChange?:()=>void){
   const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();
   const colours=new Map<string,THREE.MeshStandardMaterial>();
   let disposed=false,closing=false;
@@ -18,7 +18,7 @@ export function createFootballResources(renderer:THREE.WebGLRenderer,onTextureCh
   const material=<T extends THREE.Material>(value:T):T=>{materials.add(value);return value;};
   const texture=<T extends THREE.Texture>(value:T,srgb=true):T=>{
     textures.add(value);value.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;
-    value.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return value;
+    value.anisotropy=Math.min(8,renderer?.capabilities.getMaxAnisotropy()??1);return value;
   };
   const standard=(colour:string,parameters:THREE.MeshStandardMaterialParameters={})=>
     material(new THREE.MeshStandardMaterial({color:colour,roughness:.88,metalness:0,...parameters}));

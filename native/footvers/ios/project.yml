@@ -27,6 +27,17 @@ targets:
     type: application
     platform: iOS
     sources:
+      - path: ../world/assets/limassol.fvw
+        buildPhase: resources
+      - path: ../world/assets/limassol.fvu
+        optional: true
+        buildPhase: resources
+      - path: ../world/assets/limassol.jpg
+        optional: true
+        buildPhase: resources
+      - path: ../world/assets/sky.jpg
+        optional: true
+        buildPhase: resources
       - path: FootVers
         excludes:
           - Info.plist

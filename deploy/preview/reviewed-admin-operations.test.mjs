@@ -22,9 +22,19 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,216);
+  assert.equal(guarded.length,233);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,199);
+  assert.equal(reviewed.size,216);
+  for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
+    const path='/api/admin/footvers/finance/'+suffix;
+    assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
+    assert.equal(permitted(method,path),true);
+  }
+  assert.equal(permitted('PUT','/api/admin/footvers/finance/subscription-history'),false);
+  assert.equal(permitted('POST','/api/admin/footvers/finance/subscription-plans'),false);
+  assert.ok(reviewed.has('get|/api/admin/hub/playerx-progress'));
+  assert.ok(reviewed.has('get|/api/admin/settings/providers/playerx'));
+  assert.ok(reviewed.has('put|/api/admin/settings/providers/playerx'));
   for(const entry of ['get|/api/admin/website/shop-products','put|/api/admin/website/shop-products/{id}/image','post|/api/admin/website/shop-products/{id}/media'])assert.ok(reviewed.has(entry));
   assert.ok(reviewed.has('post|/api/admin/pos/products/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/club/media/{slot}'));
@@ -38,13 +48,40 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
       (path==='/api/admin/club/media/{slot}' ? path.replace('{slot}','logo') :
       path==='/api/admin/website/sponsorships/{kind}/{id}/media' ? path.replace('{kind}','sponsor').replace('{id}','cms-'+'a'.repeat(32)) :
       path==='/api/admin/website/news-drafts/{id}/media' ? path.replace('{id}','draft_'+'a'.repeat(32)) :
-      path.replaceAll('{slot}','1').replaceAll('{kind}','content')
+      path.replaceAll('{slot}','1').replaceAll('{kind}','content').replaceAll('{agent}','teamwork')
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,216);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,233);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
+});
+test('PlayerX pricing stays on the exact WebAdmin plans endpoint and outside school and mobile ingress',()=>{
+  const path='/api/admin/settings/providers/playerx/plans';
+  for(const [method,id] of [['GET','ReadPlayerXPlans'],['POST','ManagePlayerXPlans']]){
+    assert.equal(contract.paths[path][method.toLowerCase()].operationId,id);
+    assert.ok(permitted(method,path));
+    for(const bad of [path+'/',path+'/publish',path+'-public',path.replace('/admin/','/mobile/'),'/api/playerx/subscription/center'])
+      assert.equal(permitted(method,bad),false,bad);
+    for(const security of [[],[{MobileBearer:[]}],[{WebAdmin:[]},{}]]){
+      const changed=structuredClone(contract);
+      changed.paths[path][method.toLowerCase()].security=security;
+      assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+    }
+  }
+  for(const method of ['PUT','DELETE','PATCH'])assert.equal(permitted(method,path),false);
+  assert.ok(permitted('PUT','/api/admin/settings/providers/playerx'));
+  assert.ok(permitted('GET','/api/admin/settings/providers/playerx'));
+});
+
+test('school ingress has exact methods, learner IDs and managed topics',()=>{
+  const root='/api/admin/playerx/';
+  for(const [method,path] of [['GET','reading'],['PUT','reading'],['GET','agents'],['POST','agents/passing_decisions/runs'],
+    ['POST','catalog/search'],['POST','learners/search']])assert.ok(permitted(method,root+path));
+  for(const [method,path] of [['POST','reading'],['PUT','reading/answer'],['GET','reading/'],
+    ['POST','agents'],['GET','agents/teamwork/runs'],['POST','agents/parent/runs'],
+    ['GET','catalog/search'],['GET','learners/search'],['POST','learners/missing/access'],
+    ['POST','learners/11111111-2222-4333-8444-555555555555/delete']])assert.ok(!permitted(method,root+path));
 });
 test('Academy fee editor allows exact authenticated read and publish routes only',()=>{
   const path='/api/admin/academy/registration-pricing';

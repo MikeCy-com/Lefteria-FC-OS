@@ -1,0 +1,62 @@
+package cy.lefteria.member;
+
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.app.Application;
+import android.content.Intent;
+import android.os.Bundle;
+
+/** Only the first ordinary launcher entry in this PlayerX process can play the intro. */
+public final class PlayerXApplication extends Application
+        implements Application.ActivityLifecycleCallbacks, MemberActivity.IntroHost, Learning.ReadingHost {
+    private Activity candidate;
+    private IntroDialog dialog;
+    private boolean listening;
+
+    @Override public void practice(MemberActivity ui,MemberNavigation.PracticeTarget target) {
+        new Reading(ui).open(target);
+    }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        listening = true;
+        registerActivityLifecycleCallbacks(this);
+    }
+
+    @Override public void onActivityCreated(Activity activity, Bundle state) {
+        // This runs inside super.onCreate, before MemberActivity consumes its launch intent.
+        Intent launch = activity.getIntent();
+        if (candidate == null && state == null && activity instanceof MemberActivity
+                && launch != null && Intent.ACTION_MAIN.equals(launch.getAction())
+                && launch.hasCategory(Intent.CATEGORY_LAUNCHER) && launch.getData() == null
+                && (launch.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+                && ValueAnimator.areAnimatorsEnabled()) {
+            candidate = activity;
+        } else dismissIntro();
+    }
+
+    @Override public void onActivityResumed(Activity activity) {
+        if (candidate != activity || dialog != null) return;
+        try {
+            dialog = new IntroDialog(activity, this::dismissIntro);
+            dialog.show();
+        } catch (RuntimeException unavailable) {
+            dismissIntro();
+        }
+    }
+
+    @Override public void dismissIntro() {
+        if (!listening) return;
+        listening = false;
+        unregisterActivityLifecycleCallbacks(this);
+        candidate = null;
+        if (dialog != null) dialog.dismiss();
+        dialog = null;
+    }
+
+    @Override public void onActivityPaused(Activity activity) { dismissIntro(); }
+    @Override public void onActivityStopped(Activity activity) { dismissIntro(); }
+    @Override public void onActivityDestroyed(Activity activity) { dismissIntro(); }
+    @Override public void onActivityStarted(Activity activity) {}
+    @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
+}

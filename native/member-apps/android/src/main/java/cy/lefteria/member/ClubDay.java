@@ -1,0 +1,137 @@
+package cy.lefteria.member;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.YearMonth;
+import java.util.*;
+
+/** In-memory projections only. All dates in the club calendar are Cyprus dates. */
+final class ClubDay {
+    static final ZoneId CYPRUS=ZoneId.of("Asia/Nicosia");
+    static LocalDate today(Clock clock) { return LocalDate.now(clock.withZone(CYPRUS)); }
+    static String text(Object value,int limit) {
+        if (!(value instanceof String s) || s.trim().isEmpty() || s.codePointCount(0,s.length())>limit ||
+                s.chars().anyMatch(Character::isISOControl)) throw new SecurityException();
+        return s;
+    }
+    static int count(Object value) {
+        if (!(value instanceof Integer n) || n<0) throw new SecurityException();
+        return n;
+    }
+    static List<Map<String,Object>> rows(Map<String,Object> page,String key,int limit) {
+        if (!(page.get(key) instanceof List<?> list) || list.size()>limit ||
+                list.stream().anyMatch(v -> !(v instanceof Map))) throw new SecurityException();
+        @SuppressWarnings("unchecked") List<Map<String,Object>> typed=(List<Map<String,Object>>)(List<?>)list;
+        return typed;
+    }
+
+    static boolean onDay(String start,String end,LocalDate day) {
+        LocalDate first=LocalDate.parse(start),last=LocalDate.parse(end);
+        if (last.isBefore(first)) throw new SecurityException();
+        return !day.isBefore(first) && !day.isAfter(last);
+    }
+
+    static boolean finished(String kind,String status) {
+        return "match".equals(kind) && Arrays.asList("completed","finished","ft","final")
+                .contains(status.toLowerCase(Locale.ROOT));
+    }
+
+    /** Compare confirmed starts within the visible page, never the order of the response. */
+    static LocalDateTime upcoming(String date,String end,String time,String kind,String status,
+                                  Object cancelled,Clock clock) {
+        if (!Boolean.FALSE.equals(cancelled) || time==null || !time.matches("[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,7})?)?") ||
+                !Arrays.asList("match","event","training").contains(kind) ||
+                Arrays.asList("completed","finished","ft","final","cancelled","canceled")
+                        .contains(status.toLowerCase(Locale.ROOT))) return null;
+        try {
+            LocalDate day=LocalDate.parse(date);
+            LocalDateTime start=day.atTime(LocalTime.parse(time));
+            if (!YearMonth.from(day).equals(ClubAgenda.current(clock)) || LocalDate.parse(end).isBefore(day) ||
+                    CYPRUS.getRules().getValidOffsets(start).size()!=1 ||
+                    !start.atZone(CYPRUS).toInstant().isAfter(clock.instant())) return null;
+            return start;
+        } catch (java.time.DateTimeException invalid) { return null; }
+    }
+
+    /** Project only the selected player's approved values. Other candidates and drafts never reach the view. */
+    static List<String> recap(String role,String match,String owner,String player,Map<String,Object> page) {
+        if (!ClubAgenda.member(role) || !ClubAgenda.known(owner) || !owner.equals(page.get("organization_id")) ||
+                !match.equals(page.get("match_id")) || !(page.get("own_player_ids") instanceof List<?> own) ||
+                own.size()>60 || !own.contains(player)) throw new SecurityException();
+        int duration=count(page.get("duration_minutes"));
+        if (duration<1 || duration>180) throw new SecurityException();
+        Set<String> candidates=new HashSet<>();
+        for (Map<String,Object> row:rows(page,"candidates",60))
+            if (!candidates.add(text(row.get("id"),128))) throw new SecurityException();
+        if (own.size()!=new HashSet<>(own).size() || !candidates.containsAll(own)) throw new SecurityException();
+        List<String> lines=new ArrayList<>();
+        if (page.get("approved_score") instanceof Map<?,?> score) {
+            int home=count(score.get("home_score")),away=count(score.get("away_score"));
+            if (home>99 || away>99) throw new SecurityException();
+            lines.add("Εγκεκριμένο σκορ · "+home+" – "+away);
+        } else if (page.get("approved_score")!=null) throw new SecurityException();
+        boolean found=false;
+        for (Map<String,Object> row:rows(page,"reports",500)) {
+            String id=text(row.get("player_id"),128);
+            if (!own.contains(id)) throw new SecurityException();
+            if (!player.equals(id) || !"approved".equals(row.get("status"))) continue;
+            int minutes=count(row.get("minutes_played")),goals=count(row.get("goals")),assists=count(row.get("assists"));
+            if (found || minutes>duration || goals>50 || assists>50 || minutes==0 && (goals>0 || assists>0))
+                throw new SecurityException();
+            found=true;
+            lines.add("Λεπτά · "+minutes+"   Γκολ · "+goals+"   Ασίστ · "+assists);
+        }
+        if (!found) lines.add("Δεν υπάρχουν ακόμη εγκεκριμένα ατομικά στοιχεία.");
+        return lines;
+    }
+
+    static final class Report {
+        final int sessions,present,absent;
+        Report(String role,YearMonth month,Map<String,Object> data) {
+            if (!"coach".equals(role) || !month.toString().equals(data.get("month")) ||
+                    !ClubAgenda.ACADEMY.equals(data.get("organization_id"))) throw new SecurityException();
+            sessions=count(data.get("sessions_with_marks"));
+            present=count(data.get("present"));
+            absent=count(data.get("absent"));
+            long marks=(long)present+absent;
+            if (sessions>marks || sessions==0 && marks>0) throw new SecurityException();
+        }
+        String rate() {
+            return sessions==0 ? "Χωρίς καταχωρίσεις" :
+                    Math.round(100.0*present/((long)present+absent))+"% παρουσία";
+        }
+    }
+
+    /** At most one page of alerts. A filtered workspace never shows a combined unread total. */
+    static final class Inbox {
+        final List<ClubAnnouncements.Notice> visible=new ArrayList<>();
+        final Set<String> unseen=new HashSet<>();
+        final int unread,offset,next;
+        final boolean enabled;
+        Inbox(Map<String,Object> page,int offset,String role,ClubAgenda.Workspace scope,String filter) {
+            if (offset<0 || offset>100000 || offset%30!=0 || !(page.get("enabled") instanceof Boolean) ||
+                    !page.containsKey("next_offset")) throw new SecurityException();
+            this.offset=offset;
+            enabled=(boolean)page.get("enabled");
+            int total=count(page.get("unread_count"));
+            List<Map<String,Object>> items=rows(page,"notifications",30);
+            Object cursor=page.get("next_offset");
+            if (total>999 || !enabled && (total!=0 || !items.isEmpty() || cursor!=null) ||
+                    cursor!=null && (items.size()!=30 || count(cursor)!=offset+30)) throw new SecurityException();
+            next=cursor!=null && offset+30<=100000 ? offset+30 : -1;
+            List<ClubAnnouncements.Notice> alerts=new ArrayList<>();
+            for (Map<String,Object> row:items) {
+                ClubAnnouncements.Notice notice=new ClubAnnouncements.Notice(row::get,true);
+                if (!(row.get("seen") instanceof Boolean seen)) throw new SecurityException();
+                if (!seen) unseen.add(notice.id);
+                alerts.add(notice);
+            }
+            visible.addAll(ClubAnnouncements.scoped(alerts,role,scope,filter));
+            unseen.retainAll(visible.stream().map(n->n.id).collect(java.util.stream.Collectors.toSet()));
+            unread=filter==null ? total : unseen.size();
+        }
+    }
+}

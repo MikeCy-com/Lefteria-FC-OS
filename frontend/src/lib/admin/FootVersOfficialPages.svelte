@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AdminListControls from './AdminListControls.svelte';
+  import {orderRecords,type ListOrder} from './records-table.ts';
   import { onMount } from 'svelte';
   import { createApiClient } from '../api/client';
   import type { components } from '../api/schema';
@@ -16,14 +18,23 @@
     ['Completed','Τελικό'],['Cancelled','Ακυρώθηκε']
   ]);
   const calendar = new Intl.DateTimeFormat('el-CY',{timeZone:'UTC',dateStyle:'medium'});
-  const search = (value:string) => value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('el').replaceAll('ς','σ').trim();
+  const kickoff=(match:Match)=>match.date+'T'+match.time;
+  const orders:ListOrder<Match>[]=[
+    {label:'Πιο πρόσφατοι',by:kickoff,descending:true},
+    {label:'Χρονολογικά',by:kickoff},
+    {label:'Γηπεδούχος',by:match=>match.home},
+    {label:'Φιλοξενούμενος',by:match=>match.away}
+  ];
+  let phase=$state('all'),order=$state(-1);
+  function resetFilters(){phase='all';filter='all';}
   let pages = $state.raw<Page[] | null>(null);
   let selected = $state(sources[0]), query = $state(''), filter = $state('all');
   let busy = $state(false), error = $state(''), notice = $state('');
   const active = $derived(pages?.find(item=>item.id===selected));
-  const matches = $derived(active?.matches.filter(match =>
-    (filter==='all' || match.shared===(filter==='shared')) &&
-    search(match.home+' '+match.away+' '+match.date).includes(search(query))) ?? []);
+  const matches = $derived(orderRecords((active?.matches??[]).filter(match=>
+    (filter==='all'||match.shared===(filter==='shared'))&&
+    (phase==='all'||match.status===phase||(phase==='Live'&&match.status==='HalfTime'))),
+    orders[order],query,match=>[match.home,match.away,match.date,match.time,calendar.format(new Date(match.date))].join(' ')));
 
   function valid(page:Page) {
     return sources.includes(page.id) && typeof page.name==='string' && page.name.trim() &&
@@ -97,7 +108,7 @@
 
   function select(id:string) {
     if (busy || id===selected) return;
-    selected=id; query=''; filter='all'; notice='';
+    selected=id; query=''; order=-1; resetFilters(); notice='';
   }
 
   onMount(()=>{void load();return ()=>scope.abort();});
@@ -124,17 +135,20 @@
       <p>{active.description}</p>
       {#if notice}<p class="admin-success" role="status">{notice}</p>{/if}
       {#if active.matches.length}
-        <div class="filters">
-          <label>Αναζήτηση αγώνα
-            <input type="search" bind:value={query} maxlength="100" placeholder="Ομάδα ή αντίπαλος"/>
-          </label>
-          <label>Προβολή<select bind:value={filter}>
+        <AdminListControls label="Φίλτρα αγώνων" searchLabel="Αναζήτηση αγώνα" bind:query max={100}
+          {orders} bind:order filtered={filter!=='all'||phase!=='all'} reset={resetFilters} disabled={busy}>
+          <label>Προβολή<select bind:value={filter} disabled={busy}>
             <option value="all">Όλοι οι αγώνες</option>
             <option value="shared">Κοινοποιημένοι</option>
             <option value="available">Διαθέσιμοι για κοινοποίηση</option>
           </select></label>
-        </div>
-        <p>Έως 100 αγώνες ανά σελίδα · Ώρα Κύπρου</p>
+          <label>Κατάσταση αγώνα<select bind:value={phase} disabled={busy}>
+            <option value="all">Όλες</option><option value="Scheduled">Προγραμματισμένοι</option>
+            <option value="Live">Σε εξέλιξη ή ημίχρονο</option><option value="Completed">Ολοκληρωμένοι</option>
+            <option value="Cancelled">Ακυρωμένοι</option>
+          </select></label>
+        </AdminListControls>
+        <p role="status">{matches.length} από {active.matches.length} · Έως 100 αγώνες ανά σελίδα · Ώρα Κύπρου</p>
         <ul aria-label="Δημοσιευμένοι αγώνες">
           {#each matches as match (active.id+'/'+match.id)}
             <li>
@@ -164,15 +178,14 @@
 
 <style>
   .official{min-width:0;overflow-wrap:anywhere}
-  header,.filters,li,.sources button{display:flex;align-items:center;gap:.75rem 1rem}
-  header,.filters,li{flex-wrap:wrap;justify-content:space-between}
+  header,li,.sources button{display:flex;align-items:center;gap:.75rem 1rem}
+  header,li{flex-wrap:wrap;justify-content:space-between}
   .sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.75rem;margin-block:1.25rem 1.75rem}
   .sources button{padding:1rem;text-align:start;border-color:var(--admin-line)}
   .sources button[aria-pressed=true]{border-color:var(--admin-gold);background:var(--admin-tint)}
   .sources img{flex:none;object-fit:contain}
   .sources strong{display:block;font:750 1.25rem/1.2 var(--admin-display)}
   .sources small{display:block;margin-top:.25rem;font-weight:400}
-  .filters label{flex:1 1 14rem;min-width:0;display:grid;gap:.35rem}
   p,small{color:var(--admin-muted);font-size:.9375rem}
   h2+p{margin-top:0}
   ul{padding:0;list-style:none;margin:0}

@@ -5,6 +5,8 @@ import UIKit
 struct WorldScreen: View {
     @ObservedObject private var account: StreamModel
     @StateObject private var store: WorldStore
+    @StateObject private var scanCamera = WorldScanCamera()
+    @StateObject private var liveScanner = WorldLiveScanner()
     @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var close
 
@@ -18,15 +20,25 @@ struct WorldScreen: View {
         store.show()
     }
 
+    private func hide() {
+        if liveScanner.running { liveScanner.stop() }
+        if scanCamera.running { scanCamera.cancel() }
+        store.hide()
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if store.enabled, phase == .active {
                 WorldTabs(store: store)
-                if let message = store.notice {
+                if store.section != .scans, let message = store.notice {
                     Text(message).font(.callout).foregroundStyle(gold)
                         .padding(.horizontal).padding(.bottom, 8).accessibilityAddTraits(.isStaticText)
                 }
-                if let current = store.snapshot {
+                // Access to one's pending submissions and withdrawal survives
+                // loss of World eligibility. No upload without both live gates.
+                if store.section == .scans {
+                    WorldScans(store: store, camera: scanCamera, video: liveScanner)
+                } else if let current = store.snapshot {
                     // A monotonic guard in the model also expires stalled reads even
                     // while a request is in flight or this timeline is throttled.
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
@@ -34,6 +46,8 @@ struct WorldScreen: View {
                             switch store.section {
                             case .map:
                                 WorldMap(store: store, live: store.live, world: current)
+                            case .scans:
+                                EmptyView()
                             case .meet:
                                 WorldMeetings(store: store, world: current)
                             case .pages:
@@ -59,7 +73,7 @@ struct WorldScreen: View {
         .background(WorldPrivacyShield().frame(width: 0, height: 0))
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Κλείσιμο") { store.hide(); close() }
+                Button("Κλείσιμο") { hide(); close() }
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button { Task { await store.refresh() } } label: {
@@ -68,19 +82,19 @@ struct WorldScreen: View {
             }
         }
         .onAppear { resume() }
-        .onDisappear { store.hide() }
-        .onChange(of: account.token) { _, _ in store.hide(); close() }
+        .onDisappear { hide() }
+        .onChange(of: account.token) { _, _ in hide(); close() }
         .onChange(of: phase) { _, value in
-            if value == .active { resume() } else { store.hide() }
+            if value == .active { resume() } else { hide() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-            store.hide()
+            hide()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             resume()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
-            if UIScreen.main.isCaptured { store.hide() } else { resume() }
+            if UIScreen.main.isCaptured { hide() } else { resume() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
             store.live.end("Η κοινοποίηση σταμάτησε.")

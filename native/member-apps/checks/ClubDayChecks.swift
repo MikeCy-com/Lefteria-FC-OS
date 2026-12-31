@@ -1,0 +1,115 @@
+import Foundation
+
+@main
+struct ClubDayChecks {
+    static func main() {
+        let start = ISO8601DateFormatter().date(from:"2026-12-31T22:00:00Z")!
+        let day = ClubDay.today(start)
+        precondition(day == "2027-01-01")
+        precondition(ClubDay.onDay(Record(["date":"2026-12-30","end_date":day]),day))
+        precondition(!ClubDay.onDay(Record(["date":"2027-01-02","end_date":"2027-01-02"]),day))
+        precondition(!ClubDay.date("2027-02-29"))
+        func activity(_ time: String,_ status: String = "scheduled",_ cancelled: Bool = false,
+                      _ startDay: String = "2027-01-01") -> Record {
+            Record(["date":startDay,"end_date":startDay,"start_time":time,"kind":"training",
+                    "status":status,"is_cancelled":cancelled])
+        }
+        let unavailable = ["00:00","00:00:00","","TBC","9:45","25:10","17:65","01:00Z"].map { activity($0) }
+            + ["completed","finished","FT","final","cancelled","canceled"].map { activity("18:00",$0) }
+            + [activity("18:00","scheduled",true),activity("18:00","scheduled",false,"2027-02-01")]
+        precondition(ClubDay.upcoming(unavailable,now:start) == nil)
+        precondition(ClubDay.upcoming([activity("00:00:00.25")],now:start)?.start == start.addingTimeInterval(0.25))
+        precondition(ClubDay.upcoming([activity("08:00:00.0b"),activity("08:00.5")],now:start) == nil)
+        let available = unavailable + [activity("18:30"),activity("00:01"),activity("09:00:00")]
+        precondition(ClubDay.upcoming(available,now:start)?.item["start_time"] == "00:01")
+        precondition(ClubDay.upcoming(available,now:start.addingTimeInterval(60))?.item["start_time"] == "09:00:00")
+        for (date,previous) in [("2027-03-28","2027-03-27"),("2027-10-31","2027-10-30")] {
+            let at = ISO8601DateFormatter().date(from:previous+"T18:00:00Z")!
+            precondition(ClubDay.upcoming([activity("03:15","scheduled",false,date)],now:at) == nil)
+        }
+        let academy = "lefteria_fc_academy", team = "lefteria_fc", jan = "2027-01"
+        let item = Record(["organization_id":academy,"id":"game","kind":"match","is_cancelled":false,
+                           "status":"FT","responses":[Payload](),"end_date":day])
+        let game = Record(["organization_id":academy,"match_id":"game","duration_minutes":40,
+                           "approved_score":["home_score":2,"away_score":1],
+                           "own_player_ids":["a","b"],"candidates":[["id":"a"],["id":"b"]],
+                           "reports":[["player_id":"a","minutes_played":15,"status":"approved","goals":1,"assists":0],
+                                      ["player_id":"b","minutes_played":18,"status":"pending","goals":2,"assists":1]]])
+        precondition(ClubDay.recapPath(item,role:"parent",player:"a") == "/api/mobile/calendar/match/game/matchday")
+        precondition(!ClubAgenda.canReply(item,role:"parent",selected:"a"))
+        precondition(ClubAgenda.unanswered([item],role:"player",selected:"a",now:start).isEmpty)
+        precondition(ClubDay.recap(game,item:item,role:"parent",player:"a")![1].contains("15"))
+        precondition(!ClubDay.recap(game,item:item,role:"player",player:"b")![1].contains("15"))
+        precondition(ClubDay.recap(game,item:item,role:"management",player:"a") == nil)
+        precondition(ClubDay.recap(game,item:item,role:"parent",player:"other") == nil)
+        var cancelled = item.values
+        cancelled["is_cancelled"] = true
+        precondition(ClubDay.recapPath(Record(cancelled),role:"parent",player:"a") == nil)
+        var stats:Payload = ["organization_id":academy,"month":jan,"sessions_with_marks":2,"present":3,"absent":1]
+        precondition(ClubDay.Report(Record(stats),role:"coach",month:jan)?.rate == "75% παρουσία")
+        precondition(ClubDay.Report(Record(stats),role:"management",month:jan) == nil)
+        precondition(ClubDay.Report(Record(stats),role:"coach",month:"2026-12") == nil)
+        stats["sessions_with_marks"] = 0
+        precondition(ClubDay.Report(Record(stats),role:"coach",month:jan) == nil)
+        stats["present"] = 0
+        stats["absent"] = 0
+        precondition(ClubDay.Report(Record(stats),role:"coach",month:jan)?.rate == "Χωρίς καταχωρίσεις")
+
+        let family = Record(["children":["a","b"].map{ ["id":$0,"name":"Άλεξ","organization_id":academy] }])
+        let children = ClubFinance.family(family,role:"parent")!
+        precondition(children[1].label == "Άλεξ (2)" && ClubFinance.family(family,role:"player") == nil)
+        func fee(_ n:Int,_ child:String,_ status:String,_ pay:String,_ due:String) -> Payload {
+            ["id":"00000000-0000-0000-0000-00000000000\(n)","player_id":child,"fee_month":day,"amount_cents":6025,
+             "currency":"EUR","status":status,"payment_status":pay,"due_date":due]
+        }
+        var rows = [fee(1,"a","issued","ready",day),fee(2,"a","issued","failed","2027-01-02"),
+                    fee(3,"b","issued","awaiting_settlement",day),fee(4,"a","issued","paid","2026-12-28"),
+                    fee(5,"b","paid","paid","2026-12-30")]
+        func read(_ role:String = "parent") -> ClubFinance? {
+            ClubFinance(Record(["fees":rows]),role:role,family:children)
+        }
+        let wallet = read()!
+        for group in ClubFinance.Bucket.allCases { precondition(wallet.items(nil,group,day).count == 1) }
+        precondition(wallet.items("b",.due,day).isEmpty)
+        precondition(ClubFinance.money(wallet.items("a",.due,day)[0].cents) == "60,25 €")
+        precondition(wallet.count(nil,.all,day) == 5 && wallet.count("a",.due,day) == 1)
+        precondition(wallet.count("a",.upcoming,day) == 1 && wallet.count(nil,.processing,day) == 2)
+        precondition(wallet.count("a",.receipts,day) == 0 && wallet.count("b",.receipts,day) == 1)
+        precondition(wallet.items(nil,.due,day).count == 1)
+        let paid = wallet.fees[4]
+        precondition(wallet.allows(paid,"b") && !wallet.allows(paid,"a") && !wallet.allows(wallet.fees[0],"a"))
+        precondition(paid.receipt == "/api/mobile/finance/invoices/"+paid.id+".pdf" && read("coach") == nil)
+        rows.append(rows[0]); precondition(read() == nil); rows.removeLast()
+        rows[0]["player_id"] = "stranger"; precondition(read() == nil)
+        rows[0]["player_id"] = "a"; rows[0]["amount_cents"] = true; precondition(read() == nil)
+        let pdf = Data("%PDF-".utf8) + Data(count:495)
+        precondition(ClubFinance.pdf(pdf) && !ClubFinance.pdf(Data(count:500)) && !ClubFinance.pdf(pdf+Data(count:2000000)))
+
+        var notices:[Payload] = (1...30).map { i in
+            ["announcement_id":"ann_"+String(format:"%032d",i),"organization_id":academy,"group_id":"u10",
+             "group_name":"Κ10","title":"Προπόνηση","published_at":"2026-12-31T22:00:00Z","audience":"parents","seen":false]
+        }
+        let both = ClubWorkspace(Record(["requires_organization_selection":false,
+          "available_organizations":[["id":academy],["id":team]],"organization_id":NSNull(),"scope_mode":"super_admin"]))!
+        func readPage(_ role:String = "parent",_ scope:ClubWorkspace? = nil,_ filter:String? = nil,
+                      enabled:Bool = true) -> ClubDay.Inbox? {
+            let payload:Payload = ["notifications":notices,"enabled":enabled,"unread_count":31,"next_offset":30]
+            return ClubDay.Inbox(Record(payload),offset:0,role:role,scope:scope,filter:filter)
+        }
+        let page = readPage()!
+        precondition(page.next == 30 && page.unread == 31 && page.unseen.count == 30)
+        precondition(readPage("player") == nil && readPage("management") == nil)
+        precondition(readPage("management",both,team)?.unread == 0)
+        let notice = page.visible[0]
+        var detail = notices[0]
+        detail["id"] = notice.id; detail["status"] = "published"; detail["body"] = "Σήμερα στις 17.00"
+        func body() -> String? { notice.fullText(Record(["announcements":[detail],"next_offset":NSNull()])) }
+        precondition(body() == "Σήμερα στις 17.00" && notice.seenPath.hasSuffix(notice.id+"/seen"))
+        detail["group_id"] = "other"; precondition(body() == nil)
+        notices[0]["seen"] = 1; precondition(readPage() == nil)
+        notices[0]["seen"] = true; precondition(readPage(enabled:false) == nil)
+        let off = Record(["notifications":[Payload](),"enabled":false,"unread_count":0,"next_offset":NSNull()])
+        precondition(ClubDay.Inbox(off,offset:0,role:"parent",scope:nil,filter:nil)?.enabled == false)
+        print("Club OS Cyprus day, coach marks, private alerts, parent balances and receipt checks passed")
+    }
+}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {tick} from 'svelte';
+  import AdminFilteredList from './AdminFilteredList.svelte';
   import ContextHint from '../ui/ContextHint.svelte';
   import {browser} from '$app/env';
   import RecordActions from '../public/RecordActions.svelte';
@@ -48,14 +50,27 @@
   let setupLoading=$state(false);
   let reportLoading=$state(false);
   let historyLoading=$state(false);
-  let historyRead:AbortController|undefined;
-  function cancelHistory(){
+  let historyRead:AbortController|undefined,reportRead:AbortController|undefined;
+  function resetSiteView(){
+    reportRead?.abort();
+    reportRead=undefined;reportLoading=false;finances=null;reportError='';error='';
     historyRead?.abort();
     historyRead=undefined;historyLoading=false;history=null;historyError='';
   }
-  function focusSale(node:HTMLElement,id:string){
-    if(requestedSite===siteId&&requestedSale===id)node.focus();
-  }
+  let salePanel=$state<HTMLDivElement>();
+  // A second inbox link can change just the sale ID. Only a new link or
+  // verified page should move focus, never typing or clearing a filter.
+  $effect(()=>{
+    const page=history, panel=salePanel, target=requestedSale, site=siteId, actor=actorId;
+    if(!page||!panel||!target||requestedSite!==site||page.pos_location_id!==site||
+       page.organization_id!==owner||!page.sales.some(row=>row.sale_id===target))return;
+    let active=true;
+    void tick().then(()=>{
+      if(active&&actor===actorId&&owner===page.organization_id&&site===siteId&&requestedSite===site&&
+         history===page&&requestedSale===target&&panel.isConnected)panel.querySelector<HTMLElement>('tr.reviewed')?.focus();
+    });
+    return ()=>{active=false;};
+  });
   let historyError=$state('');
   let writing=$state(false);
   let error=$state('');
@@ -65,7 +80,7 @@
   let refresh=$state(0);
   const selectedSite=$derived(sites?.sites.find(s=>s.pos_location_id===siteId));
   const formatDate=(value:string)=>new Intl.DateTimeFormat('el-CY',{
-    dateStyle:'short',timeStyle:'short'}).format(new Date(value));
+    dateStyle:'short',timeStyle:'short',timeZone:'Asia/Nicosia'}).format(new Date(value));
   const statusLabel=(value:Sale['status'])=>({
     awaiting_payment:'Αναμονή πληρωμής',partially_paid:'Μερική πληρωμή',
     paid:'Εξοφλημένη',voided:'Ακυρωμένη'
@@ -143,6 +158,9 @@
   };
   $effect(()=>{
     const selectedOwner=owner,selectedActor=actorId,targetSite=requestedSite;
+    // The operator may have switched the selector since the previous link.
+    // Revalidate the destination even if only the sale ID changed in the URL.
+    void requestedSale;
     void refresh;
     sites=null;finances=null;history=null;error='';notice='';reportError='';historyError='';loading=false;
     if(!browser||!selectedActor)return;
@@ -170,7 +188,7 @@
       }catch(e){if(!abort.signal.aborted)error=e instanceof Error?e.message:'Σφάλμα τοποθεσιών.';}
       finally{if(!abort.signal.aborted)loading=false;}
     })();
-    return()=>{abort.abort();cancelHistory();};
+    return()=>{abort.abort();resetSiteView();};
   });
   $effect(()=>{
     const selectedOwner=owner,selectedActor=actorId,allowed=canProvision;
@@ -206,21 +224,24 @@
   async function viewFinance(){
     if(!browser||!selectedSite||reportLoading)return;
     const expectedOwner=owner,expectedActor=actorId,expectedSite=selectedSite.pos_location_id;
+    const request=new AbortController();
+    reportRead=request;
+    const current=()=>!request.signal.aborted&&owner===expectedOwner&&actorId===expectedActor&&siteId===expectedSite;
     reportLoading=true;finances=null;reportError='';
     try{
       const response=await fetch('/api/admin/pos/sites/'+encodeURIComponent(expectedSite)+
-        '/finance?'+query(expectedOwner),{credentials:'same-origin',cache:'no-store'});
-      if(owner!==expectedOwner||actorId!==expectedActor||siteId!==expectedSite)return;
+        '/finance?'+query(expectedOwner),{credentials:'same-origin',cache:'no-store',signal:request.signal});
+      if(!current())return;
       if(responseScope(response.status))return;
       if(!response.ok)throw Error('Η οικονομική κατάσταση αυτού του σημείου δεν είναι διαθέσιμη.');
       const raw:unknown=await response.json();
+      if(!current())return;
       if(!validFinance(raw,expectedOwner,expectedSite))
         throw Error('Μη επαληθευμένη οικονομική αναφορά.');
       finances=raw;
     }catch(e){
-      if(owner===expectedOwner&&actorId===expectedActor)
-        reportError=e instanceof Error?e.message:'Σφάλμα οικονομικής αναφοράς.';
-    }finally{reportLoading=false;}
+      if(current())reportError=e instanceof Error?e.message:'Σφάλμα οικονομικής αναφοράς.';
+    }finally{if(reportRead===request){reportRead=undefined;reportLoading=false;}}
   }
 
   async function viewSales(){
@@ -367,7 +388,7 @@
     {#if sites.sites.length}
       <div class="pos-site-actions">
         <label>Πόλη και τοποθεσία
-          <select bind:value={siteId} onchange={()=>{finances=null;reportError='';cancelHistory();error='';}}>
+          <select bind:value={siteId} onchange={resetSiteView}>
             {#if !siteId}<option value="" disabled>Επιλέξτε σημείο</option>{/if}
             {#each sites.sites as site (site.pos_location_id)}
               <option value={site.pos_location_id}>{site.city_name} · {site.name}</option>
@@ -406,28 +427,45 @@
   {/if}
   {#if historyError}<p role="alert">{historyError}</p>{/if}
   {#if history}
-    <div class="pos-sales-history" data-testid="admin-pos-site-sales-history">
+    <div bind:this={salePanel} class="pos-sales-history" data-testid="admin-pos-site-sales-history">
       <h3>Πωλήσεις & παραγγελίες · έως 50 πρόσφατες</h3>
       {#if requestedSale&&requestedSite===siteId&&!history.sales.some(sale=>sale.sale_id===requestedSale)}
         <p role="status">Η συναλλαγή δεν βρίσκεται στις πρόσφατες πωλήσεις αυτού του σημείου.</p>
       {/if}
       {#if history.sales.length}
-        <div class="pos-sales-scroll">
-          <table>
-            <thead><tr><th>Ημερομηνία</th><th>Ταμείο</th><th>Κατάσταση</th><th>Απόδειξη</th><th>Ποσό</th></tr></thead>
-            <tbody>
-              {#each history.sales as sale (sale.sale_id)}
-                <tr tabindex="-1" use:focusSale={sale.sale_id} class:reviewed={requestedSite===siteId&&requestedSale===sale.sale_id}>
-                  <td>{formatDate(sale.created_at)}</td>
-                  <td>{sale.register_label}</td>
-                  <td>{statusLabel(sale.status)}</td>
-                  <td>{sale.receipt_number??'—'}</td>
-                  <td>{euro(sale.total_cents)}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
+        {#key requestedSale}
+          <AdminFilteredList rows={history.sales} label="Φίλτρα πωλήσεων" searchLabel="Ταμείο ή αριθμός απόδειξης"
+            statusLabel="Προβολή πωλήσεων" text={row=>row.register_label+' '+(row.receipt_number??'')}
+            filters={[
+              {label:'Εκκρεμείς',matches:row=>row.status==='awaiting_payment'||row.status==='partially_paid'},
+              {label:'Μερική πληρωμή',matches:row=>row.status==='partially_paid'},
+              {label:'Εξοφλημένες',matches:row=>row.status==='paid'},
+              {label:'Εξοφλημένες χωρίς απόδειξη',matches:row=>row.status==='paid'&&!row.receipt_id&&row.receipt_number===null},
+              {label:'Ακυρωμένες',matches:row=>row.status==='voided'}
+            ]} orders={[
+              {label:'Παλαιότερες πρώτα',by:row=>Date.parse(row.created_at)},
+              {label:'Μεγαλύτερο ποσό',by:row=>row.total_cents,descending:true},
+              {label:'Μικρότερο ποσό',by:row=>row.total_cents},
+              {label:'Ταμείο',by:row=>row.register_label}
+            ]}>
+            {#snippet children(rows:Sale[])}
+              <table aria-label="Πρόσφατες πωλήσεις σε ώρα Κύπρου">
+                <thead><tr><th scope="col">Ημερομηνία</th><th scope="col">Ταμείο</th><th scope="col">Κατάσταση</th><th scope="col">Απόδειξη</th><th scope="col">Ποσό</th></tr></thead>
+                <tbody>
+                  {#each rows as sale (sale.sale_id)}
+                    <tr tabindex="-1" class:reviewed={requestedSite===siteId&&requestedSale===sale.sale_id}>
+                      <td><span aria-hidden="true">Ημερομηνία</span>{formatDate(sale.created_at)}</td>
+                      <td><span aria-hidden="true">Ταμείο</span>{sale.register_label}</td>
+                      <td><span aria-hidden="true">Κατάσταση</span>{statusLabel(sale.status)}</td>
+                      <td><span aria-hidden="true">Απόδειξη</span>{sale.receipt_number??'—'}</td>
+                      <td><span aria-hidden="true">Ποσό</span>{euro(sale.total_cents)}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            {/snippet}
+          </AdminFilteredList>
+        {/key}
       {:else}
         <p class="admin-muted">Δεν υπάρχουν πραγματικές συναλλαγές για αυτό το σημείο.</p>
       {/if}
@@ -470,7 +508,7 @@
         <h3>2. Δημιουργία ταμείου</h3>
         {#if sites?.sites.length}
           <label>Τοποθεσία
-            <select bind:value={siteId}>
+            <select bind:value={siteId} onchange={resetSiteView}>
               {#each sites.sites as site (site.pos_location_id)}
                 <option value={site.pos_location_id}>{site.city_name} · {site.name}</option>
               {/each}
@@ -592,10 +630,19 @@
   .pos-recovery-form{display:grid;gap:12px;width:min(100%,460px)}
   .pos-recovery-confirm{display:flex!important;flex-direction:row;align-items:start;gap:10px}
   .pos-recovery-confirm input{width:auto!important;min-width:auto;margin-top:4px}
-  .pos-sales-history{display:grid;gap:10px}
-  .pos-sales-scroll{overflow-x:auto;max-width:100%}
-  .pos-sales-scroll table{width:100%;border-collapse:collapse;font-size:.87rem}
-  .pos-sales-scroll th,.pos-sales-scroll td{text-align:left;padding:10px;border-bottom:1px solid var(--admin-line);white-space:nowrap}
-  .pos-sales-scroll th{color:var(--admin-accent)}
+  .pos-sales-history{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;container-type:inline-size}
+  .pos-sales-history table{width:100%;border-collapse:collapse;font-size:.875rem;overflow-wrap:anywhere}
+  .pos-sales-history th,.pos-sales-history td{text-align:left;padding:10px;border-bottom:1px solid var(--admin-line)}
+  .pos-sales-history th,.pos-sales-history td span{color:var(--admin-accent)}
+  .pos-sales-history td span{display:none}
+  .pos-sales-history td:last-child{font-weight:700;font-variant-numeric:tabular-nums}
+  .pos-sales-history tr:focus{outline:2px solid var(--admin-accent);outline-offset:-2px;scroll-margin-block:6rem}
+  @container(max-width:42rem){
+    .pos-sales-history thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .pos-sales-history table,.pos-sales-history tbody{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+    .pos-sales-history tbody tr{display:grid;gap:8px;padding:12px;border:1px solid var(--admin-line);border-radius:var(--admin-radius)}
+    .pos-sales-history td{display:grid;grid-template-columns:40% minmax(0,1fr);gap:8px;text-align:right;padding:0;border:0}
+    .pos-sales-history td span{display:block;text-align:left}
+  }
   @media(max-width:600px){.pos-site-actions,.pos-site-actions label{width:100%}.pos-site-panel select,.pos-site-panel input{max-width:100%}}
 </style>

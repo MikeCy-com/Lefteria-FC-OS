@@ -23,7 +23,7 @@ import /etc/caddy/club.Caddyfile
     file_server
   }
 
-  @fan path /api/mobile/footvers/settings /api/mobile/footvers/profile-page /api/mobile/footvers/pages /api/mobile/footvers/alerts /api/mobile/footvers/world /api/mobile/footvers/world/* /api/mobile/footvers/clients/* /api/mobile/footvers/exchange /api/mobile/footvers/request-otp /api/mobile/footvers/verify-otp /api/mobile/footvers/register-fan /api/mobile/auth/me /api/mobile/auth/training-session/logout /api/mobile/fan-community/* /api/mobile/fan-reels /api/mobile/fan-reels/* /api/mobile/profile /api/mobile/profile/avatar /api/mobile/players-list /api/mobile/fixtures/* /api/mobile/polls /api/mobile/polls/* /api/mobile/potm/* /api/mobile/predictions /api/mobile/predictions/*
+  @fan path /api/mobile/footvers/settings /api/mobile/footvers/profile-page /api/mobile/footvers/subscription-plans /api/mobile/footvers/subscription-orders /api/mobile/footvers/pages /api/mobile/footvers/alerts /api/mobile/footvers/world /api/mobile/footvers/world/* /api/mobile/footvers/clients/* /api/mobile/footvers/exchange /api/mobile/footvers/request-otp /api/mobile/footvers/verify-otp /api/mobile/footvers/register-fan /api/mobile/auth/me /api/mobile/auth/training-session/logout /api/mobile/fan-community/* /api/mobile/fan-reels /api/mobile/fan-reels/* /api/mobile/profile /api/mobile/profile/avatar /api/mobile/players-list /api/mobile/fixtures/* /api/mobile/polls /api/mobile/polls/* /api/mobile/potm/* /api/mobile/predictions /api/mobile/predictions/*
   handle @fan {
     header Cache-Control "private, no-store"
     reverse_proxy api:8080 {

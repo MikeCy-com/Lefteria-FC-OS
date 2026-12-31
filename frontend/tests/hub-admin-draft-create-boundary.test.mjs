@@ -13,7 +13,7 @@ test('draft POST rechecks cookie session, owner and write permission',()=>{
   assert.match(api,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(api,/admin\.CurrentAsync\(cookie, token\)/);
   assert.match(api,/session\.User\.Organizations\.Any/);
-  assert.match(api,/AdminPermissions\.Has\(session\.User\.Role, "news:write"\)/);
+  assert.match(api,/!AdminPermissions\.CanAccessSchoolEditorial\(session\.User\.Role, write: true\)/);
   assert.match(api,/context\.Request\.Query\["organization_id"\]\.Count != 1/);
   assert.match(api,/SELECT hub\.create_admin_draft\(@digest,@owner,@id,@revision_id/);
   assert.match(api,/Results\.Content\(raw, "application\/json", statusCode: 201\)/);

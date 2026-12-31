@@ -38,6 +38,12 @@ public final class FootVersMessagingService extends FirebaseMessagingService {
                 .putLong("since", System.currentTimeMillis()).apply();
     }
 
+    // Read only the local consent marker. This does not fetch or rotate a token.
+    static synchronized boolean matchesRegistration(Context context, String revision) {
+        SharedPreferences local = consent(context);
+        return revision.equals(local.getString("revision", null)) && local.contains("device");
+    }
+
     static synchronized void silence(Context context) {
         consent(context).edit().clear().apply();
         context.getSystemService(NotificationManager.class).cancel(NOTICE);

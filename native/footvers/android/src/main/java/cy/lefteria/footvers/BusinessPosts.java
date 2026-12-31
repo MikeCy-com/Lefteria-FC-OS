@@ -97,7 +97,8 @@ final class BusinessPosts {
                     || !name.equals(fresh.name) || more != fresh.more || items.size() != fresh.items.size()) return false;
             for (int i = 0; i < items.size(); i++) {
                 Entry item = items.get(i), other = fresh.items.get(i);
-                if (!item.id.equals(other.id) || item.card.revision != other.card.revision) return false;
+                if (!item.id.equals(other.id) || item.card.revision != other.card.revision
+                        || !java.util.Objects.equals(item.card.videoPath, other.card.videoPath)) return false;
             }
             return true;
         }
@@ -106,6 +107,54 @@ final class BusinessPosts {
     void open(boolean visiting) {
         fromPromotion = visiting;
         browse(0, false, true, "");
+    }
+
+    private Slice currentReel(int offset, Entry expected) throws Exception {
+        Slice current = new Slice(offset, false);
+        Entry checked = current.find(expected.id, expected.card.revision);
+        if (expected.card.videoPath == null || !expected.card.videoPath.equals(checked.card.videoPath))
+            throw new ClubApi.Changed();
+        return current;
+    }
+
+    // The reel collection is only an alternate view of approved, already attached
+    // public posts. It cannot confer access or create paid impression/click events.
+    void reels(int offset) {
+        Runnable retry = () -> reels(offset);
+        screen.begin("Reels σελίδας", parent, retry);
+        screen.request(() -> new Slice(offset, false), slice -> {
+            screen.heading(page.fields, slice.name, GOLD);
+            int count = 0;
+            for (Entry entry : slice.items) {
+                if (entry.card.videoPath == null) continue;
+                count++;
+                LinearLayout panel = screen.panel(WHITE);
+                screen.heading(panel, entry.card.headline, WHITE);
+                if (!entry.card.body.isEmpty()) {
+                    TextView text = page.label(entry.card.body, 16, WHITE);
+                    text.setMaxLines(4);
+                    text.setEllipsize(TextUtils.TruncateAt.END);
+                    panel.addView(text);
+                }
+                panel.addView(page.action("Αναπαραγωγή Reel", () -> {
+                    screen.begin("Reel", retry, retry);
+                    screen.request(() -> currentReel(offset, entry), fresh -> {
+                        screen.heading(page.fields, fresh.name, GOLD);
+                        page.button("Πίσω στα Reels", retry);
+                        // The download can outlive a page edit, removal or moderation change.
+                        page.movie(entry.card.videoPath, () -> currentReel(offset, entry));
+                        monitor(fresh, retry);
+                    });
+                }));
+                panel.addView(page.action("Άνοιγμα ανάρτησης", () ->
+                        detail(offset, false, entry.id, entry.card.revision, retry)));
+            }
+            if (count == 0) page.paragraph("Δεν υπάρχουν έτοιμα βίντεο σε αυτές τις αναρτήσεις.");
+            if (offset > 0) page.button("Προηγούμενες αναρτήσεις", () -> reels(offset - 20));
+            if (slice.more >= 0) page.button("Επόμενες αναρτήσεις", () -> reels(slice.more));
+            page.button("Όλες οι αναρτήσεις", () -> open(false));
+            monitor(slice, retry);
+        });
     }
 
     private void browse(int offset, boolean available, boolean visiting, String notice) {

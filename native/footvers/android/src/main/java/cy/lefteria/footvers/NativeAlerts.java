@@ -3,7 +3,9 @@ package cy.lefteria.footvers;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.provider.Settings;
 import android.os.Build;
 import android.view.View;
 import android.view.WindowManager;
@@ -32,7 +34,8 @@ final class NativeAlerts {
     private String session;
     private TextView status;
     private CheckBox messages, meetups;
-    private Button save, remove, refresh;
+    private Button save, remove, refresh, undo, activity, inbox, settings;
+    private TextView draft;
     private ClubApi.AlertChoices choices;
     private int permission = -1;
     private volatile int generation;
@@ -44,7 +47,7 @@ final class NativeAlerts {
         this.expired = expired;
     }
 
-    void open(String token) {
+    void open(String token, boolean canMessage, java.util.function.Consumer<String> navigate) {
         close();
         session = token;
         ScrollView scroll = new ScrollView(host);
@@ -53,9 +56,26 @@ final class NativeAlerts {
         int spacing = Math.round(20 * host.getResources().getDisplayMetrics().density);
         form.setPadding(spacing, spacing, spacing, 0);
         scroll.addView(form);
+        java.util.function.Consumer<String> open = destination -> {
+            if (!current(generation) || !token.equals(session) || !refresh.isEnabled()) return;
+            close();
+            navigate.accept(destination);
+        };
+        activity = button(form, "Δραστηριότητα κοινότητας", () -> open.accept("activity"));
+        inbox = canMessage ? button(form, "Άνοιγμα μηνυμάτων", () -> open.accept("inbox")) : null;
         status = new TextView(host);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         form.addView(status);
+        settings = button(form, "Ρυθμίσεις ειδοποιήσεων Android", () -> {
+            if (!current(generation) || !refresh.isEnabled()) return;
+            try {
+                host.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, host.getPackageName()));
+            } catch (android.content.ActivityNotFoundException | SecurityException error) {
+                status.append("\nΆνοιξε τις ρυθμίσεις ειδοποιήσεων του FootVers από τις εφαρμογές Android.");
+            }
+        });
+        settings.setVisibility(View.GONE);
         TextView description = new TextView(host);
         description.setText("Επίλεξε τι θέλεις να λαμβάνεις σε αυτή τη συσκευή. " +
                 "Η ειδοποίηση δείχνει μόνο ότι υπάρχει νέα δραστηριότητα. " +
@@ -68,9 +88,18 @@ final class NativeAlerts {
         meetups = new CheckBox(host);
         meetups.setText("Προσκλήσεις σε συναντήσεις");
         form.addView(meetups);
+        draft = new TextView(host);
+        draft.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        form.addView(draft);
+        undo = button(form, "Αναίρεση επιλογών", () -> {
+            messages.setChecked(false);
+            meetups.setChecked(false);
+        });
         save = button(form, "Αποθήκευση επιλογών", this::save);
         remove = button(form, "Διακοπή ειδοποιήσεων", this::remove);
         refresh = button(form, "Ανανέωση", this::refresh);
+        messages.setOnCheckedChangeListener((view, checked) -> showDraft());
+        meetups.setOnCheckedChangeListener((view, checked) -> showDraft());
         dialog = new AlertDialog.Builder(host).setTitle("Ειδοποιήσεις FootVers").setView(scroll)
                 .setNegativeButton("Κλείσιμο", null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -103,13 +132,31 @@ final class NativeAlerts {
                 && dialog.isShowing() && !host.isFinishing() && !host.isDestroyed();
     }
 
+    private void showDraft() {
+        int selected = (messages.isChecked() ? 1 : 0) + (meetups.isChecked() ? 1 : 0);
+        boolean editing = selected > 0 && messages.isEnabled() && meetups.isEnabled();
+        draft.setText("Δεν αποθηκεύτηκαν ακόμη · " + selected + " από 2 κατηγορίες");
+        draft.setVisibility(editing ? View.VISIBLE : View.GONE);
+        undo.setVisibility(editing ? View.VISIBLE : View.GONE);
+        save.setEnabled(editing);
+        settings.setEnabled(!editing);
+        refresh.setEnabled(!editing);
+        activity.setEnabled(!editing);
+        if (inbox != null) inbox.setEnabled(!editing);
+    }
+
     private int begin(String text) {
         permission = -1;
         status.setText(text);
+        settings.setVisibility(View.GONE);
         messages.setEnabled(false);
         meetups.setEnabled(false);
         save.setEnabled(false);
+        undo.setVisibility(View.GONE);
+        draft.setVisibility(View.GONE);
         refresh.setEnabled(false);
+        activity.setEnabled(false);
+        if (inbox != null) inbox.setEnabled(false);
         return ++generation;
     }
 
@@ -118,17 +165,30 @@ final class NativeAlerts {
         choices = response;
         messages.setChecked(false);
         meetups.setChecked(false);
+        boolean permitted = FootVersMessagingService.permitted(host);
+        settings.setVisibility(permitted ? View.GONE : View.VISIBLE);
         boolean available = response != null && response.available;
+        if (!text.isEmpty()) text += "\n\n";
+        text += "Άδεια και κανάλι Android · " + (permitted ? "Ενεργά" : "Δεν επιτρέπονται ειδοποιήσεις");
+        text += "\nΥπηρεσία FootVers · " + (response == null ? "Άγνωστη" : available ? "Διαθέσιμη" : "Μη διαθέσιμη");
+        if (response != null) {
+            String saved = response.messages && response.meetups ? "Μηνύματα και συναντήσεις"
+                    : response.messages ? "Μηνύματα" : response.meetups ? "Συναντήσεις" : "Καμία επιλογή";
+            boolean matches = (response.messages || response.meetups)
+                    && FootVersMessagingService.matchesRegistration(host, response.revision);
+            text += "\nΑποθηκευμένα · " + saved;
+            text += "\nΕγγραφή στη συσκευή · " + (matches ? "Συμφωνεί με τις επιλογές" : "Δεν επιβεβαιώθηκε");
+        }
         if (available) {
             FirebaseOptions options = FirebaseOptions.fromResource(host);
             available = options != null && options.getGcmSenderId() != null && options.getProjectId() != null;
+            if (!available) text += "\nΗ έκδοση της εφαρμογής δεν έχει ρυθμιστεί για ειδοποιήσεις.";
         }
-        if (response != null && !available) text += "\nΗ υπηρεσία δεν είναι διαθέσιμη σε αυτή τη συσκευή.";
+        text += "\nΗ εγγραφή δεν επιβεβαιώνει παράδοση.";
         messages.setEnabled(available);
         meetups.setEnabled(available);
-        save.setEnabled(available);
         remove.setEnabled(true);
-        refresh.setEnabled(true);
+        showDraft();
         status.setText(text);
     }
 
@@ -225,11 +285,7 @@ final class NativeAlerts {
                             FootVersMessagingService.remember(host, response.revision, registration);
                             display(response, "Οι επιλογές αποθηκεύτηκαν για αυτή τη συσκευή.");
                         } catch (Exception error) { unavailable(); }
-                    } else {
-                        String saved = response.messages && response.meetups ? "Μηνύματα και συναντήσεις"
-                                : response.messages ? "Μηνύματα" : response.meetups ? "Συναντήσεις" : "Καμία επιλογή";
-                        display(response, "Αποθηκευμένα • " + saved + "\nΗ παράδοση στη συσκευή δεν έχει επιβεβαιωθεί.");
-                    }
+                    } else display(response, "");
                 });
             } catch (Exception error) {
                 host.runOnUiThread(() -> {

@@ -22,6 +22,7 @@ THUMB_LIMIT = 1024 * 1024
 PROBE_LIMIT = 256 * 1024
 WEBM_PROBE_LIMIT = 1024 * 1024
 DURATION_LIMIT = 60
+UHD = ((3840, 2160), (2160, 3840))
 CONTENT_TYPES = frozenset({"video/mp4", "video/quicktime", "video/webm"})
 
 
@@ -117,7 +118,7 @@ def measured_webm_packet_rate(data, video_index):
         raise InvalidVideo("packet_rate") from error
 
 
-def inspect(data, encoded=False, content_type="video/mp4"):
+def inspect(data, encoded=False, content_type="video/mp4", *, uhd=False):
     """Unknown-duration browser WebM is checked after bounded full decoding.
 
     A 61-second sentinel makes a source over 60 seconds fail, rather than silently
@@ -159,7 +160,10 @@ def inspect(data, encoded=False, content_type="video/mp4"):
             raise InvalidVideo("webm_codecs")
         if unknown_webm_rate:
             measured_webm_packet_rate(data, v["index"])
-        if encoded and (max(w, h) > 1920 or fps is None or fps > 30 or v["codec_name"] != "h264"
+        # Match the requested output tier exactly. A smaller source can never
+        # qualify for UHD, even if it is portrait or carries rotation metadata.
+        size_ok = ((w, h) in UHD and duration is not None and duration <= 10.1) if uhd else max(w, h) <= 1920
+        if encoded and (not size_ok or fps is None or fps > 30 or v["codec_name"] != "h264"
                         or any(s["codec_name"] != "aac" for s in audio)):
             raise InvalidVideo("encoded_format")
         return {"duration_seconds": round(duration, 3) if duration is not None else None,
@@ -168,7 +172,7 @@ def inspect(data, encoded=False, content_type="video/mp4"):
         raise InvalidVideo("invalid_metadata") from error
 
 
-def process(source, output, content_type):
+def process(source, output, content_type, *, uhd=False):
     regular_size(source, INPUT_LIMIT)
     if not output.is_dir() or output.is_symlink() or any(output.iterdir()):
         raise InvalidVideo("output_not_empty")
@@ -181,23 +185,33 @@ def process(source, output, content_type):
     elif len(header) < 12 or header[4:8] != b"ftyp":
         raise InvalidVideo("container_envelope")
     initial = inspect(probe(source, content_type), content_type=content_type)
+    preserve = (uhd is True and (initial["width"], initial["height"]) in UHD and
+                initial["duration_seconds"] is not None and initial["duration_seconds"] <= 10)
+    # Limit decoder and lookahead buffers for the existing 512 MiB codec sandbox.
+    threads = "1" if preserve else "2"
+    if preserve:
+        filters = "fps=30,setsar=1"
+        options = ["-preset", "veryfast", "-tune", "zerolatency", "-refs", "1",
+                   "-crf", "17", "-maxrate", "16000k", "-bufsize", "12000k"]
+    else:
+        filters = ("scale=w='min(1920,iw)':h='min(1920,ih)':"
+                   "force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30,setsar=1")
+        options = ["-preset", "fast", "-crf", "20", "-maxrate", "3000k", "-bufsize", "6000k"]
     with tempfile.TemporaryDirectory(prefix="encode-", dir=output) as temp:
         temp = Path(temp)
         video, thumb = temp / "video.mp4", temp / "thumbnail.jpg"
-        run(["/usr/bin/ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", "2",
+        run(["/usr/bin/ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", threads,
              *flags, "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
              "-map_metadata", "-1", "-map_chapters", "-1", "-filter_threads", "1",
-             "-vf", "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30,setsar=1",
-             "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "20",
-             "-pix_fmt", "yuv420p", "-maxrate", "3000k", "-bufsize", "6000k",
+             "-vf", filters, "-c:v", "libx264", "-threads", threads, *options, "-pix_fmt", "yuv420p",
              "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000",
-             "-movflags", "+faststart", "-t", str(DURATION_LIMIT + 1), "-f", "mp4", str(video)],
+             "-movflags", "+faststart", "-t", str(11 if preserve else DURATION_LIMIT + 1), "-f", "mp4", str(video)],
             120, OUTPUT_LIMIT)
         size = regular_size(video, OUTPUT_LIMIT)
-        final = inspect(probe(video), encoded=True)
+        final = inspect(probe(video), encoded=True, uhd=preserve)
         if initial["duration_seconds"] is not None and abs(final["duration_seconds"] - initial["duration_seconds"]) > 0.5:
             raise InvalidVideo("truncated_output")
-        run(["/usr/bin/ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", "2",
+        run(["/usr/bin/ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", threads,
              *input_flags("video/mp4"), "-i", str(video), "-map", "0:v:0",
              "-map_metadata", "-1", "-map_chapters", "-1", "-an", "-filter_threads", "1",
              "-vf", "scale=w='min(640,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease",
@@ -223,9 +237,11 @@ def main():
     metadata_path = Path("/input/source.json")
     regular_size(metadata_path, 128)
     metadata = json.loads(metadata_path.read_text())
-    if not isinstance(metadata, dict) or set(metadata) != {"content_type"}:
+    if not isinstance(metadata, dict) or not (
+            set(metadata) == {"content_type"} or
+            (set(metadata) == {"content_type", "uhd"} and metadata["uhd"] is True)):
         raise InvalidVideo("invalid_input_metadata")
-    process(Path("/input/source.media"), Path("/output"), metadata["content_type"])
+    process(Path("/input/source.media"), Path("/output"), metadata["content_type"], uhd=metadata.get("uhd", False))
 
 
 if __name__ == "__main__":

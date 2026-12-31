@@ -1,0 +1,219 @@
+import Foundation
+
+struct TopicList: Decodable {
+    let tags: [String]
+    var valid: Bool {
+        tags.count <= 8 && Set(tags).count == tags.count && tags.allSatisfy { Channel.topic($0) == $0 }
+    }
+}
+
+enum TopicChoice: String { case follow, mute, clear }
+
+struct TopicPreferences: Decodable, Equatable {
+    let revision: Int
+    let followed, muted: [String]
+    var valid: Bool {
+        (0...Int(Int32.max)).contains(revision) && followed.count <= 50 && muted.count <= 50 &&
+            Set(followed + muted).count == followed.count + muted.count &&
+            (followed + muted).allSatisfy { Channel.topic($0) == $0 }
+    }
+
+    func applying(_ choice: TopicChoice, to tag: String) -> Self? {
+        guard valid, revision < Int32.max, Channel.topic(tag) == tag else { return nil }
+        let follow = (choice == .follow ? [tag] : []) + followed.filter { $0 != tag }
+        let mute = (choice == .mute ? [tag] : []) + muted.filter { $0 != tag }
+        let expected = Self(revision: revision + 1, followed: follow, muted: mute)
+        return expected.valid ? expected : nil
+    }
+}
+
+// Every inline surface and the full-screen player share one grant. Replace
+// the owner before running cleanup, so a late disappearance from a previous
+// row cannot stop its successor. All handoffs happen on the main actor.
+@MainActor
+final class PlaybackLease {
+    static let shared = PlaybackLease()
+    private var owner: (id: UUID, stop: @MainActor () -> Void)?
+
+    func claim(stop: @escaping @MainActor () -> Void) -> UUID {
+        let previous = owner
+        let id = UUID()
+        owner = (id, stop)
+        previous?.stop()
+        return id
+    }
+
+    func owns(_ id: UUID?) -> Bool {
+        guard let id else { return false }
+        return owner?.id == id
+    }
+
+    func release(_ id: UUID?) {
+        guard let current = owner, current.id == id else { return }
+        owner = nil
+        current.stop()
+    }
+}
+
+struct ClipReference: Equatable {
+    let id, video: UUID
+    let version: Int
+    let member: UUID?
+    let audience: String
+    let own: Bool
+
+    init?(_ post: Post) {
+        let empty = "00000000-0000-0000-0000-000000000000"
+        guard post.regularPost, post.images.isEmpty, let item = post.video, item.state == "ready",
+              post.id.uuidString != empty, item.id.uuidString != empty,
+              post.author.member_id?.uuidString != empty, post.likes_count >= 0 else { return nil }
+        id = post.id
+        version = post.revision
+        video = item.id
+        member = post.author.member_id
+        audience = post.audience
+        own = post.own
+    }
+
+    var detail: String { "/posts/\(id)" }
+    var content: String { "\(detail)/video/\(video)/content" }
+    func matches(_ post: Post) -> Bool { self == Self(post) }
+}
+
+// Keep only the IDs needed for navigation. A feed row is never a playback
+// grant or the source of the visible caption.
+struct ClipPages {
+    static let scanLimit = 3
+    static let channels: [Channel] = [.community, .following, .topics]
+    private(set) var references = [ClipReference]()
+    private(set) var next: Int? = 0
+
+    init() {}
+
+    // FeedPaging has already checked each server page. Retain the same
+    // order and cursor for a tapped clip, without caching captions or bytes.
+    init?(loaded posts: [Post], next: Int?) {
+        guard posts.count <= 10_020, Set(posts.map(\.id)).count == posts.count else { return nil }
+        if let next {
+            guard next >= posts.count, next >= 20, next <= 10_000, next.isMultiple(of: 20) else { return nil }
+        }
+        references = posts.compactMap(ClipReference.init)
+        self.next = next
+    }
+
+    mutating func append(_ page: SocialFeed, offset: Int) -> Bool {
+        guard offset == next, page.items.count <= 20 else { return false }
+        if let more = page.next_offset {
+            guard page.items.count == 20, more == offset + 20, more <= 10_000 else { return false }
+        }
+        var seen = Dictionary(uniqueKeysWithValues: references.map { ($0.id, $0) })
+        var additions = [ClipReference]()
+        for post in page.items {
+            if let previous = seen[post.id] {
+                guard previous.matches(post) else { return false }
+            } else if let clip = ClipReference(post) {
+                additions.append(clip)
+                seen[post.id] = clip
+            }
+        }
+        references += additions
+        next = page.next_offset
+        return true
+    }
+}
+
+struct ClipLaunch: Identifiable {
+    let id = UUID()
+    let feedID: UUID
+    let channel: Channel
+    let pages: ClipPages
+    let position: Int
+
+    init(feedID: UUID, channel: Channel) {
+        self.feedID = feedID
+        self.channel = ClipPages.channels.contains(channel) ? channel : .community
+        pages = ClipPages()
+        position = 0
+    }
+
+    init?(feedID: UUID, channel: Channel, selected: ClipReference, loaded: [Post], next: Int?) {
+        guard ClipPages.channels.contains(channel), let pages = ClipPages(loaded: loaded, next: next),
+              let index = pages.references.firstIndex(of: selected) else { return nil }
+        self.feedID = feedID
+        self.channel = channel
+        self.pages = pages
+        position = index
+    }
+}
+
+enum ProfileFilter: String, CaseIterable {
+    case all = "Όλες", images = "Φωτογραφίες", clips = "Βίντεο"
+
+    func shows(_ post: Post, member: UUID) -> Bool {
+        guard post.regularPost, !post.own, post.author.member_id == member else { return false }
+        switch self {
+        case .all: return true
+        case .images: return FeedAlbum(post) != nil
+        case .clips: return ClipReference(post) != nil
+        }
+    }
+}
+
+// A text send returns an authorized thread page. A post share instead
+// returns the exact idempotency key and recipient in an explicit receipt.
+struct Note: Decodable, Identifiable {
+    struct Attachment: Decodable { let kind: String; let available: Bool }
+    let number: Int64
+    let created_at: String
+    let outgoing: Bool
+    let body: String
+    let attachment: Attachment?
+    var id: Int64 { number }
+}
+
+struct History: Decodable {
+    let items: [Note]
+    let next_before: Int64?
+
+    func valid(before: Int64?) -> Bool {
+        guard items.count <= 30, items.allSatisfy({ $0.number > 0 && $0.number < (before ?? Int64.max) }),
+              zip(items, items.dropFirst()).allSatisfy({ $0.number < $1.number }) else { return false }
+        return next_before == nil || (items.count == 30 && next_before == items.first?.number)
+    }
+
+    func confirms(text: String, after latest: Int64) -> Bool {
+        valid(before: nil) && items.contains {
+            $0.outgoing && $0.number > latest && $0.attachment == nil && $0.body == text
+        }
+    }
+}
+
+struct MessageReceipt: Decodable {
+    let client_id, member_id: UUID
+    let number: Int64
+    func confirms(attempt: UUID, recipient: UUID) -> Bool {
+        number > 0 && client_id == attempt && member_id == recipient
+    }
+}
+
+enum MessageForm {
+    static let limit = 1000
+    static func ready(_ draft: String, optional: Bool = false) -> Bool {
+        draft.utf16.count <= limit && (optional || !draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+    }
+
+    static func matches(_ text: String, query: String) -> Bool {
+        let locale = Locale(identifier:"el_CY")
+        func fold(_ value: String) -> String {
+            value.folding(options:[.diacriticInsensitive],locale:locale).uppercased(with:locale)
+        }
+        let body = fold(text)
+        return fold(query).split(whereSeparator:\.isWhitespace).allSatisfy { body.contains(String($0)) }
+    }
+}
+
+struct MessageAttempt {
+    let id = UUID()
+    let text: String
+    let latest: Int64
+}

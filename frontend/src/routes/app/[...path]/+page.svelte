@@ -58,6 +58,7 @@
   import MobilePolls from '../../../lib/mobile/components/MobilePolls.svelte';
   import MobilePersonalLearningJourney from '../../../lib/mobile/components/MobilePersonalLearningJourney.svelte';
   import MobilePlayerWeeklyQuiz from '../../../lib/mobile/components/MobilePlayerWeeklyQuiz.svelte';
+  import PlayerXEntry from '../../../lib/playerx/PlayerXEntry.svelte';
   import MobileSchoolNavigation from '../../../lib/mobile/components/MobileSchoolNavigation.svelte';
   import MobileTrainingHub from '../../../lib/mobile/components/MobileTrainingHub.svelte';
   import MobileAcademyAgePathwayGate from '../../../lib/mobile/components/MobileAcademyAgePathwayGate.svelte';
@@ -86,7 +87,7 @@
   import { mobileSectionGroups, filterSectionGroups, sectionLabelFor, sectionDescriptionFor, sectionDestinationCount } from '../../../lib/mobile/section-directory.ts';
 
   import { footVersTab, socialHref, type FootVersClient } from '../../../lib/mobile/footvers/client';
-  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean;isFootVers:boolean;
+  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean;playerXOrigin?:string|null;isFootVers:boolean;
     footVersLaunch?:{open:string; ios:string|null; android:string|null}|null;footVersClient:FootVersClient|null}}=$props();
   const footVers = $derived(data.isFootVers);
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
@@ -558,7 +559,7 @@
         {/if}
       {/if}
       {#if (role === 'player' || role === 'fan') && (activeTab === 'traininghub' || activeTab === 'hub')
-        && !schoolTaskActive && (role === 'fan' || academyLegacyPathway || clubLegacyPathway)}
+        && !data.playerXOrigin && !schoolTaskActive && (role === 'fan' || academyLegacyPathway || clubLegacyPathway)}
         <MobileSchoolNavigation {role} {activeTab} onSelect={openTab} busy={$controller.busy}/>
       {/if}
       {#if activeTab === 'home' && role === 'parent'}
@@ -623,7 +624,9 @@
             onLoadCalendar={month=>controller.loadCalendar(month)} onRefreshCalendar={controller.refreshCalendar}
             onNavigate={openTab}
             onRespond={role==='player'?(item,status)=>controller.submitAvailability(item,status):undefined}/>
-          {#if role==='player'&&academyAgePathway}
+          {#if data.playerXOrigin&&(role==='player'||role==='fan')}
+            <PlayerXEntry {role} origin={data.playerXOrigin}/>
+          {:else if role==='player'&&academyAgePathway}
             <MobileAcademyAgePathwayGate {controller} compact={true} scopeCurrent={()=>academyPathwayScope('home')} onOpen={()=>openTab('traininghub')}>
               {#snippet youth()}<MobileTrainingHub {controller} role="player" compact={true} onOpen={()=>openTab('traininghub')}/>{/snippet}
             </MobileAcademyAgePathwayGate>
@@ -695,6 +698,13 @@
         {#key user.id+':'+role}
           <MobileTrainingFees {controller}/>
         {/key}
+      {:else if data.playerXOrigin&&(activeTab==='traininghub'||activeTab==='hub')&&(role==='player'||role==='fan')}
+        <PlayerXEntry {role} origin={data.playerXOrigin}/>
+        {#if role==='fan'&&activeTab==='hub'}
+          {#key user.id+':parent-materials'}
+            <MobileFanPayablHub {controller} parentsOnly onOpenTraining={()=>openTab('traininghub')}/>
+          {/key}
+        {/if}
       {:else if activeTab==='traininghub'&&(role==='player'||role==='fan')}
         {#key user.id+':'+role}
           {#if role==='player'&&academyAgePathway}
@@ -1064,12 +1074,12 @@
               onNavigate={async href=>{await goto(href);}}/>
           </div>
         {/key}
-        {/if}
         <section class="app-surface content-card os-install-card" aria-labelledby="os-install-title"
           data-testid="mobile-more-os-install">
-          <h2 id="os-install-title">Πρόσβαση από την αρχική οθόνη</h2>
-          <AppInstallButton {footVers} />
+          <h2 id="os-install-title">Εφαρμογή ΛΕΥΤΕΡΙΑ FC</h2>
+          <AppInstallButton />
         </section>
+        {/if}
         {#key user.id+':'+role}
           {#if role==='management'}
             {#each managementPollOwners($controller.organization) as owner (owner)}

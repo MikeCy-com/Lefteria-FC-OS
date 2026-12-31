@@ -9,14 +9,26 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the 216 explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the 224 explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 216);
+  assert.equal(operations.length, 224);
+  for (const [path, allowed] of [
+    ['/api/mobile/footvers/world/scans', ['GET', 'POST']],
+    ['/api/mobile/footvers/subscription-orders', ['GET', 'PUT']],
+    ['/api/mobile/footvers/subscription-plans', ['GET', 'PUT']]
+  ]) {
+    for (const method of ['GET','POST','PUT','PATCH','DELETE'])
+      assert.equal(permits(contract,method,path),allowed.includes(method),method+' '+path);
+  }
+  assert.equal(permits(contract, 'GET', '/api/mobile/footvers/world/scans/withdraw'), false);
+  assert.equal(permits(contract,'POST','/api/mobile/auth/playerx/authorize'),true);
+  assert.equal(permits(contract,'GET','/api/playerx/auth/me'),false);
   for (const [method, path] of [
     ['GET','/api/mobile/management/workspace'],
     ['POST','/api/mobile/footvers/authorize'],
     ['GET','/api/mobile/fan-community/social/activity'],
     ['POST','/api/mobile/footvers/world/presence/stop'],
+    ['POST','/api/mobile/footvers/world/scans/withdraw'],
     ['GET','/api/mobile/app/announcements'],
     ['GET','/api/mobile/family/children/child-1/teams'],
     ['GET','/api/mobile/family/children/child-1/teams/academy_group/team-1'],
@@ -321,7 +333,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 216);
+  assert.equal(protectedOperations(changed).length, 224);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });
@@ -594,4 +606,13 @@ test('managed website images use exact reviewed preview paths and cookie-only dr
   const bad=structuredClone(contract);
   bad.paths['/api/admin/website/pages/{slug}/media'].post.security=[];
   assert.throws(()=>entryRouteGroups(bad),/entry security/);
+});
+
+test('only approved learner operations may use the additional PlayerX scheme',()=>{
+  const changed=structuredClone(contract);
+  changed.paths['/api/mobile/management/workspace'].get.security.push({PlayerX:[]});
+  assert.throws(()=>protectedOperations(changed),/Ambiguous Mobile/);
+  const mismatch=structuredClone(contract);
+  mismatch.paths['/api/mobile/hub/learning/complete'].post.security[1]={WebAdmin:[]};
+  assert.throws(()=>protectedOperations(mismatch),/Ambiguous Mobile/);
 });

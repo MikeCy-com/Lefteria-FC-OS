@@ -19,12 +19,15 @@
   const user=$derived($auth.status==='authenticated'?$auth.session?.user??null:null);
   const permitted=$derived(hubEditorialOrganizations(user));
   const organization=$derived<QuizOrg|null>(hubRouteOrganization(page.url.searchParams,permitted));
-  const returnHref=$derived(hubReturnHref(user,organization,
+  const dedicated=$derived(user?.role==='school_manager'||page.url.pathname==='/admin/playerx/quizzes');
+  const hubHref=$derived(hubReturnHref(user,organization,
     page.url.searchParams.get('from')==='hub-settings'?'hub-settings':'hub-library'));
+  const returnHref=$derived(dedicated&&hubHref?hubHref.replace('/admin/hub','/admin/playerx'):hubHref);
+  const schoolWriter=$derived(user?.role==='school_manager'&&user.permissions.includes('playerx:write'));
   const manager=$derived($auth.status==='authenticated'&&
-    ($auth.session?.user.role==='manager'||$auth.session?.user.role==='super_admin'));
+    (schoolWriter||$auth.session?.user.role==='manager'||$auth.session?.user.role==='super_admin'));
   const canWrite=$derived(organization!==null&&
-    hasAdminPermission($auth.session?.user.permissions??[],'news:write'));
+    (schoolWriter||hasAdminPermission($auth.session?.user.permissions??[],'news:write')));
   let items=$state<AdminQuizSummary[]>([]);
   let detail=$state<AdminQuizDetail|null>(null);
   let loading=$state(false),busy=$state(false),reload=$state(0);
@@ -228,7 +231,7 @@
       </header>
       {#if permitted.length&&!organization}
         <p class="error" role="alert">Ο οργανισμός στον σύνδεσμο δεν είναι διαθέσιμος για τον λογαριασμό σας.</p>
-        <a href="/admin/hub/player-quizzes">Άνοιγμα διαθέσιμου οργανισμού</a>
+        <a href={dedicated?'/admin/playerx/quizzes':'/admin/hub/player-quizzes'}>Άνοιγμα διαθέσιμου οργανισμού</a>
       {:else if organization}
         <div class="toolbar">
           <span class="admin-organization-context-label" data-testid="quiz-admin-organization">{organization==='lefteria_fc'?'ΛΕΥΤΕΡΙΑ FC · Πρώτη ομάδα':'ΛΕΥΤΕΡΙΑ FC Academy'}</span>

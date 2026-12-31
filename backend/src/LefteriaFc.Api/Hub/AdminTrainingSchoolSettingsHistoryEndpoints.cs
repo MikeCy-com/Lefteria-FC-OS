@@ -29,10 +29,11 @@ public static class AdminTrainingSchoolSettingsHistoryEndpoints
             var session=await auth.CurrentAsync(cookie,ct);
             if(session is null)throw new WebAdminException(401,"not_authenticated","Sign in again.");
             var role=session.User.Role;
-            if(role is not ("super_admin" or "manager")||!AdminPermissions.Has(role,"academy:read")||
+            if(!AdminPermissions.CanAccessSchoolSettings(role)||
                 !session.User.Organizations.Any(o=>o.Id=="lefteria_fc_academy"))throw Denied();
-            return await ExecuteAsync(secrets.TokenDigest(cookie),role=="super_admin",ReadSelection(context.Request),connections,ct);
-        }).RequireAuthorization(WebAdminServices.Policy).ExcludeFromDescription().WithName("ReadAdminTrainingSchoolSettingsHistory");
+            return await ExecuteAsync(secrets.TokenDigest(cookie),AdminPermissions.CanAccessSchoolSettings(role, write: true),ReadSelection(context.Request),connections,ct);
+        }).RequireAuthorization(WebAdminServices.Policy).WithMetadata(PlayerXAdminAction.Allowed)
+          .ExcludeFromDescription().WithName("ReadAdminTrainingSchoolSettingsHistory");
         return endpoints;
     }
 

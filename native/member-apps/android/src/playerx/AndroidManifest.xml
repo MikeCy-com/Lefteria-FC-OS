@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:name="cy.lefteria.member.PlayerXApplication"
+        android:icon="@mipmap/playerx_launcher" android:theme="@style/PlayerXTheme">
+        <activity android:name="cy.lefteria.member.ReadingVideo" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name="cy.lefteria.member.MemberActivity" android:enableOnBackInvokedCallback="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="${linkHost}" android:path="/auth/start"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

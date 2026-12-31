@@ -6,6 +6,10 @@
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
@@ -15,6 +19,8 @@
         android:label="FootVers" android:icon="@mipmap/footvers_launcher"
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!-- Live 3D is optional. The ordinary map and photo workflow stay available. -->
+        <meta-data android:name="com.google.ar.core" android:value="optional" />
         <!-- Initialize only after a signed-in fan explicitly saves an opt-in. -->
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" tools:node="remove" />
         <service android:name="com.google.firebase.messaging.FirebaseMessagingService" tools:node="remove" />
@@ -29,6 +35,7 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <activity android:name=".VideoFeedActivity" android:exported="false"/>
         <activity android:name=".CommunityActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".FootVersActivity" android:exported="true" android:launchMode="singleTask"
             android:theme="@style/FootVersStartup">

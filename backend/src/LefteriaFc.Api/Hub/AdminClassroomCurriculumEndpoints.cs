@@ -16,7 +16,7 @@ public sealed record AdminClassroomSubjectChange(
     [property:JsonPropertyName("reason")] string Reason);
 
 /// <summary>
-/// Super Admin review of existing, fully approved player lessons; a topic
+/// Authorized school review of existing, fully approved player lessons; a topic
 /// assignment never publishes, sequences or reveals the underlying text.
 /// </summary>
 public static class AdminClassroomCurriculumEndpoints
@@ -31,6 +31,7 @@ public static class AdminClassroomCurriculumEndpoints
     {
         var group=endpoints.MapGroup("/api/admin/hub/classroom-curriculum")
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .ExcludeFromDescription();
         group.MapGet("",async(string? organization_id,int? offset,int? limit,
@@ -78,9 +79,9 @@ public static class AdminClassroomCurriculumEndpoints
         var session=await admin.CurrentAsync(cookie,token);
         if(session is null||!secrets.IsToken(cookie))
             return (null,Failure(401,"not_authenticated"));
-        if(session.User.Role!="super_admin"||
+        if(session.User.Role is not ("super_admin" or "school_manager")||
            !session.User.Organizations.Any(o=>o.Id==owner)||
-           !AdminPermissions.Has(session.User.Role,"news:write"))
+           !AdminPermissions.CanAccessSchoolEditorial(session.User.Role,write: true))
             return (null,Failure(403,"not_authorized"));
         return (secrets.TokenDigest(cookie!),null);
     }

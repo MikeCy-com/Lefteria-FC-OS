@@ -3,7 +3,7 @@ using LefteriaFc.Domain.Identity;
 
 namespace LefteriaFc.Application.FootVersWorld;
 
-public enum FootVersStaffOperation { Pages, Finance, Verification, Advertising }
+public enum FootVersStaffOperation { Pages, Finance, Verification, Advertising, SubscriptionPlans, SubscriptionHistory }
 
 public sealed record FootVersBusinessVerification(Guid MemberId, int MemberRevision, int Revision, bool Verified);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

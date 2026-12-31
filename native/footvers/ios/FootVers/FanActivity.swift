@@ -95,6 +95,8 @@ struct FanActivity: View {
     @State private var active = false
     @State private var job: Task<Void, Never>?
     @State private var filter = ActivityFilter.all
+    @State private var search = ""
+    @State private var pageOffset = 0
     @State private var rows: [ActivityEvent] = []
     @State private var next: Int?
     @State private var focus: ActivityFocus?
@@ -117,6 +119,7 @@ struct FanActivity: View {
 
     private func invalidate() {
         active = false; job?.cancel(); job = nil; clear()
+        search = ""; pageOffset = 0
     }
 
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
@@ -148,15 +151,17 @@ struct FanActivity: View {
     }
 
     private func load(_ selected: ActivityFilter, offset: Int = 0) {
-        guard (0...10000).contains(offset), offset == 0 || (selected == filter && offset == next) else { return }
+        guard (0...10000).contains(offset), offset % 20 == 0,
+              offset == 0 || (selected == filter && (offset == next || offset == pageOffset || offset == pageOffset - 20))
+        else { return }
         run {
-            if offset == 0 { clear(); filter = selected }
+            if selected != filter { search = "" }
+            clear(); filter = selected; pageOffset = offset
             let query = "?filter=\(selected.rawValue)&offset=\(offset)"
             let page: ActivityPage = try await API.request(API.social + "/activity" + query, token: token)
             guard current else { return }
             guard page.valid(filter: selected, offset: offset) else { throw ClientFailure.unavailable }
-            let seen = Set(rows.map(\.id))
-            rows.append(contentsOf: page.items.filter { !seen.contains($0.id) })
+            rows = page.items
             next = page.next_offset
         }
     }
@@ -205,18 +210,33 @@ struct FanActivity: View {
         }
     }
 
+    private func folded(_ value: String) -> String {
+        value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "el_GR"))
+            .replacingOccurrences(of: "ς", with: "σ")
+    }
+
     private var timeline: some View {
-        Group {
+        let term = folded(search.trimmed)
+        let matches = term.isEmpty ? rows : rows.filter {
+            folded($0.name+" "+$0.kind.label+" "+$0.excerpt).contains(term)
+        }
+        return Group {
             Section("Τελευταίες 30 ημέρες") {
                 Picker("Προβολή", selection: Binding(get: { filter }, set: { load($0) })) {
                     ForEach(ActivityFilter.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.pickerStyle(.menu)
-                Button("Ανανέωση") { load(filter) }
+                Button("Ανανέωση") { load(filter, offset: pageOffset) }
+                TextField("Αναζήτηση στη σελίδα", text: Binding(get: { search }, set: { search = String($0.prefix(80)) }))
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                if !search.isEmpty { Button("Καθαρισμός αναζήτησης") { search = "" } }
+                Text("Σελίδα \(pageOffset/20+1) · \(matches.count) από \(rows.count)").font(.subheadline)
             }
             if rows.isEmpty && notice == nil && job == nil {
                 Text("Δεν υπάρχουν νέες ενημερώσεις σε αυτή την προβολή.")
+            } else if !rows.isEmpty && matches.isEmpty {
+                Text("Δεν βρέθηκαν αποτελέσματα σε αυτή τη σελίδα.")
             }
-            ForEach(rows) { item in
+            ForEach(matches) { item in
                 Button { open(item) } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: item.name).font(.headline)
@@ -232,12 +252,13 @@ struct FanActivity: View {
                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }.buttonStyle(.plain)
             }
-            if let next { Button("Περισσότερα") { load(filter, offset: next) } }
+            if pageOffset > 0 { Button("Νεότερες ενημερώσεις") { load(filter, offset: pageOffset-20) } }
+            if let next { Button("Παλαιότερες ενημερώσεις") { load(filter, offset: next) } }
         }
     }
 
     @ViewBuilder private func detail(_ selection: ActivityFocus) -> some View {
-        Button("Πίσω στη δραστηριότητα") { load(filter) }
+        Button("Πίσω στη δραστηριότητα") { load(filter, offset: pageOffset) }
         Section("Ανάρτηση") {
             Text(verbatim: selection.author).font(.headline)
             Text(verbatim: selection.text.trimmed.isEmpty ? "Ανάρτηση με πολυμέσα" : selection.text)

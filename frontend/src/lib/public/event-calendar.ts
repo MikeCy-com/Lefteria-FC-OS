@@ -1,10 +1,12 @@
 import type { CatalogDetailData } from '../server/public-catalog';
 import { calendarFile } from './calendar-file.ts';
 import { snapshotInstant } from './fixture-clock.ts';
-import { registeredCatalogRoute } from './PublicCatalog.ts';
+import { catalogHref, registeredCatalogRoute } from './PublicCatalog.ts';
+import { publicCanonicalHref } from './public-urls.ts';
 
 export function eventCalendar(event: CatalogDetailData['event'], site: CatalogDetailData['site']) {
   if (!event || event.status !== 'live' || !site?.generated_at || !site.time_zone ||
+      !['lefteria_fc','lefteria_fc_academy'].includes(event.organization_id) ||
       event.organization_id !== site.organization_id || !registeredCatalogRoute('events', event)) return null;
 
   // Require explicit offsets so the visitor's time zone cannot move a published event.
@@ -18,6 +20,7 @@ export function eventCalendar(event: CatalogDetailData['event'], site: CatalogDe
   const team = event.organization_id === 'lefteria_fc_academy' ? 'academy' : 'club';
   return calendarFile({
     kind: 'event', slug: team + '-' + event.public_slug, published, start, end,
+    publicUrl: publicCanonicalHref(catalogHref('events', event, event.title)),
     title: event.title, location: event.location
   });
 }

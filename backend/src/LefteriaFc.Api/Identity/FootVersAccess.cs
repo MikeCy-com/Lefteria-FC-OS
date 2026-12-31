@@ -53,6 +53,7 @@ internal static class FootVersAccess
     private static bool Allowed(PathString path) =>
         path.Value is "/api/mobile/auth/me" or "/api/mobile/auth/training-session/logout" or
             "/api/mobile/profile" or "/api/mobile/profile/avatar" or "/api/mobile/players-list" ||
+        path.Value is "/api/mobile/footvers/subscription-plans" or "/api/mobile/footvers/subscription-orders" ||
         path.Value is "/api/mobile/footvers/settings" or "/api/mobile/footvers/profile-page" or "/api/mobile/footvers/pages" ||
         path.StartsWithSegments("/api/mobile/footvers/world") || path.StartsWithSegments("/api/mobile/footvers/alerts") ||
         path.StartsWithSegments("/api/mobile/fan-community") || path.StartsWithSegments("/api/mobile/fan-reels") ||

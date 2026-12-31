@@ -7,7 +7,7 @@
     PlayerQuizAnswer} from '../player-weekly-quiz.ts';
   import './mobile-theme.css';
 
-  let {controller,fixedOrganization}:{controller:MobileAuthController;fixedOrganization?:PlayerQuizOrganization}=$props();
+  let {controller,fixedOrganization,onAnswers}:{controller:MobileAuthController;fixedOrganization?:PlayerQuizOrganization;onAnswers?:(pending:boolean)=>void}=$props();
   let selectedOrganization=$state<PlayerQuizOrganization>('lefteria_fc_academy');
   const organization=$derived(fixedOrganization??selectedOrganization);
   let page=$state<PlayerQuizPage|null>(null);
@@ -23,6 +23,11 @@
   ).length??0);
   const complete=$derived(questionCount>0&&answeredCount===questionCount);
 
+  $effect(()=>{
+    const notify=onAnswers;
+    notify?.(answeredCount>0&&!score);
+    return()=>notify?.(false);
+  });
   function mayDiscardAnswers(){
     return !answeredCount || (!busy && confirmDiscardSchoolAnswers());
   }

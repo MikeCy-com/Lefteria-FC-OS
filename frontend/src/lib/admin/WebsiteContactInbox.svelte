@@ -1,5 +1,8 @@
 <script lang="ts">
-  import {getContext,untrack} from 'svelte';
+  import {getContext,onMount,tick,untrack} from 'svelte';
+  import AdminListControls from './AdminListControls.svelte';
+  import AdminFilterBar from './AdminFilterBar.svelte';
+  import {orderRecords,clearOnLeave,type ListOrder} from './records-table.ts';
   import {browser} from '$app/env';
   import {page} from '$app/state';
   import {goto} from '$app/navigation';
@@ -24,13 +27,45 @@
   type Timeline=Awaited<ReturnType<typeof readContactTimeline>>;
   let result=$state.raw<{key:string;page:Timeline}>();
   const data=$derived(result?.key===identity?result.page:null);
+  const orders:ListOrder<Message>[]=[
+    {label:'Παλαιότερα πρώτα',by:m=>Date.parse(m.received_at)},
+    {label:'Αποστολέας · Α–Ω',by:m=>m.sender_name},
+    {label:'Θέμα · Α–Ω',by:m=>subjects[m.subject]}
+  ];
+  type View='all'|'active'|'archived';
+  let view=$state<View>('all'),query=$state(''),order=$state(-1);
+  const items=$derived(data?.items??[]);
+  const archived=$derived(items.filter(m=>m.archived).length);
+  const modes=$derived([{id:'all',label:'Όλα',count:items.length},
+    {id:'active',label:'Ενεργά',count:items.length-archived},
+    {id:'archived',label:'Αρχείο',count:archived}] as const);
+  const shown=$derived(orderRecords(items.filter(m=>view==='all'||m.archived===(view==='archived')),orders[order],query,
+    m=>[m.sender_name,m.sender_email,subjects[m.subject],m.message,inboxOwner(m.organization_id)].join(' ')));
+  function reset(){view='all';query='';order=-1;}
+  let target=$state('');
+  function followLink(){
+    reset();
+    target=location.hash.slice(1);
+  }
+  onMount(()=>{
+    const cleanup=clearOnLeave(reset);
+    window.addEventListener('hashchange',followLink);
+    return ()=>{cleanup();window.removeEventListener('hashchange',followLink);};
+  });
+  $effect(()=>{void page.url.hash;void identity;followLink();});
+  $effect(()=>{
+    const id=target;
+    if(loading||!id||!shown.some(m=>'message-'+m.id===id))return;
+    void tick().then(()=>{
+      if(id!==target||location.hash!=='#'+id)return;
+      const article=document.getElementById(id);
+      if(article){article.focus();target='';}
+    });
+  });
   let refresh=$state(0),loading=$state(false),busy=$state(false),error=$state('');
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',dateStyle:'short',timeStyle:'short'});
   class ContactUpdateError extends Error {}
 
-  function focusMessage(node:HTMLElement,id:string){
-    if(page.url.hash==='#message-'+id)node.focus();
-  }
   function selectRecipient(value:string){
     if(busy)return;
     if(value==='')void goto(contactInboxPath);
@@ -119,8 +154,14 @@
       {/each}
       {#if data.failed.length<scopes.length}
         <p class="admin-muted">{data.failed.length?'Διαθέσιμα':'Σύνολο'} · {data.total} {data.total===1?'μήνυμα':'μηνύματα'} μαζί με τα αρχειοθετημένα</p>
-        {#each data.items as row (row.id)}
-          <article id={'message-'+row.id} tabindex="-1" use:focusMessage={row.id}>
+        {#if items.length}
+          <AdminFilterBar label="Μηνύματα στη σελίδα" items={modes} selected={view} disabled={busy} onSelect={v=>view=v}/>
+          <AdminListControls label="Φίλτρα μηνυμάτων" searchLabel="Αναζήτηση στη σελίδα"
+            bind:query bind:order {orders} {reset} disabled={busy} filtered={view!=='all'}/>
+          <p role="status">Στη σελίδα · {shown.length} από {items.length}</p>
+        {/if}
+        {#each shown as row (row.id)}
+          <article id={'message-'+row.id} tabindex="-1">
             <header>
               <strong>{subjects[row.subject]} · {row.sender_name}</strong>
               <span>{inboxOwner(row.organization_id)} · {row.archived?'Αρχειοθετημένο':'Ενεργό'} · {date.format(new Date(row.received_at))}</span>
@@ -136,7 +177,9 @@
               {/snippet}
             </RecordActions>
           </article>
-        {:else}<p>Δεν υπάρχουν διαθέσιμα μηνύματα στη σελίδα.</p>{/each}
+        {:else}
+          <p>{items.length?'Δεν βρέθηκαν μηνύματα σε αυτή τη σελίδα. Δοκίμασε άλλα φίλτρα.':'Δεν υπάρχουν διαθέσιμα μηνύματα στη σελίδα.'}</p>
+        {/each}
         {#if data.more&&data.failed.length}
           <p class="admin-muted">Για να δεις παλαιότερα μηνύματα, επίλεξε τον διαθέσιμο παραλήπτη ή δοκίμασε ανανέωση.</p>
         {/if}

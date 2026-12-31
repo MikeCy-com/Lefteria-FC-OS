@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace LefteriaFc.Tools.FootVersReconciliation;
 
-internal enum StatementKind { Payment, Checkpoint, Profile }
+internal enum StatementKind { Payment, Checkpoint, Profile, Plan }
 
 internal sealed record VerifiedStatement(StatementKind Kind, string Json)
 {
@@ -18,12 +18,14 @@ internal static class PaymentStatement
 {
     private const string Audience = "footvers:placements:production:v1";
     private const string ProfileAudience = "footvers:profiles:production:v1";
+    private const string PlanAudience = "footvers:profiles:production:v2";
     private const string UtcSeconds = "yyyy-MM-dd'T'HH:mm:ss'Z'";
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false, MaxDepth = 2 };
 
     public static VerifiedStatement Verify(ReadOnlyMemory<byte> input, string issuer, string club, string pinnedSpki,
-        bool profile = false)
+        bool profile = false, bool plan = false)
     {
+        profile |= plan;
         // Match the sole club authorized by the payment and checkpoint tables.
         if (club != "lefteria_fc" || !ValidIssuer(issuer)) throw new InvalidDataException();
         using var envelope = JsonDocument.Parse(input, Strict);
@@ -42,7 +44,7 @@ internal static class PaymentStatement
 
         using var statement = JsonDocument.Parse(payload, Strict);
         var body = statement.RootElement;
-        if (Text(body, "aud") != (profile ? ProfileAudience : Audience) || Text(body, "issuer") != issuer || Text(body, "club_id") != club)
+        if (Text(body, "aud") != (plan ? PlanAudience : profile ? ProfileAudience : Audience) || Text(body, "issuer") != issuer || Text(body, "club_id") != club)
             throw new InvalidDataException();
 
         var state = Text(body, "state") switch
@@ -98,6 +100,8 @@ internal static class PaymentStatement
         else if (state == "paid")
             fields = [.. fields, "campaign_id", "business_id", "kind", "quote_revision", "days", "amount_cents",
                 "currency", "invoice_reference"];
+        if (plan && state == "paid")
+            fields = [.. fields, "order_id", "plan_id", "revision", "duration_days"];
         ExactFields(body, fields);
 
         // A finance transaction keeps the same global ID across exports and
@@ -132,6 +136,16 @@ internal static class PaymentStatement
                 record["fan_id"] = Id(body, "fan_id");
                 record["method"] = method;
                 record["paid_until"] = end;
+                if (plan)
+                {
+                    var days = Positive(body, "duration_days", 366);
+                    var revision = Positive(body, "revision", 999_999_999);
+                    if (revision < 2 || deadline != stamp.AddDays(days)) throw new InvalidDataException();
+                    record["order_id"] = Id(body, "order_id");
+                    record["plan_id"] = Id(body, "plan_id");
+                    record["revision"] = revision;
+                    record["duration_days"] = days;
+                }
             }
             else
             {
@@ -141,12 +155,13 @@ internal static class PaymentStatement
                 record["days"] = Positive(body, "days", 90);
             }
             record["kind"] = kind;
-            record["amount_cents"] = Positive(body, "amount_cents", 10_000_000);
+            record["amount_cents"] = Positive(body, "amount_cents", plan ? 1_000_000 : 10_000_000);
             record["currency"] = "EUR";
             record["invoice_digest"] = Digest(Encoding.ASCII.GetBytes(invoice));
         }
-        return new(profile && state == "paid" ? StatementKind.Profile : StatementKind.Payment,
-            JsonSerializer.Serialize(record));
+        var result = state != "paid" ? StatementKind.Payment :
+            plan ? StatementKind.Plan : profile ? StatementKind.Profile : StatementKind.Payment;
+        return new(result, JsonSerializer.Serialize(record));
     }
 
     private static void ExactFields(JsonElement obj, string[] fields)

@@ -752,6 +752,8 @@ BEGIN
                   'club.footvers_business_verification(text,text,jsonb)'::regprocedure,
                   'club.footvers_advertising_admin(text,text,jsonb)'::regprocedure,
                   'club.footvers_finance(text,text,jsonb)'::regprocedure,
+                  'club.footvers_subscription_plans(text,text,jsonb)'::regprocedure,
+                  'club.footvers_subscription_history(text,text)'::regprocedure,
                   'club.footvers_page_admin(text,text,jsonb)'::regprocedure,
                   'media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure,
@@ -801,6 +803,18 @@ BEGIN
                   'hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_settings_history(text,text,text,integer)'::regprocedure,
+                  'hub.read_playerx_progress(text,text)'::regprocedure,
+                  'hub.search_playerx_learners(text,text,text,text,text,integer,integer)'::regprocedure,
+                  'hub.read_playerx_learner(text,text,uuid)'::regprocedure,
+                  'hub.change_playerx_access(text,text,uuid,text,text,bigint)'::regprocedure,
+                  'hub.read_playerx_agents(text,text)'::regprocedure,
+                  'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
+                  'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,
+                  'hub.read_admin_playerx_reading(text,text)'::regprocedure,
+                  'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)'::regprocedure,
+                  'hub.playerx_catalog(text,text,text,text,text,text,integer)'::regprocedure,
+                  'hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean)'::regprocedure,
+                  'hub.admin_playerx_payments(text,integer,boolean)'::regprocedure,
                   'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'hub.admin_training_school_player_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'hub.admin_training_school_group_calendar_history(text,text,integer)'::regprocedure,
@@ -1021,3 +1035,4 @@ COMMIT;
 -- bindings run in their own guarded transaction and never grant worker access.
 \ir fan-social-grants.sql
 \ir fan-advertising-grants.sql
+\ir playerx-manager-grants.sql
