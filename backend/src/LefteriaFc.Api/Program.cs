@@ -280,6 +280,7 @@ app.MapWebAdmin();
 app.MapAdminAssistant();
 app.MapZevMonitor();
 app.MapZevBrain();
+app.MapZevActions();
 app.MapAdminUserDirectory();
 app.MapAdminProviderSettings();
 app.MapAdminNativeCoach();

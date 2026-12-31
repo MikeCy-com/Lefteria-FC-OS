@@ -815,6 +815,8 @@ BEGIN
                   'zev.admin_put_brain_knowledge(text,uuid,bigint,text,text,text,text,text,text,date)'::regprocedure,
                   'zev.admin_create_brain_plan(text,uuid,text,text,text,text)'::regprocedure,
                   'zev.admin_finish_brain_plan(text,uuid,text)'::regprocedure,
+                  'zev.admin_read_actions(text)'::regprocedure,
+                  'zev.admin_execute_action(text,uuid,uuid,text,date,text,bigint,boolean)'::regprocedure,
                   'hub.read_playerx_agents(text,text)'::regprocedure,
                   'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,
