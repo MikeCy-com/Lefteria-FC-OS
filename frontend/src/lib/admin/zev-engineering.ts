@@ -96,6 +96,16 @@ export function engineeringRepairDraft(v:unknown,head:string,failure:Engineering
     JSON.stringify(v.original_lines)===JSON.stringify(v.replacement_lines))return null;
   return v as unknown as EngineeringRepairDraft;
 }
+export type EngineeringPatchBundle={
+  schema_version:1;repository:'MikeCy-com/Lefteria-FC-OS';head_sha:string;check_id:string;path:string;
+  start_line:number;original_lines:string[];replacement_lines:string[];error_codes:string[];
+};
+export function engineeringPatchBundle(v:unknown,head:string,failure:EngineeringFailure,location:EngineeringLocation):EngineeringPatchBundle|null{
+  const d=engineeringRepairDraft(v,head,failure,location);
+  if(!d||d.state!=='proposal')return null;
+  return {schema_version:1,repository:'MikeCy-com/Lefteria-FC-OS',head_sha:d.head_sha,check_id:d.check_id,path:d.path,
+    start_line:d.start_line,original_lines:[...d.original_lines],replacement_lines:[...d.replacement_lines],error_codes:[...d.error_codes]};
+}
 export function engineeringSourceExcerpt(v:unknown,head:string,location:EngineeringLocation):EngineeringSourceExcerpt|null{
   if(!engineeringLocation(location)||!engineeringSourceReadable(location.path)||!sha(head)||
     !rec(v,['head_sha','path','start_line','lines'])||v.head_sha!==head||v.path!==location.path||

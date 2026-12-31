@@ -3,7 +3,7 @@
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
   import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable,
-    engineeringDiagnosticCommand,engineeringDiagnostic,engineeringJobLink,engineeringRepairFindings,engineeringRepairAllowed,engineeringRepairCommand,engineeringRepairDraft,
+    engineeringDiagnosticCommand,engineeringDiagnostic,engineeringJobLink,engineeringRepairFindings,engineeringRepairAllowed,engineeringRepairCommand,engineeringRepairDraft,engineeringPatchBundle,
     type EngineeringBoard,type EngineeringInspection,type EngineeringCommand,type EngineeringPull,type EngineeringFailure,type EngineeringSourceExcerpt,type EngineeringDiagnostic,type EngineeringRepairDraft} from './zev-engineering.ts';
 
   let {auth}:{auth:AdminAuthController}=$props();
@@ -48,6 +48,22 @@
       repairDraft=verified;
     }catch{if(live())repairError='Η πρόταση δεν είναι διαθέσιμη. Δεν έγινε καμία αλλαγή.';}
     finally{if(repairRequest===c){repairRequest=undefined;repairBusy=false;}}
+  }
+  function exportPatch(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,index:number){
+    const location=failure.locations?.[index];
+    if(!board?.repair_enabled||!location||!repairDraft||busy||repairBusy||document.hidden||
+      repairKey!==result.id+':'+pull.number+':'+failure.check_id+':'+index)return;
+    const bundle=engineeringPatchBundle(repairDraft,pull.head_sha,failure,location);
+    if(!bundle)return;
+    let url:string|undefined;
+    try{
+      url=URL.createObjectURL(new Blob([JSON.stringify(bundle,null,2)+'\n'],{type:'application/json'}));
+      const link=document.createElement('a');
+      link.href=url;link.download='zev-repair-'+bundle.head_sha.slice(0,12)+'-'+bundle.check_id+'.json';
+      document.body.append(link);
+      try{link.click();}finally{link.remove();}
+    }catch{repairError='Δεν ήταν δυνατή η εξαγωγή του αρχείου.';}
+    finally{if(url){const objectUrl=url;window.setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);}}
   }
   function clearPreviews(){clearSource();clearDiagnostic();clearRepair();}
   async function diagnose(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,aiReview=false){
@@ -290,6 +306,10 @@
                                       <pre tabindex="0" aria-label="Υπάρχων κώδικας">{repairDraft.original_lines.join('\n')}</pre>
                                       <strong>Προτεινόμενος κώδικας</strong>
                                       <pre tabindex="0" aria-label="Προτεινόμενος κώδικας">{repairDraft.replacement_lines.join('\n')}</pre>
+                                      <p>Το αρχείο εξαγωγής περιέχει ιδιωτικό κώδικα και το ακριβές commit. Χρησιμοποίησέ το μόνο σε έμπιστο απομονωμένο περιβάλλον. Δεν αποτελεί έγκριση εφαρμογής ή release.</p>
+                                      {#if repairError}<p class="admin-error" role="alert">{repairError}</p>{/if}
+                                      <button type="button" class="admin-secondary" disabled={busy||repairBusy}
+                                        onclick={()=>exportPatch(result,pull,failure,index)}>Εξαγωγή πακέτου patch (JSON)</button>
                                     {/if}
                                     <small>Δεν εφαρμόστηκε καμία αλλαγή και δεν εκτελέστηκαν tests. Απαιτείται έλεγχος σε απομονωμένο branch.</small>
                                   {:else}

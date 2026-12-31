@@ -129,6 +129,20 @@ The UI explicitly explains that up to 31 lines of private source (at most 8,000 
 
 GitHub evidence retrieval uses the shared preview budget, at most four fixed GETs and ten seconds. The model uses a separate per-process four-attempt UTC daily limit, one in-flight request, a twelve-second timeout and 1,500 maximum output tokens. A digest reserves identical payloads once per process/day, including failed attempts. No durable quota across replicas/restarts and no patch, branch, sandbox, autonomous execution, merge or deployment authority is introduced. Human review and isolated testing are required even when shape checks pass. Integration, frontend and exact ingress tests cover evidence binding, path restrictions, consent payload, sensitive text, malformed replacements, limits and failure.
 
+## Increment 18: offline patch staging and byte verification
+
+The owner can explicitly export a validated proposal as a versioned JSON bundle containing the fixed repository, immutable head SHA, check ID, allowed path, original line range, replacement lines and curated diagnostic codes. The export contains private code: the UI warns before export. It is not a signature, approval, authenticated receipt, or trusted execution input. Inconclusive or invalid drafts cannot be exported. No new API or model call is required.
+
+A separate trusted-operator Node tool, `ops/zev/prepare-patch.mjs`, accepts the bundle and a trusted local clone. Run on a non-production Linux/Unix engineering environment using a complete local clone and trusted Git installation, not an attacker-controlled repository/configuration:
+
+```sh
+node ops/zev/prepare-patch.mjs /path/to/local-clone /path/to/exported-bundle.json
+```
+
+The tool revalidates the strict bundle, path, language, code identifiers, text bounds and conservative secret heuristics. It resolves the exact commit object, reads a single regular tracked non-executable blob (maximum 128 KiB) and verifies its Git SHA. It never checks out a branch or uses a mutable working copy as the original. It rejects missing objects, symlinks, submodules, executable modes, stale lines, unsupported UTF-8/line endings, missing final newline and patches without context. It deterministically generates a single-file unified diff with context, copies only that file into a fresh private temporary directory, invokes fixed Git apply check and apply operations there, and verifies that the output bytes equal the computed candidate. The original checkout, index and refs remain unchanged. The output contains `candidate.patch`, the staged source under `workspace/`, and `receipt.json` with exact commit, base/candidate blob and SHA-256 digests, patch digest, and explicit `patch_applied_untested` status. The receipt is local evidence, not cryptographic authorization; output paths and code must remain private and be removed by the operator after use.
+
+The tool disables network protocols, prompts, inherited credentials and global/system Git config; the trusted local clone and host are prerequisites, and this is not an OS-level execution sandbox. It does not execute candidate code, build, run tests on the candidate, commit, push, create a PR or authorize release. Synthetic Git repositories test actual patch application and rejection cases in the existing frontend CI test suite. An isolated build worker with independently reviewed fixed test profiles, durable approval/dispatch and separate repository-write authority is still required.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

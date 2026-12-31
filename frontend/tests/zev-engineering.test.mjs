@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable,engineeringDiagnosticCommand,engineeringDiagnostic,engineeringDiagnosticHints,engineeringJobLink,engineeringRepairFindings,engineeringRepairAllowed,engineeringRepairCommand,engineeringRepairDraft} from '../src/lib/admin/zev-engineering.ts';
+import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable,engineeringDiagnosticCommand,engineeringDiagnostic,engineeringDiagnosticHints,engineeringJobLink,engineeringRepairFindings,engineeringRepairAllowed,engineeringRepairCommand,engineeringRepairDraft,engineeringPatchBundle} from '../src/lib/admin/zev-engineering.ts';
 const id='11111111-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
 const checks=()=>({total:4,observed:4,success:1,failure:1,pending:1,other:1});
 const pull=()=>({number:1078,title:'Synthetic PR',head_sha:sha,draft:true,created_at:at,updated_at:at,checks:checks()});
@@ -146,4 +146,19 @@ test('AI repair drafts require consent, exact observed failure range and bounded
     {...draft,error_codes:['CS9999']},{...draft,error_codes:['CS0712','CS0712']},{...draft,state:'inconclusive'},
     {...draft,reason:''},{...draft,approved:true}])assert.equal(engineeringRepairDraft(bad,sha,detail,location),null);
   assert.equal(engineeringBoard({enabled:true,total:0,inspections:[],source_enabled:false,diagnostics_enabled:false,ai_review_enabled:false,repair_enabled:true}),null);
+});
+
+test('patch bundle exports only verified proposal fields without approval authority',()=>{
+  const location={path:'backend/src/Foo.cs',start_line:12,end_line:13,level:'failure'};
+  const detail={check_id:'2',name:'Build',conclusion:'failure',locations:[location]};
+  const draft={head_sha:sha,check_id:'2',path:location.path,start_line:12,original_lines:['old','line'],
+    replacement_lines:['new line'],error_codes:['CS0712'],state:'proposal',reason:'Use instance type.'};
+  const bundle=engineeringPatchBundle(draft,sha,detail,location);
+  assert.deepEqual(bundle,{schema_version:1,repository:'MikeCy-com/Lefteria-FC-OS',head_sha:sha,check_id:'2',path:location.path,
+    start_line:12,original_lines:['old','line'],replacement_lines:['new line'],error_codes:['CS0712']});
+  assert.equal(engineeringPatchBundle({...draft,state:'inconclusive',replacement_lines:[]},sha,detail,location),null);
+  assert.equal(engineeringPatchBundle({...draft,approved:true},sha,detail,location),null);
+  assert.equal(engineeringPatchBundle(draft,'b'.repeat(40),detail,location),null);
+  draft.replacement_lines.push('changed later');
+  assert.deepEqual(bundle.replacement_lines,['new line']);
 });
