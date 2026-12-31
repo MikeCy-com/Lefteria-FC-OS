@@ -3,8 +3,8 @@
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
   import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable,
-    engineeringDiagnosticCommand,engineeringDiagnostic,engineeringJobLink,engineeringRepairFindings,
-    type EngineeringBoard,type EngineeringInspection,type EngineeringCommand,type EngineeringPull,type EngineeringFailure,type EngineeringSourceExcerpt,type EngineeringDiagnostic} from './zev-engineering.ts';
+    engineeringDiagnosticCommand,engineeringDiagnostic,engineeringJobLink,engineeringRepairFindings,engineeringRepairAllowed,engineeringRepairCommand,engineeringRepairDraft,
+    type EngineeringBoard,type EngineeringInspection,type EngineeringCommand,type EngineeringPull,type EngineeringFailure,type EngineeringSourceExcerpt,type EngineeringDiagnostic,type EngineeringRepairDraft} from './zev-engineering.ts';
 
   let {auth}:{auth:AdminAuthController}=$props();
   let board=$state.raw<EngineeringBoard|null>(null),selected=$state.raw<EngineeringInspection|null>(null);
@@ -18,10 +18,41 @@
   function clearDiagnostic(){
     diagnosticRequest?.abort();diagnosticRequest=undefined;diagnostic=null;diagnosticBusy=false;diagnosticError='';diagnosticKey='';
   }
-  function clearPreviews(){clearSource();clearDiagnostic();}
+  let repairRequest:AbortController|undefined;
+  let repairDraft=$state.raw<EngineeringRepairDraft|null>(null),repairBusy=$state(false),repairError=$state(''),repairKey=$state(''),repairConsent=$state(false);
+  function clearRepair(){
+    repairRequest?.abort();repairRequest=undefined;repairDraft=null;repairBusy=false;repairError='';repairKey='';repairConsent=false;
+  }
+  function reviewRepair(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,index:number){
+    if(!board?.repair_enabled||busy||sourceBusy||diagnosticBusy||repairBusy||document.hidden)return;
+    clearRepair();
+    repairKey=result.id+':'+pull.number+':'+failure.check_id+':'+index;
+  }
+  async function draftRepair(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,index:number){
+    const command=engineeringRepairCommand(result,pull,failure,index,repairConsent);
+    const location=failure.locations?.[index];
+    if(!board?.repair_enabled||busy||sourceBusy||diagnosticBusy||repairBusy||!command||!location||document.hidden||
+      repairKey!==result.id+':'+pull.number+':'+failure.check_id+':'+index)return;
+    repairConsent=false;repairError='';repairDraft=null;
+    const c=new AbortController();repairRequest=c;repairBusy=true;
+    const live=()=>repairRequest===c&&!c.signal.aborted&&!document.hidden;
+    try{
+      const api=createApiClient({baseUrl:window.location.origin});
+      const r=await api.POST('/api/admin/zev/engineering/repair',{
+        credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-Lefteria-Admin':'1'},
+        signal:AbortSignal.any([c.signal,AbortSignal.timeout(28000)]),body:command});
+      if(!live())return;
+      if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
+      const verified=r.response.ok?engineeringRepairDraft(r.data,pull.head_sha,failure,location):null;
+      if(!verified){repairError='Δεν επιβεβαιώθηκε κατάλληλη πρόταση ή εξαντλήθηκε το όριο. Δεν έγινε καμία αλλαγή.';return;}
+      repairDraft=verified;
+    }catch{if(live())repairError='Η πρόταση δεν είναι διαθέσιμη. Δεν έγινε καμία αλλαγή.';}
+    finally{if(repairRequest===c){repairRequest=undefined;repairBusy=false;}}
+  }
+  function clearPreviews(){clearSource();clearDiagnostic();clearRepair();}
   async function diagnose(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,aiReview=false){
     const command=engineeringDiagnosticCommand(result,pull,failure,aiReview);
-    if(!board?.diagnostics_enabled||(aiReview&&!board.ai_review_enabled)||busy||sourceBusy||diagnosticBusy||!command||document.hidden)return;
+    if(!board?.diagnostics_enabled||(aiReview&&!board.ai_review_enabled)||busy||sourceBusy||diagnosticBusy||repairBusy||!command||document.hidden)return;
     clearDiagnostic();diagnosticKey=result.id+':'+pull.number+':'+failure.check_id;
     const c=new AbortController();diagnosticRequest=c;diagnosticBusy=true;
     const live=()=>diagnosticRequest===c&&!c.signal.aborted&&!document.hidden;
@@ -44,7 +75,7 @@
   async function preview(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,index:number){
     const command=engineeringSourceCommand(result,pull,failure,index);
     const location=failure.locations?.[index];
-    if(!board?.source_enabled||busy||sourceBusy||diagnosticBusy||!command||!location||document.hidden)return;
+    if(!board?.source_enabled||busy||sourceBusy||diagnosticBusy||repairBusy||!command||!location||document.hidden)return;
     clearSource();sourceKey=result.id+':'+pull.number+':'+failure.check_id+':'+index;
     const c=new AbortController();sourceRequest=c;sourceBusy=true;
     const live=()=>sourceRequest===c&&!c.signal.aborted&&!document.hidden;
@@ -137,6 +168,7 @@
       <small>{board.source_enabled?'Ενεργή περιορισμένη προεπισκόπηση κώδικα':'Προεπισκόπηση κώδικα απενεργοποιημένη στον host'}</small>
       <small>{board.diagnostics_enabled?'Ενεργή διάγνωση GitHub Actions':'Διάγνωση GitHub Actions απενεργοποιημένη στον host'}</small>
       <small>{board.ai_review_enabled?'Προαιρετική οικονομική αξιολόγηση AI διαθέσιμη':'Τοπική αξιολόγηση χωρίς κλήση AI'}</small>
+      <small>{board.repair_enabled?'Διαθέσιμες προτάσεις κώδικα AI με ρητή συγκατάθεση':'Προτάσεις κώδικα AI απενεργοποιημένες'}</small>
       <p>Μόνο ανάγνωση: commit του main, έως 5 παλαιότερα ανοικτά PRs προς main και έως 20 checks ανά ακριβές head SHA.</p>
       <div class="actions">
         <button class="admin-primary" type="button" disabled={busy||!board.enabled||board.total>=1000&&!pending} onclick={()=>void sync('inspect')}>
@@ -180,10 +212,10 @@
                       <strong>{failure.name??'Check χωρίς επιβεβαιωμένο όνομα'}</strong>
                       <small>#{failure.check_id} · {failure.conclusion}</small>
                       {#if board?.diagnostics_enabled}
-                        <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy}
+                        <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy||repairBusy}
                           onclick={()=>void diagnose(result,pull,failure)}>Διάγνωση CI</button>
                         {#if board.ai_review_enabled}
-                          <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy}
+                          <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy||repairBusy}
                             onclick={()=>void diagnose(result,pull,failure,true)}>Διάγνωση + προτεραιότητα AI</button>
                           <small>Προαιρετική κλήση οικονομικού μοντέλου μόνο με αναγνωρισμένους κωδικούς. Δεν αποστέλλονται κώδικας ή logs.</small>
                         {/if}
@@ -243,8 +275,36 @@
                               <code>{location.path}:{location.start_line}{location.end_line!==location.start_line?'–'+location.end_line:''}</code>
                             </a>
                             <small>{location.level}</small>
+                            {#if board?.repair_enabled&&failure.conclusion==='failure'&&engineeringRepairAllowed(location)}
+                              <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy||repairBusy}
+                                onclick={()=>reviewRepair(result,pull,failure,index)}>Πρόταση διόρθωσης AI</button>
+                              {#if repairKey===result.id+':'+pull.number+':'+failure.check_id+':'+index}
+                                <div class="source-preview">
+                                  {#if repairBusy}<p role="status">Επαλήθευση κώδικα και δημιουργία πρότασης…</p>
+                                  {:else if repairDraft}
+                                    <strong>{repairDraft.state==='proposal'?'Μη δοκιμασμένη πρόταση':'Ανεπαρκές πλαίσιο για πρόταση'}</strong>
+                                    <small>Commit {repairDraft.head_sha.slice(0,12)} · Γραμμή {repairDraft.start_line} · {repairDraft.error_codes.join(', ')}</small>
+                                    <p>{repairDraft.reason}</p>
+                                    {#if repairDraft.state==='proposal'}
+                                      <strong>Υπάρχων κώδικας</strong>
+                                      <pre tabindex="0" aria-label="Υπάρχων κώδικας">{repairDraft.original_lines.join('\n')}</pre>
+                                      <strong>Προτεινόμενος κώδικας</strong>
+                                      <pre tabindex="0" aria-label="Προτεινόμενος κώδικας">{repairDraft.replacement_lines.join('\n')}</pre>
+                                    {/if}
+                                    <small>Δεν εφαρμόστηκε καμία αλλαγή και δεν εκτελέστηκαν tests. Απαιτείται έλεγχος σε απομονωμένο branch.</small>
+                                  {:else}
+                                    {#if repairError}<p class="admin-error" role="alert">{repairError}</p>{/if}
+                                    <p>Θα σταλούν στο ρυθμισμένο μοντέλο OpenAI έως 31 γραμμές του ιδιωτικού κώδικα, οι κωδικοί σφαλμάτων και η επιλεγμένη περιοχή αλλαγής. Δεν στέλνονται πλήρη logs ή διαπιστευτήρια. Ο αυτόματος έλεγχος ευαίσθητων δεδομένων δεν είναι απόλυτος.</p>
+                                    <label class="repair-consent"><input type="checkbox" bind:checked={repairConsent}/> Επιτρέπω την αποστολή αυτού του αποσπάσματος στο μοντέλο.</label>
+                                    <button type="button" class="admin-secondary" disabled={!repairConsent||busy||sourceBusy||diagnosticBusy}
+                                      onclick={()=>void draftRepair(result,pull,failure,index)}>Δημιουργία προσχεδίου</button>
+                                  {/if}
+                                  <button type="button" class="admin-secondary" onclick={clearRepair}>Κλείσιμο πρότασης</button>
+                                </div>
+                              {/if}
+                            {/if}
                             {#if board?.source_enabled&&engineeringSourceReadable(location.path)}
-                              <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy}
+                              <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy||repairBusy}
                                 onclick={()=>void preview(result,pull,failure,index)}>Προεπισκόπηση κώδικα</button>
                               {#if sourceKey===result.id+':'+pull.number+':'+failure.check_id+':'+index}
                                 {#if sourceBusy}<p role="status">Ανάγνωση συγκεκριμένου commit…</p>{/if}
@@ -310,6 +370,7 @@
   .repair-finding{display:grid;gap:6px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px}
   .repair-finding dl{display:grid;gap:4px;margin:0;font-size:.875rem;line-height:1.55}
   .repair-finding dt{font-weight:600}.repair-finding dd{margin:0 0 6px;color:var(--admin-muted)}
+  .repair-consent{display:flex;align-items:flex-start;gap:8px;font-size:.875rem;line-height:1.55}.repair-consent input{flex:none}
   .source-location,.source-preview{display:grid;gap:6px;min-width:0}
   .source-preview{border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px}
   .source-preview pre{margin:0;max-height:24rem;overflow:auto;white-space:pre;font-size:.78rem;line-height:1.55}

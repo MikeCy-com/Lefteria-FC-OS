@@ -28,6 +28,7 @@ public interface IZevEngineeringProvider
 {
     Task<ZevEngineeringResult?> InspectAsync(CancellationToken ct);
     Task<ZevEngineeringSourceExcerpt?> ReadSourceAsync(ZevEngineeringSourceTarget target,CancellationToken ct);
+    Task<ZevEngineeringRepairEvidence?> ReadRepairEvidenceAsync(ZevEngineeringRepairTarget target,CancellationToken ct);
     Task<ZevEngineeringDiagnostic?> DiagnoseAsync(ZevEngineeringDiagnosticTarget target,CancellationToken ct);
 }
 
@@ -168,39 +169,90 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(8));
             using var client=clients.CreateClient("zev-engineering");
-            var path=target.Location.Path;
-            var parent=path[..path.LastIndexOf('/')];
-            // Directory metadata must identify exactly one regular file. Do not follow
-            // provider URLs or read a file whose listing advertises a different type.
-            using var directory=await ReadAsync(client,token,"/contents/"+parent+"?ref="+target.HeadSha,timeout.Token);
-            if(directory is null||directory.RootElement.ValueKind!=JsonValueKind.Array||directory.RootElement.GetArrayLength()>1000)return null;
-            var entries=directory.RootElement.EnumerateArray().Where(e=>Field(e,"path")==path).ToArray();
-            if(entries.Length!=1||Field(entries[0],"type")!="file"||Field(entries[0],"sha") is not { } blob||
-               !ZevEngineeringPolicy.Sha(blob)||!Size(entries[0],out var expectedSize))return null;
-            using var file=await ReadAsync(client,token,"/contents/"+path+"?ref="+target.HeadSha,timeout.Token);
-            if(file is null)return null;
-            var root=file.RootElement;
-            if(Field(root,"path")!=path||Field(root,"type")!="file"||Field(root,"sha")!=blob||Field(root,"encoding")!="base64"||
-               !Size(root,out var size)||size!=expectedSize||Field(root,"content") is not { } encoded||encoded.Length>180000)return null;
-            var bytes=Convert.FromBase64String(encoded);
-            if(bytes.Length!=size)return null;
-            var code=new UTF8Encoding(false,true).GetString(bytes);
-            if(code.StartsWith('\uFEFF'))code=code[1..];
-            // Reject binary/control text and format controls, not silently rewrite code.
-            if(code.Any(c=>char.IsControl(c)&&c is not ('\r' or '\n' or '\t')||
-                char.GetUnicodeCategory(c)==UnicodeCategory.Format))return null;
-            code=code.Replace("\r\n","\n").Replace('\r','\n');
-            var lines=code.Split('\n');
-            var count=lines.Length-(code.EndsWith('\n')?1:0);
-            if(target.Location.StartLine>count||target.Location.EndLine>count)return null;
-            var start=ZevEngineeringPolicy.SourceStart(target.Location.StartLine);
-            var length=(int)Math.Min(Math.Min(31L,(long)target.Location.EndLine+10-start+1),count-start+1);
-            var result=new ZevEngineeringSourceExcerpt(target.HeadSha,path,start,lines.Skip(start-1).Take(length).ToArray());
-            return ZevEngineeringPolicy.Valid(result,target)?result:null;
+            return await ReadSourceCoreAsync(client,token,target,timeout.Token);
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
         catch(Exception){return null;} // No raw source, credentials or response body in logs.
         finally{Interlocked.Decrement(ref inFlight);}
+    }
+
+    public async Task<ZevEngineeringRepairEvidence?> ReadRepairEvidenceAsync(ZevEngineeringRepairTarget target,CancellationToken ct)
+    {
+        if(!settings.SourceEnabled||settings.Token is not { } token||!ZevEngineeringRepairPolicy.Valid(target))return null;
+        if(Interlocked.Increment(ref inFlight)>1){Interlocked.Decrement(ref inFlight);return null;}
+        try
+        {
+            if(!ReserveSourceRead())return null;
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            using var client=clients.CreateClient("zev-engineering");
+            using var check=await ReadAsync(client,token,"/check-runs/"+target.CheckId,timeout.Token);
+            if(check is null)return null;
+            var row=check.RootElement;
+            if(Id(row,"id")!=target.CheckId||Field(row,"head_sha")!=target.HeadSha||Field(row,"status")!="completed"||
+                Field(row,"conclusion")!=target.Conclusion||!row.TryGetProperty("app",out var app)||Field(app,"slug")!="github-actions")return null;
+            using var annotations=await ReadAsync(client,token,"/check-runs/"+target.CheckId+"/annotations?per_page=5&page=1",timeout.Token);
+            if(annotations is null||annotations.RootElement.ValueKind!=JsonValueKind.Array||annotations.RootElement.GetArrayLength()>5)return null;
+            var codes=new HashSet<string>(StringComparer.Ordinal);
+            foreach(var annotation in annotations.RootElement.EnumerateArray())
+            {
+                if(Field(annotation,"annotation_level")!="failure"||Field(annotation,"path")!=target.Location.Path||
+                    !annotation.TryGetProperty("start_line",out var first)||first.ValueKind!=JsonValueKind.Number||
+                    !first.TryGetInt32(out var from)||from!=target.Location.StartLine||
+                    !annotation.TryGetProperty("end_line",out var last)||last.ValueKind!=JsonValueKind.Number||
+                    !last.TryGetInt32(out var to)||to!=target.Location.EndLine)continue;
+                foreach(var key in new[]{"title","message"})
+                {
+                    var value=Field(annotation,key);
+                    if(value is null)continue;
+                    foreach(Match match in Regex.Matches(value[..Math.Min(value.Length,4096)],
+                        @"(?<![A-Za-z0-9])(?:CS|TS)[0-9]{4,5}(?![A-Za-z0-9])",RegexOptions.CultureInvariant))
+                        if(ZevEngineeringRepairPolicy.RelevantCode(target.Location.Path,match.Value))codes.Add(match.Value);
+                }
+            }
+            if(codes.Count==0)return null;
+            var source=await ReadSourceCoreAsync(client,token,new(target.HeadSha,target.Location),timeout.Token);
+            if(source is null)return null;
+            var evidence=new ZevEngineeringRepairEvidence(source,codes.Order(StringComparer.Ordinal).Take(10).ToArray());
+            return ZevEngineeringRepairPolicy.Valid(evidence,target)?evidence:null;
+        }
+        catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+        catch(Exception){return null;}
+        finally{Interlocked.Decrement(ref inFlight);}
+    }
+
+    private static async Task<ZevEngineeringSourceExcerpt?> ReadSourceCoreAsync(HttpClient client,string token,
+        ZevEngineeringSourceTarget target,CancellationToken ct)
+    {
+        var path=target.Location.Path;
+        var parent=path[..path.LastIndexOf('/')];
+        // Directory metadata must identify exactly one regular file. Do not follow
+        // provider URLs or read a file whose listing advertises a different type.
+        using var directory=await ReadAsync(client,token,"/contents/"+parent+"?ref="+target.HeadSha,ct);
+        if(directory is null||directory.RootElement.ValueKind!=JsonValueKind.Array||directory.RootElement.GetArrayLength()>1000)return null;
+        var entries=directory.RootElement.EnumerateArray().Where(e=>Field(e,"path")==path).ToArray();
+        if(entries.Length!=1||Field(entries[0],"type")!="file"||Field(entries[0],"sha") is not { } blob||
+           !ZevEngineeringPolicy.Sha(blob)||!Size(entries[0],out var expectedSize))return null;
+        using var file=await ReadAsync(client,token,"/contents/"+path+"?ref="+target.HeadSha,ct);
+        if(file is null)return null;
+        var root=file.RootElement;
+        if(Field(root,"path")!=path||Field(root,"type")!="file"||Field(root,"sha")!=blob||Field(root,"encoding")!="base64"||
+           !Size(root,out var size)||size!=expectedSize||Field(root,"content") is not { } encoded||encoded.Length>180000)return null;
+        var bytes=Convert.FromBase64String(encoded);
+        if(bytes.Length!=size)return null;
+        var code=new UTF8Encoding(false,true).GetString(bytes);
+        if(code.StartsWith('\uFEFF'))code=code[1..];
+        // Reject binary/control text and format controls, not silently rewrite code.
+        if(code.Any(c=>char.IsControl(c)&&c is not ('\r' or '\n' or '\t')||
+            char.GetUnicodeCategory(c)==UnicodeCategory.Format))return null;
+        code=code.Replace("\r\n","\n").Replace('\r','\n');
+        var lines=code.Split('\n');
+        var count=lines.Length-(code.EndsWith('\n')?1:0);
+        if(target.Location.StartLine>count||target.Location.EndLine>count)return null;
+        var start=ZevEngineeringPolicy.SourceStart(target.Location.StartLine);
+        var length=(int)Math.Min(Math.Min(31L,(long)target.Location.EndLine+10-start+1),count-start+1);
+        var result=new ZevEngineeringSourceExcerpt(target.HeadSha,path,start,lines.Skip(start-1).Take(length).ToArray());
+        return ZevEngineeringPolicy.Valid(result,target)?result:null;
     }
 
     private static bool Size(JsonElement row,out int size)

@@ -6,9 +6,12 @@ export type EngineeringFailure={check_id:string;name:string|null;conclusion:'fai
 export type EngineeringChecks={total:number;observed:number;success:number;failure:number;pending:number;other:number;failure_details?:EngineeringFailure[]|null};
 export type EngineeringPull=Omit<S['ZevEngineeringPull'],'number'|'checks'>&{number:number;checks:EngineeringChecks|null};
 export type EngineeringInspection=Omit<S['ZevEngineeringInspection'],'pulls'>&{pulls:EngineeringPull[]};
-export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[];source_enabled:boolean;diagnostics_enabled:boolean;ai_review_enabled:boolean};
+export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[];source_enabled:boolean;diagnostics_enabled:boolean;ai_review_enabled:boolean;repair_enabled:boolean};
 export type EngineeringSourceCommand={inspection_id:string;pull_number:number;check_id:string;location_index:number};
 export type EngineeringSourceExcerpt={head_sha:string;path:string;start_line:number;lines:string[]};
+export type EngineeringRepairCommand=EngineeringSourceCommand&{consent:true};
+export type EngineeringRepairDraft={head_sha:string;check_id:string;path:string;start_line:number;original_lines:string[];
+  replacement_lines:string[];error_codes:string[];state:'proposal'|'inconclusive';reason:string};
 export type EngineeringDiagnosticCommand={inspection_id:string;pull_number:number;check_id:string;ai_review:boolean};
 export type EngineeringFailedStep={number:number;name:string|null;conclusion:EngineeringFailure['conclusion']};
 export type EngineeringDiagnostic={head_sha:string;check_id:string;run_id:string;job_id:string;job_name:string|null;
@@ -59,6 +62,39 @@ export function engineeringSourceCommand(inspection:EngineeringInspection,pull:E
   const location=item?.locations?.[index];
   return observed&&item&&location&&engineeringSourceReadable(location.path)?
     {inspection_id:verified.id,pull_number:observed.number,check_id:item.check_id,location_index:index}:null;
+}
+export function engineeringRepairAllowed(location:EngineeringLocation):boolean{
+  return engineeringLocation(location)&&location.level==='failure'&&location.end_line-location.start_line<5&&
+    engineeringSourceReadable(location.path)&&
+    !location.path.split('/').some(s=>/auth|identity|security|secret|credential|password|token|apikey|privatekey|keystore|certificate|payment|billing|migration|config|generated|schema|zev/i.test(s))&&
+    /\.(cs|ts|tsx|svelte)$/i.test(location.path);
+}
+export function engineeringRepairCommand(inspection:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,index:number,consent:boolean):EngineeringRepairCommand|null{
+  const verified=engineeringInspection(inspection);
+  if(!consent||!verified||verified.state!=='completed'||!number(index,0,4))return null;
+  const observed=verified.pulls.find(p=>p.number===pull.number&&p.head_sha===pull.head_sha);
+  const item=observed?.checks?.failure_details?.find(f=>f.check_id===failure.check_id&&f.conclusion==='failure'&&failure.conclusion==='failure');
+  const location=item?.locations?.[index];
+  return observed&&item&&location&&engineeringRepairAllowed(location)?
+    {inspection_id:verified.id,pull_number:observed.number,check_id:item.check_id,location_index:index,consent:true}:null;
+}
+const repairText=(v:unknown,max:number):v is string=>typeof v==='string'&&v.length<=max&&!/[\x00-\x08\x0a-\x1f\x7f-\x9f\p{Cf}]/u.test(v)&&
+  !/-----BEGIN |github_pat_|gh[pousr]_[A-Za-z0-9]|sk-[A-Za-z0-9_-]{12,}|AKIA[A-Z0-9]{16}|Bearer\s+\S+|https?:\/\/[^/\s]+:[^/\s]+@|(?:password|secret|token|api[_-]?key|connection[_-]?string|private[_-]?key)\s*[:=]\s*["'][^"']+|[A-Za-z0-9+/=_-]{40,}/i.test(v);
+export function engineeringRepairDraft(v:unknown,head:string,failure:EngineeringFailure,location:EngineeringLocation):EngineeringRepairDraft|null{
+  if(!sha(head)||!engineeringFailure(failure)||failure.conclusion!=='failure'||!engineeringRepairAllowed(location)||
+    !failure.locations?.some(l=>l.path===location.path&&l.start_line===location.start_line&&l.end_line===location.end_line&&l.level===location.level)||
+    !rec(v,['head_sha','check_id','path','start_line','original_lines','replacement_lines','error_codes','state','reason'])||
+    v.head_sha!==head||v.check_id!==failure.check_id||v.path!==location.path||v.start_line!==location.start_line||
+    !Array.isArray(v.original_lines)||v.original_lines.length!==location.end_line-location.start_line+1||
+    !v.original_lines.every(l=>repairText(l,500))||!Array.isArray(v.replacement_lines)||v.replacement_lines.length>10||
+    !v.replacement_lines.every(l=>repairText(l,400))||v.replacement_lines.reduce((sum,l)=>sum+l.length,0)>3000||
+    !repairText(v.reason,400)||!v.reason.trim()||!Array.isArray(v.error_codes)||!v.error_codes.length||v.error_codes.length>10||
+    !v.error_codes.every(c=>errorCode(c)&&Object.hasOwn(repairRules,c)&&c.startsWith(/\.cs$/i.test(location.path)?'CS':'TS'))||
+    new Set(v.error_codes).size!==v.error_codes.length)return null;
+  if(v.state==='inconclusive'){if(v.replacement_lines.length)return null;}
+  else if(v.state!=='proposal'||!v.replacement_lines.some(l=>l.trim())||
+    JSON.stringify(v.original_lines)===JSON.stringify(v.replacement_lines))return null;
+  return v as unknown as EngineeringRepairDraft;
 }
 export function engineeringSourceExcerpt(v:unknown,head:string,location:EngineeringLocation):EngineeringSourceExcerpt|null{
   if(!engineeringLocation(location)||!engineeringSourceReadable(location.path)||!sha(head)||
@@ -177,9 +213,9 @@ export function engineeringInspection(v:unknown):EngineeringInspection|null{
   return v as unknown as EngineeringInspection;
 }
 export function engineeringBoard(v:unknown):EngineeringBoard|null{
-  if(!rec(v,['enabled','total','inspections','source_enabled','diagnostics_enabled','ai_review_enabled'])||typeof v.enabled!=='boolean'||typeof v.source_enabled!=='boolean'||
-    typeof v.diagnostics_enabled!=='boolean'||typeof v.ai_review_enabled!=='boolean'||
-    ((v.source_enabled||v.diagnostics_enabled)&&!v.enabled)||(v.ai_review_enabled&&!v.diagnostics_enabled)||!number(v.total,0,1000)||
+  if(!rec(v,['enabled','total','inspections','source_enabled','diagnostics_enabled','ai_review_enabled','repair_enabled'])||typeof v.enabled!=='boolean'||typeof v.source_enabled!=='boolean'||
+    typeof v.diagnostics_enabled!=='boolean'||typeof v.ai_review_enabled!=='boolean'||typeof v.repair_enabled!=='boolean'||
+    ((v.source_enabled||v.diagnostics_enabled)&&!v.enabled)||(v.ai_review_enabled&&!v.diagnostics_enabled)||(v.repair_enabled&&!v.source_enabled)||!number(v.total,0,1000)||
     !Array.isArray(v.inspections)||v.inspections.length!==Math.min(v.total,20))return null;
   const results=v.inspections.map(engineeringInspection);
   return results.every(r=>r!==null)&&new Set(results.map(r=>r?.id)).size===results.length?v as unknown as EngineeringBoard:null;

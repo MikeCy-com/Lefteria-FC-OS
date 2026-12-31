@@ -15,12 +15,19 @@ public sealed record ZevEngineeringInspection(Guid Id,string State,DateTimeOffse
     string? MainSha,IReadOnlyList<ZevEngineeringPull> Pulls);
 public sealed record ZevEngineeringIntake(bool Claimed,ZevEngineeringInspection Inspection);
 public sealed record ZevEngineeringHistory(int Total,IReadOnlyList<ZevEngineeringInspection> Inspections);
-public sealed record ZevEngineeringBoard(bool Enabled,int Total,IReadOnlyList<ZevEngineeringInspection> Inspections,bool SourceEnabled,bool DiagnosticsEnabled,bool AiReviewEnabled);
+public sealed record ZevEngineeringBoard(bool Enabled,int Total,IReadOnlyList<ZevEngineeringInspection> Inspections,bool SourceEnabled,bool DiagnosticsEnabled,bool AiReviewEnabled,bool RepairEnabled);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ZevEngineeringSourceCommand([property:JsonRequired] Guid InspectionId,[property:JsonRequired] int PullNumber,
     [property:JsonRequired] string CheckId,[property:JsonRequired] int LocationIndex);
 public sealed record ZevEngineeringSourceExcerpt(string HeadSha,string Path,int StartLine,IReadOnlyList<string> Lines);
 public sealed record ZevEngineeringSourceTarget(string HeadSha,ZevEngineeringLocation Location);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ZevEngineeringRepairCommand([property:JsonRequired] Guid InspectionId,[property:JsonRequired] int PullNumber,
+    [property:JsonRequired] string CheckId,[property:JsonRequired] int LocationIndex,[property:JsonRequired] bool Consent);
+public sealed record ZevEngineeringRepairTarget(string HeadSha,string CheckId,string Conclusion,ZevEngineeringLocation Location);
+public sealed record ZevEngineeringRepairEvidence(ZevEngineeringSourceExcerpt Source,IReadOnlyList<string> ErrorCodes);
+public sealed record ZevEngineeringRepairDraft(string HeadSha,string CheckId,string Path,int StartLine,
+    IReadOnlyList<string> OriginalLines,IReadOnlyList<string> ReplacementLines,IReadOnlyList<string> ErrorCodes,string State,string Reason);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ZevEngineeringDiagnosticCommand([property:JsonRequired] Guid InspectionId,
     [property:JsonRequired] int PullNumber,[property:JsonRequired] string CheckId,bool AiReview=false);

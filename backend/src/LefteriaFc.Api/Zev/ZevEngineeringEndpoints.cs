@@ -11,6 +11,7 @@ public static class ZevEngineeringEndpoints
         services.AddSingleton<ZevEngineeringSettings>();
         services.AddSingleton<IZevEngineeringProvider,ZevEngineeringProvider>();
         services.AddSingleton<ZevEngineeringAnalysisModel>();
+        services.AddSingleton<ZevEngineeringRepairModel>();
         services.AddHttpClient("zev-engineering").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
             AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=1,
             PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
@@ -21,10 +22,10 @@ public static class ZevEngineeringEndpoints
     {
         var group=endpoints.MapGroup("/api/admin/zev/engineering").RequireAuthorization(WebAdminServices.Policy).WithTags("ZEV Engineering");
         Register(group.MapGet("",async (HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
-            ZevEngineeringSettings settings,ZevEngineeringAnalysisModel analysis,CancellationToken ct)=>{
+            ZevEngineeringSettings settings,ZevEngineeringAnalysisModel analysis,ZevEngineeringRepairModel repair,CancellationToken ct)=>{
             var digest=Require(http,secrets);
             var history=await ZevEngineeringStore.ReadAsync(db,digest,ct);
-            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections,settings.SourceEnabled,settings.DiagnosticsEnabled,settings.DiagnosticsEnabled&&analysis.Available));
+            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections,settings.SourceEnabled,settings.DiagnosticsEnabled,settings.DiagnosticsEnabled&&analysis.Available,settings.SourceEnabled&&repair.Available));
         }),"ReadZevEngineering").Produces<ZevEngineeringBoard>();
         Register(group.MapPost("/inspect",async (ZevEngineeringCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,CancellationToken ct)=>{
@@ -52,6 +53,24 @@ public static class ZevEngineeringEndpoints
                 throw new WebAdminException(503,"zev_source_unavailable","The bounded source preview is unavailable or its budget was reached.");
             return TypedResults.Ok(excerpt);
         }),"ReadZevEngineeringSource").Produces<ZevEngineeringSourceExcerpt>();
+        Register(group.MapPost("/repair",async (ZevEngineeringRepairCommand input,HttpContext http,WebAdminConnections db,
+            IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,ZevEngineeringRepairModel repair,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            var command=new ZevEngineeringSourceCommand(input.InspectionId,input.PullNumber,input.CheckId,input.LocationIndex);
+            if(!input.Consent||!ZevEngineeringPolicy.Valid(command))throw Invalid();
+            if(!settings.SourceEnabled||!repair.Available)throw new WebAdminException(409,"zev_repair_disabled","AI repair drafting is not enabled on this host.");
+            var target=ZevEngineeringRepairPolicy.Resolve(await ZevEngineeringStore.ReadAsync(db,digest,ct),command);
+            if(target is null)throw Invalid();
+            var evidence=await provider.ReadRepairEvidenceAsync(target,ct);
+            if(ZevEngineeringRepairPolicy.Resolve(await ZevEngineeringStore.ReadAsync(db,digest,ct),command)!=target)throw Invalid();
+            if(evidence is null||!ZevEngineeringRepairPolicy.Valid(evidence,target))
+                throw new WebAdminException(503,"zev_repair_evidence_unavailable","Matching compiler evidence or a permitted source excerpt could not be verified.");
+            var draft=await repair.ProposeAsync(target,evidence,ct);
+            if(ZevEngineeringRepairPolicy.Resolve(await ZevEngineeringStore.ReadAsync(db,digest,ct),command)!=target)throw Invalid();
+            if(draft is null||!ZevEngineeringRepairPolicy.Valid(draft,target,evidence))
+                throw new WebAdminException(503,"zev_repair_unavailable","A bounded repair draft was not available.");
+            return TypedResults.Ok(draft);
+        }),"DraftZevEngineeringRepair").Produces<ZevEngineeringRepairDraft>();
         Register(group.MapPost("/diagnose",async (ZevEngineeringDiagnosticCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,ZevEngineeringAnalysisModel analysis,CancellationToken ct)=>{
             var digest=Require(http,secrets);

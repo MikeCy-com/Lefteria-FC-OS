@@ -193,6 +193,7 @@ export const reviewedAdminEntries = [
   ['get','/api/admin/zev/engineering'],
   ['post','/api/admin/zev/engineering/diagnose'],
   ['post','/api/admin/zev/engineering/inspect'],
+  ['post','/api/admin/zev/engineering/repair'],
   ['post','/api/admin/zev/engineering/source'],
   ['put','/api/admin/football/coach-assignments'],
   ['get','/api/admin/football/coaches'],

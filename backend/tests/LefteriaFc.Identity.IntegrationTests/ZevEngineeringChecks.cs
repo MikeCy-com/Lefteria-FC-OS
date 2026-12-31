@@ -20,6 +20,7 @@ internal static class ZevEngineeringChecks
     {
         await ProviderChecksAsync();
         await AnalysisChecksAsync();
+        await RepairChecksAsync();
         FixtureConfiguration.ValidateConnection(fixture.AdminConnectionString,fixture.AdminUsername);
         await using var connection=new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync();
@@ -250,6 +251,96 @@ internal static class ZevEngineeringChecks
             "Diagnostic priority validation failed.");
     }
 
+    private static async Task RepairChecksAsync()
+    {
+        using var fake=new FakeProvider();
+        using var modelFake=new FakeRepairProvider();
+        var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+            ["Zev:Engineering:Token"]="github_pat_synthetic_engineering_fixture_only",
+            ["Zev:Engineering:Enabled"]="true",["Zev:Engineering:SourceEnabled"]="true",
+            ["Zev:Brain:Enabled"]="true",["Zev:Brain:ApiKey"]="synthetic_repair_fixture_only",
+            ["Zev:Brain:EconomyModel"]="synthetic-economy"
+        }).Build();
+        var location=new ZevEngineeringLocation("backend/src/Foo.cs",12,13,"failure");
+        var target=new ZevEngineeringRepairTarget(Sha,"2","failure",location);
+        fake.RepairAnnotation=true;
+        var provider=new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake);
+        var evidence=await provider.ReadRepairEvidenceAsync(target,default)??throw new InvalidOperationException("Missing repair evidence.");
+        Check.True(fake.Calls==4&&evidence.ErrorCodes.SequenceEqual(new[]{"CS0712"})&&
+            ZevEngineeringRepairPolicy.Original(evidence,target).SequenceEqual(new[]{"line 12","line 13"}),
+            "Repair evidence was not bound to the exact code location and language.");
+        var before=fake.Calls;
+        Check.True(await provider.ReadRepairEvidenceAsync(target,default) is null&&fake.Calls==before,
+            "Repair bypassed the preview cooldown.");
+        fake.RepairAnnotation=false;
+        Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake).ReadRepairEvidenceAsync(target,default) is null&&
+            fake.Calls==before+2,"Unmatched annotation reached source retrieval.");
+        fake.RepairAnnotation=true;
+        before=fake.Calls;
+        Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake)
+            .ReadRepairEvidenceAsync(target with{Location=location with{Path="backend/src/Auth/Foo.cs"}},default) is null&&fake.Calls==before,
+            "Protected path reached the provider.");
+        var brain=new ZevBrainSettings(config);
+        var model=new ZevEngineeringRepairModel(brain,config,modelFake);
+        Check.True(!model.Available&&await model.ProposeAsync(target,evidence,default) is null&&modelFake.Calls==0,
+            "Repair drafting was enabled by default.");
+        config["Zev:Engineering:RepairEnabled"]="true";
+        var secretEvidence=evidence with{Source=evidence.Source with{Lines=evidence.Source.Lines.Select((s,i)=>i==0?"password = \"fixture\"":s).ToArray()}};
+        Check.True(await model.ProposeAsync(target,secretEvidence,default) is null&&modelFake.Calls==0,
+            "Potential credential reached repair model.");
+        var draft=await model.ProposeAsync(target,evidence,default);
+        Check.True(draft is not null&&draft.State=="proposal"&&draft.ReplacementLines.SequenceEqual(new[]{"corrected line"})&&
+            draft.OriginalLines.SequenceEqual(new[]{"line 12","line 13"})&&modelFake.Calls==1,"Bounded repair proposal failed.");
+        Check.True(await model.ProposeAsync(target,evidence,default) is null&&modelFake.Calls==1,"Duplicate source evidence was resent.");
+        var validDraft=draft??throw new InvalidOperationException("Missing repair draft.");
+        Check.True(!ZevEngineeringRepairPolicy.Valid(validDraft with{StartLine=13},target,evidence)&&
+            !ZevEngineeringRepairPolicy.Valid(validDraft with{ReplacementLines=validDraft.OriginalLines},target,evidence)&&
+            !ZevEngineeringRepairPolicy.Valid(validDraft with{ReplacementLines=["line\nother"]},target,evidence)&&
+            !ZevEngineeringRepairPolicy.Valid(validDraft with{ErrorCodes=["TS2322"]},target,evidence)&&
+            ZevEngineeringRepairPolicy.Valid(validDraft with{State="inconclusive",ReplacementLines=[]},target,evidence),
+            "Repair draft validation failed.");
+        modelFake.Replacement=["line\nother"];
+        var other=evidence with{Source=evidence.Source with{Lines=evidence.Source.Lines.Select((s,i)=>i==0?"other context":s).ToArray()}};
+        Check.True(await model.ProposeAsync(target,other,default) is null&&modelFake.Calls==2,
+            "Invalid model replacement was accepted.");
+        modelFake.Replacement=["corrected line"];
+        for(var i=3;i<=4;i++)
+        {
+            var next=evidence with{Source=evidence.Source with{Lines=evidence.Source.Lines.Select((s,j)=>j==0?"context "+i:s).ToArray()}};
+            await model.ProposeAsync(target,next,default);
+        }
+        Check.True(modelFake.Calls==4&&await model.ProposeAsync(target,evidence with{Source=evidence.Source with{
+            Lines=evidence.Source.Lines.Select((s,i)=>i==0?"fifth context":s).ToArray()}},default) is null&&modelFake.Calls==4,
+            "Repair model exceeded its daily attempt budget.");
+    }
+
+    private sealed class FakeRepairProvider:HttpMessageHandler,IHttpClientFactory
+    {
+        public int Calls{get;private set;}
+        public string[] Replacement{get;set;}=["corrected line"];
+        public HttpClient CreateClient(string name)=>new(this,disposeHandler:false);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            Calls++;
+            Check.True(request.Method==HttpMethod.Post&&request.RequestUri?.AbsoluteUri=="https://api.openai.com/v1/responses"&&
+                request.Headers.Authorization?.Parameter=="synthetic_repair_fixture_only","Unexpected repair request.");
+            using var requestDoc=JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            var root=requestDoc.RootElement;
+            using var inputDoc=JsonDocument.Parse(root.GetProperty("input").GetString()!);
+            var input=inputDoc.RootElement;
+            Check.True(root.GetProperty("model").GetString()=="synthetic-economy"&&!root.GetProperty("store").GetBoolean()&&
+                root.GetProperty("tools").GetArrayLength()==0&&root.GetProperty("tool_choice").GetString()=="none"&&
+                input.EnumerateObject().Count()==5&&input.GetProperty("language").GetString()=="csharp"&&
+                input.GetProperty("error_codes").EnumerateArray().Select(c=>c.GetString()).SequenceEqual(new[]{"CS0712"})&&
+                input.GetProperty("replace_from").GetInt32()==11&&input.GetProperty("replace_to").GetInt32()==12,
+                "Repair prompt contained unexpected data or an unbound location.");
+            var reply=new{status="completed",output=new[]{new{type="message",role="assistant",
+                content=new[]{new{type="output_text",text=JsonSerializer.Serialize(new{state="proposal",reason="Use the correct type.",replacement_lines=Replacement})}}}}};
+            return new HttpResponseMessage(HttpStatusCode.OK){
+                Content=new StringContent(JsonSerializer.Serialize(reply),Encoding.UTF8,"application/json")};
+        }
+    }
+
     private sealed class FakeAnalysisProvider:HttpMessageHandler,IHttpClientFactory
     {
         public int Calls{get;private set;}
@@ -287,6 +378,7 @@ internal static class ZevEngineeringChecks
         public bool SourceWrongBlob{get;set;}
         public bool ForeignJobUrl{get;set;}
         public bool WrongJobCheck{get;set;}
+        public bool RepairAnnotation{get;set;}
         public HttpClient CreateClient(string name)=>new(this,disposeHandler:false);
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
         {
@@ -339,7 +431,7 @@ internal static class ZevEngineeringChecks
                 Check.True(uri.Query=="?per_page=5&page=1","Unexpected annotation lookup.");
                 if(AnnotationUnavailable)return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
                 reply=new[]{
-                    new{path="backend/Foo.cs",start_line=12,end_line=13,annotation_level="failure",message="error CS0712 and TS2322; CS0712; unrelated secret fixture never returned"},
+                    new{path=RepairAnnotation?"backend/src/Foo.cs":"backend/Foo.cs",start_line=12,end_line=13,annotation_level="failure",message="error CS0712 and TS2322; CS0712; unrelated secret fixture never returned"},
                     new{path="../secret",start_line=1,end_line=1,annotation_level="failure",message="untrusted fixture"},
                     new{path="/runner/secret",start_line=1,end_line=2,annotation_level="warning",message="untrusted fixture"}};
             }

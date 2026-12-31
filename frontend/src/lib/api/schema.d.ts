@@ -3218,6 +3218,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/engineering/repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DraftZevEngineeringRepair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/engineering/source": {
         parameters: {
             query?: never;
@@ -12805,6 +12821,7 @@ export interface components {
             diagnostics_enabled: boolean;
             enabled: boolean;
             inspections: components["schemas"]["ZevEngineeringInspection"][];
+            repair_enabled: boolean;
             source_enabled: boolean;
             /** Format: int32 */
             total: number | string;
@@ -12892,6 +12909,28 @@ export interface components {
             title: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        ZevEngineeringRepairCommand: {
+            check_id: string;
+            consent: boolean;
+            /** Format: uuid */
+            inspection_id: string;
+            /** Format: int32 */
+            location_index: number | string;
+            /** Format: int32 */
+            pull_number: number | string;
+        };
+        ZevEngineeringRepairDraft: {
+            check_id: string;
+            error_codes: string[];
+            head_sha: string;
+            original_lines: string[];
+            path: string;
+            reason: string;
+            replacement_lines: string[];
+            /** Format: int32 */
+            start_line: number | string;
+            state: string;
         };
         ZevEngineeringSourceCommand: {
             check_id: string;
@@ -26232,6 +26271,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZevEngineeringInspection"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    DraftZevEngineeringRepair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZevEngineeringRepairCommand"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevEngineeringRepairDraft"];
                 };
             };
             /** @description Bad Request */
