@@ -191,7 +191,7 @@ internal static class ZevEngineeringChecks
                 await transaction.ReleaseAsync("cancel_dispatch_fixture");
                 using var leaseDoc=JsonDocument.Parse((string)(await Run(runnerClaimSql,("key",encrypted.KeySha256))
                     ??throw new InvalidOperationException("Missing encrypted runner lease.")));
-                var lease=leaseDoc.RootElement.GetProperty("lease").GetGuid();
+                var buildLease=leaseDoc.RootElement.GetProperty("lease").GetGuid();
                 var received=leaseDoc.RootElement.GetProperty("envelope").Deserialize<ZevBuildEnvelope>(Wire);
                 Check.True(received==encrypted&&(await Run(runnerClaimSql,("key",encrypted.KeySha256))) is null or DBNull,
                     "Runner claim did not consume the exact ciphertext once.");
@@ -201,7 +201,7 @@ internal static class ZevEngineeringChecks
                 var autoPayloadText=JsonSerializer.Serialize(autoPayload,Wire);
                 var autoSignature=Convert.ToBase64String(dispatchSigningKey.SignData(Encoding.UTF8.GetBytes(
                     ZevEngineeringBuildPolicy.Domain+autoPayloadText),HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
-                var submitArgs=new (string Name,object Value)[]{("job",normal),("revision",2),("lease",lease),("payload",autoPayloadText),("signature",autoSignature)};
+                var submitArgs=new (string Name,object Value)[]{("job",normal),("revision",2),("lease",buildLease),("payload",autoPayloadText),("signature",autoSignature)};
                 Check.True(await Run(runnerSubmitSql,submitArgs.Select(a=>a.Name=="lease"?("lease",(object)Guid.NewGuid()):a).ToArray()) is false&&
                     await Run(runnerSubmitSql,submitArgs) is true&&await Run(runnerSubmitSql,submitArgs) is false,
                     "Runner accepted a foreign or replayed lease.");
