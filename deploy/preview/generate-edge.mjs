@@ -172,6 +172,11 @@ export const reviewedAdminEntries = [
   ['get','/api/admin/football/calendar'],
   ['get','/api/admin/health'],
   ['post','/api/admin/assistant/intent'],
+  // ZEV's fixed monitor only; backend rechecks live super-admin scope.
+  ['get','/api/admin/zev/monitor'],
+  ['put','/api/admin/zev/monitor/settings'],
+  ['post','/api/admin/zev/monitor/jobs'],
+  ['post','/api/admin/zev/monitor/jobs/{id}/cancel'],
   ['put','/api/admin/football/coach-assignments'],
   ['get','/api/admin/football/coaches'],
   ['get','/api/admin/football/first-team-profiles/{teamId}/publication'],
@@ -482,6 +487,7 @@ function entryPattern(path,operation) {
         throw new Error('Unreviewed FootVers moderation parameter.');
       }
       if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
+      if(path==='/api/admin/zev/monitor/jobs/{id}/cancel'&&parameter==='id')return reelUuid;
       if(path.startsWith('/api/admin/playerx/learners/')&&parameter==='learner_id')return reelUuid;
       if(path.startsWith('/api/admin/playerx/agents/')&&parameter==='agent')
         return '(?:confidence|teamwork|resilience|learning|wellbeing|passing_decisions|passing_execution)';

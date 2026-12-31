@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,233);
+  assert.equal(guarded.length,237);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,216);
+  assert.equal(reviewed.size,220);
   for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
     const path='/api/admin/footvers/finance/'+suffix;
     assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
@@ -52,9 +52,26 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,233);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,237);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
+});
+test('ZEV monitor ingress is limited to four WebAdmin operations and canonical job IDs',()=>{
+  const base='/api/admin/zev/monitor';
+  const id='11111111-2222-4333-8444-555555555555';
+  const reviewed=[['GET',base],['PUT',base+'/settings'],['POST',base+'/jobs'],['POST',base+'/jobs/'+id+'/cancel']];
+  for(const [method,path] of reviewed){
+    assert.ok(permitted(method,path),method+' '+path);
+    for(const wrong of ['GET','PUT','POST','DELETE','PATCH'].filter(verb=>verb!==method))
+      assert.equal(permitted(wrong,path),false,wrong+' '+path);
+    assert.equal(permitted(method,path+'/extra'),false);
+  }
+  assert.equal(permitted('POST',base+'/jobs/not-a-uuid/cancel'),false);
+  assert.equal(permitted('POST',base+'/execute'),false);
+  assert.equal(permitted('POST',base.replace('/admin/','/mobile/')+'/jobs'),false);
+  const changed=structuredClone(contract);
+  changed.paths[base].get.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
 });
 test('PlayerX pricing stays on the exact WebAdmin plans endpoint and outside school and mobile ingress',()=>{
   const path='/api/admin/settings/providers/playerx/plans';
