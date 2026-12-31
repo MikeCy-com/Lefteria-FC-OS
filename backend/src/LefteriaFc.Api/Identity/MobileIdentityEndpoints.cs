@@ -36,6 +36,20 @@ public static partial class MobileIdentityEndpoints
 {
     public static IApplicationBuilder UseMobileRequestGuards(this IApplicationBuilder app) => app.Use(async (context, next) =>
     {
+        // Enforce the tiny code-only transfer limit before JSON model binding.
+        // Leave the normal authenticated PlayerX endpoints and upload limits intact.
+        if (HttpMethods.IsPost(context.Request.Method) &&
+            string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/playerx/reading/unity", StringComparison.OrdinalIgnoreCase))
+        {
+            const long limit = 256;
+            if (context.Request.ContentLength > limit)
+            {
+                context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                return;
+            }
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } transferFeature)
+                transferFeature.MaxRequestBodySize = limit;
+        }
         if (context.Request.Path.StartsWithSegments("/api/mobile") ||
             context.Request.Path.StartsWithSegments("/api/playerx/auth"))
         {

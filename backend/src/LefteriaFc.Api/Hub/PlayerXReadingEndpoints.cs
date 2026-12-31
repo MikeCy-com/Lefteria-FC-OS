@@ -11,6 +11,9 @@ using Microsoft.AspNetCore.Http.Features;
 
 namespace LefteriaFc.Api.Hub;
 
+// Explicit metadata for the exact non-bearer, single-use Unity transfer boundary.
+internal sealed class PlayerXUnityCodeMetadata { }
+
 public static class PlayerXReadingEndpoints
 {
     public static void MapPlayerXReading(this IEndpointRouteBuilder endpoints)
@@ -86,7 +89,7 @@ public static class PlayerXReadingEndpoints
                     TrainingHubAvailability.CanReadDelivery(config,MobileRole.Player),
                     TrainingHubAvailability.CanReadDelivery(config,MobileRole.Fan),body.Code,ct);
             },http)).WithTags("PlayerX").WithName("RedeemPlayerXUnityScene")
-            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(256))
+            .WithMetadata(new PlayerXUnityCodeMetadata(), new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(256))
             .Produces<StudioScene>().WithMobileErrors();
 
         Register(staff.MapGet("", (string? organization_id, HttpContext http, WebAdminConnections db,

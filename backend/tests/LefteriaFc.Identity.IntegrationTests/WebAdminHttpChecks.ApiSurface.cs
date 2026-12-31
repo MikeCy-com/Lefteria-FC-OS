@@ -34,6 +34,11 @@ internal sealed partial class WebAdminHttpChecks
                 o.Policies.Length==0&&o.Realm=="mobile")),"Unexpected FootVers public entry point.");
         Require(operations.Any(o=>o.Path=="/api/mobile/footvers/authorize"&&o.Method=="POST"&&
             !o.Entry&&o.ExpectedPolicy is not null&&o.Verified),"Club approval must be authenticated.");
+        Require(operations.Count(o=>o.Method=="POST"&&o.Path=="/api/playerx/reading/unity"&&
+            o.Name=="RedeemPlayerXUnityScene"&&o.Realm=="playerx"&&o.Entry&&o.Verified&&
+            !o.AllowsAnonymous&&o.Policies.Length==0)==1,"The exact Unity code authentication boundary is missing.");
+        Require(operations.Any(o=>o.Method=="POST"&&o.Path=="/api/playerx/reading/assignment"&&
+            !o.Entry&&o.ExpectedPolicy is not null&&o.Verified),"Issuing Unity codes must remain authenticated.");
         var protectedOperations=operations.Where(o=>o.ExpectedPolicy is not null&&!o.Entry).ToArray();
         Require(protectedOperations.Length>=200,"The private API inventory is unexpectedly small.");
         using var anonymous=Client();
