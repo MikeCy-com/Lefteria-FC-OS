@@ -35,7 +35,8 @@ GRANT EXECUTE ON FUNCTION zev.admin_read_monitor(text),
   zev.admin_put_brain_knowledge(text,uuid,bigint,text,text,text,text,text,text,date),
   zev.admin_create_brain_plan(text,uuid,text,text,text,text),
   zev.admin_finish_brain_plan(text,uuid,text),zev.admin_read_actions(text),
-  zev.admin_execute_action(text,uuid,uuid,text,date,text,bigint,boolean) TO :"admin_auth_role";
+  zev.admin_execute_action(text,uuid,uuid,text,date,text,bigint,boolean),
+  zev.admin_read_debtors(text,date,integer) TO :"admin_auth_role";
 DO $verify$
 DECLARE a text:=current_setting('lefteria.zev_admin_role'); m text:=current_setting('lefteria.zev_app_role');
 BEGIN
@@ -58,7 +59,8 @@ BEGIN
                      'zev.admin_create_brain_plan(text,uuid,text,text,text,text)'::regprocedure,
                      'zev.admin_finish_brain_plan(text,uuid,text)'::regprocedure,
                      'zev.admin_read_actions(text)'::regprocedure,
-                     'zev.admin_execute_action(text,uuid,uuid,text,date,text,bigint,boolean)'::regprocedure))))
+                     'zev.admin_execute_action(text,uuid,uuid,text,date,text,bigint,boolean)'::regprocedure,
+                     'zev.admin_read_debtors(text,date,integer)'::regprocedure))))
   THEN RAISE EXCEPTION 'Unsafe effective ZEV administrator grants'; END IF;
 END $verify$;
 COMMIT;

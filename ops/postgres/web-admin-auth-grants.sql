@@ -817,6 +817,7 @@ BEGIN
                   'zev.admin_finish_brain_plan(text,uuid,text)'::regprocedure,
                   'zev.admin_read_actions(text)'::regprocedure,
                   'zev.admin_execute_action(text,uuid,uuid,text,date,text,bigint,boolean)'::regprocedure,
+                  'zev.admin_read_debtors(text,date,integer)'::regprocedure,
                   'hub.read_playerx_agents(text,text)'::regprocedure,
                   'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,

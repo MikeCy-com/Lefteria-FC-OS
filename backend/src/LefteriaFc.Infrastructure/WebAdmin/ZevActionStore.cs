@@ -15,6 +15,12 @@ public static class ZevActionStore
         RespectNullableAnnotations=true,RespectRequiredConstructorParameters=true
     };
 
+    public static Task<ZevDebtorReport> ReadDebtorsAsync(WebAdminConnections db,string digest,DateOnly month,int offset,CancellationToken ct)=>
+        ExecuteAsync<ZevDebtorReport>(db,digest,"SELECT zev.admin_read_debtors(@digest,@month,@offset)::text",cmd=>{
+            cmd.Parameters.AddWithValue("month",NpgsqlDbType.Date,month);
+            cmd.Parameters.AddWithValue("offset",offset);
+        },r=>ZevDebtorPolicy.Valid(r,month,offset),ct);
+
     public static Task<ZevActionBoard> ReadAsync(WebAdminConnections db,string digest,CancellationToken ct)=>
         ExecuteAsync<ZevActionBoard>(db,digest,"SELECT zev.admin_read_actions(@digest)::text",null,ZevActionPolicy.Valid,ct);
 
