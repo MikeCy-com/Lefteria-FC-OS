@@ -9,6 +9,8 @@ public static class ZevResearchEndpoints
     public static IServiceCollection AddZevResearch(this IServiceCollection services)
     {
         services.AddSingleton<ZevResearchSettings>();
+        services.AddSingleton<ZevResearchWorkerSettings>();
+        services.AddHostedService<ZevResearchScheduleWorker>();
         services.AddSingleton<IZevResearchProvider,ZevResearchProvider>();
         services.AddHttpClient("zev-research").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
             AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=2,
@@ -25,6 +27,21 @@ public static class ZevResearchEndpoints
             var history=await ZevResearchStore.ReadAsync(db,digest,ct);
             return TypedResults.Ok(new ZevResearchBoard(settings.Enabled,history.Total,history.Searches));
         }),"ReadZevResearch").Produces<ZevResearchBoard>();
+
+        Register(group.MapGet("/schedule",async (HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
+            ZevResearchWorkerSettings worker,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            return TypedResults.Ok(new ZevResearchScheduleBoard(worker.Enabled,await ZevResearchStore.ReadScheduleAsync(db,digest,ct)));
+        }),"ReadZevResearchSchedule").Produces<ZevResearchScheduleBoard>();
+
+        Register(group.MapPut("/schedule",async (ZevResearchScheduleCommand input,HttpContext http,WebAdminConnections db,
+            IWebAdminSecrets secrets,ZevResearchWorkerSettings worker,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            if(!ZevResearchSchedulePolicy.Valid(input))throw Invalid();
+            if(input.Enabled&&!worker.Enabled)throw new WebAdminException(409,"zev_research_worker_disabled","The research worker is not enabled on this host.");
+            return TypedResults.Ok(new ZevResearchScheduleBoard(worker.Enabled,
+                await ZevResearchStore.ConfigureScheduleAsync(db,digest,input,ct)));
+        }),"ConfigureZevResearchSchedule").Produces<ZevResearchScheduleBoard>();
 
         Register(group.MapPost("/search",async (ZevResearchCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevResearchSettings settings,IZevResearchProvider provider,CancellationToken ct)=>{

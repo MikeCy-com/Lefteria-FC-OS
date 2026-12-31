@@ -616,6 +616,8 @@ BEGIN
                   'zev.admin_reserve_research(text,uuid,text)'::regprocedure,
                   'zev.admin_finish_research(text,uuid,integer,jsonb)'::regprocedure,
                   'zev.admin_import_research(text,uuid,text)'::regprocedure,
+                  'zev.admin_read_research_schedule(text)'::regprocedure,
+                  'zev.admin_configure_research_schedule(text,bigint,boolean,text,integer)'::regprocedure,
                   'hub.read_playerx_agents(text,text)'::regprocedure,
                   'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,
