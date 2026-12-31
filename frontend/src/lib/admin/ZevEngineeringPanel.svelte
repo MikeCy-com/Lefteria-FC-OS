@@ -2,6 +2,8 @@
   import {onMount} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
+  import ZevEngineeringCyclePanel from './ZevEngineeringCyclePanel.svelte';
+  import {cycleSelection,type CycleSelection} from './zev-engineering-cycle.ts';
   import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable,
     engineeringDiagnosticCommand,engineeringDiagnostic,engineeringJobLink,engineeringRepairFindings,engineeringRepairAllowed,engineeringRepairCommand,engineeringRepairDraft,engineeringPatchBundle,
     type EngineeringBoard,type EngineeringInspection,type EngineeringCommand,type EngineeringPull,type EngineeringFailure,type EngineeringSourceExcerpt,type EngineeringDiagnostic,type EngineeringRepairDraft} from './zev-engineering.ts';
@@ -9,6 +11,11 @@
   let {auth}:{auth:AdminAuthController}=$props();
   let board=$state.raw<EngineeringBoard|null>(null),selected=$state.raw<EngineeringInspection|null>(null);
   let pending=$state.raw<EngineeringCommand|null>(null);
+  let selectedCycle=$state.raw<CycleSelection|null>(null);
+  function selectForQueue(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,index:number){
+    selectedCycle=cycleSelection(result,pull,failure,index,crypto.randomUUID());
+    if(selectedCycle)document.getElementById('zev-cycle-panel')?.scrollIntoView({block:'start'});
+  }
   let busy=$state(false),notice=$state(''),error=$state('');
   let active:AbortController|undefined,sourceRequest:AbortController|undefined;
   let source=$state.raw<EngineeringSourceExcerpt|null>(null),sourceBusy=$state(false),sourceError=$state('');
@@ -65,7 +72,7 @@
     }catch{repairError='Δεν ήταν δυνατή η εξαγωγή του αρχείου.';}
     finally{if(url){const objectUrl=url;window.setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);}}
   }
-  function clearPreviews(){clearSource();clearDiagnostic();clearRepair();}
+  function clearPreviews(){clearSource();clearDiagnostic();clearRepair();selectedCycle=null;}
   async function diagnose(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,aiReview=false){
     const command=engineeringDiagnosticCommand(result,pull,failure,aiReview);
     if(!board?.diagnostics_enabled||(aiReview&&!board.ai_review_enabled)||busy||sourceBusy||diagnosticBusy||repairBusy||!command||document.hidden)return;
@@ -178,6 +185,7 @@
   {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if board}
+    <ZevEngineeringCyclePanel {auth} selection={selectedCycle} onClear={()=>selectedCycle=null}/>
     <div class="summary">
       <strong>{board.enabled?'GitHub adapter ρυθμισμένος στον host':'GitHub adapter απενεργοποιημένος στον host'}</strong>
       <small>{board.total} καταγεγραμμένες επιθεωρήσεις του λογαριασμού σου</small>
@@ -292,6 +300,8 @@
                             </a>
                             <small>{location.level}</small>
                             {#if board?.repair_enabled&&failure.conclusion==='failure'&&engineeringRepairAllowed(location)}
+                              <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy||repairBusy}
+                                onclick={()=>selectForQueue(result,pull,failure,index)}>Επιλογή για ουρά Engineering</button>
                               <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy||repairBusy}
                                 onclick={()=>reviewRepair(result,pull,failure,index)}>Πρόταση διόρθωσης AI</button>
                               {#if repairKey===result.id+':'+pull.number+':'+failure.check_id+':'+index}

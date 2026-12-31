@@ -30,6 +30,39 @@ public static class ZevEngineeringStore
             cmd.Parameters.AddWithValue("pulls",NpgsqlDbType.Jsonb,result is null?(object)DBNull.Value:JsonSerializer.Serialize(result.Pulls,Wire));
         },r=>r.Id==id&&ZevEngineeringPolicy.Valid(r)&&r.State!="reserved",ct);
 
+    public static Task<ZevEngineeringCycle[]> ReadCyclesAsync(WebAdminConnections db,string digest,CancellationToken ct)=>
+        ExecuteAsync<ZevEngineeringCycle[]>(db,digest,"SELECT zev.admin_read_cycles(@digest)::text",null,ZevEngineeringCyclePolicy.Valid,ct);
+
+    public static Task<ZevEngineeringCycle> EnqueueCycleAsync(WebAdminConnections db,string digest,ZevCycleEnqueue input,CancellationToken ct)=>
+        ExecuteAsync<ZevEngineeringCycle>(db,digest,"SELECT zev.admin_enqueue_cycle(@digest,@id,@inspection,@pull,@check,@idx,@priority)::text",cmd=>{
+            cmd.Parameters.AddWithValue("id",input.RequestId);cmd.Parameters.AddWithValue("inspection",input.InspectionId);
+            cmd.Parameters.AddWithValue("pull",input.PullNumber);cmd.Parameters.AddWithValue("check",input.CheckId);
+            cmd.Parameters.AddWithValue("idx",input.LocationIndex);cmd.Parameters.AddWithValue("priority",input.Priority);
+        },r=>ZevEngineeringCyclePolicy.Valid(r)&&r.Id==input.RequestId&&r.InspectionId==input.InspectionId&&
+            r.PullNumber==input.PullNumber&&r.CheckId==input.CheckId&&r.LocationIndex==input.LocationIndex&&r.Priority==input.Priority,ct);
+
+    public static Task<ZevCycleClaim> ClaimCycleAsync(WebAdminConnections db,string digest,ZevCycleDispatchCommand input,CancellationToken ct)=>
+        ExecuteAsync<ZevCycleClaim>(db,digest,"SELECT zev.admin_claim_cycle(@digest,@dispatch,@id,@revision)::text",cmd=>{
+            cmd.Parameters.AddWithValue("dispatch",input.RequestId);cmd.Parameters.AddWithValue("id",input.Id);
+            cmd.Parameters.AddWithValue("revision",input.ExpectedRevision);
+        },r=>ZevEngineeringCyclePolicy.Valid(r)&&r.Cycle?.Id==input.Id&&
+            (!r.Claimed||r.Cycle?.Revision==input.ExpectedRevision+1),ct);
+
+    public static Task<ZevEngineeringCycle> FinishCycleAsync(WebAdminConnections db,string digest,ZevEngineeringCycle reserved,
+        Guid dispatch,string state,string? hash,CancellationToken ct)=>
+        ExecuteAsync<ZevEngineeringCycle>(db,digest,"SELECT zev.admin_finish_cycle(@digest,@id,@revision,@dispatch,@state,@hash)::text",cmd=>{
+            cmd.Parameters.AddWithValue("id",reserved.Id);cmd.Parameters.AddWithValue("revision",reserved.Revision);
+            cmd.Parameters.AddWithValue("dispatch",dispatch);cmd.Parameters.AddWithValue("state",state);
+            cmd.Parameters.AddWithValue("hash",NpgsqlDbType.Text,(object?)hash??DBNull.Value);
+        },r=>ZevEngineeringCyclePolicy.Valid(r)&&r.Id==reserved.Id&&r.Revision>=reserved.Revision&&
+            ZevEngineeringCyclePolicy.Target(r)==ZevEngineeringCyclePolicy.Target(reserved),ct);
+
+    public static Task<ZevEngineeringCycle> ControlCycleAsync(WebAdminConnections db,string digest,ZevCycleControl input,CancellationToken ct)=>
+        ExecuteAsync<ZevEngineeringCycle>(db,digest,"SELECT zev.admin_control_cycle(@digest,@id,@revision,@action)::text",cmd=>{
+            cmd.Parameters.AddWithValue("id",input.Id);cmd.Parameters.AddWithValue("revision",input.ExpectedRevision);
+            cmd.Parameters.AddWithValue("action",input.Action);
+        },r=>ZevEngineeringCyclePolicy.Valid(r)&&r.Id==input.Id&&r.Revision==input.ExpectedRevision+1,ct);
+
     private static async Task<T> ExecuteAsync<T>(WebAdminConnections db,string digest,string sql,
         Action<NpgsqlCommand>? bind,Func<T,bool> valid,CancellationToken ct) where T:class
     {

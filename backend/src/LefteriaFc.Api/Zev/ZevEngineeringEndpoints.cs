@@ -71,6 +71,63 @@ public static class ZevEngineeringEndpoints
                 throw new WebAdminException(503,"zev_repair_unavailable","A bounded repair draft was not available.");
             return TypedResults.Ok(draft);
         }),"DraftZevEngineeringRepair").Produces<ZevEngineeringRepairDraft>();
+        Register(group.MapGet("/cycles",async (HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
+            IConfiguration configuration,ZevEngineeringSettings settings,ZevEngineeringRepairModel repair,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            return TypedResults.Ok(new ZevCycleBoard(CyclesEnabled(configuration,settings,repair),
+                await ZevEngineeringStore.ReadCyclesAsync(db,digest,ct)));
+        }),"ReadZevEngineeringCycles").Produces<ZevCycleBoard>();
+        Register(group.MapPost("/cycles",async (ZevCycleEnqueue input,HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
+            IConfiguration configuration,ZevEngineeringSettings settings,ZevEngineeringRepairModel repair,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            if(!ZevEngineeringCyclePolicy.Valid(input))throw Invalid();
+            if(!CyclesEnabled(configuration,settings,repair))throw CycleDisabled();
+            return TypedResults.Ok(await ZevEngineeringStore.EnqueueCycleAsync(db,digest,input,ct));
+        }),"EnqueueZevEngineeringCycle").Produces<ZevEngineeringCycle>();
+        Register(group.MapPost("/cycles/control",async (ZevCycleControl input,HttpContext http,WebAdminConnections db,
+            IWebAdminSecrets secrets,IConfiguration configuration,ZevEngineeringSettings settings,ZevEngineeringRepairModel repair,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            if(!ZevEngineeringCyclePolicy.Valid(input))throw Invalid();
+            if(input.Action=="retry"&&!CyclesEnabled(configuration,settings,repair))throw CycleDisabled();
+            return TypedResults.Ok(await ZevEngineeringStore.ControlCycleAsync(db,digest,input,ct));
+        }),"ControlZevEngineeringCycle").Produces<ZevEngineeringCycle>();
+        Register(group.MapPost("/cycles/dispatch",async (ZevCycleDispatchCommand input,HttpContext http,WebAdminConnections db,
+            IWebAdminSecrets secrets,IConfiguration configuration,ZevEngineeringSettings settings,IZevEngineeringProvider provider,
+            ZevEngineeringRepairModel repair,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            if(!ZevEngineeringCyclePolicy.Valid(input))throw Invalid();
+            if(!CyclesEnabled(configuration,settings,repair))throw CycleDisabled();
+            var claim=await ZevEngineeringStore.ClaimCycleAsync(db,digest,input,ct);
+            if(!claim.Claimed||claim.Cycle is not { } reserved)
+                return TypedResults.Ok(new ZevCycleDispatch(false,claim.Cycle,null,null));
+
+            async Task<bool> LiveAsync()=>CyclesEnabled(configuration,settings,repair)&&
+                ZevEngineeringCyclePolicy.Live(reserved,await ZevEngineeringStore.ReadCyclesAsync(db,digest,ct));
+            async Task<ZevCycleDispatch> FinishAsync(string state,ZevEngineeringRepairDraft? draft=null,string? bundle=null)
+            {
+                var hash=bundle is null?null:ZevEngineeringCyclePolicy.Digest(bundle);
+                var finished=await ZevEngineeringStore.FinishCycleAsync(db,digest,reserved,input.RequestId,state,hash,ct);
+                // A cancellation, stale revision, lease expiry or denial cannot disclose a late draft.
+                var accepted=finished.State=="awaiting_build"&&finished.Revision==reserved.Revision+1&&
+                    hash is not null&&finished.BundleSha256==hash;
+                return new(true,finished,accepted?draft:null,accepted?bundle:null);
+            }
+
+            var target=ZevEngineeringRepairPolicy.Resolve(await ZevEngineeringStore.ReadAsync(db,digest,ct),
+                ZevEngineeringCyclePolicy.Source(reserved));
+            if(target is null||target!=ZevEngineeringCyclePolicy.Target(reserved)||!await LiveAsync())
+                return TypedResults.Ok(await FinishAsync("failed"));
+            var evidence=await provider.ReadRepairEvidenceAsync(target,ct);
+            if(evidence is null||!ZevEngineeringRepairPolicy.Valid(evidence,target)||!await LiveAsync())
+                return TypedResults.Ok(await FinishAsync("failed"));
+            var draft=await repair.ProposeAsync(target,evidence,ct);
+            if(draft is null||!ZevEngineeringRepairPolicy.Valid(draft,target,evidence)||!await LiveAsync())
+                return TypedResults.Ok(await FinishAsync("failed"));
+            if(draft.State=="inconclusive")return TypedResults.Ok(await FinishAsync("inconclusive"));
+            var bundle=ZevEngineeringCyclePolicy.Bundle(draft);
+            if(System.Text.Encoding.UTF8.GetByteCount(bundle)>32768)return TypedResults.Ok(await FinishAsync("failed"));
+            return TypedResults.Ok(await FinishAsync("awaiting_build",draft,bundle));
+        }),"DispatchZevEngineeringCycle").Produces<ZevCycleDispatch>();
         Register(group.MapPost("/diagnose",async (ZevEngineeringDiagnosticCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,ZevEngineeringAnalysisModel analysis,CancellationToken ct)=>{
             var digest=Require(http,secrets);
@@ -113,6 +170,10 @@ public static class ZevEngineeringEndpoints
         if(!ZevMonitorPolicy.Allows(session.User))throw new WebAdminException(403,"zev_denied","ZEV access is required.");
         return secrets.TokenDigest(cookie);
     }
+
+    private static bool CyclesEnabled(IConfiguration configuration,ZevEngineeringSettings settings,ZevEngineeringRepairModel repair)=>
+        settings.SourceEnabled&&repair.Available&&string.Equals(configuration["Zev:Engineering:CyclesEnabled"],"true",StringComparison.OrdinalIgnoreCase);
+    private static WebAdminException CycleDisabled()=>new(409,"zev_cycles_disabled","The engineering repair queue is not enabled on this host.");
 
     private static WebAdminException Invalid()=>new(422,"zev_invalid","Check the ZEV engineering request.");
 }

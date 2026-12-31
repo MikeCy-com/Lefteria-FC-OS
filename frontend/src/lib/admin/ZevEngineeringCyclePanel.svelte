@@ -1,0 +1,168 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import {createApiClient} from '../api/client.ts';
+  import type {AdminAuthController} from './controller.ts';
+  import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleStates,cycleNext,cycleCanCancel,cycleCanRetry,
+    type EngineeringCycle,type CycleBoard,type CycleSelection,type CycleControl,type CycleDispatchCommand,type CycleDispatch,type CycleEnqueue} from './zev-engineering-cycle.ts';
+
+  let {auth,selection,onClear}:{auth:AdminAuthController;selection:CycleSelection|null;onClear:()=>void}=$props();
+  let board=$state.raw<CycleBoard|null>(null),preview=$state.raw<CycleDispatch|null>(null);
+  let priority=$state<0|1>(0),consent=$state(false),busy=$state(false),error=$state(''),notice=$state('');
+  let active:AbortController|undefined;
+  let next=$derived(cycleNext(board));
+  const dates=new Intl.DateTimeFormat('el-CY',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Nicosia'});
+  function clearDraft(){preview=null;consent=false;}
+  function stop(){
+    active?.abort();active=undefined;busy=false;clearDraft();
+  }
+  function deny(status:number){
+    stop();board=null;notice='';error='Η πρόσβαση στην ουρά χρειάζεται επαλήθευση.';onClear();
+    if(status===401)auth.invalidateSession();else void auth.bootstrap();
+  }
+  type Action={kind:'read'}|{kind:'enqueue';body:CycleEnqueue}|{kind:'dispatch';body:CycleDispatchCommand}|{kind:'control';body:CycleControl};
+  async function perform(action:Action={kind:'read'}){
+    if(busy||document.hidden)return;
+    clearDraft();busy=true;notice='';error='';
+    const c=new AbortController();active=c;
+    const live=()=>active===c&&!c.signal.aborted&&!document.hidden;
+    const api=createApiClient({baseUrl:location.origin});
+    const options={credentials:'same-origin' as const,cache:'no-store' as const,redirect:'error' as const,
+      signal:AbortSignal.any([c.signal,AbortSignal.timeout(60000)]),headers:{'X-Lefteria-Admin':'1'}};
+    let dispatched:CycleDispatch|null=null;
+    try{
+      if(action.kind!=='read'){
+        const r=action.kind==='enqueue'?await api.POST('/api/admin/zev/engineering/cycles',{...options,body:action.body}):
+          action.kind==='dispatch'?await api.POST('/api/admin/zev/engineering/cycles/dispatch',{...options,body:action.body}):
+          await api.POST('/api/admin/zev/engineering/cycles/control',{...options,body:action.body});
+        if(!live())return;
+        if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
+        if(!r.response.ok){
+          error='Το αίτημα δεν επιβεβαιώθηκε. Έλεγξε την κατάσταση, τη σειρά προτεραιότητας και τα όρια πριν προσπαθήσεις ξανά.';
+        }else if(action.kind==='dispatch'){
+          dispatched=await engineeringCycleDispatch(r.data,action.body);
+          if(!live())return;
+          if(!dispatched)throw Error();
+          notice=dispatched.claimed?'Η προσπάθεια καταγράφηκε.':'Η προσπάθεια είχε ήδη καταγραφεί· δεν επαναλήφθηκε.';
+        }else{
+          const updated=engineeringCycle(r.data);
+          if(!updated||updated.id!==(action.kind==='enqueue'?action.body.request_id:action.body.id))throw Error();
+          if(action.kind==='enqueue'&&
+            (updated.inspection_id!==action.body.inspection_id||updated.pull_number!==action.body.pull_number||
+             updated.check_id!==action.body.check_id||updated.location_index!==action.body.location_index||
+             updated.priority!==action.body.priority))throw Error();
+          if(action.kind==='enqueue'){onClear();notice='Η εργασία καταγράφηκε στην ουρά.';}
+          else notice=action.body.action==='cancel'?'Η κατάσταση ακύρωσης καταγράφηκε.':'Η εργασία επέστρεψε στην ουρά.';
+        }
+      }
+      const r=await api.GET('/api/admin/zev/engineering/cycles',options);
+      if(!live())return;
+      if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
+      const verified=r.response.ok?engineeringCycleBoard(r.data):null;
+      if(!verified)throw Error();
+      board=verified;
+      if(dispatched?.bundle_json&&dispatched.draft&&dispatched.cycle&&verified.cycles.some(row=>
+        row.id===dispatched?.cycle?.id&&row.revision===dispatched?.cycle?.revision&&row.state==='awaiting_build'&&row.bundle_sha256===dispatched?.cycle?.bundle_sha256))
+        preview=dispatched;
+    }catch{if(live()){board=null;error='Δεν επιβεβαιώθηκε η κατάσταση της ουράς. Ανανέωσε το ιστορικό πριν από νέο αίτημα.';}}
+    finally{if(active===c){active=undefined;busy=false;}}
+  }
+  function enqueue(){
+    if(!selection||!board?.enabled)return;
+    const {request_id,inspection_id,pull_number,check_id,location_index}=selection;
+    void perform({kind:'enqueue',body:{request_id,inspection_id,pull_number,check_id,location_index,priority}});
+  }
+  function dispatch(){
+    if(!next||!consent||busy)return;
+    void perform({kind:'dispatch',body:{request_id:crypto.randomUUID(),id:next.id,expected_revision:next.revision,consent:true}});
+  }
+  function control(row:EngineeringCycle,action:'cancel'|'retry'){
+    if(action==='retry'&&!board?.enabled)return;
+    void perform({kind:'control',body:{id:row.id,expected_revision:row.revision,action}});
+  }
+  function exportBundle(){
+    if(!preview?.bundle_json||!preview.cycle||document.hidden||busy)return;
+    let url:string|undefined;
+    try{
+      url=URL.createObjectURL(new Blob([preview.bundle_json],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download='zev-cycle-'+preview.cycle.id+'.json';
+      document.body.append(link);try{link.click();}finally{link.remove();}
+    }catch{error='Η εξαγωγή απέτυχε.';}
+    finally{if(url){const objectUrl=url;window.setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);}}
+  }
+  function stopWaiting(){stop();void perform();}
+  onMount(()=>{
+    const visibility=()=>{if(document.hidden)stop();else void perform();};
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('pagehide',stop);
+    void perform();
+    return()=>{document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',stop);stop();};
+  });
+</script>
+
+<section class="cycle-panel" id="zev-cycle-panel" aria-labelledby="zev-cycle-title" aria-busy={busy}>
+  <header class="heading"><div><h3 id="zev-cycle-title">Ουρά εργασιών Engineering</h3>
+    <p>Μόνιμη καταγραφή προσπαθειών. Η απομονωμένη δοκιμή και το draft PR παραμένουν εξωτερικά βήματα διαχειριστή.</p></div>
+    <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void perform()}>Ανανέωση ουράς</button>
+    {#if busy}<button class="admin-secondary" type="button" onclick={stopWaiting}>Διακοπή αναμονής</button>{/if}
+  </header>
+  {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
+  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  {#if board}
+    <small>{board.enabled?'Ενεργή χειροκίνητη εκκίνηση':'Η εκκίνηση είναι απενεργοποιημένη στον host'}</small>
+    {#if selection}
+      <div class="job">
+        <strong>Νέα εργασία · PR #{selection.pull_number}</strong>
+        <code>{selection.path}:{selection.start_line} · {selection.head_sha.slice(0,12)}</code>
+        <label>Προτεραιότητα <select bind:value={priority}><option value={0}>Κανονική</option><option value={1}>Υψηλή</option></select></label>
+        <div class="actions">
+          <button type="button" class="admin-primary" disabled={busy||!board.enabled} onclick={enqueue}>Προσθήκη στην ουρά</button>
+          <button type="button" class="admin-secondary" disabled={busy} onclick={onClear}>Ακύρωση επιλογής</button>
+        </div>
+      </div>
+    {/if}
+    {#if next}
+      <div class="job">
+        <strong>Επόμενη εργασία · PR #{next.pull_number}</strong>
+        <code>{next.location.path}:{next.location.start_line} · {next.head_sha.slice(0,12)}</code>
+        <p>Θα σταλούν στο ρυθμισμένο μοντέλο OpenAI έως 31 γραμμές ιδιωτικού κώδικα, οι σχετικοί κωδικοί και η περιοχή αλλαγής. Ο έλεγχος ευαίσθητων δεδομένων δεν είναι απόλυτος.</p>
+        <label class="consent"><input type="checkbox" bind:checked={consent} disabled={busy}/> Επιτρέπω την αποστολή του αποσπάσματος της συγκεκριμένης εργασίας.</label>
+        <button type="button" class="admin-primary" disabled={!consent||busy} onclick={dispatch}>Εκτέλεση επόμενης εργασίας</button>
+      </div>
+    {/if}
+    {#if preview?.draft&&preview.cycle&&preview.bundle_json}
+      <div class="job">
+        <strong>Πρόταση προς απομονωμένη δοκιμή · PR #{preview.cycle.pull_number}</strong>
+        <p>{preview.draft.reason}</p>
+        <small>Αρχικές γραμμές</small><pre>{preview.draft.original_lines.join('\n')}</pre>
+        <small>Προτεινόμενες γραμμές</small><pre>{preview.draft.replacement_lines.join('\n')}</pre>
+        <small>SHA-256 πακέτου: <code>{preview.cycle.bundle_sha256}</code></small>
+        <p>Εξήγαγε τώρα το ιδιωτικό πακέτο. Δεν αποθηκεύεται ο κώδικας στον διακομιστή και δεν εκτελέστηκε build.</p>
+        <button type="button" class="admin-primary" disabled={busy} onclick={exportBundle}>Εξαγωγή επαληθευμένου πακέτου (JSON)</button>
+      </div>
+    {/if}
+    <h4>Εργασίες ({board.cycles.length}/50)</h4>
+    {#if !board.cycles.length}<p>Δεν υπάρχουν εργασίες. Επίλεξε επιλέξιμη αποτυχία στο ιστορικό επιθεώρησης.</p>{/if}
+    {#each board.cycles as row (row.id)}
+      <div class="job">
+        <strong>PR #{row.pull_number} · {cycleStates[row.state]}</strong>
+        <code>{row.location.path}:{row.location.start_line} · {row.head_sha.slice(0,12)}</code>
+        <small>{row.priority?'Υψηλή':'Κανονική'} προτεραιότητα · {row.attempts}/2 προσπάθειες · {dates.format(new Date(row.updated_at))}</small>
+        {#if row.state==='drafting'}<small>Κράτηση έως {dates.format(new Date(row.lease_until!))}. Ανανέωσε για την πραγματική κατάσταση.</small>{/if}
+        {#if row.state==='awaiting_build'}<small>Αποτύπωμα εξαγωγής: <code>{row.bundle_sha256}</code>. Δεν αποτελεί επιτυχία CI.</small>{/if}
+        <div class="actions">
+          {#if cycleCanCancel(row)}<button type="button" class="admin-secondary" disabled={busy} onclick={()=>control(row,'cancel')}>Ακύρωση εργασίας</button>{/if}
+          {#if board.enabled&&cycleCanRetry(row)}<button type="button" class="admin-secondary" disabled={busy} onclick={()=>control(row,'retry')}>Επιστροφή στην ουρά</button>{/if}
+        </div>
+      </div>
+    {/each}
+    <small>Η ακύρωση σταματά τη ροή της ουράς, όχι μια κλήση που έχει ήδη αποσταλεί ή ένα πακέτο που έχει εξαχθεί. Έως δύο προσπάθειες ανά εργασία, χωρίς αυτόματη επανάληψη.</small>
+  {:else}<p role="status">{busy?'Ανάγνωση ουράς…':'Η ουρά δεν επιβεβαιώθηκε.'}</p>{/if}
+</section>
+<style>
+  .cycle-panel,.job{display:grid;gap:8px;min-width:0;border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:12px}
+  .heading,.actions{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .actions{justify-content:flex-start}.notice{color:var(--admin-success-ink)}
+  h3,h4,p{margin:0}p,small,label{font-size:.875rem;line-height:1.55;color:var(--admin-muted)}
+  code{overflow-wrap:anywhere;font-size:.8rem}pre{margin:0;max-height:14rem;overflow:auto;white-space:pre;font-size:.8rem}
+  .consent{display:flex;gap:8px;align-items:flex-start}.consent input{flex:none}
+</style>

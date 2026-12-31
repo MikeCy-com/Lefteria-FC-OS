@@ -73,7 +73,8 @@ internal static class ZevEngineeringChecks
             Check.True(!(await Reserve(owner.Digest,id)).Claimed,"Engineering replay claimed a second dispatch.");
             await Refuse("23505",reserveSql,("digest",other.Digest),("id",id));
             var at=DateTimeOffset.Parse(At,System.Globalization.CultureInfo.InvariantCulture);
-            var failure=new ZevEngineeringFailure("2","Build","failure",[new("backend/Foo.cs",12,13,"failure")]);
+            var failure=new ZevEngineeringFailure("2","Build","failure",[
+                new("backend/src/Foo.cs",12,13,"failure"),new("frontend/src/Foo.ts",5,5,"failure")]);
             var pull=new ZevEngineeringPull(1078,"Synthetic PR",Sha,true,at,at,new LefteriaFc.Application.WebAdmin.ZevEngineeringChecks(4,4,1,1,1,1,[failure]));
             string Json(params ZevEngineeringPull[] pulls)=>JsonSerializer.Serialize(pulls,Wire);
             await Refuse("22023",finishSql,("digest",owner.Digest),("id",id),("main",Main),("pulls",Json(pull,pull)));
@@ -85,8 +86,63 @@ internal static class ZevEngineeringChecks
             await Refuse("42501",finishSql,("digest",other.Digest),("id",id),("main",Main),("pulls",Json(pull)));
             var completed=await Read<ZevEngineeringInspection>(finishSql,("digest",owner.Digest),("id",id),("main",Main),("pulls",Json(pull)));
             Check.True(ZevEngineeringPolicy.Valid(completed)&&completed.MainSha==Main&&completed.Pulls.Single().Checks?.Failure==1&&
-                completed.Pulls.Single().Checks?.FailureDetails?.Single().Locations?.Single().Path=="backend/Foo.cs",
+                completed.Pulls.Single().Checks?.FailureDetails?.Single().Locations is {Count:2} observedLocations&&
+                observedLocations[0].Path=="backend/src/Foo.cs",
                 "Exact engineering observation was not persisted.");
+            const string cyclesSql="SELECT zev.admin_read_cycles(@digest)::text";
+            const string enqueueSql="SELECT zev.admin_enqueue_cycle(@digest,@job,@inspection,1078,'2',@idx,@priority)::text";
+            const string claimSql="SELECT zev.admin_claim_cycle(@digest,@dispatch,@job,@revision)::text";
+            const string cycleFinishSql="SELECT zev.admin_finish_cycle(@digest,@job,@revision,@dispatch,@state,@hash)::text";
+            const string controlSql="SELECT zev.admin_control_cycle(@digest,@job,@revision,@action)::text";
+            var normal=Guid.NewGuid();var high=Guid.NewGuid();
+            async Task<ZevEngineeringCycle> Enqueue(Guid job,int index,int priority)=>
+                await Read<ZevEngineeringCycle>(enqueueSql,("digest",owner.Digest),("job",job),("inspection",id),("idx",index),("priority",priority));
+            await Refuse("42501",cyclesSql,("digest",manager.Digest));
+            await Refuse("42501",cyclesSql,("digest",narrow.Digest));
+            await Refuse("22023",enqueueSql,("digest",other.Digest),("job",Guid.NewGuid()),("inspection",id),("idx",0),("priority",0));
+            await Refuse("22023",enqueueSql,("digest",owner.Digest),("job",Guid.NewGuid()),("inspection",id),("idx",4),("priority",0));
+            var normalRow=await Enqueue(normal,0,0);
+            var highRow=await Enqueue(high,1,1);
+            Check.True(ZevEngineeringCyclePolicy.Valid(normalRow)&&normalRow.State=="queued"&&normalRow.Attempts==0&&
+                normalRow.HeadSha==Sha&&normalRow.Location.Path=="backend/src/Foo.cs"&&highRow.Priority==1,
+                "Cycle enqueue failed.");
+            Check.True(await Enqueue(normal,0,0)==normalRow,"Cycle request replay was not idempotent.");
+            await Refuse("23505",enqueueSql,("digest",owner.Digest),("job",normal),("inspection",id),("idx",0),("priority",1));
+            await Refuse("23505",enqueueSql,("digest",owner.Digest),("job",Guid.NewGuid()),("inspection",id),("idx",0),("priority",0));
+            var queue=await Read<ZevEngineeringCycle[]>(cyclesSql,("digest",owner.Digest));
+            Check.True(ZevEngineeringCyclePolicy.Valid(queue)&&queue.Length==2&&queue[0].Id==high&&
+                (await Read<ZevEngineeringCycle[]>(cyclesSql,("digest",other.Digest))).Length==0,
+                "Cycle priority or actor isolation failed.");
+            await Refuse("42501",controlSql,("digest",other.Digest),("job",high),("revision",0),("action","cancel"));
+            var dispatch=Guid.NewGuid();
+            await Refuse("40001",claimSql,("digest",owner.Digest),("dispatch",dispatch),("job",normal),("revision",0));
+            var claim=await Read<ZevCycleClaim>(claimSql,("digest",owner.Digest),("dispatch",dispatch),("job",high),("revision",0));
+            var reserved=claim.Cycle??throw new InvalidOperationException("Missing reserved cycle.");
+            Check.True(claim.Claimed&&ZevEngineeringCyclePolicy.Valid(claim)&&reserved.State=="drafting"&&reserved.Attempts==1&&
+                reserved.Revision==1&&ZevEngineeringCyclePolicy.Live(reserved,[reserved]),"Cycle dispatch failed.");
+            Check.True(!ZevEngineeringCyclePolicy.Live(reserved,[reserved with{LeaseUntil=DateTimeOffset.UtcNow.AddSeconds(-1)}]),
+                "Expired reservation remained live.");
+            Check.True(!(await Read<ZevCycleClaim>(claimSql,("digest",owner.Digest),("dispatch",dispatch),("job",high),("revision",0))).Claimed,
+                "Cycle replay claimed twice.");
+            await Refuse("23505",claimSql,("digest",owner.Digest),("dispatch",dispatch),("job",normal),("revision",0));
+            await Refuse("23505",claimSql,("digest",other.Digest),("dispatch",dispatch),("job",high),("revision",0));
+            await Refuse("55000",claimSql,("digest",owner.Digest),("dispatch",Guid.NewGuid()),("job",normal),("revision",0));
+            var hash=new string('d',64);
+            await Refuse("23505",cycleFinishSql,("digest",owner.Digest),("job",high),("revision",1),("dispatch",Guid.NewGuid()),("state","awaiting_build"),("hash",hash));
+            await Refuse("40001",controlSql,("digest",owner.Digest),("job",high),("revision",0),("action","cancel"));
+            var cancelled=await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",high),("revision",1),("action","cancel"));
+            Check.True(cancelled.State=="cancelled"&&!ZevEngineeringCyclePolicy.Live(reserved,[cancelled]),"Cycle cancellation failed.");
+            var late=await Read<ZevEngineeringCycle>(cycleFinishSql,("digest",owner.Digest),("job",high),("revision",1),("dispatch",dispatch),("state","awaiting_build"),("hash",hash));
+            Check.True(late==cancelled&&late.BundleSha256 is null,"Late cycle result overwrote cancellation.");
+            var nextDispatch=Guid.NewGuid();
+            var next=await Read<ZevCycleClaim>(claimSql,("digest",owner.Digest),("dispatch",nextDispatch),("job",normal),("revision",0));
+            Check.True(next.Claimed&&next.Cycle?.Id==normal,"Next cycle was not claimed.");
+            var drafted=await Read<ZevEngineeringCycle>(cycleFinishSql,("digest",owner.Digest),("job",normal),("revision",1),("dispatch",nextDispatch),("state","awaiting_build"),("hash",hash));
+            Check.True(ZevEngineeringCyclePolicy.Valid(drafted)&&drafted.State=="awaiting_build"&&drafted.BundleSha256==hash,
+                "Cycle draft digest was not retained.");
+            var retry=await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","retry"));
+            Check.True(retry.State=="queued"&&retry.Attempts==1&&retry.Revision==3&&retry.BundleSha256 is null,"Cycle retry did not invalidate digest.");
+            await Refuse("55000",claimSql,("digest",owner.Digest),("dispatch",Guid.NewGuid()),("job",normal),("revision",3));
             var replay=await Read<ZevEngineeringInspection>(finishSql,("digest",owner.Digest),("id",id),("main",Sha),("pulls",Json(pull)));
             Check.True(replay.MainSha==Main,"Terminal engineering receipt was overwritten.");
             var failedId=Guid.NewGuid();await Reserve(owner.Digest,failedId);
@@ -102,10 +158,13 @@ internal static class ZevEngineeringChecks
             await Refuse("55000",reserveSql,("digest",fourth.Digest),("id",Guid.NewGuid()));
             await Run("DELETE FROM identity.admin_organization_grants WHERE admin_account_id=@id AND organization_id='lefteria_fc_academy'",("id",owner.Id));
             await Refuse("42501",boardSql,("digest",owner.Digest));
+            await Refuse("42501",cyclesSql,("digest",owner.Digest));
             Check.True(await Run("""
                 SELECT NOT has_schema_privilege(@role,'zev','USAGE') AND
                   NOT has_function_privilege(@role,'zev.admin_read_engineering(text)','EXECUTE') AND
-                  NOT has_table_privilege(@role,'zev.engineering_inspections','SELECT')
+                  NOT has_table_privilege(@role,'zev.engineering_inspections','SELECT') AND
+                  NOT has_function_privilege(@role,'zev.admin_read_cycles(text)','EXECUTE') AND
+                  NOT has_table_privilege(@role,'zev.engineering_cycles','SELECT')
                 """,("role",fixture.AppUsername)) is true,"Mobile role gained engineering authority.");
         }
         finally{await transaction.RollbackAsync();}
