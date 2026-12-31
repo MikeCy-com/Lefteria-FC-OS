@@ -1,0 +1,56 @@
+using LefteriaFc.Api.WebAdmin;
+using LefteriaFc.Application.WebAdmin;
+using LefteriaFc.Infrastructure.WebAdmin;
+
+namespace LefteriaFc.Api.Zev;
+
+public static class ZevEngineeringEndpoints
+{
+    public static IServiceCollection AddZevEngineering(this IServiceCollection services)
+    {
+        services.AddSingleton<ZevEngineeringSettings>();
+        services.AddSingleton<IZevEngineeringProvider,ZevEngineeringProvider>();
+        services.AddHttpClient("zev-engineering").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
+            AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=1,
+            PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
+        return services;
+    }
+
+    public static void MapZevEngineering(this IEndpointRouteBuilder endpoints)
+    {
+        var group=endpoints.MapGroup("/api/admin/zev/engineering").RequireAuthorization(WebAdminServices.Policy).WithTags("ZEV Engineering");
+        Register(group.MapGet("",async (HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
+            ZevEngineeringSettings settings,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            var history=await ZevEngineeringStore.ReadAsync(db,digest,ct);
+            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections));
+        }),"ReadZevEngineering").Produces<ZevEngineeringBoard>();
+        Register(group.MapPost("/inspect",async (ZevEngineeringCommand input,HttpContext http,WebAdminConnections db,
+            IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            if(!ZevEngineeringPolicy.Valid(input))throw Invalid();
+            if(!settings.Enabled)throw new WebAdminException(409,"zev_engineering_disabled","Engineering is not enabled on this host.");
+            var intake=await ZevEngineeringStore.ReserveAsync(db,digest,input.RequestId,ct);
+            if(!intake.Claimed)return TypedResults.Ok(intake.Inspection);
+            var result=await provider.InspectAsync(ct);
+            return TypedResults.Ok(await ZevEngineeringStore.FinishAsync(db,digest,input.RequestId,
+                result is not null&&ZevEngineeringPolicy.Valid(result)?result:null,ct));
+        }),"InspectZevEngineering").Produces<ZevEngineeringInspection>();
+    }
+
+    private static RouteHandlerBuilder Register(RouteHandlerBuilder route,string name)=>
+        route.WithName(name).Produces<WebAdminError>(400).Produces<WebAdminError>(401)
+          .Produces<WebAdminError>(403).Produces<WebAdminError>(409).Produces<WebAdminError>(422).Produces<WebAdminError>(503);
+    private static string Require(HttpContext http,IWebAdminSecrets secrets)
+    {
+        http.Response.Headers.CacheControl="private, no-store";
+        if(http.Request.Query.Count!=0)throw Invalid();
+        if(http.Items[typeof(WebAdminSessionDto)] is not WebAdminSessionDto session||
+           http.Request.Cookies[WebAdminServices.CookieName] is not { } cookie||!secrets.IsToken(cookie))
+            throw new WebAdminException(401,"not_authenticated","Sign in again.");
+        if(!ZevMonitorPolicy.Allows(session.User))throw new WebAdminException(403,"zev_denied","ZEV access is required.");
+        return secrets.TokenDigest(cookie);
+    }
+
+    private static WebAdminException Invalid()=>new(422,"zev_invalid","Check the ZEV engineering request.");
+}
