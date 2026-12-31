@@ -163,6 +163,25 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       await page.getByRole('dialog',{name:'Επιλογή · Τμήμα',includeHidden:true}).waitFor({state:'detached'});
       assert.ok(await findGroup.evaluate(el=>el===document.activeElement));
       assert.equal(new URL(page.url()).searchParams.get('group_id'),'unavailable');
+      // Keep the real wrapper mounted while its child control is replaced.
+      // Restore the original Svelte-owned node before testing a real selection.
+      await findGroup.click();
+      await groupField.evaluate(select=>{
+        const replacement=select.cloneNode(true);
+        replacement.options[1].textContent='Συνθετικό νέο τμήμα';
+        window.originalChoiceControl=select;
+        select.replaceWith(replacement);
+      });
+      await page.getByRole('dialog',{name:'Επιλογή · Τμήμα',includeHidden:true}).waitFor({state:'detached'});
+      await findGroup.click();
+      await query.fill('συνθετικο νεο');
+      await picker.getByRole('button',{name:'Συνθετικό νέο τμήμα',exact:true}).waitFor();
+      await query.press('Escape');
+      await page.getByRole('dialog',{name:'Επιλογή · Τμήμα',includeHidden:true}).waitFor({state:'detached'});
+      await groupField.evaluate(replacement=>{
+        replacement.replaceWith(window.originalChoiceControl);
+        delete window.originalChoiceControl;
+      });
       await findGroup.click();
       assert.equal(await query.inputValue(),'');
       await query.fill('ΔΟΚΙΜΑΣΤΙΚΟ U10');

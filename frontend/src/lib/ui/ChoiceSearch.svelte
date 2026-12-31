@@ -7,7 +7,7 @@
   // options, typed binding, validation, change handler and form submission.
   let { title, children }: { title: string; children: Snippet } = $props();
   const id = $props.id();
-  let field: HTMLDivElement, select: HTMLSelectElement;
+  let field: HTMLDivElement, select: HTMLSelectElement | undefined;
   let dialog = $state<HTMLDialogElement>(), search = $state<HTMLInputElement>(), list = $state<HTMLDivElement>();
   let available = $state(false), disabled = $state(false), query = $state('');
   type Choice = { node: HTMLOptionElement; label: string; key: string; selected: boolean; value: string };
@@ -23,32 +23,43 @@
     // Drop the snapshot when an account, dependent field or page changes.
     if (dialog?.open) dialog.close();
     choices = null;
-    available = !select.multiple && select.size <= 1 && select.options.length >= 8;
-    disabled = select.matches(':disabled');
+    available = !!select && !select.multiple && select.size <= 1 && select.options.length >= 8;
+    disabled = !select || select.matches(':disabled');
   }
 
   onMount(() => {
-    const control = field.querySelector('select');
-    if (!control) return;
-    select = control;
-    refresh();
     const observer = new MutationObserver(refresh);
-    observer.observe(select, { childList: true, subtree: true, characterData: true,
-      attributes: true, attributeFilter: ['disabled', 'hidden', 'value', 'label', 'multiple', 'size'] });
-    for (let parent = select.parentElement; parent; parent = parent.parentElement) {
-      if (parent instanceof HTMLFieldSetElement) observer.observe(parent, { attributes:true, attributeFilter:['disabled'] });
+    function bindControl() {
+      const control = field.querySelector('select') ?? undefined;
+      if (control === select) return;
+      observer.disconnect();
+      select = control;
+      refresh();
+      if (!control) return;
+      observer.observe(control, { childList: true, subtree: true, characterData: true,
+        attributes: true, attributeFilter: ['disabled', 'hidden', 'value', 'label', 'multiple', 'size'] });
+      for (let parent = control.parentElement; parent; parent = parent.parentElement) {
+        if (parent instanceof HTMLFieldSetElement) observer.observe(parent, { attributes:true, attributeFilter:['disabled'] });
+      }
     }
-    return () => observer.disconnect();
+    // A caller can replace its select while retaining this wrapper. Observe
+    // identity changes without invalidating the dialog on its own DOM updates.
+    const wrapperObserver = new MutationObserver(bindControl);
+    wrapperObserver.observe(field, { childList:true, subtree:true });
+    bindControl();
+    return () => { wrapperObserver.disconnect(); observer.disconnect(); };
   });
 
   async function open() {
-    if (!available || select.matches(':disabled')) return;
+    const control = select;
+    if (!available || !control || control !== field.querySelector('select') || control.matches(':disabled')) return;
     query = '';
-    choices = Array.from(select.options).filter(selectable).map(node => ({
+    choices = Array.from(control.options).filter(selectable).map(node => ({
       node, label: node.label, key: searchKey(node.label), selected: node.selected, value: node.value
     }));
     await tick();
-    if (!choices || !search || !list || !dialog?.isConnected || !select.isConnected || select.matches(':disabled')) return;
+    if (!choices || !search || !list || !dialog?.isConnected || control !== select ||
+      control !== field.querySelector('select') || !control.isConnected || control.matches(':disabled')) return;
     dialog.showModal();
     search.focus();
     list.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' });
@@ -56,13 +67,15 @@
 
   function choose(row: Choice) {
     const { node } = row;
-    if (!dialog?.open || !select.isConnected || select.matches(':disabled') || !results.includes(row)
-      || select.options[node.index] !== node || !selectable(node) || node.label !== row.label || node.value !== row.value) return;
+    const control = select;
+    if (!dialog?.open || !control || control !== field.querySelector('select') || !control.isConnected ||
+      control.matches(':disabled') || !results.includes(row) || control.options[node.index] !== node ||
+      !selectable(node) || node.label !== row.label || node.value !== row.value) return;
     dialog.close();
     if (node.selected) return;
-    select.selectedIndex = node.index;
-    select.dispatchEvent(new Event('input', { bubbles: true }));
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    control.selectedIndex = node.index;
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+    control.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   function move(event: KeyboardEvent) {

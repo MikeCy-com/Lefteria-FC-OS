@@ -5,8 +5,17 @@
   // For descriptive copy only. Always render the complete text for print and without scripting.
   let { text, context }: { text: string; context: string } = $props();
   const id = $props.id();
-  let copy: HTMLSpanElement;
+  let copy: HTMLSpanElement, disclosure: HTMLButtonElement | undefined;
   let enhanced = $state(false), expanded = $state(false), clipped = $state(false);
+  function measure() {
+    if (expanded) return;
+    const overflow = copy.scrollHeight > copy.clientHeight + 1;
+    // Keep keyboard focus on the descriptive text if resizing removes the
+    // disclosure. Do not scroll the page merely to move focus.
+    if (!overflow && disclosure && document.activeElement === disclosure)
+      copy.focus({preventScroll:true});
+    clipped = overflow;
+  }
   $effect(() => {
     // A different record starts collapsed, even in a reused panel.
     const content = text;
@@ -14,9 +23,6 @@
     clipped = false;
     enhanced = !!content && typeof ResizeObserver !== 'undefined';
     if (!enhanced) return;
-    function measure() {
-      if (!expanded) clipped = copy.scrollHeight > copy.clientHeight + 1;
-    }
     const observer = new ResizeObserver(measure);
     observer.observe(copy);
     return () => observer.disconnect();
@@ -25,14 +31,17 @@
     const button = event.currentTarget;
     expanded = !expanded;
     await tick();
-    if (!expanded && button.isConnected) button.scrollIntoView({block:'nearest'});
+    if (!expanded) {
+      measure();
+      if (clipped && button.isConnected) button.scrollIntoView({block:'nearest'});
+    }
   }
 </script>
 
-<span class="copy" class:enhanced class:expanded bind:this={copy} {id} dir="auto">{text}</span>
+<span class="copy" class:enhanced class:expanded bind:this={copy} {id} dir="auto" tabindex="-1">{text}</span>
 {#if clipped || expanded}
   {@const action = expanded ? 'Λιγότερα' : 'Διάβασε περισσότερα'}
-  <button class="read-more" type="button" aria-controls={id} aria-expanded={expanded}
+  <button class="read-more" bind:this={disclosure} type="button" aria-controls={id} aria-expanded={expanded}
     aria-label={action+' · '+context} onclick={toggle}>
     {action} <Icon name="chevron" size={16}/>
   </button>
