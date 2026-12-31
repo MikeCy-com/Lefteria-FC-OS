@@ -9,7 +9,7 @@ public sealed record ZevCyclePublicationCommand([property:JsonRequired] Guid Cyc
 
 public sealed record ZevCyclePublicationResult(Guid CycleId,int Revision,string BundleSha256,int SourcePullNumber,
     string SourceHeadSha,int DraftPullNumber,string DraftHeadSha,string BaseBranch,string Branch,string CandidateBlobSha,
-    string AttestationSha256,DateTimeOffset RecordedAt);
+    string AttestationSha256,DateTimeOffset RecordedAt,ZevCycleCiObservation? CiObservation);
 public sealed record ZevCyclePublicationBoard(bool Enabled,IReadOnlyList<ZevCyclePublicationResult> Publications);
 public sealed record ZevPublicationTarget(ZevEngineeringCycle Cycle,ZevCycleBuildResult Build,int DraftPullNumber);
 public sealed record ZevVerifiedPublication(int DraftPullNumber,string DraftHeadSha,string BaseBranch,string Branch);
@@ -40,7 +40,8 @@ public static class ZevEngineeringPublicationPolicy
         ZevEngineeringCyclePolicy.Hash(p.BundleSha256)&&p.SourcePullNumber>0&&p.DraftPullNumber>0&&p.SourcePullNumber!=p.DraftPullNumber&&
         ZevEngineeringPolicy.Sha(p.SourceHeadSha)&&ZevEngineeringPolicy.Sha(p.DraftHeadSha)&&p.DraftHeadSha!=p.SourceHeadSha&&
         ZevEngineeringPolicy.Sha(p.CandidateBlobSha)&&ZevEngineeringCyclePolicy.Hash(p.AttestationSha256)&&Branch(p.BaseBranch)&&
-        p.Branch==RepairBranch(p.SourcePullNumber,p.SourceHeadSha,p.CandidateBlobSha);
+        p.Branch==RepairBranch(p.SourcePullNumber,p.SourceHeadSha,p.CandidateBlobSha)&&
+        (p.CiObservation is null||ZevEngineeringCiPolicy.Valid(p.CiObservation)&&p.CiObservation.CheckedAt>=p.RecordedAt);
     public static bool Valid(IReadOnlyList<ZevCyclePublicationResult> rows)=>rows is {Count:<=50}&&rows.All(Valid)&&
         rows.Select(p=>p.CycleId).Distinct().Count()==rows.Count&&rows.Select(p=>p.DraftPullNumber).Distinct().Count()==rows.Count;
     public static bool Matches(ZevCyclePublicationResult p,ZevPublicationTarget t,ZevVerifiedPublication remote)=>Valid(p)&&Valid(remote,t)&&

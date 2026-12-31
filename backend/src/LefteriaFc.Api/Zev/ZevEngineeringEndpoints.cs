@@ -13,6 +13,12 @@ public static class ZevEngineeringEndpoints
         services.AddSingleton<ZevEngineeringAnalysisModel>();
         services.AddSingleton<ZevEngineeringRepairModel>();
         services.AddSingleton<ZevEngineeringBuildVerifier>();
+        services.AddSingleton<ZevEngineeringCiWorkerSettings>();
+        services.AddSingleton<ZevEngineeringCiObserver>();
+        services.AddHostedService<ZevEngineeringCiWorker>();
+        services.AddHttpClient("zev-engineering-ci").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
+            AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=1,
+            PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
         services.AddHttpClient("zev-engineering").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
             AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=1,
             PooledConnectionLifetime=TimeSpan.FromMinutes(5)});

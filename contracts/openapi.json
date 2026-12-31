@@ -24233,6 +24233,81 @@
         ],
         "type": "object"
       },
+      "ZevCycleCiObservation": {
+        "properties": {
+          "attempt": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "failure": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "other": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "pending": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "success": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "total": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "attempt",
+          "state",
+          "checked_at",
+          "total",
+          "success",
+          "failure",
+          "pending",
+          "other"
+        ],
+        "type": "object"
+      },
       "ZevCycleControl": {
         "additionalProperties": false,
         "properties": {
@@ -24445,6 +24520,16 @@
           "candidate_blob_sha": {
             "type": "string"
           },
+          "ci_observation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevCycleCiObservation"
+              }
+            ]
+          },
           "cycle_id": {
             "format": "uuid",
             "type": "string"
@@ -24496,7 +24581,8 @@
           "branch",
           "candidate_blob_sha",
           "attestation_sha256",
-          "recorded_at"
+          "recorded_at",
+          "ci_observation"
         ],
         "type": "object"
       },

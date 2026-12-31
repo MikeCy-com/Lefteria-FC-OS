@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleSelection,cycleNext,cycleCanCancel,cycleCanRetry,engineeringBuildBoard,engineeringBuildResult,matchingBuild,buildImport,cycleBuildHandoff} from '../src/lib/admin/zev-engineering-cycle.ts';
-import {engineeringPublicationResult,engineeringPublicationBoard,matchingPublication} from '../src/lib/admin/zev-engineering-cycle.ts';
+import {engineeringPublicationResult,engineeringPublicationBoard,matchingPublication,engineeringCiObservation,ciObservationLabel} from '../src/lib/admin/zev-engineering-cycle.ts';
 
 const id='11111111-2222-4333-8444-555555555555',other='22222222-2222-4333-8444-555555555555',
   inspection='33333333-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
@@ -79,7 +79,7 @@ test('publication displays only the exact signed candidate or its cancelled hist
   const publication={cycle_id:id,revision:2,bundle_sha256:row.bundle_sha256,source_pull_number:row.pull_number,source_head_sha:row.head_sha,
     draft_pull_number:row.pull_number+1,draft_head_sha:'c'.repeat(40),base_branch:'feat/example',
     branch:'fix/zev-repair/pr-'+row.pull_number+'-'+row.head_sha.slice(0,12)+'-'+build.candidate_blob_sha.slice(0,12),
-    candidate_blob_sha:build.candidate_blob_sha,attestation_sha256:build.attestation_sha256,recorded_at:at};
+    candidate_blob_sha:build.candidate_blob_sha,attestation_sha256:build.attestation_sha256,recorded_at:at,ci_observation:null};
   assert.ok(engineeringPublicationResult(publication));
   const board=engineeringPublicationBoard({enabled:true,publications:[publication]});
   assert.deepEqual(matchingPublication(board,row,build),publication);
@@ -89,4 +89,17 @@ test('publication displays only the exact signed candidate or its cancelled hist
   assert.deepEqual(matchingPublication(board,{...row,state:'cancelled',revision:3,bundle_sha256:null},null),publication);
   assert.equal(engineeringPublicationBoard({enabled:true,publications:[publication,publication]}),null);
   assert.equal(engineeringPublicationResult({...publication,branch:'main'}),null);
+});
+
+test('CI observations never imply release approval and reject incomplete or forged counts',()=>{
+  const ci={attempt:1,state:'observed',checked_at:at,total:4,success:3,failure:0,pending:1,other:0};
+  assert.deepEqual(engineeringCiObservation(ci),ci);
+  assert.match(ciObservationLabel(ci),/εκκρεμή/);
+  const green={...ci,success:4,pending:0};
+  assert.match(ciObservationLabel(green),/παρατηρημένα/);
+  for(const invalid of [{...ci,total:3},{...ci,attempt:13},{...ci,state:'stale'},{...ci,release_authorized:true},
+    {...ci,state:'observed',total:null}])assert.equal(engineeringCiObservation(invalid),null);
+  const unknown={...ci,state:'unconfirmed',total:null,success:null,failure:null,pending:null,other:null};
+  assert.ok(engineeringCiObservation(unknown));
+  assert.equal(engineeringCiObservation({...unknown,state:'reserved'}).state,'reserved');
 });

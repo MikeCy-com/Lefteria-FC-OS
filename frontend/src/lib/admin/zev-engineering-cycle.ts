@@ -127,19 +127,43 @@ export function cycleBuildHandoff(preview:CycleDispatch|null):string|null{
   return JSON.stringify({schema_version:1,cycle_id:c.id,revision:c.revision,bundle_sha256:c.bundle_sha256,bundle_json:preview.bundle_json},null,2)+'\n';
 }
 
+export type CycleCiObservation={attempt:number;state:'reserved'|'observed'|'unconfirmed'|'stale';checked_at:string;
+  total:number|null;success:number|null;failure:number|null;pending:number|null;other:number|null};
+export function engineeringCiObservation(v:unknown):CycleCiObservation|null{
+  if(!rec(v,['attempt','state','checked_at','total','success','failure','pending','other'])||
+    !number(v.attempt,1,12)||!date(v.checked_at)||typeof v.state!=='string')return null;
+  if(v.state==='observed'){
+    if(!number(v.total,0,100)||!number(v.success,0,100)||!number(v.failure,0,100)||!number(v.pending,0,100)||!number(v.other,0,100)||
+      v.success+v.failure+v.pending+v.other!==v.total)return null;
+  }else if(!['reserved','unconfirmed','stale'].includes(v.state)||[v.total,v.success,v.failure,v.pending,v.other].some(n=>n!==null))return null;
+  return v as unknown as CycleCiObservation;
+}
+export function ciObservationLabel(v:CycleCiObservation):string{
+  if(v.state==='reserved')return 'Έλεγχος CI σε εξέλιξη (καταγεγραμμένη κράτηση)';
+  if(v.state==='stale')return 'Το PR δεν αντιστοιχεί πλέον στην επαληθευμένη έκδοση';
+  if(v.state==='unconfirmed')return 'Το αποτέλεσμα CI δεν επιβεβαιώθηκε';
+  if((v.failure??0)>0)return 'Παρατηρήθηκαν αποτυχίες CI';
+  if((v.pending??0)>0)return 'Υπάρχουν εκκρεμή checks';
+  if((v.total??0)>0&&v.success===v.total)return 'Όλα τα παρατηρημένα checks πέρασαν';
+  return 'Μη οριστικό αποτέλεσμα checks';
+}
 export type CyclePublicationCommand={cycle_id:string;revision:number;draft_pull_number:number};
 export type CyclePublicationResult={cycle_id:string;revision:number;bundle_sha256:string;source_pull_number:number;source_head_sha:string;
-  draft_pull_number:number;draft_head_sha:string;base_branch:string;branch:string;candidate_blob_sha:string;attestation_sha256:string;recorded_at:string};
+  draft_pull_number:number;draft_head_sha:string;base_branch:string;branch:string;candidate_blob_sha:string;attestation_sha256:string;recorded_at:string;ci_observation:CycleCiObservation|null};
 export type CyclePublicationBoard={enabled:boolean;publications:CyclePublicationResult[]};
 const baseBranch=(v:unknown):v is string=>typeof v==='string'&&v.length<=120&&['feat/','fix/','rewrite/'].some(p=>v.startsWith(p))&&
   !v.startsWith('fix/zev-repair/')&&!v.includes('..')&&v.split('/').every(s=>s.length>0&&!s.startsWith('.')&&!s.endsWith('.')&&!s.endsWith('.lock')&&!/[^A-Za-z0-9._-]/.test(s));
 export function engineeringPublicationResult(v:unknown):CyclePublicationResult|null{
   if(!rec(v,['cycle_id','revision','bundle_sha256','source_pull_number','source_head_sha','draft_pull_number','draft_head_sha','base_branch',
-    'branch','candidate_blob_sha','attestation_sha256','recorded_at'])||!guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||
+    'branch','candidate_blob_sha','attestation_sha256','recorded_at','ci_observation'])||!guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||
     !hex(v.bundle_sha256,64)||!number(v.source_pull_number,1,2147483647)||!number(v.draft_pull_number,1,2147483647)||
     v.source_pull_number===v.draft_pull_number||!hex(v.source_head_sha,40)||!hex(v.draft_head_sha,40)||v.source_head_sha===v.draft_head_sha||
     !baseBranch(v.base_branch)||!hex(v.candidate_blob_sha,40)||!hex(v.attestation_sha256,64)||!date(v.recorded_at)||
     v.branch!=='fix/zev-repair/pr-'+v.source_pull_number+'-'+v.source_head_sha.slice(0,12)+'-'+v.candidate_blob_sha.slice(0,12))return null;
+  if(v.ci_observation!==null){
+    const ci=engineeringCiObservation(v.ci_observation);
+    if(!ci||Date.parse(ci.checked_at)<Date.parse(v.recorded_at))return null;
+  }
   return v as unknown as CyclePublicationResult;
 }
 export function engineeringPublicationBoard(v:unknown):CyclePublicationBoard|null{

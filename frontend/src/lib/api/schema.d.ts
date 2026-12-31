@@ -12884,6 +12884,23 @@ export interface components {
             signer_sha256: string;
             state: string;
         };
+        ZevCycleCiObservation: {
+            /** Format: int32 */
+            attempt: number | string;
+            /** Format: date-time */
+            checked_at: string;
+            /** Format: int32 */
+            failure: null | number | string;
+            /** Format: int32 */
+            other: null | number | string;
+            /** Format: int32 */
+            pending: null | number | string;
+            state: string;
+            /** Format: int32 */
+            success: null | number | string;
+            /** Format: int32 */
+            total: null | number | string;
+        };
         ZevCycleControl: {
             action: string;
             /** Format: int32 */
@@ -12937,6 +12954,7 @@ export interface components {
             branch: string;
             bundle_sha256: string;
             candidate_blob_sha: string;
+            ci_observation: null | components["schemas"]["ZevCycleCiObservation"];
             /** Format: uuid */
             cycle_id: string;
             draft_head_sha: string;

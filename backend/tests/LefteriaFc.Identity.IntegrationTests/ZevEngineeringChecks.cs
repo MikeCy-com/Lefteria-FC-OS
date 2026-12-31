@@ -22,6 +22,7 @@ internal static class ZevEngineeringChecks
         await ProviderChecksAsync();
         await AnalysisChecksAsync();
         await RepairChecksAsync();
+        CiPolicyChecks();
         FixtureConfiguration.ValidateConnection(fixture.AdminConnectionString,fixture.AdminUsername);
         await using var connection=new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync();
@@ -223,9 +224,27 @@ internal static class ZevEngineeringChecks
             Check.True((await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",owner.Digest))).Single()==published&&
                 (await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",other.Digest))).Length==0,
                 "Publication history crossed owner scope.");
+            // The migration-owner fixture exercises the exact lease functions.
+            const string ciClaim="SELECT zev.engineering_ci_claim()::text";
+            const string ciFinish="SELECT zev.engineering_ci_finish(@id,@lease,@state,@total,@success,@failure,@pending,@other)";
+            var lease=await Read<ZevCiLease>(ciClaim);
+            Check.True(ZevEngineeringCiPolicy.Valid(lease)&&lease.DraftPullNumber==1079&&lease.DraftHeadSha==remote.DraftHeadSha,
+                "CI worker did not claim the exact published head.");
+            Check.True((await Run(ciClaim)) is null or DBNull,"CI worker claimed two simultaneous leases.");
+            var finishArgs=new (string Name,object Value)[]{("id",lease.Id),("lease",lease.Lease),("state","observed"),
+                ("total",2),("success",2),("failure",0),("pending",0),("other",0)};
+            var wrongLease=finishArgs.Select(a=>a.Name=="lease"?("lease",(object)Guid.NewGuid()):a).ToArray();
+            Check.True(await Run(ciFinish,wrongLease) is false,"A foreign CI lease was accepted.");
+            await Refuse("22023",ciFinish,finishArgs.Select(a=>a.Name=="total"?("total",(object)1):a).ToArray());
+            Check.True(await Run(ciFinish,finishArgs) is true&&await Run(ciFinish,finishArgs) is false,
+                "CI completion was not single-use.");
+            var observed=(await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",owner.Digest))).Single();
+            Check.True(observed.CiObservation is {State:"observed",Attempt:1,Total:2,Success:2}&&
+                ZevEngineeringPublicationPolicy.Valid(observed),"Exact-head CI observation was not recorded.");
+            Check.True((await Run(ciClaim)) is null or DBNull,"Terminal CI observation was automatically replayed.");
             await Refuse("55000",controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","retry"));
             var stopped=await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","cancel"));
-            Check.True(stopped.State=="cancelled"&&(await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",owner.Digest))).Single()==published,
+            Check.True(stopped.State=="cancelled"&&(await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",owner.Digest))).Single()==observed,
                 "Cancellation erased remote publication history.");
             await transaction.RollbackAsync("publication_fixture");
             await transaction.ReleaseAsync("publication_fixture");
@@ -260,10 +279,33 @@ internal static class ZevEngineeringChecks
                   NOT has_function_privilege(@role,'zev.admin_read_cycle_builds(text)','EXECUTE') AND
                   NOT has_table_privilege(@role,'zev.engineering_build_evidence','SELECT') AND
                   NOT has_function_privilege(@role,'zev.admin_read_cycle_publications(text)','EXECUTE') AND
-                  NOT has_table_privilege(@role,'zev.engineering_publication_evidence','SELECT')
+                  NOT has_table_privilege(@role,'zev.engineering_publication_evidence','SELECT') AND
+                  NOT has_table_privilege(@role,'zev.engineering_ci_attempts','SELECT') AND
+                  NOT has_function_privilege(@role,'zev.engineering_ci_claim()','EXECUTE')
                 """,("role",fixture.AppUsername)) is true,"Mobile role gained engineering authority.");
         }
         finally{await transaction.RollbackAsync();}
+    }
+
+    private static void CiPolicyChecks()
+    {
+        using var valid=JsonDocument.Parse(JsonSerializer.Serialize(new{total_count=2,check_runs=new object[]{
+            new{id=1,head_sha=Sha,status="completed",conclusion="success"},
+            new{id=2,head_sha=Sha,status="in_progress",conclusion=(string?)null}}}));
+        var result=ZevEngineeringCiObserver.ParseChecks(valid.RootElement,Sha);
+        Check.True(result is {State:"observed",Total:2,Success:1,Pending:1}&&ZevEngineeringCiPolicy.Valid(result),
+            "CI check parser lost exact-head status.");
+        Check.True(ZevEngineeringCiObserver.ParseChecks(valid.RootElement,Main) is null,
+            "CI check parser accepted a different commit.");
+        using var duplicate=JsonDocument.Parse(JsonSerializer.Serialize(new{total_count=2,check_runs=new[]{
+            new{id=1,head_sha=Sha,status="completed",conclusion="success"},
+            new{id=1,head_sha=Sha,status="completed",conclusion="success"}}}));
+        Check.True(ZevEngineeringCiObserver.ParseChecks(duplicate.RootElement,Sha) is null,
+            "Duplicate CI check was accepted.");
+        Check.True(!ZevEngineeringCiPolicy.Valid(new ZevCiOutcome("observed",1,1,1,0,0))&&
+            !ZevEngineeringCiPolicy.Valid(new ZevCiOutcome("stale",1,1,0,0,0))&&
+            ZevEngineeringCiPolicy.Valid(new ZevCiOutcome("unconfirmed")),
+            "CI observation policy accepted invalid counts.");
     }
 
     private static async Task ProviderChecksAsync()

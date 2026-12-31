@@ -4,7 +4,7 @@
   import type {AdminAuthController} from './controller.ts';
   import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleStates,cycleNext,cycleCanCancel,cycleCanRetry,
     engineeringBuildBoard,engineeringBuildResult,matchingBuild,buildImport,cycleBuildHandoff,buildStates,
-    engineeringPublicationBoard,engineeringPublicationResult,matchingPublication,type CyclePublicationBoard,type CyclePublicationCommand,
+    engineeringPublicationBoard,engineeringPublicationResult,matchingPublication,ciObservationLabel,type CyclePublicationBoard,type CyclePublicationCommand,
     type CycleBuildBoard,type CycleBuildCommand,type EngineeringCycle,type CycleBoard,type CycleSelection,type CycleControl,type CycleDispatchCommand,type CycleDispatch,type CycleEnqueue} from './zev-engineering-cycle.ts';
 
   let {auth,selection,onClear}:{auth:AdminAuthController;selection:CycleSelection|null;onClear:()=>void}=$props();
@@ -225,6 +225,17 @@
         {#if published}
           <small>Καταγεγραμμένο draft: <a href={"https://github.com/MikeCy-com/Lefteria-FC-OS/pull/"+published.draft_pull_number} target="_blank" rel="noopener noreferrer">PR #{published.draft_pull_number}</a> · {dates.format(new Date(published.recorded_at))}</small>
           <small>Επαληθευμένο head: <code>{published.draft_head_sha}</code></small>
+          {#if published.ci_observation}
+            {@const ci=published.ci_observation}
+            <strong>{ciObservationLabel(ci)}</strong>
+            <small>Προσπάθεια {ci.attempt}/12 · {dates.format(new Date(ci.checked_at))}</small>
+            {#if ci.state==='observed'}
+              <small>Checks: {ci.success}/{ci.total} επιτυχή · {ci.failure} αποτυχίες · {ci.pending} εκκρεμή · {ci.other} λοιπά</small>
+            {/if}
+            <small>Η παρατήρηση αφορά το συγκεκριμένο head και δεν αποδεικνύει όλους τους απαιτούμενους ελέγχους ή έγκριση merge.</small>
+          {:else}
+            <small>Δεν έχει καταγραφεί αυτόματη παρατήρηση CI. Ο worker πρέπει να έχει ενεργοποιηθεί στον host.</small>
+          {/if}
           <p>Ιστορική επιβεβαίωση του συγκεκριμένου draft. Απαιτείται νέος έλεγχος CI και έγκριση πριν από release. Η ακύρωση δεν κλείνει το GitHub PR.</p>
         {:else if evidence?.state==='profile_passed'&&publications?.enabled}
           <form class="actions" onsubmit={event=>recordPublication(event,row)}>
