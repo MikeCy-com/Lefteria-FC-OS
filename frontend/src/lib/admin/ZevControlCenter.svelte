@@ -4,6 +4,7 @@
   import type {AdminAuthController,WebAdminSession} from './controller.ts';
   import AdminAssistant from './AdminAssistant.svelte';
   import AdminInboxPanel from './AdminInboxPanel.svelte';
+  import ZevMonitorPanel from './ZevMonitorPanel.svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
   import {probeHealth} from './health-status.ts';
   import {agentBoard,pendingRun} from './playerx-agents.ts';
@@ -152,12 +153,14 @@
     <p class="boundary">Οι έλεγχοι αφορούν τα συγκεκριμένα APIs, όχι τη διαθεσιμότητα κάθε κινητής εφαρμογής, παρόχου πληρωμών ή υπηρεσίας του VPS.</p>
   </section>
 
+  <ZevMonitorPanel {auth}/>
+
   <section class="admin-panel boundaries" aria-labelledby="zev-safety">
     <h2 id="zev-safety">Αυτονομία & ασφάλεια</h2>
     <dl>
       <div><dt>Υφιστάμενες λειτουργίες</dt><dd>Ανάγνωση και επιβεβαιωμένες ενέργειες μέσω των τρεχόντων δικαιωμάτων.</dd></div>
-      <div><dt>Αυτόνομη εκτέλεση</dt><dd>Ανενεργή · Δεν εκτελείται κώδικας, αλλαγές server ή GitHub ενέργειες από αυτή τη σελίδα.</dd></div>
-      <div><dt>Μόνιμη μνήμη & εργασίες</dt><dd>Η βάση του μόνιμου ιστορικού ελέγχων υπάρχει στον κώδικα. Η σύνδεση του πίνακα με τον νέο worker εκκρεμεί.</dd></div>
+      <div><dt>Αυτόνομη εκτέλεση</dt><dd>Μόνο ο σταθερός έλεγχος schema μπορεί να προγραμματιστεί, μετά την ενεργοποίηση του worker. Δεν εκτελούνται αυθαίρετες εντολές ή αλλαγές GitHub.</dd></div>
+      <div><dt>Μόνιμη μνήμη & εργασίες</dt><dd>Ο πίνακας χρησιμοποιεί το μόνιμο ιστορικό ελέγχων. Η μνήμη συνομιλιών και γνώσεων δεν έχει ενεργοποιηθεί.</dd></div>
       <div><dt>AI μοντέλο, έρευνα & φωνή</dt><dd>Δεν έχουν ενεργοποιηθεί ανεξάρτητοι πάροχοι για τον ZEV.</dd></div>
     </dl>
   </section>
