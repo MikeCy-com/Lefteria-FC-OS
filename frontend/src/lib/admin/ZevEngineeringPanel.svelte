@@ -2,22 +2,48 @@
   import {onMount} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
-  import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,
-    type EngineeringBoard,type EngineeringInspection,type EngineeringCommand} from './zev-engineering.ts';
+  import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable,
+    type EngineeringBoard,type EngineeringInspection,type EngineeringCommand,type EngineeringPull,type EngineeringFailure,type EngineeringSourceExcerpt} from './zev-engineering.ts';
 
   let {auth}:{auth:AdminAuthController}=$props();
   let board=$state.raw<EngineeringBoard|null>(null),selected=$state.raw<EngineeringInspection|null>(null);
   let pending=$state.raw<EngineeringCommand|null>(null);
   let busy=$state(false),notice=$state(''),error=$state('');
-  let active:AbortController|undefined;
+  let active:AbortController|undefined,sourceRequest:AbortController|undefined;
+  let source=$state.raw<EngineeringSourceExcerpt|null>(null),sourceBusy=$state(false),sourceError=$state('');
+  let sourceKey=$state('');
+  function clearSource(){
+    sourceRequest?.abort();sourceRequest=undefined;source=null;sourceBusy=false;sourceError='';sourceKey='';
+  }
+  async function preview(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,index:number){
+    const command=engineeringSourceCommand(result,pull,failure,index);
+    const location=failure.locations?.[index];
+    if(!board?.source_enabled||busy||sourceBusy||!command||!location||document.hidden)return;
+    clearSource();sourceKey=result.id+':'+pull.number+':'+failure.check_id+':'+index;
+    const c=new AbortController();sourceRequest=c;sourceBusy=true;
+    const live=()=>sourceRequest===c&&!c.signal.aborted&&!document.hidden;
+    try{
+      const api=createApiClient({baseUrl:window.location.origin});
+      const r=await api.POST('/api/admin/zev/engineering/source',{
+        credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-Lefteria-Admin':'1'},
+        signal:AbortSignal.any([c.signal,AbortSignal.timeout(15000)]),body:command});
+      if(!live())return;
+      if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
+      const verified=r.response.ok?engineeringSourceExcerpt(r.data,pull.head_sha,location):null;
+      if(!verified){sourceError='Το απόσπασμα δεν επιβεβαιώθηκε ή εξαντλήθηκε το όριο ανάγνωσης.';return;}
+      source=verified;
+    }catch{if(live())sourceError='Το απόσπασμα δεν είναι διαθέσιμο.';}
+    finally{if(sourceRequest===c){sourceRequest=undefined;sourceBusy=false;}}
+  }
   const dates=new Intl.DateTimeFormat('el-CY',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Nicosia'});
   const status=(value:string)=>engineeringStates[value as keyof typeof engineeringStates]??'Μη επιβεβαιωμένη κατάσταση';
   function deny(code:number){
-    board=null;selected=null;pending=null;notice='';error='Η πρόσβαση στο Engineering Engine χρειάζεται επαλήθευση.';
+    clearSource();board=null;selected=null;pending=null;notice='';error='Η πρόσβαση στο Engineering Engine χρειάζεται επαλήθευση.';
     if(code===401)auth.invalidateSession();else void auth.bootstrap();
   }
   async function sync(action:'read'|'inspect'='read'){
     if(busy||action==='inspect'&&(!board?.enabled||board.total>=1000&&!pending))return;
+    clearSource();
     if(action==='inspect'&&!pending)pending={request_id:crypto.randomUUID()};
     const c=new AbortController();active=c;busy=true;notice='';error='';
     const live=()=>active===c&&!c.signal.aborted;
@@ -61,7 +87,14 @@
         'Δεν επιβεβαιώθηκε το ιστορικό επιθεώρησης.';
     }finally{if(active===c){active=undefined;busy=false;}}
   }
-  onMount(()=>{void sync();return()=>{active?.abort();active=undefined;};});
+  onMount(()=>{
+    const visibility=()=>{if(document.hidden)clearSource();};
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('pagehide',clearSource);
+    void sync();
+    return()=>{document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',clearSource);
+      clearSource();active?.abort();active=undefined;};
+  });
 </script>
 
 <section class="admin-panel engineering" aria-labelledby="zev-engineering-title" aria-busy={busy} data-testid="zev-engineering-panel">
@@ -75,6 +108,7 @@
     <div class="summary">
       <strong>{board.enabled?'GitHub adapter ρυθμισμένος στον host':'GitHub adapter απενεργοποιημένος στον host'}</strong>
       <small>{board.total} καταγεγραμμένες επιθεωρήσεις του λογαριασμού σου</small>
+      <small>{board.source_enabled?'Ενεργή περιορισμένη προεπισκόπηση κώδικα':'Προεπισκόπηση κώδικα απενεργοποιημένη στον host'}</small>
       <p>Μόνο ανάγνωση: commit του main, έως 5 παλαιότερα ανοικτά PRs προς main και έως 20 checks ανά ακριβές head SHA.</p>
       <div class="actions">
         <button class="admin-primary" type="button" disabled={busy||!board.enabled||board.total>=1000&&!pending} onclick={()=>void sync('inspect')}>
@@ -122,11 +156,29 @@
                       {:else if !failure.locations.length}
                         <p>Δεν βρέθηκαν έγκυρες σχετικές θέσεις στην περιορισμένη απάντηση.</p>
                       {:else}
-                        {#each failure.locations as location}
-                          <a href={engineeringSourceLink(pull.head_sha,location)??undefined} target="_blank" rel="noopener noreferrer">
-                            <code>{location.path}:{location.start_line}{location.end_line!==location.start_line?'–'+location.end_line:''}</code>
-                          </a>
-                          <small>{location.level}</small>
+                        {#each failure.locations as location,index}
+                          <div class="source-location">
+                            <a href={engineeringSourceLink(pull.head_sha,location)??undefined} target="_blank" rel="noopener noreferrer">
+                              <code>{location.path}:{location.start_line}{location.end_line!==location.start_line?'–'+location.end_line:''}</code>
+                            </a>
+                            <small>{location.level}</small>
+                            {#if board?.source_enabled&&engineeringSourceReadable(location.path)}
+                              <button type="button" class="admin-secondary" disabled={busy||sourceBusy}
+                                onclick={()=>void preview(result,pull,failure,index)}>Προεπισκόπηση κώδικα</button>
+                              {#if sourceKey===result.id+':'+pull.number+':'+failure.check_id+':'+index}
+                                {#if sourceBusy}<p role="status">Ανάγνωση συγκεκριμένου commit…</p>{/if}
+                                {#if sourceError}<p class="admin-error" role="alert">{sourceError}</p>{/if}
+                                {#if source}
+                                  <div class="source-preview">
+                                    <small>Commit {source.head_sha.slice(0,12)} · Γραμμές {source.start_line}–{source.start_line+source.lines.length-1}</small>
+                                    <pre tabindex="0" aria-label="Απόσπασμα κώδικα">{#each source.lines as line,i}{source.start_line+i}{'  '}{line}{'\n'}{/each}</pre>
+                                    <button type="button" class="admin-secondary" onclick={clearSource}>Κλείσιμο αποσπάσματος</button>
+                                    <small>Προσωρινή ανάγνωση. Δεν εκτελείται ούτε αποστέλλεται σε μοντέλο AI.</small>
+                                  </div>
+                                {/if}
+                              {/if}
+                            {/if}
+                          </div>
                         {/each}
                       {/if}
                     </div>
@@ -172,6 +224,9 @@
   .triage[data-kind='failed']{border-inline-start:3px solid var(--admin-gold)}
   .diagnostic{display:grid;gap:6px;border-top:1px solid var(--admin-line);padding:10px 0;overflow-wrap:anywhere}
   .diagnostics summary{font-weight:600}
+  .source-location,.source-preview{display:grid;gap:6px;min-width:0}
+  .source-preview{border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px}
+  .source-preview pre{margin:0;max-height:24rem;overflow:auto;white-space:pre;font-size:.78rem;line-height:1.55}
   .actions{justify-content:flex-start;align-items:center}.notice{color:var(--admin-success-ink)}
   details{border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px}summary{cursor:pointer;min-height:32px}
   @media(max-width:600px){.counts{grid-template-columns:repeat(2,minmax(0,1fr))}}

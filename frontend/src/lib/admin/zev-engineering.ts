@@ -6,7 +6,9 @@ export type EngineeringFailure={check_id:string;name:string|null;conclusion:'fai
 export type EngineeringChecks={total:number;observed:number;success:number;failure:number;pending:number;other:number;failure_details?:EngineeringFailure[]|null};
 export type EngineeringPull=Omit<S['ZevEngineeringPull'],'number'|'checks'>&{number:number;checks:EngineeringChecks|null};
 export type EngineeringInspection=Omit<S['ZevEngineeringInspection'],'pulls'>&{pulls:EngineeringPull[]};
-export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[]};
+export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[];source_enabled:boolean};
+export type EngineeringSourceCommand={inspection_id:string;pull_number:number;check_id:string;location_index:number};
+export type EngineeringSourceExcerpt={head_sha:string;path:string;start_line:number;lines:string[]};
 export const engineeringStates={reserved:'Χωρίς επιβεβαιωμένο αποτέλεσμα',completed:'Ολοκληρώθηκε',failed:'Αποτυχία επιθεώρησης'} as const;
 const rec=(v:unknown,keys:readonly string[]):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)&&
   Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -39,6 +41,28 @@ export function engineeringSourceLink(head:unknown,location:unknown):string|null
   const {path,start_line,end_line}=location;
   return repo+'/blob/'+head+'/'+path+'#L'+start_line+(end_line===start_line?'':'-L'+end_line);
 }
+export function engineeringSourceReadable(path:unknown):path is string{
+  return sourcePath(path)&&['backend/src/','backend/tests/','frontend/src/','frontend/tests/'].some(root=>path.startsWith(root))&&
+    !path.split('/').some(s=>s.startsWith('.')||/secret|credential|password|token|apikey|privatekey|keystore|certificate/i.test(s))&&
+    /\.(cs|ts|tsx|svelte|js|jsx|mjs|css)$/i.test(path);
+}
+export function engineeringSourceCommand(inspection:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,index:number):EngineeringSourceCommand|null{
+  const verified=engineeringInspection(inspection);
+  if(!verified||verified.state!=='completed'||!number(index,0,4))return null;
+  const observed=verified.pulls.find(p=>p.number===pull.number&&p.head_sha===pull.head_sha);
+  const item=observed?.checks?.failure_details?.find(f=>f.check_id===failure.check_id);
+  const location=item?.locations?.[index];
+  return observed&&item&&location&&engineeringSourceReadable(location.path)?
+    {inspection_id:verified.id,pull_number:observed.number,check_id:item.check_id,location_index:index}:null;
+}
+export function engineeringSourceExcerpt(v:unknown,head:string,location:EngineeringLocation):EngineeringSourceExcerpt|null{
+  if(!engineeringLocation(location)||!engineeringSourceReadable(location.path)||!sha(head)||
+    !rec(v,['head_sha','path','start_line','lines'])||v.head_sha!==head||v.path!==location.path||
+    v.start_line!==Math.max(1,location.start_line-10)||!number(v.start_line,1,2147483647)||
+    !Array.isArray(v.lines)||v.lines.length<1||v.lines.length>31||v.start_line+v.lines.length-1<location.start_line||
+    v.lines.some(line=>typeof line!=='string'||line.length>500||/[\x00-\x08\x0a-\x1f\x7f-\x9f\p{Cf}]/u.test(line)))return null;
+  return v as unknown as EngineeringSourceExcerpt;
+}
 export function engineeringChecks(v:unknown):EngineeringChecks|null{
   const keys=['total','observed','success','failure','pending','other'];
   if(!(rec(v,keys)||rec(v,[...keys,'failure_details']))||!number(v.total,0,2147483647)||
@@ -68,7 +92,8 @@ export function engineeringInspection(v:unknown):EngineeringInspection|null{
   return v as unknown as EngineeringInspection;
 }
 export function engineeringBoard(v:unknown):EngineeringBoard|null{
-  if(!rec(v,['enabled','total','inspections'])||typeof v.enabled!=='boolean'||!number(v.total,0,1000)||
+  if(!rec(v,['enabled','total','inspections','source_enabled'])||typeof v.enabled!=='boolean'||typeof v.source_enabled!=='boolean'||
+    (v.source_enabled&&!v.enabled)||!number(v.total,0,1000)||
     !Array.isArray(v.inspections)||v.inspections.length!==Math.min(v.total,20))return null;
   const results=v.inspections.map(engineeringInspection);
   return results.every(r=>r!==null)&&new Set(results.map(r=>r?.id)).size===results.length?v as unknown as EngineeringBoard:null;

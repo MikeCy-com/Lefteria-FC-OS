@@ -125,6 +125,44 @@ internal static class ZevEngineeringChecks
             details[0].CheckId=="2"&&details[0].Name=="Build"&&details[0].Locations is {Count:1} locations&&
             locations[0]==new ZevEngineeringLocation("backend/Foo.cs",12,13,"failure")&&fake.Calls==4,
             "GitHub inspection or shared SHA lookup failed.");
+        var sourceLocation=new ZevEngineeringLocation("backend/src/Foo.cs",12,13,"failure");
+        var target=new ZevEngineeringSourceTarget(Sha,sourceLocation);
+        {
+            var calls=fake.Calls;
+            Check.True(await provider.ReadSourceAsync(target,default) is null&&fake.Calls==calls,"Source preview enabled by default.");
+        }
+        config["Zev:Engineering:SourceEnabled"]="true";
+        var sourceProvider=new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake);
+        var sourceBefore=fake.Calls;
+        var source=await sourceProvider.ReadSourceAsync(target,default);
+        Check.True(source is not null&&source.StartLine==2&&source.HeadSha==Sha&&source.Path==sourceLocation.Path&&
+            source.Lines.Count==22&&source.Lines[10]=="line 12"&&fake.Calls==sourceBefore+2,"Exact source excerpt or lookup failed.");
+        sourceBefore=fake.Calls;
+        Check.True(await sourceProvider.ReadSourceAsync(target,default) is null&&fake.Calls==sourceBefore,"Source cooldown allowed duplicate request.");
+        Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake)
+            .ReadSourceAsync(target with{Location=sourceLocation with{Path="backend/src/AuthToken.cs"}},default) is null&&fake.Calls==sourceBefore,
+            "Sensitive source path reached GitHub.");
+        fake.SourceSymlink=true;
+        Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake).ReadSourceAsync(target,default) is null&&
+            fake.Calls==sourceBefore+1,"Symlink directory entry reached file lookup.");
+        fake.SourceSymlink=false;fake.SourceWrongBlob=true;
+        sourceBefore=fake.Calls;
+        Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake).ReadSourceAsync(target,default) is null&&
+            fake.Calls==sourceBefore+2,"Mismatched blob identity accepted.");
+        fake.SourceWrongBlob=false;
+        var receiptId=Guid.NewGuid();
+        var observedPull=result?.Pulls[0]??throw new InvalidOperationException("Missing observed pull.");
+        var annotatedPull=observedPull with{Checks=observedPull.Checks! with{
+            FailureDetails=[new ZevEngineeringFailure("2","Build","failure",[sourceLocation])]}};
+        var receipt=new ZevEngineeringInspection(receiptId,"completed",DateTimeOffset.UtcNow,DateTimeOffset.UtcNow,Main,[annotatedPull]);
+        var history=new ZevEngineeringHistory(1,[receipt]);
+        var command=new ZevEngineeringSourceCommand(receiptId,annotatedPull.Number,"2",0);
+        Check.True(ZevEngineeringPolicy.ResolveSource(history,command)==target,"Recorded source location was not resolved.");
+        Check.True(ZevEngineeringPolicy.ResolveSource(history,command with{InspectionId=Guid.NewGuid()}) is null&&
+            ZevEngineeringPolicy.ResolveSource(history,command with{LocationIndex=1}) is null&&
+            ZevEngineeringPolicy.ResolveSource(history,command with{CheckId="3"}) is null&&
+            ZevEngineeringPolicy.ResolveSource(new ZevEngineeringHistory(0,[]),command) is null,
+            "Unobserved or inaccessible source location was resolved.");
         fake.AnnotationUnavailable=true;
         result=await provider.InspectAsync(default);
         Check.True(result is not null&&result.Pulls[0].Checks is {Failure:1,FailureDetails:{Count:1} unavailable}&&
@@ -148,6 +186,8 @@ internal static class ZevEngineeringChecks
         public bool CheckUnavailable{get;set;}
         public bool BadBase{get;set;}
         public bool AnnotationUnavailable{get;set;}
+        public bool SourceSymlink{get;set;}
+        public bool SourceWrongBlob{get;set;}
         public HttpClient CreateClient(string name)=>new(this,disposeHandler:false);
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
         {
@@ -167,6 +207,17 @@ internal static class ZevEngineeringChecks
                 reply=Enumerable.Range(1077,2).Select(n=>new{number=n,title="Synthetic PR "+n,state="open",draft=true,
                     created_at=At,updated_at=At,@base=new{@ref="main",repo=new{full_name=BadBase?"foreign/repository":ZevEngineeringPolicy.Repository}},
                     head=new{sha=Sha},html_url="https://invalid.example/not-followed"}).ToArray();
+            }
+            else if(path.EndsWith("/contents/backend/src",StringComparison.Ordinal)||
+                path.EndsWith("/contents/backend/src/Foo.cs",StringComparison.Ordinal))
+            {
+                Check.True(uri.Query=="?ref="+Sha,"Source preview did not use the exact observed commit.");
+                var bytes=Encoding.UTF8.GetBytes(string.Join("\n",Enumerable.Range(1,40).Select(i=>"line "+i))+"\n");
+                var blob=new string('c',40);
+                if(path.EndsWith("/contents/backend/src",StringComparison.Ordinal))
+                    reply=new[]{new{path="backend/src/Foo.cs",type=SourceSymlink?"symlink":"file",sha=blob,size=bytes.Length}};
+                else reply=new{path="backend/src/Foo.cs",type="file",sha=SourceWrongBlob?Main:blob,size=bytes.Length,
+                    encoding="base64",content=Convert.ToBase64String(bytes)};
             }
             else if(path.EndsWith("/check-runs/2/annotations",StringComparison.Ordinal))
             {

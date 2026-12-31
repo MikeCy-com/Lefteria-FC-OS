@@ -15,13 +15,45 @@ public sealed record ZevEngineeringInspection(Guid Id,string State,DateTimeOffse
     string? MainSha,IReadOnlyList<ZevEngineeringPull> Pulls);
 public sealed record ZevEngineeringIntake(bool Claimed,ZevEngineeringInspection Inspection);
 public sealed record ZevEngineeringHistory(int Total,IReadOnlyList<ZevEngineeringInspection> Inspections);
-public sealed record ZevEngineeringBoard(bool Enabled,int Total,IReadOnlyList<ZevEngineeringInspection> Inspections);
+public sealed record ZevEngineeringBoard(bool Enabled,int Total,IReadOnlyList<ZevEngineeringInspection> Inspections,bool SourceEnabled);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ZevEngineeringSourceCommand([property:JsonRequired] Guid InspectionId,[property:JsonRequired] int PullNumber,
+    [property:JsonRequired] string CheckId,[property:JsonRequired] int LocationIndex);
+public sealed record ZevEngineeringSourceExcerpt(string HeadSha,string Path,int StartLine,IReadOnlyList<string> Lines);
+public sealed record ZevEngineeringSourceTarget(string HeadSha,ZevEngineeringLocation Location);
 
 public static class ZevEngineeringPolicy
 {
     public const string Repository="MikeCy-com/Lefteria-FC-OS";
     public static bool Sha(string? sha)=>sha is {Length:40}&&sha.All(c=>c is >= '0' and <= '9' or >= 'a' and <= 'f');
     public static bool Valid(ZevEngineeringCommand command)=>command.RequestId!=Guid.Empty;
+    public static bool Valid(ZevEngineeringSourceCommand command)=>command.InspectionId!=Guid.Empty&&
+        command.PullNumber>0&&CheckId(command.CheckId)&&command.LocationIndex is >=0 and <5;
+    public static bool SourceReadable(string? path)
+    {
+        if(!SourcePath(path)||path is null)return false;
+        // Only application/test source, never arbitrary repo contents or config.
+        if(!new[]{"backend/src/","backend/tests/","frontend/src/","frontend/tests/"}.Any(root=>path.StartsWith(root,StringComparison.Ordinal)))return false;
+        if(path.Split('/').Any(s=>s.StartsWith('.')||new[]{"secret","credential","password","token","apikey","privatekey","keystore","certificate"}
+            .Any(word=>s.Contains(word,StringComparison.OrdinalIgnoreCase))))return false;
+        return new[]{".cs",".ts",".tsx",".svelte",".js",".jsx",".mjs",".css"}.Any(ext=>path.EndsWith(ext,StringComparison.OrdinalIgnoreCase));
+    }
+    public static ZevEngineeringSourceTarget? ResolveSource(ZevEngineeringHistory history,ZevEngineeringSourceCommand command)
+    {
+        if(!Valid(command)||!Valid(history))return null;
+        var inspection=history.Inspections.SingleOrDefault(i=>i.Id==command.InspectionId&&i.State=="completed");
+        var pull=inspection?.Pulls.SingleOrDefault(p=>p.Number==command.PullNumber);
+        var locations=pull?.Checks?.FailureDetails?.SingleOrDefault(f=>f.CheckId==command.CheckId)?.Locations;
+        if(pull is null||locations is null||command.LocationIndex>=locations.Count)return null;
+        var location=locations[command.LocationIndex];
+        return SourceReadable(location.Path)?new(pull.HeadSha,location):null;
+    }
+    public static int SourceStart(int targetLine)=>Math.Max(1,targetLine-10);
+    public static bool Valid(ZevEngineeringSourceExcerpt excerpt,ZevEngineeringSourceTarget target)=>
+        excerpt.HeadSha==target.HeadSha&&Sha(excerpt.HeadSha)&&excerpt.Path==target.Location.Path&&SourceReadable(excerpt.Path)&&
+        excerpt.StartLine==SourceStart(target.Location.StartLine)&&excerpt.Lines is {Count:>0 and <=31}&&
+        (long)excerpt.StartLine+excerpt.Lines.Count-1>=target.Location.StartLine&&
+        excerpt.Lines.All(line=>line is not null&&line.Length<=500&&!line.Any(c=>char.IsControl(c)&&c!='\t'||char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format));
     public static bool Valid(ZevEngineeringChecks c)=>c.Total>=0&&c.Observed==Math.Min(c.Total,20)&&
         c.Success>=0&&c.Failure>=0&&c.Pending>=0&&c.Other>=0&&
         (long)c.Success+c.Failure+c.Pending+c.Other==c.Observed&&

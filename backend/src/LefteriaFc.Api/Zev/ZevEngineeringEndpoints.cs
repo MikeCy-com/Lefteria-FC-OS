@@ -23,7 +23,7 @@ public static class ZevEngineeringEndpoints
             ZevEngineeringSettings settings,CancellationToken ct)=>{
             var digest=Require(http,secrets);
             var history=await ZevEngineeringStore.ReadAsync(db,digest,ct);
-            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections));
+            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections,settings.SourceEnabled));
         }),"ReadZevEngineering").Produces<ZevEngineeringBoard>();
         Register(group.MapPost("/inspect",async (ZevEngineeringCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,CancellationToken ct)=>{
@@ -36,6 +36,21 @@ public static class ZevEngineeringEndpoints
             return TypedResults.Ok(await ZevEngineeringStore.FinishAsync(db,digest,input.RequestId,
                 result is not null&&ZevEngineeringPolicy.Valid(result)?result:null,ct));
         }),"InspectZevEngineering").Produces<ZevEngineeringInspection>();
+        Register(group.MapPost("/source",async (ZevEngineeringSourceCommand input,HttpContext http,WebAdminConnections db,
+            IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,CancellationToken ct)=>{
+            var digest=Require(http,secrets);
+            if(!ZevEngineeringPolicy.Valid(input))throw Invalid();
+            if(!settings.SourceEnabled)throw new WebAdminException(409,"zev_source_disabled","Source preview is not enabled on this host.");
+            var target=ZevEngineeringPolicy.ResolveSource(await ZevEngineeringStore.ReadAsync(db,digest,ct),input);
+            if(target is null)throw Invalid();
+            var excerpt=await provider.ReadSourceAsync(target,ct);
+            // Revalidate the live SQL session/organization grants after outbound work.
+            var current=ZevEngineeringPolicy.ResolveSource(await ZevEngineeringStore.ReadAsync(db,digest,ct),input);
+            if(current!=target)throw Invalid();
+            if(excerpt is null||!ZevEngineeringPolicy.Valid(excerpt,target))
+                throw new WebAdminException(503,"zev_source_unavailable","The bounded source preview is unavailable or its budget was reached.");
+            return TypedResults.Ok(excerpt);
+        }),"ReadZevEngineeringSource").Produces<ZevEngineeringSourceExcerpt>();
     }
 
     private static RouteHandlerBuilder Register(RouteHandlerBuilder route,string name)=>

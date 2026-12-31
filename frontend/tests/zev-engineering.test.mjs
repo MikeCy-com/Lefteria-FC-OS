@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink} from '../src/lib/admin/zev-engineering.ts';
+import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable} from '../src/lib/admin/zev-engineering.ts';
 const id='11111111-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
 const checks=()=>({total:4,observed:4,success:1,failure:1,pending:1,other:1});
 const pull=()=>({number:1078,title:'Synthetic PR',head_sha:sha,draft:true,created_at:at,updated_at:at,checks:checks()});
@@ -19,8 +19,8 @@ test('engineering validates exact SHA, bounded checks and explicit unknown state
   assert.ok(engineeringInspection({...result(),pulls:[{...pull(),checks:null}]}));
 });
 test('history and links are fixed to authorized repository and exact identifiers',()=>{
-  assert.ok(engineeringBoard({enabled:false,total:1,inspections:[result()]}));
-  assert.equal(engineeringBoard({enabled:true,total:2,inspections:[result(),result()]}),null);
+  assert.ok(engineeringBoard({enabled:false,total:1,inspections:[result()],source_enabled:false}));
+  assert.equal(engineeringBoard({enabled:true,total:2,inspections:[result(),result()],source_enabled:false}),null);
   assert.equal(mainCommitLink(sha),'https://github.com/MikeCy-com/Lefteria-FC-OS/commit/'+sha);
   assert.equal(checkLink(sha),'https://github.com/MikeCy-com/Lefteria-FC-OS/commit/'+sha+'/checks');
   assert.equal(pullLink(1078),'https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1078');
@@ -62,4 +62,26 @@ test('failure evidence is exact, bounded and only links to safe relative paths o
   assert.equal(engineeringChecks({...full,failure_details:[{...detail,conclusion:'success'}]}),null);
   assert.equal(engineeringChecks({...full,failure_details:[{...detail,locations:[location,location]}]}),null);
   assert.equal(engineeringChecks({...full,failure_details:[{...detail,message:'unexpected'}]}),null);
+});
+
+test('source preview uses only observed locations, exact commits and bounded inert text',()=>{
+  const location={path:'backend/src/Foo.cs',start_line:12,end_line:13,level:'failure'};
+  const detail={check_id:'2',name:'Build',conclusion:'failure',locations:[location]};
+  const p={...pull(),checks:{...checks(),failure_details:[detail]}};
+  const receipt={...result(),pulls:[p]};
+  assert.deepEqual(engineeringSourceCommand(receipt,p,detail,0),{inspection_id:id,pull_number:1078,check_id:'2',location_index:0});
+  assert.equal(engineeringSourceCommand(receipt,{...p,head_sha:'b'.repeat(40)},detail,0),null);
+  assert.equal(engineeringSourceCommand(receipt,p,{...detail,check_id:'3'},0),null);
+  assert.equal(engineeringSourceCommand(receipt,p,detail,1),null);
+  for(const path of ['backend/src/.env.ts','frontend/src/Secret.ts','backend/src/../Other.cs','backend/src/config.json','docs/Foo.cs','backend/src/AuthToken.cs']){
+    assert.equal(engineeringSourceReadable(path),false);
+  }
+  const excerpt={head_sha:sha,path:location.path,start_line:2,lines:Array.from({length:15},(_,i)=>'line '+i)};
+  assert.ok(engineeringSourceExcerpt(excerpt,sha,location));
+  for(const bad of [{...excerpt,head_sha:'b'.repeat(40)},{...excerpt,path:'backend/src/Other.cs'},
+    {...excerpt,start_line:3},{...excerpt,lines:['x']},{...excerpt,lines:Array(32).fill('x')},
+    {...excerpt,lines:Array(15).fill('x'.repeat(501))},{...excerpt,lines:Array(15).fill('x\u202e')}]){
+    assert.equal(engineeringSourceExcerpt(bad,sha,location),null);
+  }
+  assert.equal(engineeringBoard({enabled:false,total:0,inspections:[],source_enabled:true}),null);
 });

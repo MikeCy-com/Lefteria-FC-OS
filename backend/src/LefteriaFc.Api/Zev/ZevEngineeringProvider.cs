@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LefteriaFc.Application.WebAdmin;
@@ -10,27 +11,99 @@ public sealed class ZevEngineeringSettings
 {
     internal string? Token { get; }
     public bool Enabled=>Token is not null;
+    public bool SourceEnabled { get; }
     public ZevEngineeringSettings(IConfiguration configuration)
     {
         if(!string.Equals(configuration["Zev:Engineering:Enabled"],"true",StringComparison.OrdinalIgnoreCase))return;
         var token=configuration["Zev:Engineering:Token"];
         if(token is {Length:>=30 and <=256}&&token.StartsWith("github_pat_",StringComparison.Ordinal)&&
             token.All(c=>char.IsAsciiLetterOrDigit(c)||c=='_'))Token=token;
+        SourceEnabled=Enabled&&string.Equals(configuration["Zev:Engineering:SourceEnabled"],"true",StringComparison.OrdinalIgnoreCase);
     }
 }
 
 public interface IZevEngineeringProvider
 {
     Task<ZevEngineeringResult?> InspectAsync(CancellationToken ct);
+    Task<ZevEngineeringSourceExcerpt?> ReadSourceAsync(ZevEngineeringSourceTarget target,CancellationToken ct);
 }
 
-/// <summary>Fixed repository GETs only. Check names and bounded annotation locations,
-/// not raw source, messages, logs, arbitrary destinations or repository writes.</summary>
+/// <summary>Fixed repository GETs only. Bounded check evidence and explicit source preview.
+/// No messages, logs, arbitrary destinations or repository writes.</summary>
 public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttpClientFactory clients):IZevEngineeringProvider
 {
     private const string Root="https://api.github.com/repos/"+ZevEngineeringPolicy.Repository;
     private static readonly JsonDocumentOptions StrictJson=new(){AllowDuplicateProperties=false,MaxDepth=40};
     private int inFlight;
+    private readonly object sourceBudgetLock=new();
+    private DateOnly sourceBudgetDay;
+    private int sourceReads;
+    private DateTimeOffset lastSourceRead;
+    private bool ReserveSourceRead()
+    {
+        lock(sourceBudgetLock)
+        {
+            var now=DateTimeOffset.UtcNow;
+            var day=DateOnly.FromDateTime(now.UtcDateTime);
+            if(day!=sourceBudgetDay){sourceBudgetDay=day;sourceReads=0;}
+            if(sourceReads>=24||now-lastSourceRead<TimeSpan.FromSeconds(3))return false;
+            lastSourceRead=now;sourceReads++;
+            return true;
+        }
+    }
+
+    public async Task<ZevEngineeringSourceExcerpt?> ReadSourceAsync(ZevEngineeringSourceTarget target,CancellationToken ct)
+    {
+        if(!settings.SourceEnabled||settings.Token is not { } token||!ZevEngineeringPolicy.Sha(target.HeadSha)||
+           !ZevEngineeringPolicy.Valid(target.Location)||!ZevEngineeringPolicy.SourceReadable(target.Location.Path))return null;
+        if(Interlocked.Increment(ref inFlight)>1){Interlocked.Decrement(ref inFlight);return null;}
+        try
+        {
+            if(!ReserveSourceRead())return null;
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            using var client=clients.CreateClient("zev-engineering");
+            var path=target.Location.Path;
+            var parent=path[..path.LastIndexOf('/')];
+            // Directory metadata must identify exactly one regular file. Do not follow
+            // provider URLs or read a file whose listing advertises a different type.
+            using var directory=await ReadAsync(client,token,"/contents/"+parent+"?ref="+target.HeadSha,timeout.Token);
+            if(directory is null||directory.RootElement.ValueKind!=JsonValueKind.Array||directory.RootElement.GetArrayLength()>1000)return null;
+            var entries=directory.RootElement.EnumerateArray().Where(e=>Field(e,"path")==path).ToArray();
+            if(entries.Length!=1||Field(entries[0],"type")!="file"||Field(entries[0],"sha") is not { } blob||
+               !ZevEngineeringPolicy.Sha(blob)||!Size(entries[0],out var expectedSize))return null;
+            using var file=await ReadAsync(client,token,"/contents/"+path+"?ref="+target.HeadSha,timeout.Token);
+            if(file is null)return null;
+            var root=file.RootElement;
+            if(Field(root,"path")!=path||Field(root,"type")!="file"||Field(root,"sha")!=blob||Field(root,"encoding")!="base64"||
+               !Size(root,out var size)||size!=expectedSize||Field(root,"content") is not { } encoded||encoded.Length>180000)return null;
+            var bytes=Convert.FromBase64String(encoded);
+            if(bytes.Length!=size)return null;
+            var code=new UTF8Encoding(false,true).GetString(bytes);
+            if(code.StartsWith('\uFEFF'))code=code[1..];
+            // Reject binary/control text and format controls, not silently rewrite code.
+            if(code.Any(c=>char.IsControl(c)&&c is not ('\r' or '\n' or '\t')||
+                char.GetUnicodeCategory(c)==UnicodeCategory.Format))return null;
+            code=code.Replace("\r\n","\n").Replace('\r','\n');
+            var lines=code.Split('\n');
+            var count=lines.Length-(code.EndsWith('\n')?1:0);
+            if(target.Location.StartLine>count||target.Location.EndLine>count)return null;
+            var start=ZevEngineeringPolicy.SourceStart(target.Location.StartLine);
+            var length=(int)Math.Min(Math.Min(31L,(long)target.Location.EndLine+10-start+1),count-start+1);
+            var result=new ZevEngineeringSourceExcerpt(target.HeadSha,path,start,lines.Skip(start-1).Take(length).ToArray());
+            return ZevEngineeringPolicy.Valid(result,target)?result:null;
+        }
+        catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+        catch(Exception){return null;} // No raw source, credentials or response body in logs.
+        finally{Interlocked.Decrement(ref inFlight);}
+    }
+
+    private static bool Size(JsonElement row,out int size)
+    {
+        size=0;
+        return row.ValueKind==JsonValueKind.Object&&row.TryGetProperty("size",out var value)&&value.ValueKind==JsonValueKind.Number&&
+            value.TryGetInt32(out size)&&size is >0 and <=131072;
+    }
 
     public async Task<ZevEngineeringResult?> InspectAsync(CancellationToken ct)
     {

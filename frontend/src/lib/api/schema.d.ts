@@ -3202,6 +3202,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/engineering/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReadZevEngineeringSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/monitor": {
         parameters: {
             query?: never;
@@ -12771,6 +12787,7 @@ export interface components {
         ZevEngineeringBoard: {
             enabled: boolean;
             inspections: components["schemas"]["ZevEngineeringInspection"][];
+            source_enabled: boolean;
             /** Format: int32 */
             total: number | string;
         };
@@ -12829,6 +12846,22 @@ export interface components {
             title: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        ZevEngineeringSourceCommand: {
+            check_id: string;
+            /** Format: uuid */
+            inspection_id: string;
+            /** Format: int32 */
+            location_index: number | string;
+            /** Format: int32 */
+            pull_number: number | string;
+        };
+        ZevEngineeringSourceExcerpt: {
+            head_sha: string;
+            lines: string[];
+            path: string;
+            /** Format: int32 */
+            start_line: number | string;
         };
         ZevFeeResult: {
             currency: string;
@@ -26075,6 +26108,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZevEngineeringInspection"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadZevEngineeringSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZevEngineeringSourceCommand"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevEngineeringSourceExcerpt"];
                 };
             };
             /** @description Bad Request */
