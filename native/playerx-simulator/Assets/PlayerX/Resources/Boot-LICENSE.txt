@@ -1,0 +1,8 @@
+Football 3 Colors by f3c
+https://sketchfab.com/3d-models/football-3-colors-991c204df0734daf8da4f4f9ebf74825
+CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+Mesh cleaned, simplified, aligned and mirrored. Texture resized, geometry adapted for PlayerX.
+Unity stores a single ankle-local mesh with quantized positions, normals and UVs.
+Both shoes use the same texture. The left foot reflects the right mesh and reverses winding.
