@@ -6,6 +6,8 @@
   import AdminInboxPanel from './AdminInboxPanel.svelte';
   import ZevMonitorPanel from './ZevMonitorPanel.svelte';
   import ZevBrainPanel from './ZevBrainPanel.svelte';
+  import ZevResearchPanel from './ZevResearchPanel.svelte';
+  let brainPanel=$state<{refreshKnowledge:()=>void}>();
   import ZevActionPanel from './ZevActionPanel.svelte';
   import ZevSchedulePanel from './ZevSchedulePanel.svelte';
   import ZevDebtorsPanel from './ZevDebtorsPanel.svelte';
@@ -161,7 +163,8 @@
   </section>
 
   <ZevMonitorPanel {auth}/>
-  <ZevBrainPanel {auth} onExecute={next=>{if(next.goal==='club_match')scheduleSelection=next;else actionSelection=next;}}/>
+  <ZevBrainPanel bind:this={brainPanel} {auth} onExecute={next=>{if(next.goal==='club_match')scheduleSelection=next;else actionSelection=next;}}/>
+  <ZevResearchPanel {auth} onImported={()=>brainPanel?.refreshKnowledge()}/>
   <ZevActionPanel {auth} selection={actionSelection}/>
   <ZevSchedulePanel {auth} {user} selection={scheduleSelection} onChange={()=>revision++}/>
   <ZevDebtorsPanel {auth}/>
@@ -172,7 +175,7 @@
       <div><dt>Υφιστάμενες λειτουργίες</dt><dd>Ανάγνωση και επιβεβαιωμένες ενέργειες μέσω των τρεχόντων δικαιωμάτων.</dd></div>
       <div><dt>Αυτόνομη εκτέλεση</dt><dd>Μόνο ο σταθερός έλεγχος schema μπορεί να προγραμματιστεί, μετά την ενεργοποίηση του worker. Δεν εκτελούνται αυθαίρετες εντολές ή αλλαγές GitHub.</dd></div>
       <div><dt>Μόνιμη μνήμη & εργασίες</dt><dd>Μόνιμο ιστορικό ελέγχων, ελεγχόμενες γνώσεις και σχέδια εργασιών. Η αυτόματη μνήμη συνομιλιών εκκρεμεί.</dd></div>
-      <div><dt>AI μοντέλο, έρευνα & φωνή</dt><dd>Τοπικός σχεδιασμός, προαιρετικός adapter μοντέλου και φωνητικές συνεδρίες σε συμβατές συσκευές. Αυτόνομη έρευνα και ανεξάρτητη υπηρεσία φωνής VPS εκκρεμούν.</dd></div>
+      <div><dt>AI μοντέλο, έρευνα & φωνή</dt><dd>Τοπικός σχεδιασμός, προαιρετικός adapter μοντέλου και φωνητικές συνεδρίες σε συμβατές συσκευές. Βιβλιογραφική έρευνα Europe PMC με ενεργοποίηση στον host. Προγραμματισμένη έρευνα και ανεξάρτητη υπηρεσία φωνής VPS εκκρεμούν.</dd></div>
     </dl>
   </section>
 </section>

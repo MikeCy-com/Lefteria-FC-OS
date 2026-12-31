@@ -100,6 +100,7 @@
         'Δεν επιβεβαιώθηκε η σύνδεση με τη μόνιμη μνήμη του ZEV.';
     }finally{if(active===controller){active=undefined;busy=false;}}
   }
+  export function refreshKnowledge(){if(!busy&&!editorOpen)void sync();}
   function filter(){appliedScope=filterScope;appliedSearch=search.trim();void sync();}
   onMount(()=>{void sync();return()=>{active?.abort();active=undefined;};});
 </script>
