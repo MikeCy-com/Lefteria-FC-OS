@@ -8,6 +8,7 @@ test('Greek and English finance requests resolve exact months and report scope',
   assert.deepEqual(zevIntent('Who has not paid last month?',now).tool,{kind:'debtors',month:'2026-11'});
   assert.equal(conversationMonth('report January 2027',now),'2027-01');
   assert.equal(conversationMonth('2027-02',now),'2027-02');
+  assert.equal(conversationMonth('May I have a financial report?',now),null);
   assert.equal(conversationMonth('January and February',now),null);
   assert.equal(conversationMonth('last December',now),null);
   assert.equal(conversationMonth('2026-13',now),null);
@@ -30,7 +31,7 @@ test('PlayerX and FootVers use narrow tools and never infer approval',()=>{
   assert.equal(zevIntent('Create PlayerX lesson about transition',now).tool.topic,null);
   assert.equal(zevIntent('Create PlayerX quiz',now).kind,'clarify');
   for(const input of ['Create PlayerX lesson and quiz','Publish PlayerX lesson','Create PlayerX lesson U20',
-    'Create match and training','Cancel match','Do not create match','Μην ακυρώσεις προπόνηση',
+    'Create match and training','Cancel match','Do not create match','Μην ακυρώσεις προπόνηση','Do not schedule a game','Μην προγραμματίσεις αγώνα',
     'FootVers financial report','Show fees for U10','Show Academy fees and FootVers safety','Pay Academy fees'])
     assert.equal(zevIntent(input,now).kind,'clarify',input);
   assert.equal(zevIntent('Τι έχω σήμερα;',now).kind,'fallback');

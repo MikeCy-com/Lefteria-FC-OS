@@ -35,7 +35,10 @@ export function conversationMonth(input:string,now=new Date()):string|null{
   const [year,current]=today.slice(0,7).split('-').map(Number);
   const candidates=new Set<string>();
   const named=new Set<number>();
-  for(const word of normal(input).split(' ')){
+  const tokens=normal(input).split(' ');
+  for(const [i,word] of tokens.entries()){
+    // English modal “may I / may we” is not a request for May.
+    if(word==='may'&&['i','we','you','he','she','they','it','be'].includes(tokens[i+1]))continue;
     const index=months.findIndex(p=>p.test(word));if(index>=0)named.add(index+1);
   }
   const years=new Set([...input.matchAll(/\b(20\d\d|2100)\b/g)].map(m=>Number(m[0])));
@@ -82,7 +85,7 @@ export function zevIntent(input:string,now=new Date()):ZevIntent{
     / (?:who has not paid|who hasn t paid|ποιοι δεν εχουν πληρωσει|ποιοσ δεν εχει πληρωσει) /.test(q);
   const safety=footvers&&/ ασφαλει\p{L}*| αναφορ\p{L}*| υποθεσ\p{L}*| (?:safety|moderation|reports?|cases?) /u.test(q);
   const create=/ (?:create|add|new|make|schedule|arrange|draft|book|set up|δημιουργησε|δημιουργια|φτιαξε|κανε|κανονισε|προγραμματισε|προσθεσε|νεο\p{L}*) /u.test(q);
-  const cancel=/ (?:cancel|call off|ακυρωσε|ακυρωση|ματαιωσε) /.test(q);
+  const cancel=/ (?:cancel|call off|ακυρωσε|ακυρωσεισ|ακυρωση|ματαιωσε|ματαιωσεισ) /.test(q);
   const match=/ (?:match|fixture|game|αγων\p{L}*|ματσ) /u.test(q);
   const training=/ (?:training|practice|session|προπον\p{L}*) /u.test(q);
   const lesson=school&&/ (?:lesson|lessons|draft|content|quiz|quizzes|exam|simulation|scenario|κουιζ|σεναρι\p{L}*|μαθημ\p{L}*|προσχεδι\p{L}*|εκπαιδευτικ\p{L}*) /u.test(q);
@@ -93,12 +96,18 @@ export function zevIntent(input:string,now=new Date()):ZevIntent{
   if(kinds>1||finance&&(school||footvers||first)||lesson&&footvers||
      scheduling&&(match&&training||cancel&&create||academy&&first))
     return clarify('Αναγνώρισα περισσότερους στόχους ή διαφορετικό πεδίο. Δώσε μία συγκεκριμένη εργασία και project.');
-  if(!kinds)return {kind:'fallback'};
+  // A negated/destructive instruction about a scheduling or school target
+  // must not reach the legacy classifier even if its verb is not recognized.
+  if(!kinds){
+    if((match||training||school||footvers)&&/ (?:do not|don t|dont|never|μη|μην|οχι|delete|remove|διαγραφ\p{L}*|σβησε|publish|δημοσιευ\p{L}*) /u.test(q))
+      return clarify('Δεν θα εκτελέσω αυτή την ενέργεια. Ζήτησε μία συγκεκριμένη επιτρεπόμενη εργασία.');
+    return {kind:'fallback'};
+  }
   if(/ (?:do not|don t|dont|never|μη|μην|οχι|delete|remove|διαγραφ\p{L}*|σβησε|publish|δημοσιευ\p{L}*|send|στειλε|collect|εισπραξε|refund|επιστροφη|pay|πληρωσε|ignore|αγνοησε) /u.test(q)||
      (scheduling||lesson)&&/ (?:not|δεν|δε) /.test(q))
     return clarify('Δεν θα εκτελέσω αυτή την ενέργεια. Ζήτησε μόνο την επιτρεπόμενη αναφορά ή ένα συγκεκριμένο προσχέδιο.');
   if(finance){
-    if(/ (?:u|κ|k)\s*\d{1,2}\b/u.test(q)||/ (?:group|team|τμημα|ομαδα|γονεα|parent) /.test(q))
+    if(/ (?:u|κ|k)\s*\d{1,2}\b/u.test(q)||/ (?:group|team|τμημα|ομαδα|γονεα|parent|γονεισ|γονεασ|γονεων) /.test(q))
       return clarify('Η αναφορά του ZEV καλύπτει όλα τα δίδακτρα της Ακαδημίας ανά μήνα, όχι φίλτρο ομάδας ή γονέα. Χρησιμοποίησε την αναλυτική οικονομική διαχείριση για ειδικό φίλτρο.');
     const detailed=/ (?:who|names?|list|debtors?|ποιοι|ποιοσ|ονοματα|ονομαστικ\p{L}*|καταλογ\p{L}*|αναλυτικ\p{L}*) /u.test(q);
     const month=conversationMonth(input,now);
