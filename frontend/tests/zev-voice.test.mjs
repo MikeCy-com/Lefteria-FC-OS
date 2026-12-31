@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {browserVoiceHost,LocalVoiceSession,spokenResponse,stopVoicePhrase} from '../src/lib/admin/zev-voice.ts';
+
+function fixture(){
+  const capture=[],speech=[],commands=[],states=[];
+  const host={available:async()=> 'available',install:async()=>true,hasVoice:()=>true,
+    listen:(lang,callbacks)=>{const entry={lang,callbacks,cancelled:0};capture.push(entry);return {cancel:()=>entry.cancelled++};},
+    speak:(lang,text,callbacks)=>{const entry={lang,text,callbacks,cancelled:0};speech.push(entry);return {cancel:()=>entry.cancelled++};}};
+  const session=new LocalVoiceSession(host,s=>states.push(s),text=>commands.push(text));
+  return {host,session,capture,speech,commands,states};
+}
+test('local recognition and synthesis are required; never fall back to a remote voice',async()=>{
+  let recognized,options,utterance;
+  class LocalRecognition {
+    processLocally=false;start(){recognized=this;}abort(){}
+    static async available(value){options=value;return 'available';}
+    static async install(value){options=value;return true;}
+  }
+  class Utterance{constructor(text){this.text=text;}}
+  const remote={lang:'el-GR',localService:false},local={lang:'el-GR',localService:true};
+  const w={isSecureContext:true,SpeechRecognition:LocalRecognition,SpeechSynthesisUtterance:Utterance,
+    speechSynthesis:{getVoices:()=>[remote,local],speak:u=>utterance=u,cancel(){}}};
+  const host=browserVoiceHost(w);assert.ok(host);
+  assert.equal(await host.available('el-GR'),'available');
+  assert.equal(options.processLocally,true);assert.equal(options.quality,'dictation');
+  host.listen('el-GR',{result(){},end(){},error(){}});
+  assert.equal(recognized.processLocally,true);assert.equal(recognized.continuous,false);assert.equal(recognized.interimResults,false);
+  host.speak('el-GR','δοκιμή',{end(){},error(){}});
+  assert.equal(utterance.voice,local);
+  w.speechSynthesis.getVoices=()=>[remote];
+  assert.equal(host.hasVoice('el-GR'),false);assert.throws(()=>host.speak('el-GR','δοκιμή',{}));
+  assert.equal(browserVoiceHost({...w,isSecureContext:false}),null);
+  class RemoteRecognition{static available=async()=> 'available';static install=async()=>true;}
+  assert.equal(browserVoiceHost({...w,SpeechRecognition:RemoteRecognition}),null);
+});
+test('hands-free turn dispatches one final transcript only after the mic disconnects',async()=>{
+  const {session,capture,speech,commands,states}=fixture();
+  try{
+    session.start('el-GR');assert.equal(states.at(-1).phase,'listening');
+    capture[0].callbacks.result('  Ποιοι χρωστούν αυτόν τον μήνα; ');
+    capture[0].callbacks.result('duplicate');
+    assert.equal(capture[0].cancelled,1);assert.deepEqual(commands,[]);
+    capture[0].callbacks.end();
+    assert.deepEqual(commands,['Ποιοι χρωστούν αυτόν τον μήνα;']);
+    session.beginTurn();session.setBlocked(true);
+    session.reply('Ιδιωτική αναφορά στην οθόνη.','review',false);
+    assert.equal(states.at(-1).phase,'speaking');assert.equal(speech.length,1);
+    speech[0].callbacks.end();assert.equal(states.at(-1).phase,'review');
+    await new Promise(resolve=>setTimeout(resolve,350));assert.equal(capture.length,1);
+    session.setBlocked(false);await new Promise(resolve=>setTimeout(resolve,350));
+    assert.equal(capture.length,2);
+  }finally{session.stop();}
+});
+test('manual stop and denial cleanup discard stale callbacks and do not send a command',()=>{
+  const {session,capture,speech,commands}=fixture();
+  session.start('en-US');capture[0].callbacks.result('financial report');
+  session.stop();capture[0].callbacks.end();capture[0].callbacks.result('late result');
+  assert.deepEqual(commands,[]);assert.equal(speech.length,0);
+  session.start('en-US');capture[1].callbacks.result('stop listening');
+  assert.deepEqual(commands,[]);assert.equal(capture[1].cancelled,1);
+  capture[1].callbacks.end();session.stop();
+});
+test('speech is short by default and actual answers use only a verified local voice',()=>{
+  const host={hasVoice:lang=>lang==='en-US'};
+  assert.equal(spokenResponse('Ιδιωτικό αποτέλεσμα','result','en-US',true,host).text,'The answer is on the screen.');
+  assert.equal(spokenResponse('Private result','result','en-US',false,host).text,'The answer is on the screen.');
+  assert.equal(spokenResponse('Verified total','result','en-US',true,host).text,'Verified total');
+  assert.equal(spokenResponse('x'.repeat(1000),'result','en-US',true,host).text.length,800);
+  assert.ok(stopVoicePhrase('Σταμάτα!'));assert.ok(stopVoicePhrase('stop voice'));
+  assert.equal(stopVoicePhrase('stop payment'),false);
+});
