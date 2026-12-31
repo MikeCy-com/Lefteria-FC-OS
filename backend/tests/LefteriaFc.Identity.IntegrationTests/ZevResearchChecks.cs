@@ -62,6 +62,68 @@ internal static class ZevResearchChecks
             var owner=await Seed("super_admin",true);var other=await Seed("super_admin",true);
             var third=await Seed("super_admin",true);var manager=await Seed("manager",true);
             var narrow=await Seed("super_admin",false);
+            const string scheduleRead="SELECT zev.admin_read_research_schedule(@digest)::text";
+            const string configureSql="SELECT zev.admin_configure_research_schedule(@digest,@revision,@enabled,'decision_making',24)::text";
+            const string claimSql="SELECT zev.research_schedule_claim()::text";
+            const string noClaimSql="SELECT zev.research_schedule_claim() IS NULL";
+            const string scheduledFinish="SELECT zev.research_schedule_finish(@id,@lease,1,@articles::jsonb)";
+            const string dueSql="UPDATE zev.research_schedule SET next_due_at=clock_timestamp()-interval '1 second' WHERE singleton";
+            async Task<ZevResearchSchedule> Configure(long revision,bool enabled)=>
+                await Read<ZevResearchSchedule>(configureSql,("digest",owner.Digest),("revision",revision),("enabled",enabled));
+            var metadata=JsonSerializer.Serialize(new[]{new ZevResearchArticle("987654321","Synthetic scheduled citation",null,2026)},Wire);
+            await transaction.SaveAsync("scheduled_fixture");
+            try
+            {
+                var paused=await Read<ZevResearchSchedule>(scheduleRead,("digest",owner.Digest));
+                Check.True(ZevResearchSchedulePolicy.Valid(paused)&&!paused.Enabled&&paused.Revision==0,"Research schedule did not start paused.");
+                Check.True(await Run(noClaimSql) is true,"Paused worker obtained a lease.");
+                await Refuse("42501",configureSql,("digest",manager.Digest),("revision",0L),("enabled",true));
+                await Refuse("42501",configureSql,("digest",narrow.Digest),("revision",0L),("enabled",true));
+                var enabled=await Configure(0,true);
+                Check.True(ZevResearchSchedulePolicy.Valid(enabled)&&enabled.Enabled&&enabled.Revision==1,"Research schedule was not enabled.");
+                Check.True(await Run(noClaimSql) is true,"Research ran before its first due time.");
+                await Refuse("40001",configureSql,("digest",owner.Digest),("revision",0L),("enabled",false));
+                await Run(dueSql);
+                var lease=await Read<ZevResearchLease>(claimSql);
+                Check.True(ZevResearchSchedulePolicy.Valid(lease)&&lease.Topic=="decision_making","Scheduled research lease invalid.");
+                Check.True(await Run(noClaimSql) is true,"Scheduled research was dispatched twice.");
+                Check.True(await Run(scheduledFinish,("id",lease.Id),("lease",Guid.NewGuid()),("articles",metadata)) is false,
+                    "Wrong lease completed scheduled research.");
+                await Refuse("42501",finishSql,("digest",owner.Digest),("id",lease.Id),("articles",metadata));
+                Check.True(await Run(scheduledFinish,("id",lease.Id),("lease",lease.Lease),("articles",metadata)) is true,
+                    "Scheduled research completion failed.");
+                var completed=await Read<ZevResearchSchedule>(scheduleRead,("digest",owner.Digest));
+                Check.True(ZevResearchSchedulePolicy.Valid(completed)&&!completed.Running&&completed.LastSearch?.State=="completed",
+                    "Scheduled result was not verified.");
+                Check.True((await Read<ZevResearchHistory>(boardSql,("digest",owner.Digest))).Total==1,
+                    "Scheduled search was not visible in the delegated actor's history.");
+                Check.True(await Run(scheduledFinish,("id",lease.Id),("lease",lease.Lease),("articles",metadata)) is false,
+                    "Completed lease accepted a replay.");
+
+                await Run(dueSql);var secondLease=await Read<ZevResearchLease>(claimSql);
+                var stopped=await Configure(1,false);
+                Check.True(!stopped.Enabled&&!stopped.Running&&stopped.LastSearch?.State=="failed","Pause did not invalidate the lease.");
+                Check.True(await Run(scheduledFinish,("id",secondLease.Id),("lease",secondLease.Lease),("articles",metadata)) is false,
+                    "Paused worker could complete its old lease.");
+                await Configure(2,true);await Run(dueSql);
+                var thirdLease=await Read<ZevResearchLease>(claimSql);
+                await Run("UPDATE zev.research_schedule SET lease_until=clock_timestamp()-interval '1 second' WHERE singleton");
+                Check.True(await Run(noClaimSql) is true,"Expired lease was re-dispatched.");
+                Check.True(await Run(scheduledFinish,("id",thirdLease.Id),("lease",thirdLease.Lease),("articles",metadata)) is false,
+                    "Expired lease was accepted.");
+                await Run(dueSql);var fourthLease=await Read<ZevResearchLease>(claimSql);
+                await Run("DELETE FROM identity.admin_organization_grants WHERE admin_account_id=@actor AND organization_id='lefteria_fc_academy'",("actor",owner.Id));
+                Check.True(await Run(scheduledFinish,("id",fourthLease.Id),("lease",fourthLease.Lease),("articles",metadata)) is false,
+                    "Revoked delegate could complete research.");
+                var revoked=await Read<ZevResearchSchedule>(scheduleRead,("digest",other.Digest));
+                Check.True(!revoked.Enabled&&!revoked.Running&&revoked.LastSearch?.State=="failed","Revocation did not pause scheduled research.");
+                Check.True(await Run(noClaimSql) is true,"Revoked schedule continued dispatching.");
+            }
+            finally
+            {
+                await transaction.RollbackAsync("scheduled_fixture");
+                await transaction.ReleaseAsync("scheduled_fixture");
+            }
             await Refuse("42501",boardSql,("digest",manager.Digest));
             await Refuse("42501",reserveSql,("digest",narrow.Digest),("id",Guid.NewGuid()),("topic","youth_training"));
             await Refuse("22023",reserveSql,("digest",owner.Digest),("id",Guid.NewGuid()),("topic","arbitrary_url"));
@@ -100,6 +162,9 @@ internal static class ZevResearchChecks
             for(var i=0;i<4;i++){await Reserve(other.Digest,Guid.NewGuid());await Reserve(third.Digest,Guid.NewGuid());}
             var fourth=await Seed("super_admin",true);
             await Refuse("55000",reserveSql,("digest",fourth.Digest),("id",Guid.NewGuid()),("topic","goalkeeping"));
+            await Read<ZevResearchSchedule>(configureSql,("digest",fourth.Digest),("revision",0L),("enabled",true));
+            await Run(dueSql);
+            Check.True(await Run(noClaimSql) is true,"Scheduled research bypassed the global daily limit.");
             await Run("DELETE FROM identity.admin_organization_grants WHERE admin_account_id=@id AND organization_id='lefteria_fc_academy'",("id",owner.Id));
             await Refuse("42501",boardSql,("digest",owner.Digest));
             Check.True(await Run("""

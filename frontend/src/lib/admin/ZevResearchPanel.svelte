@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import ZevResearchSchedulePanel from './ZevResearchSchedulePanel.svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
   import {researchBoard,researchSearch,researchImport,researchSource,researchStates,researchTopics,
@@ -83,6 +84,7 @@
     <p>Αναζήτηση βιβλιογραφίας στο Europe PMC και εισαγωγή υποψήφιων πηγών στη βιβλιοθήκη του ZEV.</p></div>
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void sync()}>Ανανέωση</button>
   </header>
+  <ZevResearchSchedulePanel {auth} onRefresh={()=>{if(!busy)void sync();}}/>
   {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if board}
