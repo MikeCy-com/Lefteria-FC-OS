@@ -39,7 +39,7 @@ export function move(m:Material,i:number,x:number,y:number){
   m.players[i]={x:keeper?(i===0?4:96):clamp(x,4,96),y:keeper?clamp(y,45,55):clamp(y,4,96)};
 }
 const integer=(v:unknown,lo:number,hi:number)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=lo&&v<=hi;
-const text=(v:unknown,min:number,max:number)=>typeof v==='string'&&v.trim()===v&&v.length>=min&&v.length<=max&&!/[<>\p{Cc}]/u.test(v);
+const text=(v:unknown,min:number,max:number)=>typeof v==='string'&&v.trim()===v&&v.length>=min&&v.length<=max&&!/[<>\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v);
 const keys=(v:string[])=>new Set(v.map(s=>s.trim().normalize().replace(/\s+/gu,' ').toUpperCase())).size;
 export function problem(m:Material,role:Position){
   if(!formats.includes(m.size)||!seats(role,m.size).includes(m.controlled)||!integer(m.owner,0,2*m.size-1)||

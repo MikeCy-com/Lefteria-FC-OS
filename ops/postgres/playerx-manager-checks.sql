@@ -253,6 +253,9 @@ BEGIN
       IF row_state#>>'{items,0,lesson_id}' IS NULL OR NOT EXISTS(
         SELECT FROM hub.player_quizzes WHERE id=(row_state#>>'{items,0,quiz_id}')::uuid AND position='midfielder'
         AND week_number=23 AND status='review_required') THEN RAISE EXCEPTION 'missing_private_drafts'; END IF;
+      IF NOT EXISTS(SELECT FROM hub.content c JOIN hub.review_events e ON c.id=e.content_id
+        WHERE c.id=(row_state#>>'{items,0,lesson_id}')::uuid AND c.provenance='human' AND e.action='generated'
+        AND e.metadata->>'source'='human_admin_draft') THEN RAISE EXCEPTION 'studio_human_source'; END IF;
       BEGIN
         PERFORM hub.admin_playerx_studio(owner_token,academy,slot||jsonb_build_object('action','approve','version',rev));
         RAISE EXCEPTION 'studio_stale_approve';
@@ -270,6 +273,23 @@ BEGIN
       IF hub.playerx_studio_access(audience,digest,true,'winger',NULL,NULL,true,true)->>'version' IS NOT NULL
          THEN RAISE EXCEPTION 'studio_position_leak'; END IF;
       PERFORM hub.playerx_studio_access(audience,digest,true,'midfielder',rev,transfer,true,true);
+      -- Simulate permission loss at the very last write without timing-sensitive sleeps.
+      CREATE FUNCTION pg_temp.simulate_studio_pause() RETURNS trigger LANGUAGE plpgsql AS $pause$
+      BEGIN
+        UPDATE hub.playerx_members SET paused=true WHERE id=CASE WHEN TG_OP='DELETE' THEN OLD.member_id ELSE NEW.member_id END;
+        RETURN NULL;
+      END $pause$;
+      CREATE TRIGGER studio_pause AFTER INSERT OR UPDATE OR DELETE ON hub.playerx_studio_codes
+        FOR EACH ROW EXECUTE FUNCTION pg_temp.simulate_studio_pause();
+      BEGIN
+        PERFORM hub.playerx_studio_access(audience,digest,true,'midfielder',rev,transfer,true,true);
+        RAISE EXCEPTION 'studio_permission_lost_at_issue';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.playerx_studio_access(audience,NULL,true,NULL,NULL,transfer,true,true);
+        RAISE EXCEPTION 'studio_permission_lost_at_redemption';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      DROP TRIGGER studio_pause ON hub.playerx_studio_codes;
       out_scene:=hub.playerx_studio_access(audience,NULL,true,NULL,NULL,transfer,true,true);
       IF out_scene IS DISTINCT FROM (source-'pack')||slot||jsonb_build_object('schema',1,'version',rev)
         THEN RAISE EXCEPTION 'studio_payload'; END IF;
@@ -314,6 +334,18 @@ BEGIN
       PERFORM hub.playerx_studio_worker(lease,(job->>'version')::int,jsonb_set(source,'{controlled}','1'),'test-model',NULL);
       IF NOT EXISTS(SELECT FROM hub.playerx_studio WHERE status='draft' AND position='defender' AND origin='ai'
         AND lesson_id IS NULL AND quiz_id IS NULL AND publisher IS NULL) THEN RAISE EXCEPTION 'studio_worker_draft'; END IF;
+      SELECT version INTO STRICT rev FROM hub.playerx_studio WHERE status='draft' AND position='defender' AND origin='ai';
+      row_state:=hub.admin_playerx_studio(staff_token,academy,jsonb_build_object('action','save','position','defender',
+        'week_start',monday+14,'version',rev,'material',source||'{"controlled":1,"title":"Edited AI course"}'));
+      SELECT version INTO STRICT rev FROM hub.playerx_studio WHERE status='draft' AND position='defender' AND origin='ai';
+      PERFORM hub.admin_playerx_studio(staff_token,academy,jsonb_build_object('action','submit','position','defender',
+        'week_start',monday+14,'version',rev));
+      IF NOT EXISTS(SELECT FROM hub.playerx_studio s JOIN hub.content c ON c.id=s.lesson_id
+        JOIN hub.revisions r ON r.content_id=c.id JOIN hub.review_events e ON e.revision_id=r.id
+        WHERE s.position='defender' AND s.status='submitted' AND c.provenance='ai' AND c.status='ai_draft'
+        AND c.title='Edited AI course' AND r.source_provenance LIKE '%model=test-model;%'
+        AND r.text_review='pending' AND e.action='generated' AND e.metadata->>'source'='ai_worker'
+        AND e.metadata->>'studio_id'=s.id::text) THEN RAISE EXCEPTION 'studio_lost_ai_provenance'; END IF;
     END;
 
     PERFORM finance.apply_payabl_notification(pay,nonce,'991221','refund',0,1794260001,

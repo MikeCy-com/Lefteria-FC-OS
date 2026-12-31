@@ -23,6 +23,8 @@ internal static class PlayerXReadingWeekChecks
             || (save with { WeekStart = transfer.WeekStart.AddDays(1) }).Valid()
             || (save with { Position = "goalkeeper" }).Valid()
             || (save with { Material = placement with { Owner = -1 } }).Valid()
+            || new[] { "\u00ad", "\u200b", "\u2028", "\u2029" }.Any(hidden =>
+                (save with { Material = placement with { Objective = "Find" + hidden + " space" } }).Valid())
             || (save with { Action = "approve" }).Valid()
             || JsonSerializer.Serialize(transfer, options).Contains("pack", StringComparison.Ordinal))
             throw new InvalidOperationException("The private school plan and the Unity transfer diverged.");

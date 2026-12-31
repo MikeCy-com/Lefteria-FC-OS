@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json.Serialization;
 
 namespace LefteriaFc.Application.MobileAuth;
@@ -67,7 +69,9 @@ public static class PlayerXStudio
     };
 
     public static bool Line(string? s, int min, int max) => !string.IsNullOrWhiteSpace(s) &&
-        s.Length >= min && s.Length <= max && s == s.Trim() && !s.Any(c => char.IsControl(c) || c is '<' or '>');
+        s.Length >= min && s.Length <= max && s == s.Trim() && !s.EnumerateRunes().Any(c =>
+            c.Value is '<' or '>' || Rune.GetUnicodeCategory(c) is UnicodeCategory.Control or
+                UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator);
     private static string Key(string value) =>
         string.Join(" ", value.Normalize().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
 

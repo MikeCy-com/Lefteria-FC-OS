@@ -14,7 +14,8 @@ test('all weekly roles have a legal seat for each format, including both keepers
     assert.equal(m.players.length,2*n);
     assert.ok(seats(role,n).includes(m.controlled));
     for(let i=0;i<2*n;i++)assert.equal(problem({...m,owner:i},role),'');
-    for(const bad of [{owner:2*n},{controlled:n},{players:m.players.slice(1)},{title:' '},{objective:'<link>'}]){
+    for(const bad of [{owner:2*n},{controlled:n},{players:m.players.slice(1)},{title:' '},{objective:'<link>'},
+      ...['\u00ad','\u200b','\u2028','\u2029'].map(ch=>({objective:'Σήκωσε'+ch+' κεφάλι'}))]){
       assert.ok(problem({...m,...bad},role));
     }
     move(m,0,45,90);move(m,n,53,22);

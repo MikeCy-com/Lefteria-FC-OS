@@ -115,7 +115,7 @@ public sealed class PlayerXWeeklyStudio : Migration
          current_monday date; role_key text:=_request->>'position'; rev integer:=(_request->>'version')::integer;
          m jsonb:=_request->'material'; batch jsonb:=_request->'batch'; p jsonb; entry hub.playerx_studio%ROWTYPE;
          agent hub.playerx_agents%ROWTYPE; added integer:=0; remaining integer; r text; w integer; wid integer;
-         new_lesson uuid; new_quiz uuid; reply jsonb; preview jsonb;
+         new_lesson uuid; new_revision uuid; new_quiz uuid; reply jsonb; preview jsonb;
         BEGIN
          actor:=hub.assert_playerx_editor(_digest,_owner);
          IF current_setting('transaction_isolation')<>'read committed' OR op IS NULL OR
@@ -171,6 +171,7 @@ public sealed class PlayerXWeeklyStudio : Migration
                   VALUES(_owner,first_day,role_key,actor,ARRAY[actor],'manual','draft',m) RETURNING * INTO entry;
               ELSIF entry.status IN ('draft','failed') THEN
                 UPDATE hub.playerx_studio SET status='draft',version=nextval('hub.playerx_studio_revision'),material=m,error=NULL,
+                  origin=CASE WHEN status='failed' THEN 'manual' ELSE origin END,
                   contributors=CASE WHEN actor=ANY(contributors) THEN contributors ELSE array_append(contributors,actor) END
                   WHERE id=entry.id RETURNING * INTO entry;
               ELSE RAISE EXCEPTION 'sealed' USING ERRCODE='40001'; END IF;
@@ -197,8 +198,32 @@ public sealed class PlayerXWeeklyStudio : Migration
                 IF jsonb_typeof(p)='object' THEN
                   new_lesson:=gen_random_uuid();new_quiz:=gen_random_uuid();
                   -- Only create private editorial drafts. No curriculum or published material can be changed here.
-                  PERFORM hub.create_admin_draft(_digest,_owner,new_lesson,gen_random_uuid(),'course',entry.material->>'title',
-                    p->>'lesson',false,true,(p->>'age_min')::smallint,(p->>'age_max')::smallint);
+                  new_revision:=gen_random_uuid();
+                  IF entry.origin='ai' THEN
+                    -- The ordinary draft writer explicitly records a human source. Keep model provenance from the
+                    -- accepted lease, even after staff edits, and create only a private first revision.
+                    IF entry.model IS NULL OR coalesce(length(p->>'lesson'),0) NOT BETWEEN 80 AND 6000
+                       OR p->>'lesson'<>btrim(p->>'lesson') OR p->>'lesson' ~ '[<>[:cntrl:]]'
+                       OR coalesce((p->>'age_min')::int,0) NOT BETWEEN 6 AND 18
+                       OR coalesce((p->>'age_max')::int,0) NOT BETWEEN (p->>'age_min')::int AND 18
+                    THEN RAISE EXCEPTION 'invalid_studio_course' USING ERRCODE='22023'; END IF;
+                    INSERT INTO hub.content(id,organization_id,kind,status,title,audience_parent,audience_player,age_min,age_max,provenance,version)
+                      VALUES(new_lesson,_owner,'course','ai_draft',entry.material->>'title',false,true,
+                        (p->>'age_min')::smallint,(p->>'age_max')::smallint,'ai',1);
+                    INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review,source_provenance)
+                      VALUES(new_revision,new_lesson,1,p->>'lesson','pending','pending',
+                        'provider=openai;model='||entry.model||';prompt=playerx_weekly_v1;studio='||entry.id);
+                    INSERT INTO hub.review_events(id,content_id,revision_id,admin_account_id,action,metadata)
+                      VALUES(gen_random_uuid(),new_lesson,new_revision,NULL,'generated',
+                        jsonb_build_object('source','ai_worker','studio_id',entry.id,'model',entry.model,'prompt_version','playerx_weekly_v1'));
+                    INSERT INTO audit.security_events(id,actor_realm,occurred_at,actor_identity_id,device_session_id,action,outcome,organization_id,reason_code)
+                      VALUES(gen_random_uuid(),'admin',clock_timestamp(),actor,
+                        (SELECT id FROM identity.admin_sessions WHERE token_digest=_digest AND admin_account_id=actor),
+                        'admin.hub.draft.create','succeeded',_owner,'hub_editorial');
+                  ELSE
+                    PERFORM hub.create_admin_draft(_digest,_owner,new_lesson,new_revision,'course',entry.material->>'title',
+                      p->>'lesson',false,true,(p->>'age_min')::smallint,(p->>'age_max')::smallint);
+                  END IF;
                   PERFORM hub.create_admin_player_quiz(_digest,_owner,new_quiz,(p->>'unit')::int,p->>'topic',
                     role_key,entry.material->>'title',p->'questions');
                 END IF;
@@ -299,14 +324,15 @@ public sealed class PlayerXWeeklyStudio : Migration
          monday:=hub.playerx_school_monday();
          IF member.training_id IS NOT NULL THEN
            SELECT nullif(e.position,'all') INTO fixed FROM hub.training_enrollments e WHERE e.learner_id=member.training_id FOR SHARE;
-         ELSIF member.kind='first_team_player' THEN
+         ELSIF member.kind IN ('first_team_player','academy_player') THEN
+           -- Pre-enrollment and First Team use the same verified specialization as school quizzes.
+           -- A generic Forward does not prove that the learner is a winger or a striker.
            SELECT * INTO STRICT auth FROM identity.resolve_playerx_session(_audience,_token);
-           SELECT CASE lower(p.position) WHEN 'goalkeeper' THEN 'goalkeeper' WHEN 'defender' THEN 'defender'
-             WHEN 'midfielder' THEN 'midfielder' WHEN 'fullback' THEN 'fullback' WHEN 'winger' THEN 'winger'
-             WHEN 'striker' THEN 'striker' WHEN 'forward' THEN 'striker' WHEN 'attacker' THEN 'striker' END INTO STRICT fixed
-           FROM identity.mobile_record_links l JOIN club.players p ON p.organization_id=member.organization_id AND p.id=l.record_id
-           WHERE l.identity_id=auth.actor_id AND l.collection='players' AND l.kind='player_own'
-             AND l.normalized_phone=auth.phone AND l.role='player' FOR SHARE OF l,p;
+           PERFORM 1 FROM hub.player_learning_specializations t
+             JOIN identity.mobile_record_links l ON l.record_id=t.player_id AND l.collection='players' AND l.kind='player_own'
+             WHERE t.organization_id=member.organization_id AND l.identity_id=auth.actor_id AND l.role='player'
+               AND l.normalized_phone=auth.phone FOR SHARE OF t;
+           fixed:=nullif(hub.assert_current_quiz_player(auth.actor_id,auth.phone,auth.actor_role,auth.expiry,member.organization_id),'all');
          END IF;
          IF redeem THEN
            SELECT position INTO STRICT _position FROM hub.playerx_studio WHERE version=_version AND organization_id=member.organization_id;
@@ -321,7 +347,12 @@ public sealed class PlayerXWeeklyStudio : Migration
          scene:=slot.material;
          IF redeem THEN
            DELETE FROM hub.playerx_studio_codes WHERE member_id=member.id AND code_hash=_hash AND expires_at>clock_timestamp();
-           IF NOT FOUND OR monday<>hub.playerx_school_monday() THEN RAISE EXCEPTION 'no_access' USING ERRCODE='42501'; END IF;
+           IF NOT FOUND THEN RAISE EXCEPTION 'no_access' USING ERRCODE='42501'; END IF;
+           -- Acquisition of the school and assignment locks may outlast the learner session or paid access.
+           -- Fail inside this transaction so a denied transfer also rolls back the single-use delete.
+           PERFORM hub.playerx_reader(_audience,_token,_adult);
+           IF pass.expires_at<=clock_timestamp() OR monday<>hub.playerx_school_monday() THEN
+             RAISE EXCEPTION 'no_access' USING ERRCODE='42501'; END IF;
            RETURN jsonb_build_object('schema',1,'version',slot.version,'week_start',monday,
              'position',CASE WHEN wanted='fullback' THEN 'defender' WHEN wanted IN ('striker','winger') THEN 'forward' ELSE wanted END,
              'title',scene->'title','objective',scene->'objective','size',scene->'size','controlled',scene->'controlled',
@@ -330,13 +361,15 @@ public sealed class PlayerXWeeklyStudio : Migration
          END IF;
          IF _version IS NOT NULL THEN
            DELETE FROM hub.playerx_studio_codes WHERE expires_at<=clock_timestamp();
-           expires:=least(clock_timestamp()+interval '5 minutes',((monday+7)::timestamp AT TIME ZONE 'Asia/Nicosia'));
+           SELECT least(s.expires_at,clock_timestamp()+interval '5 minutes',((monday+7)::timestamp AT TIME ZONE 'Asia/Nicosia'))
+             INTO STRICT expires FROM identity.playerx_sessions s WHERE s.token_digest=_token AND s.audience=_audience AND s.school_member=member.id;
            INSERT INTO hub.playerx_studio_codes(member_id,code_hash,version,session_hash,expires_at)
              VALUES(member.id,_hash,_version,_token,expires)
              ON CONFLICT(member_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,version=EXCLUDED.version,
                session_hash=EXCLUDED.session_hash,expires_at=EXCLUDED.expires_at;
          END IF;
-         IF monday<>hub.playerx_school_monday() THEN RAISE EXCEPTION 'stale_slot' USING ERRCODE='40001'; END IF;
+         PERFORM hub.playerx_reader(_audience,_token,_adult);
+         IF expires<=clock_timestamp() OR monday<>hub.playerx_school_monday() THEN RAISE EXCEPTION 'stale_slot' USING ERRCODE='40001'; END IF;
          RETURN jsonb_build_object('week_start',monday,'position',wanted,'fixed_position',fixed IS NOT NULL,
            'version',slot.version,'title',scene->'title','objective',scene->'objective','size',scene->'size','code',NULL,'expires_at',expires);
         EXCEPTION WHEN no_data_found OR too_many_rows THEN RAISE EXCEPTION 'no_access' USING ERRCODE='42501';
