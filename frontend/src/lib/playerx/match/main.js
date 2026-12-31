@@ -1,6 +1,7 @@
 import {createMatch,advance,statistics} from './Match.js';
 import {STEP} from './BallPhysics.js';
 import {pitch3D} from './Pitch3D.js';
+import {bindFieldGesture} from './FieldGesture.js';
 
 /** @import {CameraMode,Format,Action,Input,Match} from './types.ts' */
 
@@ -44,7 +45,13 @@ export async function bootMatch(canvas,radar,size,signal,report,fail){
   const request=()=>{
     if(!signal.aborted&&pitch&&!frame)frame=requestAnimationFrame(loop);
   };
+  // Initialise the gesture before any asynchronous asset loading or abort.
+  const clearGesture=bindFieldGesture(canvas,signal,
+    ()=>running&&camera!=='orbit'&&!signal.aborted,
+    dx=>pitch?.pan(dx),
+    (x,y)=>{const chosen=pitch?.pick(x,y);if(chosen!==undefined)command('pass',chosen);});
   function clear(){
+    clearGesture();
     keys.clear();pending=undefined;target=undefined;
     stickX=stickZ=0;sprint=false;
   }
@@ -54,7 +61,7 @@ export async function bootMatch(canvas,radar,size,signal,report,fail){
   }
   function play(){
     if(signal.aborted||m.phase==='finished')return;
-    running=true;last=performance.now();request();canvas.focus({preventScroll:true});
+    clear();running=true;last=performance.now();request();canvas.focus({preventScroll:true});
   }
   /** @param {Action} action @param {number} [id] */
   function command(action,id){
@@ -96,24 +103,6 @@ export async function bootMatch(canvas,radar,size,signal,report,fail){
   pitch=await pitch3D(canvas,m,request,signal);
   signal.throwIfAborted();
 
-  let pointer=-1,startX=0,startY=0,lastX=0;
-  canvas.addEventListener('pointerdown',e=>{
-    if(camera==='orbit'||pointer!==-1)return;
-    pointer=e.pointerId;canvas.setPointerCapture(pointer);
-    startX=lastX=e.clientX;startY=e.clientY;
-  },{signal});
-  canvas.addEventListener('pointermove',e=>{
-    if(e.pointerId===pointer){pitch?.pan(e.clientX-lastX);lastX=e.clientX;}
-  },{signal});
-  canvas.addEventListener('pointerup',e=>{
-    if(e.pointerId!==pointer)return;
-    pointer=-1;
-    if(Math.hypot(e.clientX-startX,e.clientY-startY)<9){
-      const chosen=pitch?.pick(e.clientX,e.clientY);
-      if(chosen!==undefined)command('pass',chosen);
-    }
-  },{signal});
-  canvas.addEventListener('lostpointercapture',()=>pointer=-1,{signal});
   canvas.addEventListener('wheel',e=>{
     if(camera==='orbit')return;
     e.preventDefault();pitch?.scale(e.deltaY<0?1.09:1/1.09);

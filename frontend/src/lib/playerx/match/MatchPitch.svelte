@@ -15,13 +15,27 @@
   let phase=$state<'loading'|'ready'|'playing'|'paused'|'over'|'error'>('loading');
   let stats=$state.raw<ReturnType<typeof statistics>>();
   let help=$state(false),stickX=$state(0),stickY=$state(0),joystick=-1;
+  let helpHeading=$state<HTMLHeadingElement>(),helpTrigger=$state<HTMLButtonElement>();
+  let joystickControl:HTMLElement|undefined;
   let revision=$state(0);
   const live=$derived(phase==='playing');
   const pending=$derived(phase==='loading'||phase==='error');
 
   function focusPrimary(){void tick().then(()=>primary?.focus({preventScroll:true}));}
-  function release(){
-    joystick=-1;stickX=stickY=0;scene?.clear();
+  function releaseStick(){
+    const id=joystick,control=joystickControl;
+    joystick=-1;joystickControl=undefined;stickX=stickY=0;
+    try{if(id>=0&&control?.hasPointerCapture(id))control.releasePointerCapture(id);}catch{/* Capture already ended. */}
+    scene?.steer();
+  }
+  function release(){releaseStick();scene?.clear();}
+  function showHelp(){
+    help=true;
+    void tick().then(()=>{if(help)helpHeading?.focus({preventScroll:true});});
+  }
+  function hideHelp(){
+    help=false;
+    void tick().then(()=>{if(!help)helpTrigger?.focus({preventScroll:true});});
   }
   function pause(){
     release();
@@ -50,21 +64,25 @@
     }catch{failed();}
   }
   function start(){
-    if(!scene||phase==='loading')return;
-    help=false;phase='playing';scene.play();
+    if(!scene||help||(phase!=='ready'&&phase!=='paused'))return;
+    release();phase='playing';scene.play();
   }
   function chooseCamera(value:CameraMode){
     release();camera=value;scene?.camera(value);
   }
   function key(e:KeyboardEvent){
     if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
+    if(help){
+      if(e.code==='Escape'){e.preventDefault();hideHelp();}
+      else if(e.code==='KeyP'||e.code==='KeyC')e.preventDefault();
+      return;
+    }
     if(e.code==='Escape'){
       e.preventDefault();
-      if(help){help=false;focusPrimary();}
-      else if(live)pause();
+      if(live)pause();
       else onExit();
     }else if(e.code==='KeyP'&&(live||phase==='paused')){
-      if(live)pause();else start();
+      e.preventDefault();if(live)pause();else start();
     }else if(e.code==='KeyC'&&!pending){
       chooseCamera(camera==='broadcast'?'pro':camera==='pro'?'orbit':'broadcast');
     }
@@ -78,11 +96,14 @@
     stickX=x*scale;stickY=y*scale;scene?.steer(stickX,stickY,d>radius*.93);
   }
   function press(e:PointerEvent){
-    if(joystick>=0)return;
-    joystick=e.pointerId;(e.currentTarget as HTMLElement).setPointerCapture(joystick);move(e);
+    if(!live||joystick>=0||e.button!==0)return;
+    const control=e.currentTarget as HTMLElement;
+    joystick=e.pointerId;joystickControl=control;
+    try{control.setPointerCapture(joystick);}catch{releaseStick();return;}
+    move(e);
   }
   function lift(e:PointerEvent){
-    if(e.pointerId===joystick){joystick=-1;stickX=stickY=0;scene?.steer();}
+    if(e.pointerId===joystick)releaseStick();
   }
   function action(kind:Action){scene?.command(kind);field.focus({preventScroll:true});}
   onMount(()=>{
@@ -101,7 +122,7 @@
   <div class="px-top">
     <div class="px-score" aria-label="Σκορ και κατοχή μπάλας">
       <div class="px-teams">
-        <span class="px-home" title="Λευτεριά">ΛΕΥ</span>
+        <span class="px-home" title="ΛΕΥΤΕΡΙΑ FC">ΛΕΥ</span>
         <strong>{stats?.home??0}<span>–</span>{stats?.away??0}</strong>
         <span class="px-away" title="Ακαδημία">ΑΚΑ</span>
         <time>{stats?.clock??'00:00'}</time>
@@ -166,11 +187,11 @@
         <button class="px-green" bind:this={primary} onclick={()=>setup(size)}>Δοκιμή ξανά</button>
         <button onclick={onExit}>Επιστροφή στη σχολή</button>
       {:else if help}
-        <h2>Χειρισμός</h2>
+        <h2 bind:this={helpHeading} tabindex="-1">Χειρισμός</h2>
         <p>Παίζεις με τα κόκκινα προς τα δεξιά στον χάρτη. Σύρε τον μοχλό μέχρι το άκρο για σπριντ. Με πληκτρολόγιο χρησιμοποίησε WASD ή βέλη και Shift.</p>
         <p>Πάτησε συμπαίκτη στον χάρτη ή στο γήπεδο για πάσα. Space για πάσα προς την κατεύθυνσή σου, E για σέντρα και F για σουτ. Στόχευσε πάνω ή κάτω για τη γωνία.</p>
         <p>Στην άμυνα πάτησε Q για αλλαγή και X για τάκλιν. Με C αλλάζεις κάμερα. Σύρε στην ελεύθερη κάμερα για περιστροφή και κάνε ζουμ με δύο δάχτυλα. P για παύση.</p>
-        <button class="px-green" onclick={()=>{help=false;focusPrimary();}}>Πίσω</button>
+        <button class="px-green" onclick={hideHelp}>Πίσω</button>
       {:else}
         <div class="px-title">
           <h2>{phase==='paused'?'Παύση':phase==='over'?'Τελικό σκορ':'Αγώνας προπόνησης'}</h2>
@@ -191,7 +212,7 @@
           <button class="px-green" bind:this={primary} onclick={()=>phase==='over'?setup(size):start()}>
             {phase==='over'?'Νέος αγώνας':phase==='paused'?'Συνέχεια':'Σέντρα'}
           </button>
-          <button aria-label="Οδηγίες χειρισμού" onclick={()=>help=true}>?</button>
+          <button bind:this={helpTrigger} aria-label="Οδηγίες χειρισμού" onclick={showHelp}>?</button>
         </div>
       {/if}
     </div>
