@@ -24283,6 +24283,9 @@
       },
       "ZevEngineeringBoard": {
         "properties": {
+          "ai_review_enabled": {
+            "type": "boolean"
+          },
           "diagnostics_enabled": {
             "type": "boolean"
           },
@@ -24312,7 +24315,8 @@
           "total",
           "inspections",
           "source_enabled",
-          "diagnostics_enabled"
+          "diagnostics_enabled",
+          "ai_review_enabled"
         ],
         "type": "object"
       },
@@ -24401,6 +24405,9 @@
       },
       "ZevEngineeringDiagnostic": {
         "properties": {
+          "analysis_mode": {
+            "type": "string"
+          },
           "check_id": {
             "type": "string"
           },
@@ -24434,6 +24441,12 @@
               "string"
             ]
           },
+          "priority_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "run_id": {
             "type": "string"
           },
@@ -24450,13 +24463,19 @@
           "conclusion",
           "failed_steps",
           "steps_truncated",
-          "error_codes"
+          "error_codes",
+          "analysis_mode",
+          "priority_code"
         ],
         "type": "object"
       },
       "ZevEngineeringDiagnosticCommand": {
         "additionalProperties": false,
         "properties": {
+          "ai_review": {
+            "default": false,
+            "type": "boolean"
+          },
           "check_id": {
             "type": "string"
           },

@@ -19,6 +19,7 @@ internal static class ZevEngineeringChecks
     internal static async Task RunAsync(FixtureConfiguration fixture)
     {
         await ProviderChecksAsync();
+        await AnalysisChecksAsync();
         FixtureConfiguration.ValidateConnection(fixture.AdminConnectionString,fixture.AdminUsername);
         await using var connection=new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync();
@@ -207,6 +208,72 @@ internal static class ZevEngineeringChecks
         fake.CheckUnavailable=false;fake.BadBase=true;
         var before=fake.Calls;
         Check.True(await provider.InspectAsync(default) is null&&fake.Calls==before+2,"Cross-repository pull caused extra lookup.");
+    }
+
+    private static async Task AnalysisChecksAsync()
+    {
+        using var fake=new FakeAnalysisProvider();
+        var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+            ["Zev:Brain:Enabled"]="true",["Zev:Brain:ApiKey"]="synthetic_analysis_fixture_only",
+            ["Zev:Brain:EconomyModel"]="synthetic-economy"
+        }).Build();
+        var brain=new ZevBrainSettings(config);
+        var model=new ZevEngineeringAnalysisModel(brain,config,fake);
+        var codes=new[]{"CS0712","TS2322","CS9999"};
+        Check.True(!model.Available&&await model.PrioritizeAsync(codes,"failure",1,default) is null&&fake.Calls==0,
+            "AI review was enabled by default.");
+        config["Zev:Engineering:AiReviewEnabled"]="true";
+        Check.True(model.Available&&await model.PrioritizeAsync(["CS0712","CS9999"],"failure",1,default) is null&&fake.Calls==0,
+            "Insufficient curated evidence reached a model.");
+        Check.True(await model.PrioritizeAsync(codes,"failure",1,default)=="CS0712"&&fake.Calls==1,
+            "Expected curated priority was not accepted.");
+        Check.True(await model.PrioritizeAsync(["TS2322","CS0712"],"failure",1,default)=="CS0712"&&fake.Calls==1,
+            "Duplicate bounded evidence caused another model request.");
+        fake.Choice="CS9999";
+        Check.True(await model.PrioritizeAsync(codes,"failure",2,default) is null&&fake.Calls==2,
+            "Unobserved or uncurated priority was accepted.");
+        Check.True(await model.PrioritizeAsync(codes,"failure",2,default) is null&&fake.Calls==2,
+            "Failed model attempt was not reserved.");
+        fake.Choice="none";
+        Check.True(await model.PrioritizeAsync(codes,"failure",3,default)=="none"&&fake.Calls==3,
+            "Inconclusive analysis was not preserved.");
+        for(var i=4;i<=6;i++)await model.PrioritizeAsync(codes,"failure",i,default);
+        Check.True(fake.Calls==6&&await model.PrioritizeAsync(codes,"failure",7,default) is null&&fake.Calls==6,
+            "Daily AI review budget was exceeded.");
+        var diagnostic=new ZevEngineeringDiagnostic(Sha,"2","30","40","Build","failure",[],false,codes,"local",null);
+        var target=new ZevEngineeringDiagnosticTarget(Sha,"2","failure");
+        Check.True(ZevEngineeringPolicy.Valid(diagnostic,target)&&
+            ZevEngineeringPolicy.Valid(diagnostic with{AnalysisMode="ai_prioritized",PriorityCode="CS0712"},target)&&
+            !ZevEngineeringPolicy.Valid(diagnostic with{AnalysisMode="ai_prioritized",PriorityCode="CS9999"},target)&&
+            !ZevEngineeringPolicy.Valid(diagnostic with{AnalysisMode="local",PriorityCode="CS0712"},target)&&
+            !ZevEngineeringPolicy.Valid(diagnostic with{AnalysisMode="ai_prioritized",PriorityCode="CS0712",ErrorCodes=["CS0712"]},target),
+            "Diagnostic priority validation failed.");
+    }
+
+    private sealed class FakeAnalysisProvider:HttpMessageHandler,IHttpClientFactory
+    {
+        public int Calls{get;private set;}
+        public string Choice{get;set;}="CS0712";
+        public HttpClient CreateClient(string name)=>new(this,disposeHandler:false);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            Calls++;
+            Check.True(request.Method==HttpMethod.Post&&request.RequestUri?.AbsoluteUri=="https://api.openai.com/v1/responses"&&
+                request.Headers.Authorization?.Parameter=="synthetic_analysis_fixture_only","Unexpected analysis request.");
+            using var requestDoc=JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            var root=requestDoc.RootElement;
+            using var inputDoc=JsonDocument.Parse(root.GetProperty("input").GetString()!);
+            var input=inputDoc.RootElement;
+            Check.True(root.GetProperty("model").GetString()=="synthetic-economy"&&!root.GetProperty("store").GetBoolean()&&
+                root.GetProperty("tools").GetArrayLength()==0&&root.GetProperty("tool_choice").GetString()=="none"&&
+                input.EnumerateObject().Count()==3&&input.GetProperty("codes").EnumerateArray().Select(c=>c.GetString())
+                    .SequenceEqual(new[]{"CS0712","TS2322"})&&input.GetProperty("conclusion").GetString()=="failure",
+                "Analysis prompt contained unexpected or uncurated evidence.");
+            var reply=new{status="completed",output=new[]{new{type="message",role="assistant",
+                content=new[]{new{type="output_text",text=JsonSerializer.Serialize(new{priority_code=Choice})}}}}};
+            return new HttpResponseMessage(HttpStatusCode.OK){
+                Content=new StringContent(JsonSerializer.Serialize(reply),Encoding.UTF8,"application/json")};
+        }
     }
 
     private sealed class FakeProvider:HttpMessageHandler,IHttpClientFactory

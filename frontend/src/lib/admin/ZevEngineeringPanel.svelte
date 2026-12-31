@@ -3,7 +3,7 @@
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
   import {engineeringBoard,engineeringInspection,engineeringStates,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable,
-    engineeringDiagnosticCommand,engineeringDiagnostic,engineeringJobLink,engineeringDiagnosticHints,
+    engineeringDiagnosticCommand,engineeringDiagnostic,engineeringJobLink,engineeringRepairFindings,
     type EngineeringBoard,type EngineeringInspection,type EngineeringCommand,type EngineeringPull,type EngineeringFailure,type EngineeringSourceExcerpt,type EngineeringDiagnostic} from './zev-engineering.ts';
 
   let {auth}:{auth:AdminAuthController}=$props();
@@ -19,9 +19,9 @@
     diagnosticRequest?.abort();diagnosticRequest=undefined;diagnostic=null;diagnosticBusy=false;diagnosticError='';diagnosticKey='';
   }
   function clearPreviews(){clearSource();clearDiagnostic();}
-  async function diagnose(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure){
-    const command=engineeringDiagnosticCommand(result,pull,failure);
-    if(!board?.diagnostics_enabled||busy||sourceBusy||diagnosticBusy||!command||document.hidden)return;
+  async function diagnose(result:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,aiReview=false){
+    const command=engineeringDiagnosticCommand(result,pull,failure,aiReview);
+    if(!board?.diagnostics_enabled||(aiReview&&!board.ai_review_enabled)||busy||sourceBusy||diagnosticBusy||!command||document.hidden)return;
     clearDiagnostic();diagnosticKey=result.id+':'+pull.number+':'+failure.check_id;
     const c=new AbortController();diagnosticRequest=c;diagnosticBusy=true;
     const live=()=>diagnosticRequest===c&&!c.signal.aborted&&!document.hidden;
@@ -29,7 +29,7 @@
       const api=createApiClient({baseUrl:window.location.origin});
       const r=await api.POST('/api/admin/zev/engineering/diagnose',{
         credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-Lefteria-Admin':'1'},
-        signal:AbortSignal.any([c.signal,AbortSignal.timeout(15000)]),body:command});
+        signal:AbortSignal.any([c.signal,AbortSignal.timeout(aiReview?24000:15000)]),body:command});
       if(!live())return;
       if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
       const verified=r.response.ok?engineeringDiagnostic(r.data,pull.head_sha,failure):null;
@@ -136,6 +136,7 @@
       <small>{board.total} καταγεγραμμένες επιθεωρήσεις του λογαριασμού σου</small>
       <small>{board.source_enabled?'Ενεργή περιορισμένη προεπισκόπηση κώδικα':'Προεπισκόπηση κώδικα απενεργοποιημένη στον host'}</small>
       <small>{board.diagnostics_enabled?'Ενεργή διάγνωση GitHub Actions':'Διάγνωση GitHub Actions απενεργοποιημένη στον host'}</small>
+      <small>{board.ai_review_enabled?'Προαιρετική οικονομική αξιολόγηση AI διαθέσιμη':'Τοπική αξιολόγηση χωρίς κλήση AI'}</small>
       <p>Μόνο ανάγνωση: commit του main, έως 5 παλαιότερα ανοικτά PRs προς main και έως 20 checks ανά ακριβές head SHA.</p>
       <div class="actions">
         <button class="admin-primary" type="button" disabled={busy||!board.enabled||board.total>=1000&&!pending} onclick={()=>void sync('inspect')}>
@@ -181,6 +182,11 @@
                       {#if board?.diagnostics_enabled}
                         <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy}
                           onclick={()=>void diagnose(result,pull,failure)}>Διάγνωση CI</button>
+                        {#if board.ai_review_enabled}
+                          <button type="button" class="admin-secondary" disabled={busy||sourceBusy||diagnosticBusy}
+                            onclick={()=>void diagnose(result,pull,failure,true)}>Διάγνωση + προτεραιότητα AI</button>
+                          <small>Προαιρετική κλήση οικονομικού μοντέλου μόνο με αναγνωρισμένους κωδικούς. Δεν αποστέλλονται κώδικας ή logs.</small>
+                        {/if}
                         {#if diagnosticKey===result.id+':'+pull.number+':'+failure.check_id}
                           {#if diagnosticBusy}<p role="status">Επαλήθευση job και βημάτων…</p>{/if}
                           {#if diagnosticError}<p class="admin-error" role="alert">{diagnosticError}</p>{/if}
@@ -200,7 +206,25 @@
                               {:else if diagnostic.error_codes.length}
                                 <strong>Κωδικοί από τα annotations</strong>
                                 <div class="error-codes">{#each diagnostic.error_codes as code}<code>{code}</code>{/each}</div>
-                                {#each engineeringDiagnosticHints(diagnostic.error_codes) as hint}<p>{hint}</p>{/each}
+                                {#if diagnostic.analysis_mode==='ai_prioritized'}
+                                  <p>AI · Προτεινόμενη πρώτη διερεύνηση: <strong>{diagnostic.priority_code}</strong>. Δεν αποτελεί επιβεβαίωση αιτίας.</p>
+                                {:else if diagnostic.analysis_mode==='ai_inconclusive'}
+                                  <p>AI · Δεν υπάρχουν επαρκή στοιχεία για ασφαλή προτεραιοποίηση.</p>
+                                {:else if diagnostic.analysis_mode==='ai_unavailable'}
+                                  <p>AI · Δεν επιβεβαιώθηκε αποτέλεσμα ή έφτασε το όριο. Χρησιμοποιούνται οι τοπικοί κανόνες.</p>
+                                {:else}<p>Τοπικοί κανόνες · Χωρίς κλήση AI.</p>{/if}
+                                <strong>Πιθανές αιτίες και σχέδιο επαλήθευσης</strong>
+                                {#each engineeringRepairFindings(diagnostic) as finding (finding.code)}
+                                  <div class="repair-finding">
+                                    <strong>{finding.code}{finding.prioritized?' · Πρώτη διερεύνηση':''}</strong>
+                                    <p>{finding.cause}</p>
+                                    <dl>
+                                      <dt>Έλεγχος</dt><dd>{finding.inspect}</dd>
+                                      <dt>Προτεινόμενη προσέγγιση</dt><dd>{finding.change}</dd>
+                                      <dt>Επαλήθευση</dt><dd>{finding.verify}</dd>
+                                    </dl>
+                                  </div>
+                                {/each}
                               {:else}<p>Δεν βρέθηκε αναγνωρισμένος κωδικός στα περιορισμένα annotations.</p>{/if}
                               <small>Διαγνωστικές ενδείξεις, όχι επιβεβαιωμένη αιτία. Τα πλήρη logs παραμένουν στο GitHub.</small>
                               <button type="button" class="admin-secondary" onclick={clearDiagnostic}>Κλείσιμο διάγνωσης</button>
@@ -283,6 +307,9 @@
   .diagnostics summary{font-weight:600}
   .error-codes{display:flex;flex-wrap:wrap;gap:6px}
   .error-codes code{padding:4px 8px;border:1px solid var(--admin-line);border-radius:var(--admin-radius)}
+  .repair-finding{display:grid;gap:6px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px}
+  .repair-finding dl{display:grid;gap:4px;margin:0;font-size:.875rem;line-height:1.55}
+  .repair-finding dt{font-weight:600}.repair-finding dd{margin:0 0 6px;color:var(--admin-muted)}
   .source-location,.source-preview{display:grid;gap:6px;min-width:0}
   .source-preview{border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px}
   .source-preview pre{margin:0;max-height:24rem;overflow:auto;white-space:pre;font-size:.78rem;line-height:1.55}

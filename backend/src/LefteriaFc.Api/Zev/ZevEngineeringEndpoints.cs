@@ -10,6 +10,7 @@ public static class ZevEngineeringEndpoints
     {
         services.AddSingleton<ZevEngineeringSettings>();
         services.AddSingleton<IZevEngineeringProvider,ZevEngineeringProvider>();
+        services.AddSingleton<ZevEngineeringAnalysisModel>();
         services.AddHttpClient("zev-engineering").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
             AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=1,
             PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
@@ -20,10 +21,10 @@ public static class ZevEngineeringEndpoints
     {
         var group=endpoints.MapGroup("/api/admin/zev/engineering").RequireAuthorization(WebAdminServices.Policy).WithTags("ZEV Engineering");
         Register(group.MapGet("",async (HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
-            ZevEngineeringSettings settings,CancellationToken ct)=>{
+            ZevEngineeringSettings settings,ZevEngineeringAnalysisModel analysis,CancellationToken ct)=>{
             var digest=Require(http,secrets);
             var history=await ZevEngineeringStore.ReadAsync(db,digest,ct);
-            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections,settings.SourceEnabled,settings.DiagnosticsEnabled));
+            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections,settings.SourceEnabled,settings.DiagnosticsEnabled,settings.DiagnosticsEnabled&&analysis.Available));
         }),"ReadZevEngineering").Produces<ZevEngineeringBoard>();
         Register(group.MapPost("/inspect",async (ZevEngineeringCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,CancellationToken ct)=>{
@@ -52,16 +53,30 @@ public static class ZevEngineeringEndpoints
             return TypedResults.Ok(excerpt);
         }),"ReadZevEngineeringSource").Produces<ZevEngineeringSourceExcerpt>();
         Register(group.MapPost("/diagnose",async (ZevEngineeringDiagnosticCommand input,HttpContext http,WebAdminConnections db,
-            IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,CancellationToken ct)=>{
+            IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,ZevEngineeringAnalysisModel analysis,CancellationToken ct)=>{
             var digest=Require(http,secrets);
             if(!ZevEngineeringPolicy.Valid(input))throw Invalid();
             if(!settings.DiagnosticsEnabled)throw new WebAdminException(409,"zev_diagnostics_disabled","CI diagnostics are not enabled on this host.");
+            if(input.AiReview&&!analysis.Available)throw new WebAdminException(409,"zev_analysis_disabled","AI diagnostic review is not enabled on this host.");
             var target=ZevEngineeringPolicy.ResolveDiagnostic(await ZevEngineeringStore.ReadAsync(db,digest,ct),input);
             if(target is null)throw Invalid();
             var diagnostic=await provider.DiagnoseAsync(target,ct);
             if(ZevEngineeringPolicy.ResolveDiagnostic(await ZevEngineeringStore.ReadAsync(db,digest,ct),input)!=target)throw Invalid();
             if(diagnostic is null||!ZevEngineeringPolicy.Valid(diagnostic,target))
                 throw new WebAdminException(503,"zev_diagnostics_unavailable","The check could not be tied to a verified GitHub Actions job or the preview budget was reached.");
+            if(input.AiReview&&ZevEngineeringPolicy.AnalysisCandidates(diagnostic.ErrorCodes).Count>=2)
+            {
+                var choice=await analysis.PrioritizeAsync(diagnostic.ErrorCodes,diagnostic.Conclusion,diagnostic.FailedSteps.Count,ct);
+                diagnostic=choice switch
+                {
+                    null=>diagnostic with{AnalysisMode="ai_unavailable"},
+                    "none"=>diagnostic with{AnalysisMode="ai_inconclusive"},
+                    _=>diagnostic with{AnalysisMode="ai_prioritized",PriorityCode=choice}
+                };
+                if(ZevEngineeringPolicy.ResolveDiagnostic(await ZevEngineeringStore.ReadAsync(db,digest,ct),input)!=target)throw Invalid();
+                if(!ZevEngineeringPolicy.Valid(diagnostic,target))
+                    throw new WebAdminException(503,"zev_diagnostics_unavailable","The diagnostic review could not be validated.");
+            }
             return TypedResults.Ok(diagnostic);
         }),"DiagnoseZevEngineering").Produces<ZevEngineeringDiagnostic>();
     }

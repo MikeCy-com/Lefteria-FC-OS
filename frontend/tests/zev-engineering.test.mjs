@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable,engineeringDiagnosticCommand,engineeringDiagnostic,engineeringDiagnosticHints,engineeringJobLink} from '../src/lib/admin/zev-engineering.ts';
+import {engineeringBoard,engineeringInspection,engineeringChecks,mainCommitLink,pullLink,checkLink,checksSummary,engineeringTriage,engineeringSourceLink,engineeringSourceCommand,engineeringSourceExcerpt,engineeringSourceReadable,engineeringDiagnosticCommand,engineeringDiagnostic,engineeringDiagnosticHints,engineeringJobLink,engineeringRepairFindings} from '../src/lib/admin/zev-engineering.ts';
 const id='11111111-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
 const checks=()=>({total:4,observed:4,success:1,failure:1,pending:1,other:1});
 const pull=()=>({number:1078,title:'Synthetic PR',head_sha:sha,draft:true,created_at:at,updated_at:at,checks:checks()});
@@ -19,8 +19,8 @@ test('engineering validates exact SHA, bounded checks and explicit unknown state
   assert.ok(engineeringInspection({...result(),pulls:[{...pull(),checks:null}]}));
 });
 test('history and links are fixed to authorized repository and exact identifiers',()=>{
-  assert.ok(engineeringBoard({enabled:false,total:1,inspections:[result()],source_enabled:false,diagnostics_enabled:false}));
-  assert.equal(engineeringBoard({enabled:true,total:2,inspections:[result(),result()],source_enabled:false,diagnostics_enabled:false}),null);
+  assert.ok(engineeringBoard({enabled:false,total:1,inspections:[result()],source_enabled:false,diagnostics_enabled:false,ai_review_enabled:false}));
+  assert.equal(engineeringBoard({enabled:true,total:2,inspections:[result(),result()],source_enabled:false,diagnostics_enabled:false,ai_review_enabled:false}),null);
   assert.equal(mainCommitLink(sha),'https://github.com/MikeCy-com/Lefteria-FC-OS/commit/'+sha);
   assert.equal(checkLink(sha),'https://github.com/MikeCy-com/Lefteria-FC-OS/commit/'+sha+'/checks');
   assert.equal(pullLink(1078),'https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1078');
@@ -83,19 +83,33 @@ test('source preview uses only observed locations, exact commits and bounded ine
     {...excerpt,lines:Array(15).fill('x'.repeat(501))},{...excerpt,lines:Array(15).fill('x\u202e')}]){
     assert.equal(engineeringSourceExcerpt(bad,sha,location),null);
   }
-  assert.equal(engineeringBoard({enabled:false,total:0,inspections:[],source_enabled:true,diagnostics_enabled:false}),null);
+  assert.equal(engineeringBoard({enabled:false,total:0,inspections:[],source_enabled:true,diagnostics_enabled:false,ai_review_enabled:false}),null);
 });
 
 test('CI diagnostics bind to recorded failed checks and reject mismatched or unsafe evidence',()=>{
   const failure={check_id:'2',name:'Build',conclusion:'failure',locations:null};
   const p={...pull(),checks:{...checks(),failure_details:[failure]}};
   const receipt={...result(),pulls:[p]};
-  assert.deepEqual(engineeringDiagnosticCommand(receipt,p,failure),{inspection_id:id,pull_number:1078,check_id:'2'});
+  assert.deepEqual(engineeringDiagnosticCommand(receipt,p,failure),{inspection_id:id,pull_number:1078,check_id:'2',ai_review:false});
   assert.equal(engineeringDiagnosticCommand(receipt,p,{...failure,check_id:'3'}),null);
   assert.equal(engineeringDiagnosticCommand(receipt,p,{...failure,conclusion:'timed_out'}),null);
   const d={head_sha:sha,check_id:'2',run_id:'30',job_id:'40',job_name:'Build',conclusion:'failure',
-    failed_steps:[{number:8,name:'Build tests',conclusion:'failure'}],steps_truncated:false,error_codes:['CS0712','TS2322']};
+    failed_steps:[{number:8,name:'Build tests',conclusion:'failure'}],steps_truncated:false,error_codes:['CS0712','TS2322'],analysis_mode:'local',priority_code:null};
   assert.ok(engineeringDiagnostic(d,sha,failure));
+  assert.deepEqual(engineeringDiagnosticCommand(receipt,p,failure,true),{inspection_id:id,pull_number:1078,check_id:'2',ai_review:true});
+  assert.equal(engineeringRepairFindings(d)[0].code,'CS0712');
+  assert.match(engineeringRepairFindings(d)[0].cause,/στατικής/);
+  const ranked={...d,analysis_mode:'ai_prioritized',priority_code:'TS2322'};
+  assert.ok(engineeringDiagnostic(ranked,sha,failure));
+  assert.equal(engineeringRepairFindings(ranked)[0].code,'TS2322');
+  assert.equal(engineeringRepairFindings(ranked)[0].prioritized,true);
+  assert.ok(engineeringDiagnostic({...d,analysis_mode:'ai_inconclusive'},sha,failure));
+  assert.ok(engineeringDiagnostic({...d,analysis_mode:'ai_unavailable'},sha,failure));
+  assert.equal(engineeringDiagnostic({...ranked,priority_code:'CS9999'},sha,failure),null);
+  assert.equal(engineeringDiagnostic({...ranked,error_codes:['TS2322']},sha,failure),null);
+  assert.equal(engineeringDiagnostic({...d,priority_code:'CS0712'},sha,failure),null);
+  assert.equal(engineeringRepairFindings({...d,error_codes:['CS9999']})[0].known,false);
+  assert.deepEqual(engineeringRepairFindings({...d,error_codes:null}),[]);
   assert.ok(engineeringDiagnostic({...d,error_codes:null},sha,failure));
   assert.equal(engineeringJobLink('30','40'),'https://github.com/MikeCy-com/Lefteria-FC-OS/actions/runs/30/job/40');
   assert.equal(engineeringJobLink('../30','40'),null);
@@ -105,5 +119,5 @@ test('CI diagnostics bind to recorded failed checks and reject mismatched or uns
     {...d,conclusion:'success'},{...d,error_codes:['arbitrary message']},{...d,error_codes:['CS0712','CS0712']},
     {...d,job_name:'x\u202e'},{...d,steps_truncated:true},{...d,failed_steps:[...d.failed_steps,...d.failed_steps]},
     {...d,log:'untrusted raw output'}])assert.equal(engineeringDiagnostic(bad,sha,failure),null);
-  assert.equal(engineeringBoard({enabled:false,total:0,inspections:[],source_enabled:false,diagnostics_enabled:true}),null);
+  assert.equal(engineeringBoard({enabled:false,total:0,inspections:[],source_enabled:false,diagnostics_enabled:true,ai_review_enabled:false}),null);
 });

@@ -102,7 +102,7 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
             catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
             catch(Exception){/* Optional structured evidence is unavailable. */}
             var result=new ZevEngineeringDiagnostic(target.HeadSha,target.CheckId,runId,jobId,
-                DiagnosticName(Field(j,"name")),target.Conclusion,failed.OrderBy(s=>s.Number).Take(10).ToArray(),failed.Count>10,codes);
+                DiagnosticName(Field(j,"name")),target.Conclusion,failed.OrderBy(s=>s.Number).Take(10).ToArray(),failed.Count>10,codes,"local",null);
             return ZevEngineeringPolicy.Valid(result,target)?result:null;
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}

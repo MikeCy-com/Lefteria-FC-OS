@@ -12801,6 +12801,7 @@ export interface components {
             status: string;
         };
         ZevEngineeringBoard: {
+            ai_review_enabled: boolean;
             diagnostics_enabled: boolean;
             enabled: boolean;
             inspections: components["schemas"]["ZevEngineeringInspection"][];
@@ -12828,6 +12829,7 @@ export interface components {
             request_id: string;
         };
         ZevEngineeringDiagnostic: {
+            analysis_mode: string;
             check_id: string;
             conclusion: string;
             error_codes: null | string[];
@@ -12835,10 +12837,13 @@ export interface components {
             head_sha: string;
             job_id: string;
             job_name: null | string;
+            priority_code: null | string;
             run_id: string;
             steps_truncated: boolean;
         };
         ZevEngineeringDiagnosticCommand: {
+            /** @default false */
+            ai_review: boolean;
             check_id: string;
             /** Format: uuid */
             inspection_id: string;

@@ -6,13 +6,14 @@ export type EngineeringFailure={check_id:string;name:string|null;conclusion:'fai
 export type EngineeringChecks={total:number;observed:number;success:number;failure:number;pending:number;other:number;failure_details?:EngineeringFailure[]|null};
 export type EngineeringPull=Omit<S['ZevEngineeringPull'],'number'|'checks'>&{number:number;checks:EngineeringChecks|null};
 export type EngineeringInspection=Omit<S['ZevEngineeringInspection'],'pulls'>&{pulls:EngineeringPull[]};
-export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[];source_enabled:boolean;diagnostics_enabled:boolean};
+export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[];source_enabled:boolean;diagnostics_enabled:boolean;ai_review_enabled:boolean};
 export type EngineeringSourceCommand={inspection_id:string;pull_number:number;check_id:string;location_index:number};
 export type EngineeringSourceExcerpt={head_sha:string;path:string;start_line:number;lines:string[]};
-export type EngineeringDiagnosticCommand={inspection_id:string;pull_number:number;check_id:string};
+export type EngineeringDiagnosticCommand={inspection_id:string;pull_number:number;check_id:string;ai_review:boolean};
 export type EngineeringFailedStep={number:number;name:string|null;conclusion:EngineeringFailure['conclusion']};
 export type EngineeringDiagnostic={head_sha:string;check_id:string;run_id:string;job_id:string;job_name:string|null;
-  conclusion:EngineeringFailure['conclusion'];failed_steps:EngineeringFailedStep[];steps_truncated:boolean;error_codes:string[]|null};
+  conclusion:EngineeringFailure['conclusion'];failed_steps:EngineeringFailedStep[];steps_truncated:boolean;error_codes:string[]|null;
+  analysis_mode:'local'|'ai_prioritized'|'ai_inconclusive'|'ai_unavailable';priority_code:string|null};
 export const engineeringStates={reserved:'Χωρίς επιβεβαιωμένο αποτέλεσμα',completed:'Ολοκληρώθηκε',failed:'Αποτυχία επιθεώρησης'} as const;
 const rec=(v:unknown,keys:readonly string[]):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)&&
   Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -70,15 +71,15 @@ export function engineeringSourceExcerpt(v:unknown,head:string,location:Engineer
 const failedConclusion=(v:unknown):v is EngineeringFailure['conclusion']=>v==='failure'||v==='timed_out'||v==='action_required'||v==='startup_failure';
 const diagnosticName=(v:unknown):v is string|null=>v===null||(typeof v==='string'&&v.length<=120&&title(v)&&!/[\ud800-\udfff\p{Cf}]/u.test(v));
 const errorCode=(v:unknown):v is string=>typeof v==='string'&&/^(?:CS|TS|MSB|NETSDK|NU)[0-9]{4,5}$/.test(v);
-export function engineeringDiagnosticCommand(inspection:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure):EngineeringDiagnosticCommand|null{
+export function engineeringDiagnosticCommand(inspection:EngineeringInspection,pull:EngineeringPull,failure:EngineeringFailure,aiReview=false):EngineeringDiagnosticCommand|null{
   const verified=engineeringInspection(inspection);
   if(!verified||verified.state!=='completed')return null;
   const observed=verified.pulls.find(p=>p.number===pull.number&&p.head_sha===pull.head_sha);
   const item=observed?.checks?.failure_details?.find(f=>f.check_id===failure.check_id&&f.conclusion===failure.conclusion);
-  return observed&&item?{inspection_id:verified.id,pull_number:observed.number,check_id:item.check_id}:null;
+  return observed&&item?{inspection_id:verified.id,pull_number:observed.number,check_id:item.check_id,ai_review:aiReview}:null;
 }
 export function engineeringDiagnostic(v:unknown,head:string,failure:EngineeringFailure):EngineeringDiagnostic|null{
-  if(!sha(head)||!engineeringFailure(failure)||!rec(v,['head_sha','check_id','run_id','job_id','job_name','conclusion','failed_steps','steps_truncated','error_codes'])||
+  if(!sha(head)||!engineeringFailure(failure)||!rec(v,['head_sha','check_id','run_id','job_id','job_name','conclusion','failed_steps','steps_truncated','error_codes','analysis_mode','priority_code'])||
     v.head_sha!==head||v.check_id!==failure.check_id||v.conclusion!==failure.conclusion||!checkId(v.run_id)||!checkId(v.job_id)||
     !diagnosticName(v.job_name)||typeof v.steps_truncated!=='boolean'||!Array.isArray(v.failed_steps)||v.failed_steps.length>10||
     (v.steps_truncated&&v.failed_steps.length!==10))return null;
@@ -90,6 +91,12 @@ export function engineeringDiagnostic(v:unknown,head:string,failure:EngineeringF
   }
   if(v.error_codes!==null&&(!Array.isArray(v.error_codes)||v.error_codes.length>10||
     !v.error_codes.every(errorCode)||new Set(v.error_codes).size!==v.error_codes.length))return null;
+  if(v.analysis_mode==='ai_prioritized'){
+    if(typeof v.priority_code!=='string'||!Array.isArray(v.error_codes)||
+      v.error_codes.filter(c=>Object.hasOwn(repairRules,c)).length<2||
+      !Object.hasOwn(repairRules,v.priority_code)||!v.error_codes.includes(v.priority_code))return null;
+  }else if(typeof v.analysis_mode!=='string'||!['local','ai_unavailable','ai_inconclusive'].includes(v.analysis_mode)||
+    v.priority_code!==null)return null;
   return v as unknown as EngineeringDiagnostic;
 }
 export const engineeringJobLink=(run:unknown,job:unknown)=>checkId(run)&&checkId(job)?repo+'/actions/runs/'+run+'/job/'+job:null;
@@ -101,6 +108,45 @@ export function engineeringDiagnosticHints(codes:readonly string[]|null):string[
   if(codes.some(c=>/^NU[0-9]/.test(c)))hints.push('NuGet: έλεγξε την επαναφορά πακέτων και τη συμβατότητα εκδόσεων.');
   if(codes.some(c=>/^(MSB|NETSDK)[0-9]/.test(c)))hints.push('.NET build: έλεγξε το SDK, τις αναφορές έργων και τη ρύθμιση build.');
   return hints;
+}
+type RepairRule={cause:string;inspect:string;change:string;verify:string};
+const repairRules:Record<string,RepairRule>={
+  CS0712:{cause:'Πιθανή δημιουργία instance στατικής κλάσης.',inspect:'Έλεγξε το new και τη δήλωση του τύπου· αναζήτησε ομώνυμο DTO ή helper.',change:'Χρησιμοποίησε το πλήρες όνομα του σωστού instance τύπου ή κάλεσε το στατικό μέλος χωρίς new. Μην αλλάξεις τη στατική κλάση χωρίς έλεγχο.',verify:'Μεταγλώττισε το συγκεκριμένο project και εκτέλεσε τα σχετικά tests.'},
+  CS0103:{cause:'Το αναγνωριστικό δεν υπάρχει στο συγκεκριμένο scope.',inspect:'Έλεγξε δήλωση, ορθογραφία, scope και αναφορές.',change:'Διόρθωσε την αναφορά ή μετέφερε τη δήλωση στο κατάλληλο scope.',verify:'Μεταγλώττισε το project και έλεγξε τις επηρεαζόμενες διαδρομές.'},
+  CS0246:{cause:'Δεν εντοπίζεται ο τύπος ή το namespace.',inspect:'Έλεγξε using, project references, πακέτα και πραγματική θέση του τύπου.',change:'Αποκατάστησε τη σωστή αναφορά χωρίς προσθήκη περιττών εξαρτήσεων.',verify:'Εκτέλεσε restore και build του επηρεαζόμενου project.'},
+  CS0029:{cause:'Μη επιτρεπτή έμμεση μετατροπή τύπου.',inspect:'Σύγκρινε δηλωμένο τύπο, επιστρεφόμενο τύπο και nullability.',change:'Ευθυγράμμισε το συμβόλαιο ή κάνε τεκμηριωμένη μετατροπή· όχι αυθαίρετο cast.',verify:'Build και tests με κανονικές, οριακές και null τιμές όπου επιτρέπονται.'},
+  CS1503:{cause:'Ο τύπος ορίσματος δεν ταιριάζει στην υπογραφή.',inspect:'Έλεγξε overload, σειρά ορισμάτων και τύπο παραμέτρου.',change:'Προσάρμοσε τον caller ή το κοινό συμβόλαιο με συμβατό τρόπο.',verify:'Build και tests των επηρεαζόμενων callers.'},
+  CS0120:{cause:'Χρήση instance μέλους χωρίς instance.',inspect:'Έλεγξε αν το μέλος είναι στατικό ή ανήκει σε αντικείμενο.',change:'Χρησιμοποίησε το κατάλληλο instance ή το πραγματικό στατικό API.',verify:'Build και tests της διαδρομής εκτέλεσης.'},
+  CS0117:{cause:'Ο δηλωμένος τύπος δεν διαθέτει το συγκεκριμένο μέλος.',inspect:'Έλεγξε τον ακριβή τύπο και την έκδοση της διεπαφής.',change:'Χρησιμοποίησε το σωστό μέλος ή ενημέρωσε το συμβόλαιο και τους callers μαζί.',verify:'Build και regression tests των σχετικών consumers.'},
+  CS1061:{cause:'Μέλος ή extension method δεν επιλύεται για τον τύπο.',inspect:'Έλεγξε πραγματικό τύπο, namespaces και references.',change:'Διόρθωσε τον τύπο, το member call ή την απαιτούμενη αναφορά.',verify:'Build και tests του συγκεκριμένου σημείου.'},
+  CS8602:{cause:'Πιθανή αποαναφορά null.',inspect:'Έλεγξε όλες τις διαδρομές που οδηγούν στην τιμή.',change:'Πρόσθεσε ουσιαστικό null guard ή διόρθωσε το συμβόλαιο· μην κρύψεις το warning.',verify:'Tests που καλύπτουν null και έγκυρες τιμές.'},
+  TS2322:{cause:'Μη συμβατή ανάθεση TypeScript.',inspect:'Σύγκρινε τον πραγματικό τύπο με το αναμενόμενο schema ή prop, μαζί με nullability.',change:'Διόρθωσε το mapping ή το κοινό συμβόλαιο· απόφυγε any και αυθαίρετο assertion.',verify:'Type check, build και tests των επηρεαζόμενων components.'},
+  TS2307:{cause:'Αδυναμία επίλυσης module ή δηλώσεων τύπου.',inspect:'Έλεγξε import path, casing, exports, tsconfig και lockfile.',change:'Διόρθωσε το import ή την πραγματικά απαιτούμενη dependency.',verify:'Καθαρό install και type check/build.'},
+  TS2339:{cause:'Η ιδιότητα δεν υπάρχει στον τύπο.',inspect:'Έλεγξε API schema, narrowing και πραγματικό σχήμα δεδομένων.',change:'Χρησιμοποίησε τη σωστή ιδιότητα ή ενημέρωσε με συνέπεια το συμβόλαιο.',verify:'Type check και tests πραγματικών/ελλιπών payloads.'},
+  TS2345:{cause:'Μη συμβατό όρισμα συνάρτησης.',inspect:'Σύγκρινε υπογραφή, generics και πραγματικό input.',change:'Διόρθωσε το input mapping ή την υπογραφή χωρίς να χαλαρώσεις τον έλεγχο τύπων.',verify:'Type check και regression tests του caller.'},
+  TS2554:{cause:'Λανθασμένος αριθμός ορισμάτων.',inspect:'Έλεγξε την τρέχουσα υπογραφή και όλες τις κλήσεις της.',change:'Ενημέρωσε τα ορίσματα με τις σωστές τιμές· μην αφαιρέσεις απαιτούμενες παραμέτρους.',verify:'Type check και tests όλων των επηρεαζόμενων callers.'},
+  TS7006:{cause:'Παράμετρος με έμμεσο τύπο any.',inspect:'Εντόπισε τη δήλωση και τον πραγματικό τύπο εισόδου.',change:'Πρόσθεσε συγκεκριμένο type ή σωστή inference μέσω typed interface.',verify:'Strict type check χωρίς απενεργοποίηση του noImplicitAny.'},
+  NETSDK1045:{cause:'Το εγκατεστημένο SDK δεν υποστηρίζει το target framework.',inspect:'Σύγκρινε global.json, target framework, SDK στον runner και image.',change:'Ευθυγράμμισε το εγκεκριμένο SDK με το target framework· μην υποβαθμίσεις αυθαίρετα το framework.',verify:'Restore και build στο ίδιο CI περιβάλλον.'},
+  NETSDK1004:{cause:'Απουσιάζει το αρχείο project.assets.json.',inspect:'Έλεγξε restore, working directory και project references.',change:'Αποκατάστησε επιτυχημένο restore πριν το build.',verify:'Καθαρό restore και build χωρίς παλιό cache.'},
+  NU1101:{cause:'Το ζητούμενο πακέτο δεν βρέθηκε στις διαθέσιμες πηγές.',inspect:'Έλεγξε package ID, εγκεκριμένα feeds, mapping και πρόσβαση.',change:'Διόρθωσε την αναφορά ή την εγκεκριμένη ρύθμιση πηγών χωρίς έκθεση credentials.',verify:'Restore με τις κανονικές CI πηγές.'},
+  NU1107:{cause:'Σύγκρουση απαιτούμενων εκδόσεων πακέτου.',inspect:'Έλεγξε το dependency graph και τις αλληλεξαρτώμενες εκδόσεις.',change:'Επίλεξε συμβατή εγκεκριμένη έκδοση και ενημέρωσε τις σχετικές αναφορές.',verify:'Restore, build και tests συμβατότητας.'},
+  NU1605:{cause:'Εντοπίστηκε υποβάθμιση έκδοσης πακέτου.',inspect:'Έλεγξε άμεσες και transitive dependencies και τις ελάχιστες απαιτήσεις.',change:'Ευθυγράμμισε τις εκδόσεις σε συμβατό επίπεδο, χωρίς απόκρυψη του warning.',verify:'Restore, build και έλεγχος του dependency graph.'},
+  MSB4019:{cause:'Δεν βρέθηκε εισαγόμενο MSBuild project.',inspect:'Έλεγξε import path, SDK/workload και build prerequisites.',change:'Αποκατάστησε το πραγματικό prerequisite ή τη σωστή διαδρομή.',verify:'Build σε καθαρό, ισοδύναμο CI περιβάλλον.'}
+};
+export type EngineeringRepairFinding=RepairRule&{code:string;prioritized:boolean;known:boolean};
+export function engineeringRepairFindings(d:EngineeringDiagnostic):EngineeringRepairFinding[]{
+  if(!d.error_codes?.length)return [];
+  const codes=d.error_codes.filter(errorCode);
+  const ordered=d.priority_code&&d.analysis_mode==='ai_prioritized'&&codes.includes(d.priority_code)?
+    [d.priority_code,...codes.filter(c=>c!==d.priority_code)]:codes;
+  return ordered.map(code=>{
+    const known=Object.hasOwn(repairRules,code);
+    return {code,prioritized:d.analysis_mode==='ai_prioritized'&&d.priority_code===code,known,
+      ...(known?repairRules[code]:{cause:'Δεν υπάρχει συγκεκριμένος τοπικός κανόνας για αυτόν τον κωδικό.',
+        inspect:'Δες το πλήρες diagnostic message και τις σχετικές γραμμές στο ίδιο commit.',
+        change:'Επιβεβαίωσε την αιτία πριν προτείνεις περιορισμένη αλλαγή.',
+        verify:'Αναπαρήγαγε το αποτυχημένο check και έλεγξε τη διόρθωση με regression test.'})};
+  });
 }
 export function engineeringChecks(v:unknown):EngineeringChecks|null{
   const keys=['total','observed','success','failure','pending','other'];
@@ -131,8 +177,9 @@ export function engineeringInspection(v:unknown):EngineeringInspection|null{
   return v as unknown as EngineeringInspection;
 }
 export function engineeringBoard(v:unknown):EngineeringBoard|null{
-  if(!rec(v,['enabled','total','inspections','source_enabled','diagnostics_enabled'])||typeof v.enabled!=='boolean'||typeof v.source_enabled!=='boolean'||
-    typeof v.diagnostics_enabled!=='boolean'||((v.source_enabled||v.diagnostics_enabled)&&!v.enabled)||!number(v.total,0,1000)||
+  if(!rec(v,['enabled','total','inspections','source_enabled','diagnostics_enabled','ai_review_enabled'])||typeof v.enabled!=='boolean'||typeof v.source_enabled!=='boolean'||
+    typeof v.diagnostics_enabled!=='boolean'||typeof v.ai_review_enabled!=='boolean'||
+    ((v.source_enabled||v.diagnostics_enabled)&&!v.enabled)||(v.ai_review_enabled&&!v.diagnostics_enabled)||!number(v.total,0,1000)||
     !Array.isArray(v.inspections)||v.inspections.length!==Math.min(v.total,20))return null;
   const results=v.inspections.map(engineeringInspection);
   return results.every(r=>r!==null)&&new Set(results.map(r=>r?.id)).size===results.length?v as unknown as EngineeringBoard:null;
