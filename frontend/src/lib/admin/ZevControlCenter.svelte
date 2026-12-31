@@ -30,7 +30,10 @@
     let denied=false;
     const guard=(status:number)=>{
       if(status===401||status===403){
-        denied=true;controller.abort();readings=empty();checked='';
+        denied=true;controller.abort();checked='';
+        readings={club:{status:'unknown',detail:'Η πρόσβαση χρειάζεται επαλήθευση.'},
+          playerx:{status:'unknown',detail:'Η πρόσβαση χρειάζεται επαλήθευση.'},
+          footvers:{status:'unknown',detail:'Η πρόσβαση χρειάζεται επαλήθευση.'}};
         if(status===401)auth.invalidateSession();else void auth.bootstrap();
       }
     };

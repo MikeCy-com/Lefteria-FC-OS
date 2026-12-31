@@ -48,7 +48,7 @@
     <nav class="admin-section-links" aria-label="Ενότητες επισκόπησης">
       {#if showCalendar}<a href="#overview-calendar">Ημερολόγιο</a>{/if}
       <a href="#overview-actions">Ενέργειες</a>
-      {#if canOpenZev(user)}<a href="/admin/zev" data-testid="admin-zev-entry">ZÆVROX · Κεντρική νοημοσύνη</a>{/if}
+      {#if canOpenZev(user)}<a href="/admin/zev" data-testid="admin-zev-entry">ZÆVROX (ZEV) · Κεντρική νοημοσύνη</a>{/if}
       {#if organizations.length}<a href="#overview-metrics">Στοιχεία</a>{/if}
     </nav>
     <div class="summary" class:paired={showCalendar}>
