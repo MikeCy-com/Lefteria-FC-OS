@@ -71,7 +71,7 @@ internal static class ZevEngineeringChecks
             Check.True(!(await Reserve(owner.Digest,id)).Claimed,"Engineering replay claimed a second dispatch.");
             await Refuse("23505",reserveSql,("digest",other.Digest),("id",id));
             var at=DateTimeOffset.Parse(At,System.Globalization.CultureInfo.InvariantCulture);
-            var pull=new ZevEngineeringPull(1078,"Synthetic PR",Sha,true,at,at,new ZevEngineeringChecks(4,4,1,1,1,1));
+            var pull=new ZevEngineeringPull(1078,"Synthetic PR",Sha,true,at,at,new LefteriaFc.Application.WebAdmin.ZevEngineeringChecks(4,4,1,1,1,1));
             string Json(params ZevEngineeringPull[] pulls)=>JsonSerializer.Serialize(pulls,Wire);
             await Refuse("22023",finishSql,("digest",owner.Digest),("id",id),("main",Main),("pulls",Json(pull,pull)));
             await Refuse("22023",finishSql,("digest",owner.Digest),("id",id),("main",Main),("pulls",Json(pull with{Checks=new(4,4,5,0,0,0)})));
@@ -115,7 +115,7 @@ internal static class ZevEngineeringChecks
         var provider=new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake);
         var result=await provider.InspectAsync(default);
         Check.True(result is not null&&ZevEngineeringPolicy.Valid(result)&&result.MainSha==Main&&result.Pulls.Count==2&&
-            result.Pulls[0].Checks==new ZevEngineeringChecks(4,4,1,1,1,1)&&fake.Calls==3,
+            result.Pulls[0].Checks==new LefteriaFc.Application.WebAdmin.ZevEngineeringChecks(4,4,1,1,1,1)&&fake.Calls==3,
             "GitHub inspection or shared SHA lookup failed.");
         fake.BadCheckSha=true;
         result=await provider.InspectAsync(default);
