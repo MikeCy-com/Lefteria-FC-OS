@@ -53,6 +53,41 @@ internal static class ZevActionChecks
         {
             var owner=await Seed("super_admin",true);var other=await Seed("super_admin",true);
             var manager=await Seed("manager",true);var narrow=await Seed("super_admin",false);
+            const string debtorsSql="SELECT zev.admin_read_debtors(@digest,DATE '2099-12-01',@offset)::text";
+            await Refuse("42501",debtorsSql,("digest",manager.Digest),("offset",0));
+            await Refuse("42501",debtorsSql,("digest",narrow.Digest),("offset",0));
+            await Refuse("22023",debtorsSql,("digest",owner.Digest),("offset",-1));
+            await Refuse("22023","SELECT zev.admin_read_debtors(@digest,DATE '2099-12-02',0)",("digest",owner.Digest));
+            var parent=Guid.NewGuid();
+            var prefix="zev-debtor-"+Guid.NewGuid().ToString("N")+"-";
+            await Run("""
+                INSERT INTO identity.mobile_identities(id,normalized_phone,role,display_name,is_active,platform,created_at)
+                  VALUES(@parent,'35799000123','parent','Synthetic ZEV payer',true,'mobile',clock_timestamp());
+                INSERT INTO club.players(id,organization_id,name,number,position,team_type,is_active,is_archived,is_transferred,has_explicit_picker_fields)
+                  SELECT @prefix||lpad(n::text,3,'0'),'lefteria_fc_academy','Synthetic ZEV player '||lpad(n::text,3,'0'),
+                    1,'Forward','Academy',true,false,false,true FROM generate_series(1,103) n;
+                INSERT INTO finance.training_fee_issues(id,organization_id,player_id,payer_identity_id,fee_month,amount_cents,
+                  payer_phone,payer_email,payer_first_name,payer_last_name,issued_by)
+                  SELECT gen_random_uuid(),'lefteria_fc_academy',@prefix||lpad(n::text,3,'0'),@parent,DATE '2099-12-01',6000,
+                    '+35799000123','zev@example.invalid','Synthetic','Payer',@actor FROM generate_series(1,103) n;
+                UPDATE finance.training_fee_issues SET status='review_required' WHERE player_id=@prefix||'101';
+                SELECT finance.record_admin_training_fee_cash(@digest,'lefteria_fc_academy',
+                  (SELECT id FROM finance.training_fee_issues WHERE player_id=@prefix||'102'),gen_random_uuid(),'');
+                SELECT finance.cancel_admin_future_training_fee(@digest,'lefteria_fc_academy',
+                  (SELECT id FROM finance.training_fee_issues WHERE player_id=@prefix||'103'),gen_random_uuid(),'Synthetic test cancellation');
+                """,("parent",parent),("prefix",prefix),("actor",owner.Id),("digest",owner.Digest));
+            var page=await Read<ZevDebtorReport>(debtorsSql,("digest",owner.Digest),("offset",0));
+            var last=await Read<ZevDebtorReport>(debtorsSql,("digest",owner.Digest),("offset",100));
+            Check.True(ZevDebtorPolicy.Valid(page,new DateOnly(2099,12,1),0)&&
+                ZevDebtorPolicy.Valid(last,new DateOnly(2099,12,1),100)&&page.Total==101&&
+                page.OpenCount==100&&page.ReviewCount==1&&page.OpenCents==600000&&page.ReviewCents==6000&&
+                page.NextOffset==100&&last.Rows.Single().Status=="review_required"&&last.NextOffset is null,
+                "Debtor report lost a page or mixed open, review, paid and cancelled fees.");
+            var empty=await Read<ZevDebtorReport>(debtorsSql,("digest",owner.Digest),("offset",200));
+            Check.True(ZevDebtorPolicy.Valid(empty,new DateOnly(2099,12,1),200)&&empty.Rows.Count==0&&empty.Total==101,
+                "Debtor report beyond last page was inconsistent.");
+            Check.True((await Read<ZevActionBoard>(boardSql,("digest",owner.Digest))).Total==0,
+                "Private debtor details created an action history receipt.");
             await Refuse("42501",boardSql,("digest",manager.Digest));
             await Refuse("42501",safetySql,("digest",narrow.Digest),("id",Guid.NewGuid()));
             await Refuse("22023","SELECT zev.admin_execute_action(@digest,gen_random_uuid(),NULL,'shell',NULL,NULL,NULL,false)",("digest",owner.Digest));
@@ -115,6 +150,7 @@ internal static class ZevActionChecks
             await Run("DELETE FROM identity.admin_organization_grants WHERE admin_account_id=@id AND organization_id='lefteria_fc_academy'",("id",owner.Id));
             await Refuse("42501",boardSql,("digest",owner.Digest));
             await Refuse("42501",safetySql,("digest",owner.Digest),("id",Guid.NewGuid()));
+            await Refuse("42501",debtorsSql,("digest",owner.Digest),("offset",0));
         }
         finally{await transaction.RollbackAsync();}
     }

@@ -169,6 +169,7 @@
           <div><dt>Ληξιπρόθεσμες χρεώσεις</dt><dd>{r.fees.general.overdue_count}</dd></div>
         </dl>
         <p>Ιστορική παρατήρηση, όχι τρέχον υπόλοιπο ή κατάλογος οφειλετών. Τα ποσά προς έλεγχο δεν προστίθενται στα ανοικτά.</p>
+        <a href="#zev-debtors-title">Ιδιωτική αναφορά ανά παίκτη</a>
         <a href="/admin/finance?organization_id=lefteria_fc_academy#academy-fees">Αναλυτικές χρεώσεις</a>
       {:else if r.safety}
         <dl class="metrics">

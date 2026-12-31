@@ -160,7 +160,7 @@
               {#each view.plan.knowledge_refs as ref (ref.id)}<p>{ref.current?ref.title:'Παρωχημένη αναφορά · απαιτεί νέο έλεγχο'}</p>{/each}
             </div>
           {/if}
-          {#if actionForGoal(view.plan.goal)}<div class="actions"><a class="admin-primary" href="#zev-actions-title" onclick={()=>onExecute({goal:view.plan.goal,planId:view.plan.id})}>Άνοιγμα εργαλείου εκτέλεσης</a></div>{/if}
+          {#if actionForGoal(view.plan.goal)||view.plan.goal==='club_match'}<div class="actions"><a class="admin-primary" href={view.plan.goal==='club_match'?'#zev-schedule-title':'#zev-actions-title'} onclick={()=>onExecute({goal:view.plan.goal,planId:view.plan.id})}>Άνοιγμα εργαλείου εκτέλεσης</a></div>{/if}
           <p>Το σχέδιο είναι πρόταση· δεν εκτελεί ενέργειες μόνο του.</p>
         </article>
       {/snippet}

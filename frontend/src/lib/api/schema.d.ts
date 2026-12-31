@@ -3074,6 +3074,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/actions/debtors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadZevDebtors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/brain": {
         parameters: {
             query?: never;
@@ -12365,6 +12381,39 @@ export interface components {
             /** Format: int32 */
             plan_total: number | string;
             plans: components["schemas"]["ZevPlanView"][];
+        };
+        ZevDebtorReport: {
+            currency: string;
+            /** Format: date */
+            month: string;
+            /** Format: int32 */
+            next_offset: null | number | string;
+            /** Format: date-time */
+            observed_at: string;
+            /** Format: int32 */
+            offset: number | string;
+            /** Format: int64 */
+            open_cents: number | string;
+            /** Format: int32 */
+            open_count: number | string;
+            /** Format: int64 */
+            review_cents: number | string;
+            /** Format: int32 */
+            review_count: number | string;
+            rows: components["schemas"]["ZevDebtorRow"][];
+            /** Format: int32 */
+            total: number | string;
+        };
+        ZevDebtorRow: {
+            /** Format: int64 */
+            amount_cents: number | string;
+            /** Format: date */
+            due_date: string;
+            /** Format: uuid */
+            fee_id: string;
+            player_id: string;
+            player_name: string;
+            status: string;
         };
         ZevDraftResult: {
             /** Format: int16 */
@@ -24957,6 +25006,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZevActionReceipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadZevDebtors: {
+        parameters: {
+            query?: {
+                month?: string;
+                offset?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevDebtorReport"];
                 };
             };
             /** @description Bad Request */

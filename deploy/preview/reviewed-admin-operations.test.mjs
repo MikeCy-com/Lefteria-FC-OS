@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,242);
+  assert.equal(guarded.length,243);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,225);
+  assert.equal(reviewed.size,226);
   for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
     const path='/api/admin/footvers/finance/'+suffix;
     assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
@@ -52,9 +52,18 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,242);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,243);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
+});
+test('ZEV named debtor report is only available at its exact private GET route',()=>{
+  const path='/api/admin/zev/actions/debtors';
+  assert.ok(permitted('GET',path));
+  for(const verb of ['POST','PUT','PATCH','DELETE'])assert.equal(permitted(verb,path),false);
+  assert.equal(permitted('GET',path+'/extra'),false);
+  assert.equal(permitted('GET',path.replace('/admin/','/mobile/')),false);
+  const changed=structuredClone(contract);changed.paths[path].get.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
 });
 test('ZEV execution accepts only its exact staff read and command routes',()=>{
   const base='/api/admin/zev/actions';

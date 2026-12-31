@@ -7,6 +7,8 @@
   import ZevMonitorPanel from './ZevMonitorPanel.svelte';
   import ZevBrainPanel from './ZevBrainPanel.svelte';
   import ZevActionPanel from './ZevActionPanel.svelte';
+  import ZevSchedulePanel from './ZevSchedulePanel.svelte';
+  import ZevDebtorsPanel from './ZevDebtorsPanel.svelte';
   import type {ActionSelection} from './zev-actions.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
   import {probeHealth} from './health-status.ts';
@@ -21,6 +23,7 @@
   let readings=$state.raw(empty()),checked=$state(''),checking=$state(false);
   let saving=$state(false),revision=$state(0);
   let actionSelection=$state.raw<ActionSelection|null>(null);
+  let scheduleSelection=$state.raw<ActionSelection|null>(null);
   let active:AbortController|undefined;
   const labels:Record<ZevProbe,string>={checking:'Έλεγχος…',verified:'Επιβεβαιώθηκε',unavailable:'Μη διαθέσιμο',unknown:'Χωρίς επιβεβαίωση'};
   const date=new Intl.DateTimeFormat('el-CY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'});
@@ -158,8 +161,10 @@
   </section>
 
   <ZevMonitorPanel {auth}/>
-  <ZevBrainPanel {auth} onExecute={next=>actionSelection=next}/>
+  <ZevBrainPanel {auth} onExecute={next=>{if(next.goal==='club_match')scheduleSelection=next;else actionSelection=next;}}/>
   <ZevActionPanel {auth} selection={actionSelection}/>
+  <ZevSchedulePanel {auth} {user} selection={scheduleSelection} onChange={()=>revision++}/>
+  <ZevDebtorsPanel {auth}/>
 
   <section class="admin-panel boundaries" aria-labelledby="zev-safety">
     <h2 id="zev-safety">Αυτονομία & ασφάλεια</h2>
