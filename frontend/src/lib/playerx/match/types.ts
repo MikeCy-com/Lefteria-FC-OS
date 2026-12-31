@@ -2,7 +2,7 @@ import type {Vector3} from 'three';
 import type {FootballMotion} from '../../football/motion.ts';
 
 export type Side=1|-1;
-export type Format=5|7|11;
+export type Format=5|7|9|11;
 export type CameraMode='broadcast'|'pro'|'orbit';
 export type Role='keeper'|'defender'|'midfielder'|'striker';
 export type Strike='pass'|'cross'|'shot';

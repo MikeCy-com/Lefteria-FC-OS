@@ -3,8 +3,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {configureFootballRenderer,footballPixelRatio} from '../../football/renderer.ts';
 import {readFootballGraphicsQuality} from '../../football/graphics-quality.ts';
 import {createFootballResources} from '../../football/resources.ts';
-import {createFootballEnvironment} from '../../football/environment.ts';
-import {addFootballConcourse} from '../../mobile/football-iq-concourse.ts';
+import {playerXVenue} from '../stadium.ts';
 import {loadHumanoid,squadFactory} from './HumanoidLoader.js';
 import {createFootballBall} from '../../football/equipment.ts';
 import {createGroundContact} from '../../football/ground-contact.ts';
@@ -43,9 +42,9 @@ export async function pitch3D(canvas,m,invalidate,signal){
   signal.addEventListener('abort',dispose,{once:true});
   try{
     const f=m.field;
-    const visibility=createFootballEnvironment(scene,r,{width:f.x*200+54,height:f.z*200+56},
-      {upperDeck:true,matchGoal:{width:f.goal*2,height:f.bar}});
-    addFootballConcourse(scene,r,f.x*2+.54,f.z*2+.56);
+    // The shared field adds 27 cm behind each goal line and 28 cm outside each touchline.
+    const visibility=playerXVenue(scene,r,{width:f.x*200+54,height:f.z*200+56},
+      invalidate,signal,{width:f.goal*2,height:f.bar});
     // Keep the sun above the playing surface on the larger grounds.
     scene.traverse(node=>{
       if(node instanceof THREE.DirectionalLight&&node.castShadow){
@@ -55,7 +54,9 @@ export async function pitch3D(canvas,m,invalidate,signal){
         if(quality==='economy')node.shadow.mapSize.set(1024,1024);
       }
     });
-    const asset=await loadHumanoid(signal,r);
+    // Load in parallel and draw one complete first frame, even on a cold cache.
+    const [asset]=await Promise.all([loadHumanoid(signal,r),visibility.ready]);
+    signal.throwIfAborted();
     const make=squadFactory(asset,r),ball=createFootballBall(r,scene);
     const contact=createGroundContact(scene,r,m.players.length);
     for(const p of m.players){
@@ -103,7 +104,7 @@ export async function pitch3D(canvas,m,invalidate,signal){
         let fov=43;
         if(mode==='broadcast'){
           const speed=v.length(),lead=reduced?0:.19;
-          const range=(f.size===11?1.18:f.size===7?1.06:.93)*narrow/zoom;
+          const range=(f.size===11?1.18:f.size===9?1.06:f.size===7?1:.93)*narrow/zoom;
           target.set(clamp(b.x+v.x*lead,-f.x+1,f.x-1),.2+b.y*.42,
             clamp(b.z+v.z*lead,-f.z+.6,f.z-.6));
           eye.set(target.x*.83,14.2*range,target.z+19.2*range);
@@ -125,7 +126,7 @@ export async function pitch3D(canvas,m,invalidate,signal){
         camera.fov+=(fov-camera.fov)*alpha;camera.updateProjectionMatrix();
         camera.lookAt(look);snapped=true;
       }
-      camera.updateMatrixWorld();visibility(camera.position);
+      camera.updateMatrixWorld();visibility(camera.position,m.phase==='playing'?dt:0);
     }
     function draw(dt=0){
       if(closed)return;

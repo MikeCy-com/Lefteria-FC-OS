@@ -3,14 +3,15 @@
   import type {Action,Format,CameraMode} from './types.ts';
   import type {statistics} from './Match.js';
   import './style.css';
+  import {formats,fieldFor} from './formats.ts';
 
   let {onExit}:{onExit:()=>void}=$props();
-  const formats:Format[]=[5,7,11];
   const cameras:Record<CameraMode,string>={broadcast:'Τηλεοπτική',pro:'Πίσω από παίκτη',orbit:'Ελεύθερη 3D'};
   let field=$state<HTMLCanvasElement>()!,radar=$state<HTMLCanvasElement>()!,primary=$state<HTMLButtonElement>();
   let scene:Awaited<ReturnType<typeof import('./main.js').bootMatch>>|undefined;
   let controller:AbortController|undefined;
   let size=$state<Format>(7),camera=$state<CameraMode>('broadcast');
+  const dimensions=$derived(fieldFor(size));
   let phase=$state<'loading'|'ready'|'playing'|'paused'|'over'|'error'>('loading');
   let stats=$state.raw<ReturnType<typeof statistics>>();
   let help=$state(false),stickX=$state(0),stickY=$state(0),joystick=-1;
@@ -181,6 +182,7 @@
               <button aria-pressed={size===n} onclick={()=>{if(size!==n)void setup(n);}}>{n}v{n}</button>
             {/each}
           </div>
+          <p class="px-pitch-size" aria-live="polite">Γήπεδο {dimensions.x*2} × {dimensions.z*2} μ. · Τέρματα {String(dimensions.goal*2).replace('.',',')} × {String(dimensions.bar).replace('.',',')} μ.</p>
         {/if}
         <div class="px-row">
           {#if phase==='paused'}

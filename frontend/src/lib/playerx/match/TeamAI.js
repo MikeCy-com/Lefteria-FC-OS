@@ -3,14 +3,7 @@ import {nextFootballMotion} from '../../football/motion.ts';
 
 /** @import {Field,Format,Player,Side,Match,Role} from './types.ts' */
 export const clamp=(n=0,min=-1,max=1)=>Math.max(min,Math.min(max,n));
-/** Half extents to the painted lines, goal half-width and crossbar height (m).
- * @param {Format} size @returns {Field} */
-export function fieldFor(size){
-  if(size===5)return {size,x:20,z:12,goal:1.6,bar:2};
-  if(size===7)return {size,x:30,z:20,goal:2.5,bar:2.05};
-  if(size===11)return {size,x:52.5,z:34,goal:3.66,bar:2.44};
-  throw new RangeError('Expected 5, 7 or 11 per side');
-}
+export {fieldFor} from './formats.ts';
 
 /** Shirt, role, depth and lane in own-half coordinates.
  * @type {Record<Format,[number,Role,number,number][]>} */
@@ -19,6 +12,9 @@ const lineups={
     [11,'midfielder',-.3,.56],[9,'striker',-.12,0]],
   7:[[1,'keeper',-.95,0],[4,'defender',-.63,-.32],[5,'defender',-.63,.32],
     [7,'midfielder',-.31,-.68],[8,'midfielder',-.38,0],[11,'midfielder',-.31,.68],[9,'striker',-.1,0]],
+  9:[[1,'keeper',-.95,0],[2,'defender',-.61,-.58],[4,'defender',-.69,0],[5,'defender',-.61,.58],
+    [7,'midfielder',-.3,-.67],[8,'midfielder',-.39,0],[11,'midfielder',-.3,.67],
+    [10,'striker',-.27,.12],[9,'striker',-.1,0]],
   11:[[1,'keeper',-.96,0],[2,'defender',-.56,-.74],[4,'defender',-.67,-.23],
     [5,'defender',-.67,.23],[3,'defender',-.56,.74],[6,'midfielder',-.44,0],
     [8,'midfielder',-.32,-.4],[10,'midfielder',-.32,.4],[7,'striker',-.18,-.69],

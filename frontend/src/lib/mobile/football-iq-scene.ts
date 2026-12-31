@@ -9,7 +9,7 @@ import type {FootballCamera,FootballScene,FootballSceneOptions,FootballSceneFail
 import {BROADCAST_SAFE_NDC,solveBroadcastFraming} from './football-iq-broadcast-framing.ts';
 import {lookDelta,turnYaw} from './football-iq-practice-view.ts';
 import {footballCameraPose,practiceCameraPose,normalisedPitchPointer,scenarioToWorld,worldToScenario} from './football-iq-input.ts';
-import {createFootballResources,createFootballEnvironment,FOOTBALL_COLOURS} from './football-iq-environment.ts';
+import {createFootballResources,FOOTBALL_COLOURS} from './football-iq-environment.ts';
 import {createFootballBall} from '../football/equipment.ts';
 import {configureFootballRenderer,footballPixelRatio} from '../football/renderer.ts';
 import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
@@ -22,7 +22,7 @@ import {poseRecordedPlayers,practiceCloseView} from './football-iq-film-pose.ts'
 import type {FilmFrame} from './football-iq-film.ts';
 import {focusFootballPlayer} from '../football/player-pose.ts';
 import {createGroundContact} from '../football/ground-contact.ts';
-import {addFootballConcourse} from './football-iq-concourse.ts';
+import {playerXVenue} from '../playerx/stadium.ts';
 import {footballSegmentProgress,FOOTBALL_SEGMENT_MS,FOOTBALL_KICK_MS,FOOTBALL_RECEIVE_MS} from './football-iq-motion.ts';
 
 const FLIGHT_CAMERA_CAP_METERS=32;
@@ -47,7 +47,8 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   const flightDesiredPosition=new THREE.Vector3(),flightDesiredLook=new THREE.Vector3();
   const flightCamera=new THREE.PerspectiveCamera(camera.fov,camera.aspect,camera.near,camera.far);
   let flightFramed=false,returningFromFlight=false;
-  let protectRoofView:ReturnType<typeof createFootballEnvironment>;
+  const venueLifetime=new AbortController();
+  let protectRoofView:ReturnType<typeof playerXVenue>;
   const models=new Map<number,FootballAthlete>();
   const paths=new Map<number,ReturnType<typeof createMatchRun>>();
   const {pressure,pressurePending,resetPressure}=createFootballPressure(models);
@@ -259,7 +260,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
         const featured=graphicsQuality==='high'&&(model===owner||model===target);
         selectFootballPlayerDetail(model,camera.position.distanceTo(model.group.position),featured);
       }
-      protectRoofView(camera.position);
+      protectRoofView(camera.position,paused?0:delta);
       renderer.render(scene,camera);
       if(paused||!needsAnimation(now))stopLoop();
     }catch{fail('render-failed');}
@@ -399,7 +400,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);
     canvas.style.touchAction=previousTouchAction;canvas.style.cursor=previousCursor;stopLoop();
     // Cancel pending local image/crest callbacks before the deferred GPU teardown.
-    r.stopPendingImages();
+    venueLifetime.abort();r.stopPendingImages();
     // Losing a WebGL context is itself a synchronous browser/GPU operation.
     // Calling loseContext() inside Svelte's unmount blocks the native click
     // acknowledgement in Chromium. Detach/cancel synchronously, then release
@@ -447,8 +448,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   }
   try{
     configureFootballRenderer(renderer);
-    protectRoofView=createFootballEnvironment(scene,r,scenario,{upperDeck:true});const makeAthlete=createFootballAthletes(r);
-    addFootballConcourse(scene,r,fieldWidth,fieldDepth);
+    protectRoofView=playerXVenue(scene,r,scenario,runLoop,venueLifetime.signal);const makeAthlete=createFootballAthletes(r);
     for(const actor of scenario.actors){
       const model=makeAthlete(actor),pos=scenarioToWorld(actor.start,scenario);
       model.group.position.set(pos.x,0,pos.z);model.group.rotation.y=model.angle;model.origin.copy(model.group.position);model.destination.copy(model.group.position);

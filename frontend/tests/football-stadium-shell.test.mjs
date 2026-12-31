@@ -131,7 +131,7 @@ const bounds=group=>new THREE.Box3().setFromObject(group);
 const close=(actual,expected,message)=>assert.ok(Math.abs(actual-expected)<1e-5,`${message}: ${actual} vs ${expected}`);
 
 for(const [size,length,width,opening,clearance] of [
-  [11,105,68,7.32,2.44],[7,60,40,5,2.05],[5,40,24,3.2,2],
+  [11,105,65,7.32,2.44],[9,60,40,5,2],[7,45,40,5,2],[5,40,20,3,2],
   // The separate school practice renderer has always specified frame centres.
   [null,32,21,5.11,2.005]
 ])test(`${size??'practice'} pitch and clear goal openings at both ends`,()=>{

@@ -1,3 +1,4 @@
+import {BOARD_SLUG} from '../playerx/board-settings.ts';
 import { clubDay, snapshotInstant, validMatchDate } from './fixture-clock.ts';
 import { contactLink } from './content.ts';
 import type { PublicNavigationItem, PublicMenuLink } from './navigation';
@@ -358,6 +359,7 @@ export const isAcademySpotlightSlug = (slug: string) => slug === HOMEPAGE_ACADEM
 // Native slots are not routable standalone CMS pages, even if a legacy
 // record has an incompatible menu assignment.
 export const isHomepageEditorialSlug = (slug: string) =>
+  slug === BOARD_SLUG ||
   isHomeHeroSlug(slug) || isAcademySpotlightSlug(slug) || slug === CANONICAL_ABOUT_INTRO_SLUG || slug === CANONICAL_CONTACT_LEAD_SLUG ||
   slug === CANONICAL_ABOUT_HISTORY_SLUG ||
   slug === CANONICAL_ACADEMY_INTRO_SLUG || slug === CANONICAL_ACADEMY_PHILOSOPHY_LEAD_SLUG ||

@@ -165,7 +165,8 @@ public static class WebsitePageEndpoints
         {
             var owner = Owner(organization_id);
             var body = await Parse<WebsitePageCreate>(context, ct);
-            Slug(body.Slug); body.Page.Validate(); ValidateHomeHero(owner, body.Slug, body.Page); ValidateAcademySpotlight(owner, body.Slug, body.Page); ValidateCanonicalAboutIntro(body.Slug, body.Page); ValidateCanonicalContactLead(body.Slug, body.Page); ValidateCanonicalAboutHistory(body.Slug, body.Page); ValidateAcademyEditorialLead(owner, body.Slug, body.Page); ValidateShopEditorialLead(owner, body.Slug, body.Page); ValidateNativeEditorialRegions(owner, body.Slug, body.Page); ValidateNativeSectionLayout(owner, body.Slug, body.Page); ValidateGlobalDesign(body.Slug, body.Page); ValidateNavigationDesign(owner, body.Slug, body.Page); ValidateMenuPlacement(owner, body.Page);
+            Slug(body.Slug); body.Page.Validate(); ValidateHomeHero(owner, body.Slug, body.Page); ValidateAcademySpotlight(owner, body.Slug, body.Page); ValidateCanonicalAboutIntro(body.Slug, body.Page); ValidateCanonicalContactLead(body.Slug, body.Page); ValidateCanonicalAboutHistory(body.Slug, body.Page); ValidateAcademyEditorialLead(owner, body.Slug, body.Page); ValidateShopEditorialLead(owner, body.Slug, body.Page); ValidateNativeEditorialRegions(owner, body.Slug, body.Page); ValidateNativeSectionLayout(owner, body.Slug, body.Page); ValidateGlobalDesign(body.Slug, body.Page); ValidateNavigationDesign(owner, body.Slug, body.Page);
+            StadiumBoards.Validate(owner, body.Slug, body.Page); ValidateMenuPlacement(owner, body.Page);
             return Results.Ok(await Authorized(context, owner, "news:write", async (db, tx, actor, session) =>
             {
                 await using var command = new NpgsqlCommand("""
@@ -188,7 +189,8 @@ public static class WebsitePageEndpoints
             var owner = Owner(organization_id);
             var body = await Parse<WebsitePageRevision>(context, ct);
             if (body.ExpectedVersion < 1) throw Invalid();
-            body.Page.Validate(); ValidateHomeHero(owner, slug, body.Page); ValidateAcademySpotlight(owner, slug, body.Page); ValidateCanonicalAboutIntro(slug, body.Page); ValidateCanonicalContactLead(slug, body.Page); ValidateCanonicalAboutHistory(slug, body.Page); ValidateAcademyEditorialLead(owner, slug, body.Page); ValidateShopEditorialLead(owner, slug, body.Page); ValidateNativeEditorialRegions(owner, slug, body.Page); ValidateNativeSectionLayout(owner, slug, body.Page); ValidateGlobalDesign(slug, body.Page); ValidateNavigationDesign(owner, slug, body.Page); ValidateMenuPlacement(owner, body.Page);
+            body.Page.Validate(); ValidateHomeHero(owner, slug, body.Page); ValidateAcademySpotlight(owner, slug, body.Page); ValidateCanonicalAboutIntro(slug, body.Page); ValidateCanonicalContactLead(slug, body.Page); ValidateCanonicalAboutHistory(slug, body.Page); ValidateAcademyEditorialLead(owner, slug, body.Page); ValidateShopEditorialLead(owner, slug, body.Page); ValidateNativeEditorialRegions(owner, slug, body.Page); ValidateNativeSectionLayout(owner, slug, body.Page); ValidateGlobalDesign(slug, body.Page); ValidateNavigationDesign(owner, slug, body.Page);
+            StadiumBoards.Validate(owner, slug, body.Page); ValidateMenuPlacement(owner, body.Page);
             return Results.Ok(await Authorized(context, owner, "news:write", async (db, tx, actor, session) =>
             {
                 await using var command = new NpgsqlCommand("""
@@ -214,6 +216,16 @@ public static class WebsitePageEndpoints
             if (body.ExpectedVersion < 1) throw Invalid();
             return Results.Ok(await Authorized(context, owner, "news:write", async (db, tx, actor, session) =>
             {
+                if (body.Publish && slug == StadiumBoards.Slug)
+                {
+                    // The version predicate below also guards this validation
+                    // against an edit between the read and the atomic update.
+                    var saved = (await Read(db, tx, owner, ct)).SingleOrDefault(p => p.Slug == slug);
+                    if (saved == null || saved.Version != body.ExpectedVersion)
+                        throw new WebAdminException(409, "website_page_conflict", "Reload before publication.");
+                    saved.Draft.Validate();
+                    StadiumBoards.Validate(owner, slug, saved.Draft);
+                }
                 // Draft editors cannot self-publish. Publication is atomic,
                 // versioned, audited, and scoped to the exact organization.
                 await using var command = new NpgsqlCommand("""

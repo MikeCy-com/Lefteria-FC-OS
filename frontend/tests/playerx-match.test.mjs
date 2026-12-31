@@ -13,7 +13,7 @@ function loose(m,x,z,vx,vz){
   m.ball.reset(x,z);m.ball.vel.set(vx,0,vz);m.carrier=null;m.receiver=null;
 }
 
-for(const size of [5,7,11]){
+for(const size of [5,7,9,11]){
   test(size+' per team, two keepers, all roles and live shifts with the ball',()=>{
     const m=createMatch(size);
     for(const s of [-1,1]){
@@ -87,7 +87,7 @@ test('air drag, Magnus bend, damped bounce and finite rolling stop',()=>{
 });
 
 test('both posts and bar rebound, the whole ball must cross, a central shot is a goal',()=>{
-  for(const size of [5,7,11])for(const s of [-1,1]){
+  for(const size of [5,7,9,11])for(const s of [-1,1]){
     const f=fieldFor(size);
     const b=new BallPhysics();
     b.reset(s*(f.x-.1),0);b.kick(s,0,18);
@@ -104,7 +104,7 @@ test('both posts and bar rebound, the whole ball must cross, a central shot is a
   }
 });
 
-for(const size of [5,7,11])test(size+' per team, 2 cm of clearance avoids a phantom frame rebound',()=>{
+for(const size of [5,7,9,11])test(size+' per team, 2 cm of clearance avoids a phantom frame rebound',()=>{
   const f=fieldFor(size),b=new BallPhysics();
   for(const side of [-1,1])for(const edge of [-1,0,1]){
     b.reset(side*(f.x-.2),edge*(f.goal-R-.02));
@@ -189,7 +189,7 @@ test('a facing challenge reaches the ball with the boot, a shoulder alone does n
 test('an unrigged glTF is rejected before kickoff',async()=>{
   const file=JSON.stringify({asset:{version:'2.0'},scene:0,scenes:[{nodes:[]}]});
   await assert.rejects(parseHumanoid(new TextEncoder().encode(file).buffer,{}),/Incomplete PlayerX rig/);
-  assert.throws(()=>createMatch(6),/5, 7 or 11/);
+  assert.throws(()=>createMatch(6),/5, 7, 9 or 11/);
 });
 
 test('a late dive can parry a high shot without assigning a distant keeper possession',()=>{

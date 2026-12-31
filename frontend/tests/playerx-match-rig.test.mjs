@@ -90,7 +90,7 @@ test('the shipped match uses the practice boots and sock weights for every forma
       }
     }
   }
-  for(const size of [5,7,11]){
+  for(const size of [5,7,9,11]){
     const squad=createMatch(size).players.map(squadFactory(asset,resources));
     assert.equal(squad.length,2*size);
     assert.equal(squad.filter(({model})=>model.identity.kit==='keeper').length,2);
