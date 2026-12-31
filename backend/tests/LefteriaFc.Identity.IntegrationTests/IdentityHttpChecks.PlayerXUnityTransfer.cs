@@ -171,6 +171,36 @@ internal sealed partial class IdentityHttpChecks
                 }
                 if(position=="striker")
                 {
+                    // Simulate a different trusted connection in this isolated
+                    // TestServer. A saturated client must not block redemption
+                    // for the original eligible learner.
+                    var available=await Issue(position,version);
+                    using var other=Client();
+                    var otherAddress=other.DefaultRequestHeaders.GetValues("X-Identity-Test-Client").Single();
+                    await WithoutBearer(async () =>
+                    {
+                        var limited=false;
+                        // Allow a single fixed-window rollover during this loop.
+                        for(var i=0;i<121&&!limited;i++)
+                        {
+                            using var request=new HttpRequestMessage(HttpMethod.Post,unity)
+                                {Content=JsonContent.Create(new {code="invalid"})};
+                            request.Headers.Add("X-Identity-Test-Client",otherAddress);
+                            using var response=await client.SendAsync(request);
+                            NoStore(response);
+                            limited=response.StatusCode==HttpStatusCode.TooManyRequests;
+                            Check.True(limited||response.StatusCode==HttpStatusCode.Forbidden,
+                                "An invalid redemption did not fail closed.");
+                            if(limited)Check.True(response.Headers.Contains("Retry-After"),
+                                "A throttled client did not receive Retry-After.");
+                        }
+                        Check.True(limited,"Repeated requests from one client were not rate limited.");
+                        using var success=await client.PostAsJsonAsync(unity,new {code=available});
+                        NoStore(success);
+                        Check.True(success.StatusCode==HttpStatusCode.OK,
+                            "One client exhausted another client's Unity redemption budget.");
+                        return true;
+                    });
                     var revoked=await Issue(position,version);
                     await refund();
                     await Denied(revoked);

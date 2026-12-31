@@ -80,10 +80,14 @@ public static class PlayerXReadingEndpoints
             MobileIdentityEndpoints.Execute(async () =>
             {
                 http.Response.Headers.CacheControl="private, no-store";
-                using var permit=Transfers.AttemptAcquire();
-                if(!permit.IsAcquired || !registration.Enabled || http.Request.QueryString.HasValue ||
+                if(!registration.Enabled || http.Request.QueryString.HasValue ||
                    http.Request.Headers.ContainsKey("Authorization") || http.Request.Headers.ContainsKey("Cookie"))
                     throw PlayerXRegistration.Denied();
+                // Only the trusted connection address is used; forwarded
+                // request headers are not accepted as a caller-chosen key.
+                if(!Transfers.TryAcquire(http.Connection.RemoteIpAddress))
+                    throw new MobileAuthException(MobileAuthFaultKind.TooManyRequests,
+                        MobileAuthErrorCode.RateLimited, "Δοκίμασε ξανά σε λίγο.", 60);
                 return await PlayerXStudioStore.RedeemAsync(db,registration.Audience,
                     config["TrainingHub:AcademyAdultPathwayReadEnabled"]=="true",
                     TrainingHubAvailability.CanReadDelivery(config,MobileRole.Player),
@@ -125,8 +129,38 @@ public static class PlayerXReadingEndpoints
         }), "ConfigurePlayerXReading").Produces<WebAdminError>(409);
     }
 
-    private static readonly System.Threading.RateLimiting.FixedWindowRateLimiter Transfers=new(new()
-        {PermitLimit=240,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true});
+    private static readonly UnityTransferLimiter Transfers=new();
+
+    // Retain the aggregate 240/minute ceiling and isolate callers at 60/minute.
+    // Addresses with successful permits are the only stored keys; memory is
+    // bounded by the aggregate budget and reset on a monotonic one-minute window.
+    private sealed class UnityTransferLimiter
+    {
+        private readonly object gate=new();
+        private readonly Dictionary<System.Net.IPAddress,int> callers=new();
+        private long window=TimeProvider.System.GetTimestamp();
+        private int total;
+
+        public bool TryAcquire(System.Net.IPAddress? remote)
+        {
+            var key=remote??System.Net.IPAddress.None;
+            if(key.IsIPv4MappedToIPv6)key=key.MapToIPv4();
+            lock(gate)
+            {
+                var now=TimeProvider.System.GetTimestamp();
+                if(TimeProvider.System.GetElapsedTime(window,now)>=TimeSpan.FromMinutes(1))
+                {
+                    window=now;total=0;callers.Clear();
+                }
+                if(total>=240)return false;
+                callers.TryGetValue(key,out var used);
+                if(used>=60)return false;
+                callers[key]=used+1;
+                total++;
+                return true;
+            }
+        }
+    }
 
     private static async Task<PlayerXReadingPage> ReadAsync(HttpContext http, LefteriaDbContext db,
         PlayerXRegistration registration, IConfiguration config, MobileFanPayablStore billing,
