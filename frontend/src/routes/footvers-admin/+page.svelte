@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VerificationCode from '../../lib/ui/VerificationCode.svelte';
   import { onMount, setContext } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
@@ -79,12 +80,13 @@
           <button type="button" disabled={$auth.busy} onclick={() => void auth.logout()}>Αποσύνδεση</button>
         {:else if $auth.status === 'sms'}
           {#if $auth.error}<p role="alert" class="admin-error">{$auth.error}</p>{/if}
-          <form onsubmit={confirmSms}>
+          <form onsubmit={confirmSms} aria-busy={$auth.busy}>
             <label for="fv-sms">Εξαψήφιος κωδικός SMS</label>
-            <input id="fv-sms" required minlength="6" maxlength="6" inputmode="numeric"
-              autocomplete="one-time-code" disabled={$auth.busy} bind:value={smsCode} />
-            <button type="submit" disabled={$auth.busy}>Επιβεβαίωση</button>
-            <button type="button" disabled={$auth.busy} onclick={() => { smsCode = ''; auth.cancelSms(); }}>
+            <VerificationCode id="fv-sms" disabled={$auth.busy} bind:value={smsCode} />
+            <button type="submit" class="admin-primary" disabled={$auth.busy || smsCode.length !== 6}>
+              {$auth.busy ? 'Επιβεβαίωση…' : 'Σύνδεση με SMS'}
+            </button>
+            <button type="button" class="admin-secondary" disabled={$auth.busy} onclick={() => { smsCode = ''; auth.cancelSms(); }}>
               Επιστροφή στη σύνδεση
             </button>
           </form>

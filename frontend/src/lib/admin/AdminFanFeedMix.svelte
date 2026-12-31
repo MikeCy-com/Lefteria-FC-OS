@@ -105,7 +105,7 @@
       <footer>
         {#if pending}
           <strong>{pending==='publish'?'Δημοσίευση του αποθηκευμένου προσχεδίου για την ομάδα;':'Επιστροφή στις προεπιλογές; Θα επιτρέπονται ξανά οι ενεργές διαφημίσεις.'}</strong>
-          <button class="admin-primary" onclick={()=>pending&&void run(pending)}>Επιβεβαίωση</button>
+          <button class="admin-primary" disabled={!canPublish||busy||stale||dirty} onclick={()=>pending&&void run(pending)}>{pending==='publish'?'Δημοσίευση ρυθμίσεων':'Επαναφορά προεπιλογών'}</button>
           <button class="admin-secondary" onclick={()=>pending=null}>Ακύρωση</button>
         {:else}
           <span>{dirty?'Μη αποθηκευμένες αλλαγές':editor.draft?'Προσχέδιο · '+editor.revision:'Χωρίς προσχέδιο'}</span>

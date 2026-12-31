@@ -1,0 +1,6 @@
+{
+  "name": "PlayerX.Practice.Editor",
+  "rootNamespace": "PlayerX.Editor",
+  "references": ["PlayerX.Simulation", "PlayerX.Practice"],
+  "includePlatforms": ["Editor"]
+}

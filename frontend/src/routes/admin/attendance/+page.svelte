@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../../lib/ui/ChoiceSearch.svelte';
   import {getContext,untrack,onMount} from 'svelte';
   import {browser} from '$app/env';
   import {page} from '$app/state';
@@ -308,15 +309,17 @@
       <div class="academy-attendance" data-testid="admin-academy-attendance">
         <header class="admin-page-heading"><h1>Παρουσίες προπονήσεων</h1></header>
         <section class="admin-panel attendance-filters">
-          <label>Τμήμα
-            <select value={groupId} disabled={loadingGroups||!!saving||!groups.length}
-              onchange={e=>{link=null;groupId=e.currentTarget.value;}} data-testid="attendance-group">
-              {#if !groupId}<option value="">Επίλεξε τμήμα</option>{/if}
-              {#each groups as group (group.id)}
-                <option value={group.id}>{group.name}</option>
-              {/each}
-            </select>
-          </label>
+          <ChoiceSearch title="Τμήμα">
+            <label>Τμήμα
+              <select value={groupId} disabled={loadingGroups||!!saving||!groups.length}
+                onchange={e=>{link=null;groupId=e.currentTarget.value;}} data-testid="attendance-group">
+                {#if !groupId}<option value="">Επίλεξε τμήμα</option>{/if}
+                {#each groups as group (group.id)}
+                  <option value={group.id}>{group.name}</option>
+                {/each}
+              </select>
+            </label>
+          </ChoiceSearch>
           <label>Από <input type="date" disabled={!!saving} bind:value={start} onchange={()=>link=null}/></label>
           <label>Έως <input type="date" disabled={!!saving} bind:value={end} onchange={()=>link=null}/></label>
           <button class="admin-secondary" type="button"

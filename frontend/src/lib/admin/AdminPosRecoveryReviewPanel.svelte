@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {browser} from '$app/env';
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
@@ -170,17 +171,19 @@
   {#if queue}
     <p class="admin-muted">{queue.total} βάρδιες έκτακτου κλεισίματος στον επιλεγμένο οργανισμό.</p>
     {#if queue.shifts.length}
-      <label>Επιλογή βάρδιας
-        <select bind:value={selectedId} disabled={writing}>
-          <option value="">Επιλέξτε βάρδια</option>
-          {#each queue.shifts as shift (shift.shift_id)}
-            <option value={shift.shift_id}>
-              {shift.location_name} · {shift.register_label} · {date(shift.closed_at)}
-              · {status(shift.disposition)}
-            </option>
-          {/each}
-        </select>
-      </label>
+      <ChoiceSearch title="Βάρδια">
+        <label>Επιλογή βάρδιας
+          <select bind:value={selectedId} disabled={writing}>
+            <option value="">Επιλέξτε βάρδια</option>
+            {#each queue.shifts as shift (shift.shift_id)}
+              <option value={shift.shift_id}>
+                {shift.location_name} · {shift.register_label} · {date(shift.closed_at)}
+                · {status(shift.disposition)}
+              </option>
+            {/each}
+          </select>
+        </label>
+      </ChoiceSearch>
     {/if}
     {#if selected}
       <p class="admin-muted">{selected.location_name} · {selected.register_label}

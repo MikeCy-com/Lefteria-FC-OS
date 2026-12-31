@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../ui/ChoiceSearch.svelte';
   import {onMount} from 'svelte';
   import MobileIcon from './MobileIcon.svelte';
   import {trainingPushQuietMinute,trainingPushQuietTime,validTrainingPushQuietTimezone,
@@ -106,20 +107,22 @@
       {/if}
     </p>
     <form onsubmit={save}>
-      <label>Ζώνη ώρας
-        <select bind:value={zone} disabled={busy} required data-testid="training-push-quiet-timezone">
-          <option value="">Επίλεξε ζώνη ώρας</option>
-          {#each zones as entry (entry.name)}<option value={entry.name}>{entry.label}</option>{/each}
-          {#if savedZone&&!zones.some(entry=>entry.name===savedZone)&&!supportedZones.includes(savedZone)}
-            <option value={savedZone}>{savedZone}</option>
-          {/if}
-          {#if supportedZones.length}
-            <optgroup label="Περισσότερες ζώνες ώρας">
-              {#each supportedZones as name (name)}<option value={name}>{name}</option>{/each}
-            </optgroup>
-          {/if}
-        </select>
-      </label>
+      <ChoiceSearch title="Ζώνη ώρας">
+        <label>Ζώνη ώρας
+          <select bind:value={zone} disabled={busy} required data-testid="training-push-quiet-timezone">
+            <option value="">Επίλεξε ζώνη ώρας</option>
+            {#each zones as entry (entry.name)}<option value={entry.name}>{entry.label}</option>{/each}
+            {#if savedZone&&!zones.some(entry=>entry.name===savedZone)&&!supportedZones.includes(savedZone)}
+              <option value={savedZone}>{savedZone}</option>
+            {/if}
+            {#if supportedZones.length}
+              <optgroup label="Περισσότερες ζώνες ώρας">
+                {#each supportedZones as name (name)}<option value={name}>{name}</option>{/each}
+              </optgroup>
+            {/if}
+          </select>
+        </label>
+      </ChoiceSearch>
       <div class="times">
         <label>Έναρξη
           <input type="time" bind:value={start} disabled={busy} required data-testid="training-push-quiet-start" />

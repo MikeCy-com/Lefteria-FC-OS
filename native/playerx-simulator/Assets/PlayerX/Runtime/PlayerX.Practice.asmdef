@@ -1,0 +1,5 @@
+{
+  "name": "PlayerX.Practice",
+  "rootNamespace": "PlayerX.Practice",
+  "references": ["PlayerX.Simulation", "Unity.InputSystem"]
+}

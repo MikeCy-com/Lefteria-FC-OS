@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ActionReview from './ActionReview.svelte';
   import {onMount} from 'svelte';
   import {beforeNavigate} from '$app/navigation';
   import {page} from '$app/state';
@@ -148,7 +149,9 @@
   }
   async function save(){
     if(!draft || !dirty || busy || denied) return;
-    if(!confirm('Αποθήκευση αλλαγών στο FootVers;\n'+changed.map(([k,v])=>v+' · '+(draft?.[k]?'Ενεργό':'Ανενεργό')).join('\n')))return;
+    if(!await reviewDialog.ask('Αλλαγές στο FootVers',
+      changed.map(([k,v])=>v+' · '+(draft?.[k]?'Ενεργό':'Ανενεργό')).join('\n'), 'Αποθήκευση ρυθμίσεων')) return;
+    if(!draft || !dirty || busy || denied || abort.signal.aborted || $auth.busy) return;
     busy=true;error='';notice='';
     try{
       const saved=result(await api.PUT('/api/admin/footvers/settings',{...options(),params,body:{...draft}}));
@@ -197,7 +200,11 @@
     if(needsSettings) void load();
     return ()=>abort.abort();
   });
+  let reviewDialog: ActionReview;
 </script>
+
+<ActionReview bind:this={reviewDialog} disabled={busy||denied||$auth.busy||!dirty}
+  context={JSON.stringify([$auth.session?.user.id,current,stored?.revision,draft])}/>
 
 <section class="fv-console" data-testid="footvers-admin">
   <header class="mast">
@@ -309,7 +316,7 @@
           <footer>
             <small>{dirty?changed.length+' αλλαγές':'Έκδοση '+stored.revision}</small>
             <button class="admin-secondary" disabled={busy||!dirty} onclick={()=>{if(stored)draft={...stored};error='';}}>Αναίρεση</button>
-            <button class="admin-primary" disabled={busy||!dirty||(draft.meetups&&!draft.paid_listings)} onclick={()=>void save()}>Αποθήκευση</button>
+            <button class="admin-primary" disabled={busy||!dirty||(draft.meetups&&!draft.paid_listings)} onclick={()=>void save()}>Αποθήκευση ρυθμίσεων</button>
           </footer>
         {:else if businesses && delivery}
           {#key current}<FootVersCampaigns {businesses} {delivery} {busy} {review} {paymentStatus} {paidUntil} bind:kind bind:filter

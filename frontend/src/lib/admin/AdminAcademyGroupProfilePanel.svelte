@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {publicationChanged} from '../public/publication-updates';
   import PublishedMediaBrowser from './PublishedMediaBrowser.svelte';
   import AdminAcademyGroupPhotoPanel from './AdminAcademyGroupPhotoPanel.svelte';
@@ -187,12 +188,14 @@
     παικτών και προπονητών παραμένουν ανεξάρτητες και προστατευμένες.</p>
   {#if groups.filter(g=>g.kind==='academy_group').length>1}
   <label for="academy-profile-group">Τμήμα</label>
-  <select id="academy-profile-group" bind:value={selected} disabled={saving}>
-    <option value="">Επιλέξτε τμήμα</option>
-    {#each groups.filter(g=>g.kind==='academy_group') as item (item.id)}
-      <option value={item.id}>{item.name}</option>
-    {/each}
-  </select>
+  <ChoiceSearch title="Τμήμα">
+    <select id="academy-profile-group" bind:value={selected} disabled={saving}>
+      <option value="">Επιλέξτε τμήμα</option>
+      {#each groups.filter(g=>g.kind==='academy_group') as item (item.id)}
+        <option value={item.id}>{item.name}</option>
+      {/each}
+    </select>
+  </ChoiceSearch>
   {:else if groups.length===1}<p class="admin-muted" data-testid="group-profile-current-name"><strong>{groups[0].name}</strong></p>{/if}
   {#if loading}<p role="status">Φόρτωση προφίλ…</p>{/if}
   {#if error}<p role="alert">{error}</p>{/if}
@@ -278,7 +281,7 @@
 </section>
 <style>
   .academy-profile{display:grid;gap:12px;margin:18px 0}
-  .academy-profile>select{max-width:500px}
+  .academy-profile #academy-profile-group{max-width:500px}
   .academy-profile-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;width:100%;max-width:none;min-width:0}
   .academy-profile-form label{display:grid;gap:6px;font-size:13px}
   .academy-profile-form input,.academy-profile-form textarea{width:100%}

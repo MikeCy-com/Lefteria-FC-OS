@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../../lib/ui/ChoiceSearch.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
@@ -500,32 +501,38 @@
                     <form class="enrollment-form" onsubmit={event => void enroll(event, row)}
                       data-testid="crm-approve-enroll-form">
                       <p class="admin-muted">Για ασφάλεια, η τελική ένταξη επιτρέπεται μόνο μετά την επαλήθευση της ηλεκτρονικής αίτησης και των συγκαταθέσεων. Η ενέργεια είναι ατομική.</p>
-                      <label>Πόλη
-                        <select required bind:value={cityId}
-                          onchange={event=>chooseCity(event.currentTarget.value)}>
-                          <option value="">Επιλέξτε πόλη</option>
-                          {#each permittedCities as city (city.id)}
-                            <option value={city.id}>{city.name}</option>
-                          {/each}
-                        </select>
-                      </label>
-                      <label>Τοποθεσία
-                        <select required bind:value={locationId}
-                          onchange={event=>chooseLocation(event.currentTarget.value)}>
-                          <option value="">Επιλέξτε τοποθεσία</option>
-                          {#each permittedLocations as loc (loc.id)}
-                            <option value={loc.id}>{loc.name}</option>
-                          {/each}
-                        </select>
-                      </label>
-                      <label>Τμήμα
-                        <select required bind:value={groupId} onchange={() => enrollmentRequestId=''}>
-                          <option value="">Επιλέξτε τμήμα</option>
-                          {#each permittedGroups as group (group.id)}
-                            <option value={group.id}>{group.name}</option>
-                          {/each}
-                        </select>
-                      </label>
+                      <ChoiceSearch title="Πόλη">
+                        <label>Πόλη
+                          <select required bind:value={cityId}
+                            onchange={event=>chooseCity(event.currentTarget.value)}>
+                            <option value="">Επιλέξτε πόλη</option>
+                            {#each permittedCities as city (city.id)}
+                              <option value={city.id}>{city.name}</option>
+                            {/each}
+                          </select>
+                        </label>
+                      </ChoiceSearch>
+                      <ChoiceSearch title="Τοποθεσία">
+                        <label>Τοποθεσία
+                          <select required bind:value={locationId}
+                            onchange={event=>chooseLocation(event.currentTarget.value)}>
+                            <option value="">Επιλέξτε τοποθεσία</option>
+                            {#each permittedLocations as loc (loc.id)}
+                              <option value={loc.id}>{loc.name}</option>
+                            {/each}
+                          </select>
+                        </label>
+                      </ChoiceSearch>
+                      <ChoiceSearch title="Τμήμα">
+                        <label>Τμήμα
+                          <select required bind:value={groupId} onchange={() => enrollmentRequestId=''}>
+                            <option value="">Επιλέξτε τμήμα</option>
+                            {#each permittedGroups as group (group.id)}
+                              <option value={group.id}>{group.name}</option>
+                            {/each}
+                          </select>
+                        </label>
+                      </ChoiceSearch>
                       <label>Επιβεβαιωμένη θέση παίκτη
                         <select required bind:value={position} onchange={() => enrollmentRequestId=''}>
                           <option value="">Επιλέξτε θέση</option>
@@ -571,10 +578,12 @@
             <form onsubmit={create}>
               <fieldset disabled={busy}>
                 <legend>Στοιχεία παραγγελίας</legend>
-                <label>Παίκτης <select name="player_id" bind:value={playerId} required>
-                  <option value="">Επιλέξτε παίκτη από την αναζήτηση</option>
-                  {#each players as player (player.id)}<option value={player.id}>{player.name}</option>{/each}
-                </select></label>
+                <ChoiceSearch title="Παίκτης">
+                  <label>Παίκτης <select name="player_id" bind:value={playerId} required>
+                    <option value="">Επιλέξτε παίκτη από την αναζήτηση</option>
+                    {#each players as player (player.id)}<option value={player.id}>{player.name}</option>{/each}
+                  </select></label>
+                </ChoiceSearch>
                 <label>Είδος <input name="item" placeholder="π.χ. Σετ προπόνησης" maxlength="120" required /></label>
                 <label>Μέγεθος <input name="size" placeholder="π.χ. 152 ή M" maxlength="40" /></label>
                 <label>Ποσότητα <input name="quantity" type="number" min="1" max="100" value="1" required /></label>

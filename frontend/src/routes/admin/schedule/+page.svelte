@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../../lib/ui/ChoiceSearch.svelte';
   import AdminListControls from '../../../lib/admin/AdminListControls.svelte';
   import {orderRecords,type ListOrder} from '../../../lib/admin/records-table.ts';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
@@ -148,14 +149,17 @@
         <p role="alert">Η προβολή επιτρέπεται μόνο στην εξουσιοδοτημένη διαχείριση της Ακαδημίας.</p>
       {:else}
         <div class="filters">
-          <label>Τμήμα
-            <select value={groupId} onchange={event=>selectGroup(event.currentTarget.value)} disabled={loadingGroups||loadingSessions||planBusy||!groups.length}>
-              {#if !groupId}<option value="" disabled>{loadingGroups?'Φόρτωση…':'Επιλέξτε τμήμα'}</option>{/if}
-              {#each groups as group (group.id)}
-                <option value={group.id}>{group.name}</option>
-              {/each}
-            </select>
-          </label>
+          <ChoiceSearch title="Τμήμα">
+            <div class="group-label">
+              <label for="schedule-group">Τμήμα</label>
+              <select id="schedule-group" value={groupId} onchange={event=>selectGroup(event.currentTarget.value)} disabled={loadingGroups||loadingSessions||planBusy||!groups.length}>
+                {#if !groupId}<option value="" disabled>{loadingGroups?'Φόρτωση…':'Επιλέξτε τμήμα'}</option>{/if}
+                {#each groups as group (group.id)}
+                  <option value={group.id}>{group.name}</option>
+                {/each}
+              </select>
+            </div>
+          </ChoiceSearch>
           {#if coachMode}<div class="notice" data-testid="coach-week-window"><strong>Επόμενες 7 ημέρες</strong> · {window?.start} – {window?.end}</div>
           {:else}<label>Μήνας
             <input type="month" bind:value={month} min="2024-01" max="2032-12" disabled={planBusy}/>
@@ -250,8 +254,8 @@
   h1{font-family:'Fira Sans Extra Condensed',sans-serif}
   .notice{color:var(--admin-muted);font-size:13px;line-height:1.7}
   .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:12px 0;padding:14px;background:var(--admin-soft);border:1px solid var(--admin-line)}
-  .filters label{display:grid;gap:7px;color:var(--admin-accent);font-size:12px;min-width:0;flex:1 1 190px}
-  .filters label:first-child{flex-grow:2}
+  .filters > label,.filters .group-label{display:grid;gap:7px;color:var(--admin-accent);font-size:12px;min-width:0;flex:1 1 190px}
+  .filters .group-label,.filters > :global(.choice-search.available){flex-grow:2}
   .filters select,.filters input{min-width:0;max-width:100%;box-sizing:border-box}
   .filters select,.filters input,.filters button{min-height:44px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:7px;padding:9px}
   .filters button{color:var(--admin-accent)}
@@ -269,9 +273,12 @@
     .schedule-list li{grid-template-columns:1fr auto;gap:6px 12px}
     .schedule-list strong{grid-row:2;grid-column:1/-1;font-size:1rem}
     .schedule-list span{font-size:.8125rem}
-    .filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
-    .filters label{min-width:0}
-    .filters > :global([data-context-hint]){grid-column:2;grid-row:1;justify-self:end}
+    .filters{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:10px 8px;padding:10px}
+    .filters > :global(.choice-search){display:grid;grid-column:1/-1;min-width:0}
+    .filters .notice{min-width:0;overflow-wrap:anywhere}
+    .filters input,.filters select{width:100%;padding-inline:5px}
+    .filters button{padding-inline:8px}
+    .filters > :global([data-context-hint]){justify-self:end}
     .academy-schedule .admin-workspace-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
     .academy-schedule .admin-workspace-tabs :is(a,button){font-size:.875rem;text-align:center;padding:8px 4px}
     .session-tabs button:last-child{grid-column:1/-1}

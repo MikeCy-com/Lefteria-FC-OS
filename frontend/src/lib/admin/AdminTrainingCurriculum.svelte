@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {onMount} from 'svelte';
   import {TRAINING_BANDS} from '../mobile/training-enrollment.ts';
   import {classroomLabels,classroomTopics,type PlayerClassroomTopic} from '../mobile/player-classrooms.ts';
@@ -105,13 +106,17 @@
       <p>Έκδοση #{version} · {currentApproval?'Ενεργή έγκριση':previous==='approved'?'Απαιτείται επανέλεγχος':previous==='withdrawn'?'Αποσυρμένη':'Χωρίς έγκριση'}</p>
       <fieldset disabled={busy}>
         <legend>Εγκεκριμένο μάθημα και αξιολόγηση</legend>
-        <label>Μάθημα<select value={lesson} onchange={e=>{lesson=e.currentTarget.value;clearInspection();}}>
-          <option value="">Επιλογή</option>{#each lessons as item}<option value={item.id}>{item.title} · {classroomLabels[item.topic].name}</option>{/each}
-        </select></label>
+        <ChoiceSearch title="Μάθημα">
+          <label>Μάθημα<select value={lesson} onchange={e=>{lesson=e.currentTarget.value;clearInspection();}}>
+            <option value="">Επιλογή</option>{#each lessons as item}<option value={item.id}>{item.title} · {classroomLabels[item.topic].name}</option>{/each}
+          </select></label>
+        </ChoiceSearch>
         <label>Ακριβής κωδικός μαθήματος<input bind:value={lesson} oninput={clearInspection} maxlength="36"/></label>
-        <label>Αξιολόγηση<select value={quiz} onchange={e=>{quiz=e.currentTarget.value;clearInspection();}}>
-          <option value="">Επιλογή</option>{#each quizzes as item}<option value={item.id}>{item.title} · {classroomLabels[item.topic].name}</option>{/each}
-        </select></label>
+        <ChoiceSearch title="Αξιολόγηση">
+          <label>Αξιολόγηση<select value={quiz} onchange={e=>{quiz=e.currentTarget.value;clearInspection();}}>
+            <option value="">Επιλογή</option>{#each quizzes as item}<option value={item.id}>{item.title} · {classroomLabels[item.topic].name}</option>{/each}
+          </select></label>
+        </ChoiceSearch>
         <label>Ακριβής κωδικός αξιολόγησης<input bind:value={quiz} oninput={clearInspection} maxlength="36"/></label>
         <button type="button" disabled={!uuid(lesson)||!uuid(quiz)||busy} onclick={()=>void inspect()}>Επιθεώρηση υλικού</button>
       </fieldset>

@@ -100,8 +100,8 @@
       {#if withdraw===key}
         <p>Θέλεις να αποσύρεις το αίτημα; Η απόσυρση αφορά μόνο το αίτημα προς τη γραμματεία.</p>
         <div class="actions">
-          <button disabled={busy} onclick={()=>void sync({action:'withdraw',id:request.id,version:request.revision})}>Ναι, απόσυρση</button>
-          <button class="plain" disabled={busy} onclick={()=>withdraw=''}>Πίσω</button>
+          <button type="button" class="primary" disabled={busy} onclick={()=>void sync({action:'withdraw',id:request.id,version:request.revision})}>Απόσυρση αιτήματος</button>
+          <button class="plain" disabled={busy} onclick={()=>withdraw=''}>Διατήρηση αιτήματος</button>
         </div>
       {:else}
         <button disabled={busy} onclick={()=>withdraw=key}>Απόσυρση αιτήματος</button>

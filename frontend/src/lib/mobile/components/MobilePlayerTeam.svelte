@@ -223,7 +223,8 @@
       <section class="team-section roster-section" id={componentId+'-roster'} data-testid="player-team-roster">
         <header class="section-title"><h2>Το ρόστερ μας</h2><span class="count">{currentDetail.roster.length}</span></header>
         {#if currentDetail.roster.length}
-          <input type="search" bind:value={lineupQuery} placeholder="Όνομα, θέση ή αριθμός" aria-label="Αναζήτηση στο ρόστερ"/>
+          <label class="lf-field-caption" for={componentId+'-roster'}>Αναζήτηση στο ρόστερ</label>
+          <input id={componentId+'-roster'} type="search" bind:value={lineupQuery} placeholder="Όνομα, θέση ή αριθμός" aria-label="Αναζήτηση στο ρόστερ"/>
         {/if}
         <ul class="roster-list">
           {#each lineup as player (player.id)}

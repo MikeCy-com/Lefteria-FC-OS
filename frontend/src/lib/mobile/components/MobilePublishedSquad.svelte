@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ExpandableText from '../../ui/ExpandableText.svelte';
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import type {MobileAuthController} from '../controller.ts';
   import {positionLabel} from '../../player-position';
@@ -64,7 +65,7 @@
       {#if controller&&!academy}
         {#key person.id}<MobilePlayerConnection {controller} player={person}/>{/key}
       {/if}
-      {#if person.bio}<p class="bio">{person.bio}</p>{/if}
+      {#if person.bio}<p class="bio"><ExpandableText text={person.bio} context={person.name}/></p>{/if}
       {#if stats.length}
         <h3>{academy?'Δημοσιευμένα ιστορικά στοιχεία':'Στατιστικά παίκτη'}</h3>
         <dl>{#each stats as stat (stat.key)}<div><dt>{stat.label}</dt><dd>{stat.value}</dd></div>{/each}</dl>
@@ -89,15 +90,15 @@
     {#each squad?[squad]:!academy?view.teams:[] as team}
       <div class="team">
         {#if team.banner_url}<PublicImage src={team.banner_url} eager/>{/if}
-        <div><h2>{team.name}</h2>{#if team.description}<p>{team.description}</p>{/if}</div>
+        <div><h2>{team.name}</h2>{#if team.description}<p><ExpandableText text={team.description} context={team.name}/></p>{/if}</div>
       </div>
     {/each}
     {#if view.players.length}
       <div class="controls">
-        <input type="search" bind:value={term} aria-label="Όνομα ή αριθμός φανέλας" placeholder="Όνομα ή αριθμός"/>
-        {#if choices.length>1}<select aria-label="Θέση" value={selected} onchange={event=>position=event.currentTarget.value}>
+        <label>Αναζήτηση παίκτη<input type="search" bind:value={term} aria-label="Όνομα ή αριθμός φανέλας" placeholder="Όνομα ή αριθμός"/></label>
+        {#if choices.length>1}<label>Θέση<select aria-label="Θέση" value={selected} onchange={event=>position=event.currentTarget.value}>
           <option value="">Όλες οι θέσεις</option>{#each choices as item}<option>{item}</option>{/each}
-        </select>{/if}
+        </select></label>{/if}
       </div>
       <strong aria-live="polite">Ρόστερ · {items.length}</strong>
       <div class="grid">
@@ -126,7 +127,9 @@
   .selector,.controls{display:flex;overflow:auto;gap:8px}
   .selector a,input,select,button{padding:8px 12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);flex:none}
   .selector a[aria-current]{background:var(--lf-accent);color:var(--lf-on-accent)}
-  .controls>*{flex:1;min-width:0;font:400 16px/1.2 var(--lf-body)}
+  .controls{flex-wrap:wrap;overflow:visible;gap:12px}
+  .controls label{display:grid;flex:1 1 12rem;gap:6px;min-width:0;font-weight:650}
+  .controls input,.controls select{min-width:0;width:100%;font:400 16px/1.2 var(--lf-body)}
   .grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,185px),1fr))}
   .tile,.team,.banner,.portrait{position:relative;overflow:hidden;border-radius:var(--lf-radius);isolation:isolate;background:linear-gradient(115deg,var(--lf-bg),var(--lf-accent-wash))}
   .tile,.team{display:flex;align-items:end;min-height:180px}

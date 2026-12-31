@@ -1,4 +1,6 @@
 <script lang="ts">
+  const searchId = $props.id();
+  import ChoiceSearch from '../../ui/ChoiceSearch.svelte';
   import type { Snippet } from 'svelte';
   import { buildAcademyTerritoryDirectory, filterAcademyDirectory } from '../../public/academy-territory-directory';
   import { groupChoices, selectGroups } from '../../public/academy-group-finder';
@@ -38,9 +40,10 @@
 
 {#if groups.length > 1 || active}
   <section class="finder" aria-label="Αναζήτηση τμήματος" data-testid="mobile-academy-finder">
-    <div class="app-search-frame">
+    <label class="lf-field-caption" for={searchId}>Αναζήτηση τμήματος</label>
+      <div class="app-search-frame">
       <MobileIcon name="search" size={18}/>
-      <input type="search" autocomplete="off" maxlength="80" aria-label="Τμήμα, ηλικία, πόλη ή γήπεδο"
+      <input id={searchId} type="search" autocomplete="off" maxlength="80" aria-label="Τμήμα, ηλικία, πόλη ή γήπεδο"
         placeholder="Τμήμα, ηλικία, πόλη ή γήπεδο" bind:this={field} bind:value={query}
         onkeydown={event => {
           if (event.key === 'Escape' && active && !event.isComposing) {
@@ -67,28 +70,34 @@
             </label>
           {/if}
           {#if options.birthYears.length}
-            <label>Έτος γέννησης
-              <select bind:value={year}>
-                <option value="">Όλα τα έτη</option>
-                {#each options.birthYears as value (value)}<option {value}>{value}</option>{/each}
-              </select>
-            </label>
+            <ChoiceSearch title="Έτος γέννησης">
+              <label>Έτος γέννησης
+                <select bind:value={year}>
+                  <option value="">Όλα τα έτη</option>
+                  {#each options.birthYears as value (value)}<option {value}>{value}</option>{/each}
+                </select>
+              </label>
+            </ChoiceSearch>
           {/if}
           {#if options.locations.length}
-            <label>Τοποθεσία προπόνησης
-              <select bind:value={place}>
-                <option value="">Όλες οι τοποθεσίες</option>
-                {#each options.locations as row (row.value)}<option value={row.value}>{row.label}</option>{/each}
-              </select>
-            </label>
+            <ChoiceSearch title="Τοποθεσία προπόνησης">
+              <label>Τοποθεσία προπόνησης
+                <select bind:value={place}>
+                  <option value="">Όλες οι τοποθεσίες</option>
+                  {#each options.locations as row (row.value)}<option value={row.value}>{row.label}</option>{/each}
+                </select>
+              </label>
+            </ChoiceSearch>
           {/if}
           {#if options.seasons.length}
-            <label>Σεζόν
-              <select bind:value={season}>
-                <option value="">Όλες οι σεζόν</option>
-                {#each options.seasons as value (value)}<option {value}>{value}</option>{/each}
-              </select>
-            </label>
+            <ChoiceSearch title="Σεζόν">
+              <label>Σεζόν
+                <select bind:value={season}>
+                  <option value="">Όλες οι σεζόν</option>
+                  {#each options.seasons as value (value)}<option {value}>{value}</option>{/each}
+                </select>
+              </label>
+            </ChoiceSearch>
           {/if}
         </div>
       </details>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import StadiumBoards from '../../../lib/admin/StadiumBoards.svelte';
+  import {BOARD_OWNER,BOARD_SLUG,initialBoards,boardSettings} from '../../../lib/playerx/board-settings.ts';
   import {publicationChanged} from '../../../lib/public/publication-updates';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
@@ -177,6 +179,7 @@
   const isContactLead = $derived(slug === CANONICAL_CONTACT_LEAD_SLUG);
   const isAboutHistory = $derived(slug === CANONICAL_ABOUT_HISTORY_SLUG);
   const isShopLead = $derived(slug === CANONICAL_SHOP_LEAD_SLUG);
+  const isStadium = $derived(slug===BOARD_SLUG);
   const isGlobalDesign = $derived(slug === CANONICAL_GLOBAL_DESIGN_SLUG);
   const isNavigationDesign = $derived(slug === CANONICAL_NAVIGATION_DESIGN_SLUG);
   const isNativeRegion = $derived(organization!==null && nativeEditorialOwnerAllowed(slug,organization));
@@ -191,10 +194,11 @@
   });
   const nativeRegionOptions = $derived(organization ? (Object.keys(NATIVE_EDITORIAL_REGIONS) as NativeEditorialRegion[]).filter(key=>nativeEditorialOwnerAllowed(key,organization!)) : []);
   const isAcademyLead = $derived(slug === CANONICAL_ACADEMY_INTRO_SLUG || slug === CANONICAL_ACADEMY_PHILOSOPHY_LEAD_SLUG || slug === CANONICAL_ACADEMY_GROUPS_LEAD_SLUG || slug === CANONICAL_ACADEMY_REGISTRATION_LEAD_SLUG);
-  const isLockedRegion = $derived(isHero || isSpotlight || isAboutIntro || isContactLead || isAboutHistory || isAcademyLead || isShopLead || isGlobalDesign || isNavigationDesign);
+  const isLockedRegion = $derived(isStadium || isHero || isSpotlight || isAboutIntro || isContactLead || isAboutHistory || isAcademyLead || isShopLead || isGlobalDesign || isNavigationDesign);
   const publicPreviewHref = $derived.by(()=>{
     if(!selected?.published||!organization)return null;
     const publishedSlug=selected.slug;
+    if(publishedSlug===BOARD_SLUG)return null;
     if(nativeEditorialOwnerAllowed(publishedSlug,organization))return nativeEditorialPublicPath(publishedSlug,organization);
     const academyScope=organization==='lefteria_fc_academy'?'?organization_id=lefteria_fc_academy':'';
     if(isAboutIntro||isAboutHistory)return '/about'+academyScope;
@@ -296,6 +300,16 @@
     draft={title:nativeRegionLabels[target],
       summary:'',seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
       blocks:[{type:'heading',text:'',url:null}],native_sections:defaultNativeSectionLayout(target)};
+    notice='';problem='';
+  }
+  function openStadium() {
+    if(organization!==BOARD_OWNER||!canWrite||saving)return;
+    const existing=records.find(row=>row.slug===BOARD_SLUG);
+    if(existing){openPage(existing);return;}
+    if(!mayLeaveDraft())return;
+    creating=true;selected=null;slug=BOARD_SLUG;mediaPickerIndex=null;
+    draft={title:'Πινακίδες γηπέδου PlayerX',summary:'',seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
+      blocks:[{type:'paragraph',text:JSON.stringify(initialBoards()),url:null}]};
     notice='';problem='';
   }
   function openNavigationDesign() {
@@ -683,6 +697,9 @@
     draft.blocks[index]={...draft.blocks[index],level};
   }
   function valid():boolean {
+    if(isStadium && (organization!==BOARD_OWNER||draft.menu_parent!=='hidden'||draft.menu_order!==0||
+      draft.blocks.length!==1||draft.blocks[0].type!=='paragraph'||draft.blocks[0].url!==null||
+      !boardSettings(draft.blocks[0].text)))return false;
     if(isNavigationDesign && (!organization || draft.menu_parent!=='hidden' ||
       draft.menu_order!==0 || draft.blocks.length!==1 ||
       draft.blocks[0].type!=='paragraph' || draft.blocks[0].url!==null ||
@@ -778,7 +795,7 @@
   }
   async function publication(publish:boolean) {
     if(!organization || !selected || !canPublish || dirty || saving)return;
-    if(!window.confirm(publish?'Δημοσίευση του ελεγμένου πρόχειρου στη δημόσια ιστοσελίδα;':
+    if(!window.confirm(isStadium?(publish?'Δημοσίευση των πινακίδων στο PlayerX;':'Απόσυρση των πινακίδων από το PlayerX;'):publish?'Δημοσίευση του ελεγμένου πρόχειρου στη δημόσια ιστοσελίδα;':
       'Απόσυρση της σελίδας από τη δημόσια ιστοσελίδα;'))return;
     saving=true;problem='';notice='';
     try {
@@ -864,6 +881,10 @@
               <details class="cms-library-group" open>
                 <summary>Σχεδιασμός ιστοσελίδας</summary>
                 <div class="cms-library-actions">
+              {#if organization===BOARD_OWNER}
+                <button type="button" class="admin-secondary" disabled={loading||saving}
+                  onclick={openStadium} data-testid="edit-playerx-boards">Πινακίδες γηπέδου PlayerX</button>
+              {/if}
               <button type="button" class="admin-secondary" onclick={openNavigationDesign}
                 disabled={loading||saving} data-testid="edit-navigation-design">
                 Διαχείριση μενού / υπομενού
@@ -978,9 +999,9 @@
                 {#if notice}<p role="status" class="cms-success">{notice}</p>{/if}
                 {#if problem}<p role="alert" class="cms-error">{problem}</p>{/if}
               </header>
-              <div class="cms-editing-layout" class:cms-design-layout={isGlobalDesign || isNavigationDesign}>
+              <div class="cms-editing-layout" class:cms-design-layout={isStadium || isGlobalDesign || isNavigationDesign}>
 
-              {#if !isNavigationDesign && !isGlobalDesign}
+              {#if !isStadium && !isNavigationDesign && !isGlobalDesign}
                 <section class="cms-stage" aria-label="Καμβάς σελίδας" data-testid="cms-page-stage">
                   <div class="cms-stage-toolbar">
                     <div class="cms-view-switch" role="group" aria-label="Προβολή καμβά">
@@ -1111,7 +1132,12 @@
                   </details>{/if}
                     </div>
                   </details>
-                  {#if isNavigationDesign && organization}
+                  {#if isStadium && organization===BOARD_OWNER}
+                    {#key selected?.version}
+                      <StadiumBoards value={draft.blocks[0]?.text??''} disabled={!canWrite||saving}
+                        change={value=>{if(draft.blocks[0])draft.blocks[0].text=value;}}/>
+                    {/key}
+                  {:else if isNavigationDesign && organization}
                     <WebsiteNavigationEditor value={draft.blocks[0]?.text ?? ''}
                       {organization} onChange={value=>{if(draft.blocks[0])draft.blocks[0].text=value}}
                       disabled={!canWrite||saving}/>

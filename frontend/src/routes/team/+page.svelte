@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ExpandableText from '../../lib/ui/ExpandableText.svelte';
   import SquadPortraits from '../../lib/public/SquadPortraits.svelte';
   import ProfileGallery from '../../lib/public/ProfileGallery.svelte';
   import TeamSectionPager from '../../lib/public/TeamSectionPager.svelte';
@@ -217,8 +218,8 @@
   {#snippet teamContent()}
   {#if !data.available || (!data.sectionsAvailable && !isMatchView)}<Unavailable />{:else}<section class="public-section team-section" data-native-section="team-content">
     {#if data.tab === 'overview'}
-      {#if selectedTeam}{@const team=selectedTeam}<article class="public-team-overview">{#if team.banner_url}<PublicImage src={team.banner_url} alt="" />{/if}<div><PublicSectionHeading eyebrow={team.level || data.site?.club?.name || 'ΛΕΥΤΕΡΙΑ FC'} title={team.name} />{#if team.description}<p class="preserve-lines">{team.description}</p>{/if}<a class="public-button" href={withTeam('/team?tab=roster')}>ΓΝΩΡΙΣΕ ΤΟΥΣ ΠΑΙΚΤΕΣ ↗</a></div></article>{/if}
-      {#if !selectedTeam?.description && data.site?.club?.description}<p class="team-overview-description">{data.site.club.description}</p>{/if}
+      {#if selectedTeam}{@const team=selectedTeam}<article class="public-team-overview">{#if team.banner_url}<PublicImage src={team.banner_url} alt="" />{/if}<div><PublicSectionHeading eyebrow={team.level || data.site?.club?.name || 'ΛΕΥΤΕΡΙΑ FC'} title={team.name} />{#if team.description}<p class="preserve-lines"><ExpandableText text={team.description} context={team.name}/></p>{/if}<a class="public-button" href={withTeam('/team?tab=roster')}>ΓΝΩΡΙΣΕ ΤΟΥΣ ΠΑΙΚΤΕΣ ↗</a></div></article>{/if}
+      {#if !selectedTeam?.description && data.site?.club?.description}<p class="team-overview-description"><ExpandableText text={data.site.club.description} context={data.site.club.name}/></p>{/if}
       <div class="team-overview-grid" data-testid="team-overview-sections">
         {#if lastMatch}<article class="team-overview-card team-overview-last-match" data-testid="team-last-match">
           <div class="team-overview-card-heading">

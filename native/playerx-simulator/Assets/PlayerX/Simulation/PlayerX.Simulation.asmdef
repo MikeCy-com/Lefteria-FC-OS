@@ -1,0 +1,5 @@
+{
+  "name": "PlayerX.Simulation",
+  "rootNamespace": "PlayerX.Simulation",
+  "noEngineReferences": true
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {browser} from '$app/env';
   import RecordActions from '../public/RecordActions.svelte';
   type Owner='lefteria_fc'|'lefteria_fc_academy';
@@ -269,13 +270,15 @@
       {/if}
       {#if showLocation}
         <form class="pos-location-form" onsubmit={e=>{e.preventDefault();void create('location');}}>
-          <label>Πόλη
-            <select bind:value={locationCity} required>
-              {#each directory.cities.filter(c=>c.active) as city (city.id)}
-                <option value={city.id}>{city.name}</option>
-              {/each}
-            </select>
-          </label>
+          <ChoiceSearch title="Πόλη">
+            <label>Πόλη
+              <select bind:value={locationCity} required>
+                {#each directory.cities.filter(c=>c.active) as city (city.id)}
+                  <option value={city.id}>{city.name}</option>
+                {/each}
+              </select>
+            </label>
+          </ChoiceSearch>
           <label>Όνομα σημείου <input bind:value={locationName} maxlength="100" required/></label>
           <label>Μοναδικός κωδικός <input bind:value={locationCode} maxlength="64" pattern={'[a-z0-9][a-z0-9-]{1,63}'} required/></label>
           <button class="admin-secondary" type="submit" disabled={saving}>Δημιουργία σημείου</button>
@@ -289,21 +292,25 @@
       <div class="pos-stock-tools" data-testid="admin-pos-stock-tools">
         <h3>Προϊόντα ανά σημείο & παραλαβή αποθέματος</h3>
         <p class="admin-muted">Η παραλαβή καταγράφει αύξηση αποθέματος. Δεν δημιουργεί πώληση ή είσπραξη.</p>
-        <label>Σημείο
-          <select bind:value={selectedLocation} onchange={()=>{stockRequestId='';}}>
-            {#each directory.locations.filter(l=>l.active) as location (location.id)}
-              <option value={location.id}>{location.name}</option>
-            {/each}
-          </select>
-        </label>
-        <label>Προϊόν
-          <select bind:value={selectedProduct}
-            onchange={()=>{selectedVariant='';stockRequestId='';}}>
-            {#each activeProducts as product (product.id)}
-              <option value={product.id}>{product.name}</option>
-            {/each}
-          </select>
-        </label>
+        <ChoiceSearch title="Σημείο">
+          <label>Σημείο
+            <select bind:value={selectedLocation} onchange={()=>{stockRequestId='';}}>
+              {#each directory.locations.filter(l=>l.active) as location (location.id)}
+                <option value={location.id}>{location.name}</option>
+              {/each}
+            </select>
+          </label>
+        </ChoiceSearch>
+        <ChoiceSearch title="Προϊόν">
+          <label>Προϊόν
+            <select bind:value={selectedProduct}
+              onchange={()=>{selectedVariant='';stockRequestId='';}}>
+              {#each activeProducts as product (product.id)}
+                <option value={product.id}>{product.name}</option>
+              {/each}
+            </select>
+          </label>
+        </ChoiceSearch>
         <p class="admin-muted">Στο σημείο: {currentAssignment?.enabled?'Ενεργό':'Μη ενεργό'}</p>
         <RecordActions label={'Ενέργειες προϊόντος στο σημείο: '+(chosenProduct?.name??'Επιλογή προϊόντος')} context={JSON.stringify([actorId,owner,selectedLocation,selectedProduct,currentAssignment?.version,canWrite])}>
           {#snippet primary()}
@@ -321,14 +328,16 @@
         </RecordActions>
         {#if currentAssignment?.enabled&&chosenProduct}
           <form class="pos-location-form" onsubmit={e=>{e.preventDefault();void receiveStock();}}>
-            <label>Παραλλαγή
-              <select bind:value={selectedVariant} onchange={()=>{stockRequestId='';}} required>
-                <option value="">Επιλέξτε</option>
-                {#each chosenProduct.variants as variant (variant.id)}
-                  <option value={variant.id}>{variant.name}</option>
-                {/each}
-              </select>
-            </label>
+            <ChoiceSearch title="Παραλλαγή">
+              <label>Παραλλαγή
+                <select bind:value={selectedVariant} onchange={()=>{stockRequestId='';}} required>
+                  <option value="">Επιλέξτε</option>
+                  {#each chosenProduct.variants as variant (variant.id)}
+                    <option value={variant.id}>{variant.name}</option>
+                  {/each}
+                </select>
+              </label>
+            </ChoiceSearch>
             <label>Τεμάχια
               <input type="text" inputmode="numeric" pattern={'[0-9]{1,6}'}
                 bind:value={stockQuantity} oninput={()=>stockRequestId=''} required/>

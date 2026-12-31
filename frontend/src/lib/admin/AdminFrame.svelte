@@ -270,8 +270,9 @@
     <nav class="admin-sidebar" use:filterNavigation
       aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation">
       <label class="admin-nav-search">
+        Αναζήτηση στο μενού
         <PublicIcon name="search" size={16}/>
-        <input type="search" aria-label="Αναζήτηση στο μενού" placeholder="Αναζήτηση μενού"
+        <input type="search" aria-label="Αναζήτηση στο μενού" placeholder="π.χ. Ομάδες"
           autocomplete="off" bind:this={navigationSearch} bind:value={filter} onkeydown={menuSearchKey} />
       </label>
       <div class="admin-navigation-heading" role="status">

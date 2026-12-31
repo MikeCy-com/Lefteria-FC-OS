@@ -15,6 +15,7 @@
   import PlayerXBrand from '../../lib/playerx/PlayerXBrand.svelte';
   import MembershipCenter from '../../lib/playerx/MembershipCenter.svelte';
   import ExternalLessons from '../../lib/playerx/ExternalLessons.svelte';
+  import MatchPitch from '../../lib/playerx/match/MatchPitch.svelte';
   import PracticePitch from '../../lib/playerx/PracticePitch.svelte';
   import StudioAssignment from '../../lib/playerx/StudioAssignment.svelte';
   import ReadingSchool from '../../lib/playerx/ReadingSchool.svelte';
@@ -28,15 +29,16 @@
   let busy=$state(true),error=$state(''),session=$state('');
   let opening=$state(false);
   let controller=$state.raw<ReturnType<typeof createMobileAuthController>|null>(null);
-  type SchoolView='journey'|'classroom'|'first'|'lessons'|'reading'|'unity'|'practice';
+  type SchoolView='journey'|'classroom'|'first'|'lessons'|'reading'|'unity'|'practice'|'match';
   let view=$state<SchoolView>('journey');
   let previous:SchoolView='journey';
+  let matchButton=$state<HTMLButtonElement>();
   let practiceButton=$state<HTMLButtonElement>();
   let reading=$state<{pending:()=>boolean;mayLeave:()=>boolean}>();
   let task=$state(false),answers=$state(false),quizAnswers=$state(false);
   let generation=0,checking=false;
   const canStudy=$derived(schoolOpen(identity,receipt));
-  const playing=$derived(view==='practice'&&!error&&!!controller&&!!identity&&canStudy);
+  const playing=$derived((view==='practice'||view==='match')&&!error&&!!controller&&!!identity&&canStudy);
   const price=$derived(typeof receipt?.monthly_price_cents==='number'&&Number.isSafeInteger(receipt.monthly_price_cents)&&
     receipt.monthly_price_cents>=100?new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'}).format(receipt.monthly_price_cents/100):null);
   const expireText=$derived(receipt?.expires_at&&canStudy?
@@ -124,13 +126,14 @@
     if(view===next||task)return;
     if(reading&&!reading.mayLeave())return;
     if(quizAnswers&&!confirmDiscardSchoolAnswers())return;
-    if(next==='practice')previous=view;
+    if(next==='practice'||next==='match')previous=view;
     view=next;
   }
   async function exitPractice(){
+    const restoringMatch=view==='match';
     choose(previous);
     await tick();
-    practiceButton?.focus();
+    if(restoringMatch)matchButton?.focus();else practiceButton?.focus();
   }
   beforeNavigate(event=>{
     opening=false;
@@ -211,6 +214,7 @@
             <button aria-pressed={view==='reading'} onclick={()=>choose('reading')}>Διάβασε το παιχνίδι</button>
             <button aria-pressed={view==='unity'} onclick={()=>choose('unity')}>Άσκηση Unity</button>
             <button aria-pressed={view==='practice'} onclick={()=>choose('practice')} bind:this={practiceButton} data-testid="playerx-practice-open">Ελεύθερο παιχνίδι</button>
+            <button aria-pressed={view==='match'} onclick={()=>choose('match')} bind:this={matchButton} data-testid="playerx-match-open">Αγώνας 3D</button>
             {#if identity.role==='player'}
               <button aria-pressed={view==='classroom'} onclick={()=>choose('classroom')}>Η τάξη μου</button>
               <button aria-pressed={view==='first'} onclick={()=>choose('first')}>Πρώτη ομάδα</button>
@@ -232,6 +236,8 @@
         {/snippet}
         {#if view==='practice'}
           {#key session}<PracticePitch onExit={exitPractice}/>{/key}
+        {:else if view==='match'}
+          {#key session}<MatchPitch onExit={exitPractice}/>{/key}
         {:else if view==='unity'}
           {#key session}<StudioAssignment {session} onExpired={()=>void validate()}/>{/key}
         {:else if view==='reading'}

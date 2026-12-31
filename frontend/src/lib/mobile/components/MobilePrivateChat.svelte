@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../ui/ChoiceSearch.svelte';
   import RecordActions from '../../public/RecordActions.svelte';
   import {onMount} from 'svelte';
   import {SvelteSet} from 'svelte/reactivity';
@@ -254,18 +255,22 @@
       {#if composingInvitation}<section class="invite app-surface" aria-label="Νέα πρόσκληση">
         <h3 use:focusChatHeading={true} tabindex="-1">Νέα ιδιωτική συνομιλία</h3>
         <label for="private-group">Κοινή ομάδα</label>
-        <select id="private-group" bind:value={roomKey} disabled={busy} onchange={changeRoom}>
-          {#each rooms as room (room.organization_id+room.group_id)}
-            <option value={room.organization_id+':'+room.group_id}>{room.name}</option>
-          {/each}
-        </select>
+        <ChoiceSearch title="Κοινή ομάδα">
+          <select id="private-group" bind:value={roomKey} disabled={busy} onchange={changeRoom}>
+            {#each rooms as room (room.organization_id+room.group_id)}
+              <option value={room.organization_id+':'+room.group_id}>{room.name}</option>
+            {/each}
+          </select>
+        </ChoiceSearch>
         <label for="private-contact">Παραλήπτης</label>
-        <select id="private-contact" bind:value={contactId} disabled={busy||contactLoading||!contacts.length}>
-          <option value="">Επιλογή επαφής</option>
-          {#each contacts as contact (contact.id)}
-            <option value={contact.id}>{contact.name} · {ROLE_NAMES[contact.role]}</option>
-          {/each}
-        </select>
+        <ChoiceSearch title="Παραλήπτης">
+          <select id="private-contact" bind:value={contactId} disabled={busy||contactLoading||!contacts.length}>
+            <option value="">Επιλογή επαφής</option>
+            {#each contacts as contact (contact.id)}
+              <option value={contact.id}>{contact.name} · {ROLE_NAMES[contact.role]}</option>
+            {/each}
+          </select>
+        </ChoiceSearch>
         {#if contactLoading}<p class="hint" role="status">Έλεγχος διαθέσιμων επαφών…</p>{/if}
         <button type="button" class="gold" disabled={busy||!contactId||contactLoading}
           onclick={()=>void invite()}>Αποστολή πρόσκλησης</button>

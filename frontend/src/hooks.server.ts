@@ -1,3 +1,5 @@
+import {playerXOrigins} from './lib/server/playerx';
+import {boardRequest} from './lib/server/stadium-boards';
 import { FOOTVERS_APP_ORIGIN, FOOTVERS_STANDALONE } from '$app/env/private';
 import { distribution } from './lib/server/footvers-distribution';
 import { footVersOpenPath, storeFallback } from './lib/server/footvers-launch';
@@ -16,6 +18,11 @@ export const handle:SiteHook=async({event,resolve})=>{
    if (pathname !== '/app/fan-feed.json') return new Response(null,{status:410,headers:{'Cache-Control':'no-store'}});
  } else if (pathname === footVersOpenPath) {
    return new Response(null,{status:410,headers:{'Cache-Control':'no-store'}});
+ }
+ if(boardRequest(event.url,event.request)){
+   if(playerXOrigins()?.school!==origin)return new Response(null,{status:404,headers:{'Cache-Control':'no-store',Vary:'Accept'}});
+   const {playerXSigns}=await import('./lib/server/playerx-signs');
+   return playerXSigns();
  }
  const response=await resolve(event);
  if (FOOTVERS_STANDALONE || pathname.startsWith('/app/footvers/') || pathname === '/footvers-admin' || pathname.startsWith('/footvers-admin/')) {

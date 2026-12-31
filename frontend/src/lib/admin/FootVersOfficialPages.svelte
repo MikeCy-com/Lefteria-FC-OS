@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ExpandableText from '../ui/ExpandableText.svelte';
   import AdminListControls from './AdminListControls.svelte';
   import {orderRecords,type ListOrder} from './records-table.ts';
   import { onMount } from 'svelte';
@@ -132,7 +133,7 @@
     </div>
     <section aria-labelledby="official-heading">
       <h2 id="official-heading">{active.name}</h2>
-      <p>{active.description}</p>
+      <p><ExpandableText text={active.description} context={active.name}/></p>
       {#if notice}<p class="admin-success" role="status">{notice}</p>{/if}
       {#if active.matches.length}
         <AdminListControls label="Φίλτρα αγώνων" searchLabel="Αναζήτηση αγώνα" bind:query max={100}

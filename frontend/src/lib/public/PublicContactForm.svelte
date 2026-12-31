@@ -222,11 +222,11 @@
   <div class="contact-direct-fields">
     <label for="contact-name">Ονοματεπώνυμο
       <input id="contact-name" data-testid="contact-name" type="text" required minlength="2" maxlength="120"
-        readonly={sending} autocomplete="name" placeholder="Εισάγετε το όνομά σας" bind:value={senderName} />
+        readonly={sending} autocomplete="name" placeholder="π.χ. Μαρία Ανδρέου" bind:value={senderName} />
     </label>
     <label for="contact-email">Email
       <input id="contact-email" data-testid="contact-email" type="email" required maxlength="254"
-        readonly={sending} autocomplete="email" placeholder="Εισάγετε το email σας" bind:value={senderEmail} />
+        readonly={sending} autocomplete="email" placeholder="π.χ. maria@example.com" bind:value={senderEmail} />
     </label>
   </div>
   <label for="contact-message">ΜΗΝΥΜΑ</label>

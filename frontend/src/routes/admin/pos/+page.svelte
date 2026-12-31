@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../../../lib/ui/ChoiceSearch.svelte';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
   import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
@@ -698,13 +699,15 @@
                     <label>Όνομα προϊόντος
                       <input id="pos-product-name" type="text" maxlength="100" required bind:value={productName} disabled={productWriting}/>
                     </label>
-                    <label>Κατηγορία
-                      <select required bind:value={productCategory} disabled={productWriting}>
-                        {#each catalog.categories.filter(c => c.active || c.id === productCategory) as category (category.id)}
-                          <option value={category.id}>{category.name}</option>
-                        {/each}
-                      </select>
-                    </label>
+                    <ChoiceSearch title="Κατηγορία προϊόντος">
+                      <label>Κατηγορία
+                        <select required bind:value={productCategory} disabled={productWriting}>
+                          {#each catalog.categories.filter(c => c.active || c.id === productCategory) as category (category.id)}
+                            <option value={category.id}>{category.name}</option>
+                          {/each}
+                        </select>
+                      </label>
+                    </ChoiceSearch>
                     <div class="pos-image-editor">
                       {#if managedWebsiteMediaUrl(productImage)}
                         <figure class="pos-image-preview">
@@ -851,14 +854,16 @@
                   <label>Αναζήτηση προϊόντος
                     <input type="search" id="pos-product-query" bind:value={productQuery} placeholder="Όνομα, παραλλαγή ή κωδικός"/>
                   </label>
-                  <label>Κατηγορία
-                    <select bind:value={categoryFilter}>
-                      <option value="">Όλες</option>
-                      {#each catalog.categories as category (category.id)}
-                        <option value={category.id}>{category.name}</option>
-                      {/each}
-                    </select>
-                  </label>
+                  <ChoiceSearch title="Κατηγορία">
+                    <label>Κατηγορία
+                      <select bind:value={categoryFilter}>
+                        <option value="">Όλες</option>
+                        {#each catalog.categories as category (category.id)}
+                          <option value={category.id}>{category.name}</option>
+                        {/each}
+                      </select>
+                    </label>
+                  </ChoiceSearch>
                   <label>Κατάσταση
                     <select bind:value={productState}>
                       <option value="all">Όλα</option>

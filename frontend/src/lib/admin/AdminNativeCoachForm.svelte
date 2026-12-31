@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceSearch from '../ui/ChoiceSearch.svelte';
   import {browser} from '$app/env';
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
@@ -199,27 +200,31 @@
         {#each jobs as value (value)}<option value={value}>{value}</option>{/each}
       </select>
     </label>
-    <label>Υποχρεωτική ομάδα / συγκεκριμένη εγκατάσταση
-      <select value={groupId} disabled={busy||sitesBusy||choices.length===0}
-        data-testid="admin-native-coach-group"
-        onchange={e=>{groupId=e.currentTarget.value;edited();}}>
-        {#each choices as g (g.id)}<option value={g.id}>{g.label}</option>{/each}
-      </select>
-    </label>
+    <ChoiceSearch title="Ομάδα ή εγκατάσταση">
+      <label>Υποχρεωτική ομάδα / συγκεκριμένη εγκατάσταση
+        <select value={groupId} disabled={busy||sitesBusy||choices.length===0}
+          data-testid="admin-native-coach-group"
+          onchange={e=>{groupId=e.currentTarget.value;edited();}}>
+          {#each choices as g (g.id)}<option value={g.id}>{g.label}</option>{/each}
+        </select>
+      </label>
+    </ChoiceSearch>
     {#if sitesBusy}<p role="status">Φόρτωση εγκαταστάσεων…</p>{/if}
     {#if choices.length===0&&!sitesBusy}
       <p>Δεν υπάρχει επαληθευμένη ομάδα με εγκατάσταση για καταχώριση.</p>
     {/if}
-    <label>Σύνδεση υπάρχοντος λογαριασμού Coach (προαιρετικά)
-      <select value={accountId} disabled={busy||accountsBusy||!!accountsError}
-        data-testid="admin-native-coach-account"
-        onchange={e=>{accountId=e.currentTarget.value;edited();}}>
-        <option value="">Χωρίς σύνδεση λογαριασμού</option>
-        {#each availableAccounts as candidate (candidate.id)}
-          <option value={candidate.id}>{candidate.name}</option>
-        {/each}
-      </select>
-    </label>
+    <ChoiceSearch title="Λογαριασμός προπονητή">
+      <label>Σύνδεση υπάρχοντος λογαριασμού Coach (προαιρετικά)
+        <select value={accountId} disabled={busy||accountsBusy||!!accountsError}
+          data-testid="admin-native-coach-account"
+          onchange={e=>{accountId=e.currentTarget.value;edited();}}>
+          <option value="">Χωρίς σύνδεση λογαριασμού</option>
+          {#each availableAccounts as candidate (candidate.id)}
+            <option value={candidate.id}>{candidate.name}</option>
+          {/each}
+        </select>
+      </label>
+    </ChoiceSearch>
     {#if accountsBusy}<p role="status">Φόρτωση λογαριασμών…</p>{/if}
     {#if accountsTotal>50}
       <div class="native-coach-paging">
@@ -241,8 +246,8 @@
 <style>
   .native-coach{margin:16px 0}
   .native-coach h2{margin:0 0 9px;font-size:1.25rem}
-  .native-coach-form{display:grid;gap:13px;width:100%;max-width:none;min-width:0;margin-top:16px}
-  .native-coach-form label{display:grid;gap:6px;font-weight:650}
+  .native-coach-form{display:grid;gap:var(--admin-field-gap);width:100%;max-width:none;min-width:0;margin-top:16px}
+  .native-coach-form label{display:grid;gap:var(--admin-label-gap);font-weight:650}
   .native-coach-form input,.native-coach-form select{
     color:inherit;background:var(--admin-soft);border:1px solid var(--admin-border);
     min-height:44px;padding:10px 12px;border-radius:8px;width:100%}

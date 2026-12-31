@@ -305,3 +305,11 @@
   }
   .lf-mobile-theme .app-surface { padding: 10px; }
 }
+
+.lf-mobile-theme .lf-field-caption {
+  display:block;
+  color:var(--lf-text);
+  margin-block-end:4px;
+  font:650 .875rem/1.35 var(--lf-body);
+  overflow-wrap:anywhere;
+}
