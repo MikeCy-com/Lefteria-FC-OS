@@ -123,8 +123,12 @@ export class LocalVoiceSession {
   private deadline:ReturnType<typeof setTimeout>|undefined;
   private closeTimer:ReturnType<typeof setTimeout>|undefined;
   private speakTimer:ReturnType<typeof setTimeout>|undefined;
-  constructor(private readonly host:VoiceHost,private readonly notify:(state:VoiceState)=>void,
-    private readonly submit:(text:string)=>void){}
+  private readonly host:VoiceHost;
+  private readonly notify:(state:VoiceState)=>void;
+  private readonly submit:(text:string)=>void;
+  constructor(host:VoiceHost,notify:(state:VoiceState)=>void,submit:(text:string)=>void){
+    this.host=host;this.notify=notify;this.submit=submit;
+  }
 
   private phase(phase:VoicePhase,detail=''){this.notify({active:this.active,phase,detail});}
 
