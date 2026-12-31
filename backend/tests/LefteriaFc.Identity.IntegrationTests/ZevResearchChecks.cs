@@ -92,8 +92,8 @@ internal static class ZevResearchChecks
                 await Refuse("42501",finishSql,("digest",owner.Digest),("id",lease.Id),("articles",metadata));
                 Check.True(await Run(scheduledFinish,("id",lease.Id),("lease",lease.Lease),("articles",metadata)) is true,
                     "Scheduled research completion failed.");
-                var completed=await Read<ZevResearchSchedule>(scheduleRead,("digest",owner.Digest));
-                Check.True(ZevResearchSchedulePolicy.Valid(completed)&&!completed.Running&&completed.LastSearch?.State=="completed",
+                var scheduledResult=await Read<ZevResearchSchedule>(scheduleRead,("digest",owner.Digest));
+                Check.True(ZevResearchSchedulePolicy.Valid(scheduledResult)&&!scheduledResult.Running&&scheduledResult.LastSearch?.State=="completed",
                     "Scheduled result was not verified.");
                 Check.True((await Read<ZevResearchHistory>(boardSql,("digest",owner.Digest))).Total==1,
                     "Scheduled search was not visible in the delegated actor's history.");
