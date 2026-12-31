@@ -65,6 +65,8 @@ internal static partial class Program
 
     static void Main(string[] args)
     {
+        CheckFormats();
+        VenueChecks();
         CheckMotionImports(args);
         CheckPlaySequence();
         CheckHumanoidMotion();

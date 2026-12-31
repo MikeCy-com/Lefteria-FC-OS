@@ -1,6 +1,29 @@
 # PlayerX Football Simulator
 
-One local attacking possession with four attackers, three defenders and a goalkeeper for Windows x64, Android ARM64 and iOS. Start at number 9 on a 32 × 21 metre pitch. Find a teammate, beat the press and finish at the right goal. The formation and 50 ms simulation step follow PlayerX free play in [#1057](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1057).
+The practice mode starts with four attackers, three defenders and a goalkeeper for Windows x64, Android ARM64 and iOS. Start at number 9 on a 32 × 21 metre pitch. Find a teammate, beat the press and finish at the right goal. The formation and 50 ms simulation step follow PlayerX free play in [#1057](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1057).
+
+Open **Αγώνας** or press **M** for a three-minute local match against the computer. Choose a format by tapping a card or pressing **1–4**. Use **C** for TV, Pro or orbit view and **P** to pause. **Esc** opens pause and exits from the pause panel. Restarts are simplified. Match controls and the pitch adapt to the selected squad size. The optional reviewed practice prefab remains specific to practice.
+
+## Match sizes
+
+The selector uses metres for the touchline and goal line and measures goals between the posts and below the crossbar. The three smaller formats follow the [Cyprus FA Grassroots 2026–27 table](https://cfa.com.cy/images/DownloadsGr/%CE%A0%CE%91%CE%99%CE%94%CE%99%CE%9A%CE%91%20%CE%A0%CE%A1%CE%A9%CE%A4%CE%91%CE%98%CE%9B%CE%97%CE%9C%CE%91%CE%A4%CE%91%20GRASSROOTS%202026-2027.pdf). The club chose 105 × 65 m for 11v11 with [full-size goals](https://www.theifab.com/laws/latest/the-field-of-play/).
+
+| Per side | Pitch | Goal |
+| --- | --- | --- |
+| 5 | 40 × 20 | 3 × 2 |
+| 7 | 45 × 40 | 5 × 2 |
+| 9 | 60 × 40 | 5 × 2 |
+| 11 | 105 × 65 | 7.32 × 2.44 |
+
+The separate 32 × 21 m possession exercise retains its existing measurements and replay coordinates.
+
+## Stadium and advertising
+
+The installed arena is a lightweight reconstruction from the supplied [Modern Stadium by Razny](https://sketchfab.com/3d-models/modern-stadium-21767e058e9e4df8a1c57352611756aa). The source is labelled Sketchfab Standard. Keep the GLB private. The offline baker measures seating, tiers and canopy and generates separate stands and roof sections with 16-bit indices. The simulation owns the grass, field markings, nets, clearances and LED boards. Sectors between the camera and play are hidden.
+
+The native packet contains 79,794 triangles in 120,576 bytes. Rebuild with NumPy using `python3 Tools/bake_stadium.py /private/modern_stadium.glb .` here. Validate resources and all five shaders before packaging.
+
+The companion [web change](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1076) supplies the Academy's published, all-ages board playlist. Standalone players request public JSON at `https://playerx.lefteriafc.cy/playerx?boards=1` during foreground play, roughly once every 30 seconds. Only names and display settings are consumed. A single perimeter mesh uses the built-in font. No session or player information is sent. The editor, an unavailable service, expired material and a withdrawn campaign use local school messages. During a device check, verify text reads left to right at both goals, publish two approved names, change order, pause across expiry and repeat in airplane mode.
 
 ## Play in the editor
 
@@ -134,7 +157,7 @@ Record the commit, device, aspect ratio, input result, frame time, memory, conso
 Use a standalone Unity client for the first local exercise. The existing web practice, Java and Swift school apps, current .NET 10 API, PostgreSQL and assessed Football IQ rules keep their existing responsibilities. The development identifier is `cy.lefteria.playerx.practice`. The client has no account flow, analytics integration, student records, score submission, payment path or club session. A result here cannot complete a school assessment.
 
 - `PlayerX.Simulation` has no Unity dependencies. It owns possession, bounded history and the fixed clock.
-- `PlayerX.Practice` reads the snapshots, interpolates the scene and maps pointer and keyboard input to commands. The scene uses an original practice ground, skinned characters and a 32-panel ball.
+- `PlayerX.Practice` reads the snapshots, interpolates the scene and maps pointer and keyboard input to commands. The scene uses the PlayerX stadium, skinned characters and a 32-panel ball.
 - `PlayerX.Practice.Editor` contains the scene check and development builds. No changes to the main release pipeline are required for local checks.
 
 ## Rendering
@@ -158,7 +181,7 @@ The gold and graphite practice strip carries a PlayerX mark on the front and a s
 
 Each camera selects its own lighting in live play and replay. Recorded time drives the sun, cloud cover and moving shade across the pitch and players. A low sun extends the projected shadows. The four corner banks use analytic light pools, illuminated panels, halos, rim light and a shared shadow direction. This keeps the stadium in the existing passes and avoids four additional shadow maps. Check shadow alignment, sky and exposure during camera changes. Measure the shader cost on mobile.
 
-The shaded stands, stepped gangways, lights, pavilion glazing and original advertising boards use static mesh layers. The sideline stand nearest the TV camera is hidden in that view to protect the playing area. The active net uses a 42 × 17 rear grid, ten intervals in depth and a local correction around the ball so sampled cords clear the pocket. Each mesh stays within the 16-bit index budget. Device profiling is still required.
+The practice net uses a 42 × 17 rear grid, ten intervals in depth and a local correction around the ball so sampled cords clear the pocket. Each mesh stays within the 16-bit index budget. Device profiling is still required.
 
 ## Animation and ball model
 
@@ -206,4 +229,4 @@ The ball carrier brakes before reversing, shifts weight onto the supporting foot
 
 After the ball crosses the line, the observed flight determines the first panel struck. The goal mesh responds with a local damped wave, fixed supports and a returning pocket. A bounded visual continuation handles recoil, falling and bouncing without advancing gameplay. The inactive goal stays static. The cords use an analytical response instead of a full cloth solver.
 
-Future integration into the school app needs its own native lifecycle, permissions and device validation. Full matches, multiplayer and school handoff are outside this first PR. Roll back by reverting the isolated simulator changes. No service or data migration is involved.
+Future integration into the school app needs its own native lifecycle, permissions and device validation. Online multiplayer and school handoff remain separate work. Roll back by reverting the isolated simulator changes. No service or data migration is involved.

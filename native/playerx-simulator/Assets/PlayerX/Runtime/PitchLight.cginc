@@ -11,8 +11,11 @@ float linePaint(float distanceToLine, float halfWidth, float footprint)
 
 float3 fieldColour(float2 pitch)
 {
-    float2 p = abs(pitch + float2(-16.0, 10.5));
-    float2 d = float2(15.73, 10.23) - p;
+    bool game = _MatchField.x > 0;
+    bool fullSize = _MatchField.z > 7;
+    float2 centre = fieldExtent();
+    float2 p = abs(pitch + centre*float2(-1,1));
+    float2 d = (game ? centre : float2(15.73,10.23)) - p;
     float footprint = max(.001, min(.11,length(fwidth(pitch))));
     float3 fibre = tex2D(_FieldTex, pitch * float2(.53,.45)).rgb;
     float2 field = tex2D(_FieldTex, pitch * float2(.039,.042)).gb;
@@ -26,14 +29,27 @@ float3 fieldColour(float2 pitch)
     float blade = (fibre.x - .5) * .68 + (fibre.z - .5) * .21;
     leaf *= .893 + .148 * stripe + blade + (streak.x - .5) * .094 + (streak.y - .5) * .17;
     // Anti-aliased chalk with subtle dry gaps and worn edges.
-    float inside = max(p.x - 15.73, p.y - 10.23);
+    float inside = max(-d.x,-d.y);
     float markDistance = abs(inside);
     markDistance = min(markDistance, max(p.x, -d.y));
-    markDistance = min(markDistance, abs(length(p) - 3.46));
-    float box = max(d.x - 5.2, p.y - 5.0);
+    float circle = game ? (fullSize ? 9.15 : min(centre.y*.30,centre.x*.40)) : 3.46;
+    markDistance = min(markDistance, abs(length(p) - circle));
+    float2 area = !game ? float2(5.2,5.0) : fullSize ? float2(16.5,20.16) :
+                  float2(min(centre.x*.32,centre.y*.8),centre.y*.48);
+    float box = max(d.x - area.x, p.y - area.y);
     markDistance = min(markDistance, max(abs(box),-d.x));
-    markDistance = min(markDistance, max(abs(length(d) - .72),-min(d.x,d.y)));
-    float spot = min(length(p),length(float2(d.x - 3.9,p.y)));
+    markDistance = min(markDistance, max(abs(length(d) - (game ? (fullSize ? 1.0 : .45) : .72)),-min(d.x,d.y)));
+    float penalty = !game ? 3.9 : fullSize ? 11.0 : area.x*.66;
+    float distanceToSpot = length(float2(d.x - penalty,p.y));
+    if (game)
+    {
+        float2 six = fullSize ? float2(5.5,9.16) : float2(area.x*.37,max(area.y*.58,_MatchField.z*.5+.24));
+        float goalArea = max(d.x - six.x,p.y - six.y);
+        float arc = fullSize ? 9.15 : min(area.x*.55,area.y*.8);
+        markDistance = min(markDistance,max(abs(goalArea),-d.x));
+        markDistance = min(markDistance,max(abs(distanceToSpot-arc),area.x-d.x));
+    }
+    float spot = min(length(p),distanceToSpot);
     float paint = max(linePaint(markDistance,.0425 + .012 * (fibre.z - .5),min(footprint,fwidth(markDistance))),
                       linePaint(spot,.117,footprint));
     float chalk = .85 + .21 * (fibre.r - .5) + .08 * (growth - .5);
@@ -63,8 +79,9 @@ float3 daySky(float3 viewRay,float3 cameraPos)
     float sun = pow(saturate(dot(viewRay,_MatchKey.xyz)),12.0);
     sky = lerp(sky,dusk,_MatchAir.y);
     sky = lerp(sky,float3(1.0,.939,.881),haze) + sun * float3(.28,.225,.151);
-    float banks = lampHalo(viewRay,cameraPos,-3.2,4.25) + lampHalo(viewRay,cameraPos,35.2,4.25) +
-                  lampHalo(viewRay,cameraPos,-3.2,-25.25) + lampHalo(viewRay,cameraPos,35.2,-25.25);
+    float2 farCorner = fieldExtent()*float2(2,-2) + float2(3.2,-4.25);
+    float banks = lampHalo(viewRay,cameraPos,-3.2,4.25) + lampHalo(viewRay,cameraPos,farCorner.x,4.25) +
+                  lampHalo(viewRay,cameraPos,-3.2,farCorner.y) + lampHalo(viewRay,cameraPos,farCorner.x,farCorner.y);
     return lerp(sky,dark+float3(.57,.71,.88)*banks,_MatchKey.w);
 }
 
@@ -145,7 +162,8 @@ float3 venueColour(float3 world, float4 tint, float3 cameraPos, float3 centre, f
     if (kind < .58) return lerp(tint.rgb*.81,float3(.963,.992,1.0),_MatchKey.w);
     float fog = smoothstep(9.0,65.0,length(direction));
     float3 mist = lerp(float3(.671,.755,.806),float3(.069,.108,.174),_MatchKey.w);
-    float apron = smoothstep(0.0,6.0,max(abs(world.x-16.0)-16.0,abs(world.z+10.5)-10.5));
+    float2 edge = abs(world.xz - fieldExtent()*float2(1,-1)) - fieldExtent();
+    float apron = smoothstep(0.0,6.0,max(edge.x,edge.y));
     float3 surface = tint.rgb * stadiumTint(world.xz)*(1.0-apron*_MatchKey.w*.53);
     return lerp(surface,mist,fog*(.28+.32*_MatchKey.w));
 }

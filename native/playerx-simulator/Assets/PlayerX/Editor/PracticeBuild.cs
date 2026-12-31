@@ -47,7 +47,11 @@ namespace PlayerX.Editor
             var pair = Resources.Load<TextAsset>(FootballerData.Decoded.BootPath);
             if (!boots || !pair || boots.mipmapCount < 2 || boots.isReadable || boots.width > 1024 || boots.height > 1024)
                 throw new BuildFailedException("Check the PlayerX mesh packet and shared mipmapped boot texture.");
-            foreach (var name in new[] { "PlayerXMatch", "PlayerXAthlete", "PlayerXSingle", "PlayerXContact" })
+            var stadium = Resources.Load<TextAsset>("ModernStand");
+            if (!stadium || !Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"))
+                throw new BuildFailedException("Missing PlayerX stadium data or LED font.");
+            VenueData.Read(stadium.bytes, (side, roof, xyz, rgb) => { });
+            foreach (var name in new[] { "PlayerXMatch", "PlayerXLed", "PlayerXAthlete", "PlayerXSingle", "PlayerXContact" })
             {
                 var shader = Resources.Load<Shader>(name);
                 if (shader == null || ShaderUtil.ShaderHasError(shader))

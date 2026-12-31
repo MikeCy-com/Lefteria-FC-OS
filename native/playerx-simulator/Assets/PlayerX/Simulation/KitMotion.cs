@@ -67,35 +67,39 @@ namespace PlayerX.Simulation
 
         internal static void Record(Frame last, Frame next)
         {
-            for (int i = 0; i <= Pitch.Count; i++)
+            for (int i = 0; i <= Pitch.Count; i++) Record(last,next,i);
+        }
+
+        // A match actor has its own sample pair. Only that actor's kit
+        // belongs to the pair, even when another shirt shares its rig.
+        internal static void Record(Frame last, Frame next, int i)
+        {
+            Vector3 force;
+            float pull;
+            if (i == Pitch.Count)
             {
-                Vector3 force;
-                float pull;
-                if (i == Pitch.Count)
-                {
-                    float speed = (next.Keeper.Y - last.Keeper.Y) / Pitch.Step;
-                    float tip = (next.Keeper.Dive - last.Keeper.Dive) / Pitch.Step;
-                    float lift = (next.Keeper.Hands - last.Keeper.Hands) / Pitch.Step;
-                    pull = Math.Clamp(tip + speed,-9,9);
-                    force = new Vector3(1.7f * tip + speed, -lift + Math.Abs(tip), .24f * speed * speed);
-                }
-                else
-                {
-                    Point v = next.Velocity(i), look = next.Heading(i);
-                    Point right = new Point(-look.Y,look.X);
-                    Point a = ((v - last.Velocity(i)) * (1 / Pitch.Step)).Limit(24);
-                    float strike = next.Flying && next.Controlled == i && next.Tick == next.EventTick ? 1 : 0;
-                    float yaw = Point.Dot(right,last.Heading(i))/Pitch.Step;
-                    pull = Math.Clamp(.94f*yaw + .73f*MathF.Sin(next.Phase(i))*v.Length + strike*9,-12,12);
-                    float bounce = MathF.Sin(next.Phase(i)*2) * v.Length;
-                    force = new Vector3(-.44f * Point.Dot(a,right) - 3 * next.DuelAt(i).Lean + strike * 6,
-                                        .42f * bounce + strike * 5, .127f * v.Length * Point.Dot(v,look) +
-                                        .27f * Point.Dot(a,look) + strike * 2);
-                }
-                var motion = last.KitAt(i);
-                motion.StepKit(force,pull);
-                next.Kits[i] = motion;
+                float speed = (next.Keeper.Y - last.Keeper.Y) / Pitch.Step;
+                float tip = (next.Keeper.Dive - last.Keeper.Dive) / Pitch.Step;
+                float lift = (next.Keeper.Hands - last.Keeper.Hands) / Pitch.Step;
+                pull = Math.Clamp(tip + speed,-9,9);
+                force = new Vector3(1.7f * tip + speed, -lift + Math.Abs(tip), .24f * speed * speed);
             }
+            else
+            {
+                Point v = next.Velocity(i), look = next.Heading(i);
+                Point right = new Point(-look.Y,look.X);
+                Point a = ((v - last.Velocity(i)) * (1 / Pitch.Step)).Limit(24);
+                float strike = next.Flying && next.Controlled == i && next.Tick == next.EventTick ? 1 : 0;
+                float yaw = Point.Dot(right,last.Heading(i))/Pitch.Step;
+                pull = Math.Clamp(.94f*yaw + .73f*MathF.Sin(next.Phase(i))*v.Length + strike*9,-12,12);
+                float bounce = MathF.Sin(next.Phase(i)*2) * v.Length;
+                force = new Vector3(-.44f * Point.Dot(a,right) - 3 * next.DuelAt(i).Lean + strike * 6,
+                                    .42f * bounce + strike * 5, .127f * v.Length * Point.Dot(v,look) +
+                                    .27f * Point.Dot(a,look) + strike * 2);
+            }
+            var motion = last.KitAt(i);
+            motion.StepKit(force,pull);
+            next.Kits[i] = motion;
         }
     }
 }

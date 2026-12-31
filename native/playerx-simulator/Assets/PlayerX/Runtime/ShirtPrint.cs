@@ -2,7 +2,7 @@ using System;
 
 namespace PlayerX.Practice
 {
-    // Original block numerals for the eight shirts in the practice squad.
+    // Original block numerals for practice and both match squads.
     // Sampled once per kit and anchored to the undeformed jersey coordinates.
     internal static class ShirtPrint
     {
@@ -62,9 +62,12 @@ namespace PlayerX.Practice
                 0 => !corner && (left || right || top || bottom),
                 1 => (x >= 14 && x < 25) || (x >= 5 && x < 14 && y < 17 && x + y >= 14),
                 2 => !(corner && (y < 29 || left)) && (top || mid || bottom || (y < 34 ? right : left)),
+                3 => !corner && (top || mid || bottom || right),
                 4 => (x >= 21 && x < 31) || (left && y < 42) || (y >= 36 && y < 46),
                 5 => !(corner && (y > 39 || right)) && (top || mid || bottom || (y < 34 ? left : right)),
+                6 => !corner && (top || mid || bottom || left || (right && y >= 34)),
                 7 => top || Math.Abs(x - (33 - .35f * y)) < 5.5f,
+                8 => !corner && (top || mid || bottom || left || right),
                 9 => !corner && (top || mid || bottom || right || (left && y < 34)),
                 _ => false
             };

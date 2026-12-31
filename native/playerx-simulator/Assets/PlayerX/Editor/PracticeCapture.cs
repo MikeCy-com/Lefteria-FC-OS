@@ -99,7 +99,7 @@ namespace PlayerX.Editor
 
         internal static void VerifyShaders()
         {
-            foreach (var name in new[] { "PlayerXMatch", "PlayerXContact", "PlayerXAthlete", "PlayerXSingle" })
+            foreach (var name in new[] { "PlayerXMatch", "PlayerXLed", "PlayerXContact", "PlayerXAthlete", "PlayerXSingle" })
             {
                 var shader = Resources.Load<Shader>(name);
                 if (!shader || !shader.isSupported || ShaderUtil.ShaderHasError(shader))

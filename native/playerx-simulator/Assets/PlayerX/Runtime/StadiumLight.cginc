@@ -1,7 +1,12 @@
-// Local to the pitch and its eight kit materials. The same key projects the
+// Local to the pitch and its kit materials. The same key projects the
 // moving player silhouette and the CPU ball contact patch.
 float4 _MatchKey;
 float4 _MatchAir;
+float4 _MatchField; // Match half-extents and clear goal width and height. Zero for practice.
+float2 fieldExtent()
+{
+    return _MatchField.x > 0 ? _MatchField.xy : float2(16.0,10.5);
+}
 
 float cloudShade(float2 field)
 {
@@ -14,7 +19,8 @@ float cloudShade(float2 field)
 // about midfield to share the same local footprint in all four quadrants.
 float floodPool(float2 field)
 {
-    float2 d = abs(field - float2(16.0,-10.5)) - float2(9.2,5.75);
+    float2 size = fieldExtent();
+    float2 d = abs(field - size*float2(1,-1)) * (float2(16.0,10.5)/size) - float2(9.2,5.75);
     return 1.0 / (1.0 + dot(d,d)*.021);
 }
 

@@ -12,7 +12,8 @@ namespace PlayerX.Practice
         private readonly ViewAssets assets = new ViewAssets();
         private readonly Transform pitch, football;
         private readonly Mesh markers, net, contacts;
-        private readonly MeshRenderer nearStand;
+        private readonly ModernStadium stadium;
+        internal void RefreshStillSigns() => stadium.RefreshStillSigns();
         private static readonly int BallCentre = Shader.PropertyToID("_BallCentre");
         private static readonly int Key = Shader.PropertyToID("_MatchKey");
         private static readonly int Air = Shader.PropertyToID("_MatchAir");
@@ -67,10 +68,8 @@ namespace PlayerX.Practice
 
                 Ground.Build(shape);
                 StaticLayer("Academy ground");
-                Venue.Stand(shape, 1);
-                StaticLayer("Far stand");
-                Venue.Stand(shape, -1);
-                nearStand = StaticLayer("Near stand");
+                stadium = new ModernStadium(pitch, assets, material,
+                    new Vector3(Pitch.Length/2,0,-Pitch.Width/2), Pitch.Length, Pitch.Width);
                 shape.Football();
                 football = StaticLayer("Match ball").transform;
                 net = Layer("Goal net", material, out _);
@@ -87,11 +86,12 @@ namespace PlayerX.Practice
                 lens.clearFlags = CameraClearFlags.SolidColor;
                 lens.backgroundColor = new Color32(178, 204, 220, 255);
                 lens.nearClipPlane = .06f;
-                lens.farClipPlane = 125;
+                lens.farClipPlane = 320;
                 Configure(VisualMode.Auto);
             }
             catch
             {
+                stadium?.Dispose();
                 assets.Dispose();
                 throw;
             }
@@ -119,7 +119,7 @@ namespace PlayerX.Practice
             return mesh;
         }
 
-        public void Dispose() => assets.Dispose();
+        public void Dispose() { stadium.Dispose(); assets.Dispose(); }
 
         private static Vector3 World(Point p) => new Vector3(p.X, 0, -p.Y);
 
@@ -187,7 +187,6 @@ namespace PlayerX.Practice
                 lens.transform.LookAt(target);
             }
 #endif
-            nearStand.enabled = portrait >= 0 || !lens.orthographic;
             for (int i = 0; i < Pitch.Count; i++)
             {
                 bool hidden = firstPerson && i == Display.Controlled;
@@ -195,6 +194,7 @@ namespace PlayerX.Practice
             }
             team.Goalkeeper(KeeperPosition, goalie, a,b,t);
             if (portrait >= 0) team.FrameDetail(lens, portrait, framing);
+            stadium.Draw(lens, portrait < 0);
             if (portrait < 0 && !firstPerson && !CloseReplay && Display.Controlled >= 0)
                 shape.Hoop(positions[Display.Controlled] + Vector3.up * .027f, .52f, .61f, Ground.Lime);
             shape.Write(markers);

@@ -11,7 +11,7 @@ namespace PlayerX.Practice
         private readonly Mesh[] detail = new Mesh[Build.Count];
         private readonly Shader single, full;
         private static readonly int MaterialLevel = Shader.PropertyToID("_MaterialLevel");
-        private readonly Athlete[] athletes = new Athlete[Pitch.Count + 1];
+        private readonly Athlete[] athletes;
         private Light avatarSun;
 
         private sealed class Athlete
@@ -40,11 +40,14 @@ namespace PlayerX.Practice
             private readonly MeshRenderer hair;
 
             public Athlete(Transform parent, FootballerData model, Shader shader, Mesh body, int slot, ViewAssets assets,
-                           Texture grass, Texture boots, HairMesh.Scalp scalp)
+                           Texture grass, Texture boots, HairMesh.Scalp scalp, FormatPlayer player,
+                           Texture2D[] prints, (Mesh mesh,int tint)[] haircuts)
             {
                 bool keeper = slot == Pitch.Count;
                 bool attack = slot < Pitch.Attackers;
-                Root = new GameObject(keeper ? "Goalkeeper" : "Player " + Pitch.Number(slot)).transform;
+                int shirt = player?.Number ?? (keeper ? 1 : Pitch.Number(slot));
+                Root = new GameObject(player == null ? keeper ? "Goalkeeper" : "Player " + shirt :
+                    (player.Side == 0 ? "Red " : "Blue ") + shirt).transform;
                 Root.SetParent(parent, false);
                 var build = Build.For(slot);
                 scale = build.Scale;
@@ -73,18 +76,22 @@ namespace PlayerX.Practice
                 Skin.skinnedMotionVectors = false;
                 Kit = assets.Keep(new Material(shader));
                 Kit.SetTexture("_FieldTex", grass);
-                const int size = ShirtPrint.Size;
-                Number = assets.Keep(new Texture2D(size, size, TextureFormat.RGBA32, true, true));
-                Number.wrapMode = TextureWrapMode.Clamp;
-                Number.filterMode = FilterMode.Trilinear;
-                int shirt = keeper ? 1 : Pitch.Number(slot);
-                var ink = new Color32[size * size];
-                for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                    ink[y * size + x] = new Color32(ShirtPrint.Ink(shirt,x,y) ? (byte)255 : (byte)0,
-                        ShirtPrint.Front(x,y),0,255);
-                Number.SetPixels32(ink);
-                Number.Apply(true, true);
+                Number = prints[shirt];
+                if (!Number)
+                {
+                    const int size = ShirtPrint.Size;
+                    Number = assets.Keep(new Texture2D(size, size, TextureFormat.RGBA32, true, true));
+                    Number.wrapMode = TextureWrapMode.Clamp;
+                    Number.filterMode = FilterMode.Trilinear;
+                    var ink = new Color32[size * size];
+                    for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                        ink[y * size + x] = new Color32(ShirtPrint.Ink(shirt,x,y) ? (byte)255 : (byte)0,
+                            ShirtPrint.Front(x,y),0,255);
+                    Number.SetPixels32(ink);
+                    Number.Apply(true, true);
+                    prints[shirt] = Number;
+                }
                 Kit.SetTexture("_Print", Number);
                 Kit.SetTexture("_Skin", Resources.Load<Texture2D>(Folder + (slot % 3 == 1 ? "skin-dark" : "skin-light")));
                 Kit.SetTexture("_Hair", Resources.Load<Texture2D>(Folder + "hair-short"));
@@ -97,8 +104,15 @@ namespace PlayerX.Practice
                 Skin.sharedMaterial = Kit;
                 jersey = keeper ? Tint(0x55d6fc) : attack ? Tint(0xffda28) : Tint(0xf64a65);
                 trim = keeper ? Tint(0x082b44) : attack ? Tint(0x141923) : Tint(0x32182d);
+                if (player != null)
+                {
+                    bool home = player.Side == 0;
+                    jersey = keeper ? Tint(home ? 0xfabd24 : 0x31d8ac) : Tint(home ? 0xe63143 : 0x2372ed);
+                    trim = Tint(home ? 0x49162b : 0x0d2151);
+                }
                 PlayerAppearance.DressAcademy(Skin, jersey, trim);
-                hair = MakeHair(slot,assets,scalp);
+                if (!haircuts[slot].mesh) haircuts[slot] = Haircut(slot,assets,scalp);
+                hair = MakeHair(haircuts[slot].mesh,haircuts[slot].tint);
             }
 
             public void SetShader(Shader shader)
@@ -108,11 +122,9 @@ namespace PlayerX.Practice
                 PlayerAppearance.DressAcademy(Skin, jersey, trim);
             }
 
-            private MeshRenderer MakeHair(int slot, ViewAssets assets, HairMesh.Scalp scalp)
+            private static (Mesh,int) Haircut(int slot, ViewAssets assets, HairMesh.Scalp scalp)
             {
                 var locks = new HairMesh(slot,scalp);
-                var go = new GameObject("Hair",typeof(MeshFilter),typeof(MeshRenderer));
-                go.transform.SetParent(Bones[1],false);
                 var mesh = assets.Keep(new Mesh { name = "PlayerX hair " + slot });
                 var vertices = new Vector3[locks.Points.Length];
                 var normals = new Vector3[vertices.Length];
@@ -134,12 +146,19 @@ namespace PlayerX.Practice
                 mesh.uv2 = surface;
                 mesh.triangles = locks.Triangles;
                 mesh.UploadMeshData(true);
+                return (mesh,locks.Tint);
+            }
+
+            private MeshRenderer MakeHair(Mesh mesh,int tint)
+            {
+                var go = new GameObject("Hair",typeof(MeshFilter),typeof(MeshRenderer));
+                go.transform.SetParent(Bones[1],false);
                 go.GetComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = go.GetComponent<MeshRenderer>();
                 renderer.enabled = false;
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
-                Kit.SetColor("_HairColour",Tint(locks.Tint));
+                Kit.SetColor("_HairColour",Tint(tint));
                 renderer.sharedMaterial = Kit;
                 return renderer;
             }
@@ -174,7 +193,7 @@ namespace PlayerX.Practice
             }
 #endif
 
-            public void Place(Vector3 position, bool visible, AthleteDetail detail)
+            public void Place(Vector3 position, bool visible, AthleteDetail detail,float yaw=0)
             {
                 Visible = visible;
                 Skin.enabled = hair.enabled = visible && !Avatar;
@@ -188,7 +207,7 @@ namespace PlayerX.Practice
                                                 detail.Weight(6) - detail.Weight(7),0));
                 // Rotate both hip sockets around the same pelvis, including
                 // the independent left/right leg roots during a keeper dive.
-                Root.localRotation = Quaternion.Euler(0,Pose.Yaw,0) * Quaternion.AngleAxis(Pose.Bank,Vector3.forward);
+                Root.localRotation = Quaternion.Euler(0,Pose.Yaw+yaw,0) * Quaternion.AngleAxis(Pose.Bank,Vector3.forward);
                 Root.localPosition = position + scale * (Vector3.up*(.925f - Pose.Drop) -
                                                          Root.localRotation * (Vector3.up*.925f));
                 for (int j = 0; j < Pose.Local.Length; j++)
@@ -229,8 +248,12 @@ namespace PlayerX.Practice
             }
         }
 
-        public Team(Transform parent, ViewAssets assets, Texture grass, FootballTakes takes, PlayerAppearance reviewedOutfield)
+        public Team(Transform parent, ViewAssets assets, Texture grass, FootballTakes takes, PlayerAppearance reviewedOutfield,
+                    FormatGame match = null)
         {
+            athletes = new Athlete[match?.Players.Length ?? (Pitch.Count+1)];
+            var prints = new Texture2D[12];
+            var haircuts = new (Mesh mesh,int tint)[Pitch.Count+1];
             var model = Read("player-mesh");
             var boots = Resources.Load<Texture2D>(FootballerData.Decoded.BootMap);
             if (!boots) throw new System.InvalidOperationException("Missing PlayerX boot texture");
@@ -241,10 +264,13 @@ namespace PlayerX.Practice
             if (!full || !single) throw new System.InvalidOperationException("Missing athlete shader");
             for (int i = 0; i < athletes.Length; i++)
             {
-                athletes[i] = new Athlete(parent,model,full,detail[Build.Profile(i)],i,assets,grass,boots,scalp);
+                var player = match?.Players[i];
+                int slot = player?.Appearance ?? i;
+                athletes[i] = new Athlete(parent,model,full,detail[Build.Profile(slot)],slot,assets,
+                                          grass,boots,scalp,player,prints,haircuts);
                 athletes[i].Pose.Takes = takes;
             }
-            if (!reviewedOutfield || !Application.isPlaying) return;
+            if (match != null || !reviewedOutfield || !Application.isPlaying) return;
             try
             {
                 if (reviewedOutfield.gameObject.scene.IsValid())
@@ -417,6 +443,23 @@ namespace PlayerX.Practice
             return visible;
         }
 #endif
+
+        internal void MatchField(Vector4 dimensions)
+        {
+            foreach (var actor in athletes) actor.Kit.SetVector("_MatchField", dimensions);
+        }
+
+        internal void MatchActor(FormatPlayer player, Vector3 position, float blend, bool visible)
+        {
+            var actor = athletes[player.Index];
+            if (!visible) { actor.Place(position,false,default); return; }
+            int slot = player.Appearance;
+            Frame a = player.From, b = player.To;
+            bool keeper = player.Role == FormatRole.Keeper;
+            if (keeper) actor.Pose.InGoal(KeeperPose.Sample(a,b,blend));
+            else actor.Pose.Outfield(a,b,blend,slot);
+            actor.Place(position,true,new AthleteDetail(a,b,blend,slot),keeper && player.Side == 0 ? 180 : 0);
+        }
 
         public void Outfield(int slot, Vector3 position, Frame a, Frame b, float t, bool hidden, Vector3 ball)
         {

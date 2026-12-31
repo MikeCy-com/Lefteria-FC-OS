@@ -6,7 +6,7 @@ using FingerTouch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 
 namespace PlayerX.Practice
 {
-    public sealed class PracticeGame : MonoBehaviour
+    public sealed partial class PracticeGame : MonoBehaviour
     {
         [SerializeField, Tooltip("Optional reviewed PlayerX Humanoid prefab. Leave empty for the native academy squad.")]
         private PlayerAppearance reviewedOutfield;
@@ -77,7 +77,7 @@ namespace PlayerX.Practice
             EnhancedTouchSupport.Disable();
         }
 
-        private void OnDestroy() => view?.Dispose();
+        private void OnDestroy() { arena?.Dispose(); view?.Dispose(); }
         private void OnApplicationPause(bool value) { paused = value; Cancel(); }
         private void OnApplicationFocus(bool value) { unfocused = !value; Cancel(); }
 
@@ -90,12 +90,27 @@ namespace PlayerX.Practice
             travel = Vector2.zero;
             shot.Cancel();
             game.Interrupt();
+            match?.ClearInput();
+            if (match != null) matchPaused = true;
         }
 
         private void Update()
         {
+            // A paused final frame must still lose a withdrawn or expired sponsor.
+            // These calls do not poll, rotate, advance the match or redraw the pitch.
+            if (unfocused || paused || credits || choosing || waitForRelease || matchPaused ||
+                match?.Finished == true || (match == null && game.WaitingForNeutral))
+            {
+                view?.RefreshStillSigns();
+                arena?.RefreshStillSigns();
+            }
             if (unfocused || paused) return;
             hud.Layout();
+#if UNITY_EDITOR
+            if (Review == null && !credits && HandleMatch()) return;
+#else
+            if (!credits && HandleMatch()) return;
+#endif
             Keyboard keys = Keyboard.current;
             bool Held(Key key) => keys != null && keys[key].isPressed;
             bool Press(Key key) => keys != null && keys[key].wasPressedThisFrame;
@@ -260,7 +275,7 @@ namespace PlayerX.Practice
 
         private void OnGUI()
         {
-            if (view == null || Event.current.type != EventType.Repaint) return;
+            if ((view == null && arena == null) || Event.current.type != EventType.Repaint) return;
             hud.Layout();
 #if UNITY_EDITOR
             if (Review != null)
@@ -270,7 +285,8 @@ namespace PlayerX.Practice
                 return;
             }
 #endif
-            hud.Draw(game, view, eye, game.CameraYaw, travel, shot, credits);
+            if (match == null) hud.Draw(game, view, eye, game.CameraYaw, travel, shot, credits);
+            if (!credits) DrawMatch();
         }
     }
 }
