@@ -26336,6 +26336,325 @@
         ],
         "type": "object"
       },
+      "ZevNativeEvidenceBoard": {
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "read_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/ZevNativeEvidenceRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "configured",
+          "read_at",
+          "reports"
+        ],
+        "type": "object"
+      },
+      "ZevNativeEvidenceReport": {
+        "properties": {
+          "artifact_kind": {
+            "type": "string"
+          },
+          "artifact_name": {
+            "type": "string"
+          },
+          "artifact_provenance_verified": {
+            "type": "boolean"
+          },
+          "artifact_sha256": {
+            "type": "string"
+          },
+          "artifact_size": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "base_commit_sha": {
+            "type": "string"
+          },
+          "build_attestation_file_sha256": {
+            "type": "string"
+          },
+          "build_attestation_payload_sha256": {
+            "type": "string"
+          },
+          "build_finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "build_signer_sha256": {
+            "type": "string"
+          },
+          "bundle_sha256": {
+            "type": "string"
+          },
+          "candidate_commit_sha": {
+            "type": "string"
+          },
+          "candidate_tree_sha": {
+            "type": "string"
+          },
+          "compilation_observed": {
+            "type": "boolean"
+          },
+          "compiled_semantics_verified": {
+            "type": "boolean"
+          },
+          "compiler_correctness_verified": {
+            "type": "boolean"
+          },
+          "compiler_sha256": {
+            "type": "string"
+          },
+          "compiler_version": {
+            "type": "string"
+          },
+          "contract_blob_sha": {
+            "type": "string"
+          },
+          "contract_path": {
+            "type": "string"
+          },
+          "contract_sha256": {
+            "type": "string"
+          },
+          "cycle_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "draft_pull_number": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "environment": {
+            "type": "string"
+          },
+          "goamd64": {
+            "type": "string"
+          },
+          "import_path": {
+            "type": "string"
+          },
+          "language_version": {
+            "type": "string"
+          },
+          "lineage_dossier_sha256": {
+            "type": "string"
+          },
+          "native_build_context_sha256": {
+            "type": "string"
+          },
+          "native_build_signer_sha256": {
+            "type": "string"
+          },
+          "native_built_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "native_evidence_sha256": {
+            "type": "string"
+          },
+          "native_expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "observation_signer_sha256": {
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "profile_id": {
+            "type": "string"
+          },
+          "query_sha256": {
+            "type": "string"
+          },
+          "recipe_sha256": {
+            "type": "string"
+          },
+          "release_authorized": {
+            "type": "boolean"
+          },
+          "repaired_path": {
+            "type": "string"
+          },
+          "repaired_source_verified": {
+            "type": "boolean"
+          },
+          "report_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "schema_version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "solver_sha256": {
+            "type": "string"
+          },
+          "source_blob_sha": {
+            "type": "string"
+          },
+          "source_checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source_context_sha256": {
+            "type": "string"
+          },
+          "source_contract_verified": {
+            "type": "boolean"
+          },
+          "source_evidence_sha256": {
+            "type": "string"
+          },
+          "source_evidence_signer_sha256": {
+            "type": "string"
+          },
+          "source_expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source_path": {
+            "type": "string"
+          },
+          "source_pull_number": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "source_sha256": {
+            "type": "string"
+          },
+          "target_arch": {
+            "type": "string"
+          },
+          "target_os": {
+            "type": "string"
+          },
+          "valid_until": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verifier_sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "repository",
+          "environment",
+          "report_id",
+          "cycle_id",
+          "revision",
+          "bundle_sha256",
+          "lineage_dossier_sha256",
+          "source_pull_number",
+          "draft_pull_number",
+          "base_commit_sha",
+          "candidate_commit_sha",
+          "candidate_tree_sha",
+          "repaired_path",
+          "build_attestation_payload_sha256",
+          "build_attestation_file_sha256",
+          "build_signer_sha256",
+          "build_finished_at",
+          "source_evidence_sha256",
+          "source_context_sha256",
+          "source_evidence_signer_sha256",
+          "source_path",
+          "source_blob_sha",
+          "source_sha256",
+          "contract_path",
+          "contract_blob_sha",
+          "contract_sha256",
+          "verifier_sha256",
+          "solver_sha256",
+          "query_sha256",
+          "source_checked_at",
+          "source_expires_at",
+          "native_evidence_sha256",
+          "native_build_context_sha256",
+          "native_build_signer_sha256",
+          "native_built_at",
+          "native_expires_at",
+          "profile_id",
+          "artifact_kind",
+          "artifact_name",
+          "artifact_sha256",
+          "artifact_size",
+          "compiler_version",
+          "compiler_sha256",
+          "recipe_sha256",
+          "target_os",
+          "target_arch",
+          "goamd64",
+          "import_path",
+          "language_version",
+          "observed_at",
+          "valid_until",
+          "observation_signer_sha256",
+          "source_contract_verified",
+          "compilation_observed",
+          "artifact_provenance_verified",
+          "compiler_correctness_verified",
+          "compiled_semantics_verified",
+          "repaired_source_verified",
+          "release_authorized"
+        ],
+        "type": "object"
+      },
+      "ZevNativeEvidenceRow": {
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/ZevNativeEvidenceReport"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "report",
+          "status"
+        ],
+        "type": "object"
+      },
       "ZevPlanCommand": {
         "additionalProperties": false,
         "properties": {
@@ -46833,6 +47152,71 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV"
+        ]
+      }
+    },
+    "/api/admin/zev/native-evidence": {
+      "get": {
+        "operationId": "ReadZevNativeEvidence",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevNativeEvidenceBoard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "503": {
             "content": {

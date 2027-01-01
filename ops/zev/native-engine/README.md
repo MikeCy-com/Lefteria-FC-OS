@@ -6,7 +6,9 @@ Z3. The server remains ASP.NET Core/.NET and the interface remains SvelteKit.
 The executable uses the Go standard library; `verify-go` additionally requires
 a separately provisioned, trusted Z3 executable. Runtime commands are offline.
 The host can also retain a compiled Go package archive for an authenticated
-source snapshot and verify its separately signed provenance.
+source snapshot and verify its separately signed provenance. A separate
+trusted-host observer can bind that evidence to the current repair dossier and
+append signed observations for the read-only, owner-scoped ZEV panel.
 
 ## Capabilities and evidence boundaries
 
@@ -16,6 +18,7 @@ source snapshot and verify its separately signed provenance.
 | `verify` | Exhaustively checks the routing and proposed engineering-review predicates | 128 routing assignments and 256 review assignments, compared with an independent declarative specification |
 | `verify-go` | Parses and type-checks exact Go source, translates a restricted contract, and invokes pinned Z3 | The specified source function under its supplied precondition; no compiled-artifact equivalence |
 | `run-native-build-evidence.mjs` | Compiles an authenticated source snapshot with the pinned Go compiler, retains `package.a`, and signs/verifies its provenance | Observed Linux/amd64 Go package compilation and exact archive bytes; no compiler-correctness or compiled-semantics proof |
+| `run-native-evidence-observation.mjs` | Inspects actual retained evidence against the current database dossier and optionally appends a separately signed observation | Owner-scoped historical evidence with bounded current-read status; no live GitHub or release-readiness claim |
 
 Every output retains `release_authorized: false`. Neither policy fingerprints
 nor source-contract receipts authorize publication or deployment. Existing
@@ -186,6 +189,25 @@ Both proof claims and release authority remain false. See
 [NATIVE_BUILD_EVIDENCE.md](NATIVE_BUILD_EVIDENCE.md) for the profile, limits,
 signing boundary and exact commands.
 
+## Signed observations in the owner panel
+
+`ops/zev/run-native-evidence-observation.mjs` connects the existing source and
+archive consumer to a separately signed, append-only observation ledger. The
+trusted host checks actual archive bytes, exact candidate identities and the
+full current ordinary-repair dossier before signing. Publication rechecks
+owner/grants, dossier and expiry under the existing database locking protocol.
+The API independently verifies signatures and exposes only the current owner's
+history through `GET /api/admin/zev/native-evidence`.
+
+The panel separates immutable report contents from fresh, expired or superseded
+database-read status. Freshness ends at the earliest source/native expiry,
+original build plus 24 hours, or observation plus two minutes. It is not live
+GitHub, compiled-semantic-equivalence or release evidence. No browser action
+publishes an observation, invokes a provider, builds code or deploys anything.
+See [NATIVE_OBSERVATION.md](NATIVE_OBSERVATION.md) for the exact protected host
+layout, distinct roles/keys, opt-in configuration, local evidence and remaining
+acceptance gates. Populated observation history requires forward recovery.
+
 ## Reproducible local checks and CI
 
 From this directory on a trusted Linux x64 engineering host, provision the
@@ -247,17 +269,20 @@ disabled explicitly; no Git provenance is claimed by this binary.
 1. Define and independently review useful contracts and artifact obligations
    per language. Extend each adapter only with matching semantic tests and a
    clear supported subset. Compare toolchains on equivalent real workloads.
-2. Connect the separate native artifact consumer to a reviewed orchestration
-   policy with current branch state, action leases and independent authorization.
+2. Extend the separate native artifact observation into a reviewed action policy
+   only with current branch state, action leases and independent authorization.
    An AI response, unsigned receipt or artifact provenance record must never be
    enough to assert that a release proof passed. Compiler semantic equivalence
    remains a separate, unimplemented proof obligation.
-3. Connect the reviewed adapter to the existing isolated candidate runner and
-   publication workflow. Expose measured native performance, finite-policy
-   evidence, source-contract evidence and artifact evidence separately in the
-   owner panel while preserving release and rollback gates.
+3. Keep measured native performance, finite-policy evidence, source-contract
+   evidence and archive observations separate as adapters expand. The owner
+   panel now exposes source/archive observations; no performance result or
+   release authority is inferred from them.
 
-This increment adds no product endpoint, permission, credential, database
-change, deployment command or automatic self-modification path. Recovery is a
-revert of the additive CLI capability; there is no data migration.
+The standalone verifier and source/build adapters remain additive CLI tools.
+The optional observation slice introduces a migration, narrow database grants,
+an API read and an owner panel; it adds no deployment command or automatic
+self-modification path. Disable the optional publisher/verifier to contain an
+observation issue, preserve immutable history, and follow the documented
+empty-only rollback or populated forward-recovery rule.
 

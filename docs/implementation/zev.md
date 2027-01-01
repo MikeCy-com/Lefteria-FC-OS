@@ -587,6 +587,66 @@ operations for empty `Down → Up` recovery, verifies restored routine definitio
 and ACLs, and proves populated `Down` refusal preserves request/review/claim and
 migration-history records. Full identity CI continues to execute these checks.
 
+## Increment 39: owner-scoped native evidence observations
+
+The source-contract verifier and retained Go archive consumer now connect to
+the existing ordinary-repair dossier through a separate signed observation.
+The trusted host authenticates the actual retained archive bytes, source/native
+contexts, original build envelope and immutable reconciled candidate. It reads
+the evidence twice and compares the entire current dossier before signing with
+a distinct P-256 observation key. Original payload-text and envelope-file
+digests remain separate. The Go source path remains distinct from the repaired
+C#/TypeScript/Svelte path; no repair or compiler-equivalence proof is inferred.
+
+The optional publisher appends to `zev.native_evidence_observations` after
+rechecking owner authority, both organization grants, full dossier and final
+expiry under the existing engineering-control lock protocol. Read and publish
+require `READ COMMITTED`; repeatable-read snapshots cannot substitute for the
+post-lock freshness check. Existing v1/source/native/history schemas and
+release gates are unchanged. The new restricted publisher has only its append
+function. The API has only an actor-scoped read and independently verifies
+every signature and stored-row binding.
+
+`GET /api/admin/zev/native-evidence` and the mounted ZEV panel show immutable
+source/archive observations with a separate fresh, expired or superseded
+database-read status. The exact deadline is the earliest source expiry, native
+expiry, original build finish plus 24 hours, or observation plus two minutes.
+Visible panels reread every 30 seconds, bound fresh read age to 60 seconds, and
+clear private state on access/lifecycle/session changes. Late responses from a
+previous session cannot repopulate the new owner's panel or invalidate that
+owner's session. Refresh does not rerun tools or publish evidence. Freshness is
+not live GitHub, CI, deployed health or release authorization; compiler
+correctness, compiled semantics and repaired-source verification remain false.
+
+The host and API are default-off. Provisioning, fixed paths, public/private key
+separation, narrow grants and exact CLI modes are documented in
+[NATIVE_OBSERVATION.md](../../ops/zev/native-engine/NATIVE_OBSERVATION.md) and the
+[preview runbook](../../deploy/preview/README.md). The ledger limits publication
+to 12 per cycle per hour and 10,000 total reports; the API returns at most
+50 rows for the current owner. Empty migration recovery is supported, while
+populated `Down` refuses and requires a reviewed forward fix preserving history.
+
+Recorded local evidence includes 33 observer checks, 302 source/native
+compatibility checks, 94 backend policies, actual disposable PostgreSQL
+migration/SQL/recovery and preview-role grant/denial checks, 31 frontend
+parser/clock and browser-failure accounting checks, 56 preview edge/contract
+checks and a clean .NET build. All 30 mounted desktop/phone-viewport scenarios
+passed against the real API and password sessions, including keyboard refresh,
+owner changes, delayed responses, role/organization denials and privacy-state
+clearing. The session-switch checks independently confirm actual logout and
+revocation of the previous cookie; all completed batches passed the protected
+fixture-stop and zero-provider gate. Five actual multi-session database races
+passed, including expected competing backend locks and both native
+publisher/owner-reader isolation refusals.
+
+Full local frontend typechecking is blocked by the environment's memory limit;
+the published-head CI check remains a separate gate recorded on the follow-up
+PR. Synthetic original build/publication lineage is identified as fixture data,
+while source/Z3 verification, archive compilation, SQL and authentication are
+real. Installed Docker-host execution remains unverified and default-off.
+Independent published-head review and final CI must not be inferred from local
+results. This increment performs no production action.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

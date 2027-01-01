@@ -642,6 +642,7 @@ BEGIN
                   'zev.admin_create_preview_release_request(text,uuid,uuid,text,bigint,bigint,text,text)'::regprocedure,
                   'zev.admin_cancel_preview_release_request(text,uuid)'::regprocedure,
                   'zev.admin_read_cycle_history(text)'::regprocedure,
+                  'zev.admin_read_native_evidence(text)'::regprocedure,
                   'hub.read_playerx_agents(text,text)'::regprocedure,
                   'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,

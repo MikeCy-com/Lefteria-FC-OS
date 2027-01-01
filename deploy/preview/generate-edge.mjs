@@ -178,6 +178,7 @@ export const reviewedAdminEntries = [
   ['get','/api/admin/zev/monitor'],
   ['get','/api/admin/zev/release-status'],
   ['get','/api/admin/zev/cycle-history'],
+  ['get','/api/admin/zev/native-evidence'],
   ['get','/api/admin/zev/release-requests'],
   ['post','/api/admin/zev/release-requests'],
   ['post','/api/admin/zev/release-requests/cancel'],

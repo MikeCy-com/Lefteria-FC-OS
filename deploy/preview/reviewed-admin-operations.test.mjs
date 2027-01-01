@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,270);
+  assert.equal(guarded.length,271);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,253);
+  assert.equal(reviewed.size,254);
   for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
     const path='/api/admin/footvers/finance/'+suffix;
     assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
@@ -52,7 +52,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,270);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,271);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -179,6 +179,16 @@ test('ZEV release requests expose only exact authenticated request and cancel ro
 test('ZEV signed cycle history permits only its exact WebAdmin GET',()=>{
   const path='/api/admin/zev/cycle-history';
   assert.equal(contract.paths[path].get.operationId,'ReadZevCycleHistory');
+  assert.ok(permitted('GET',path));
+  for(const method of ['POST','PUT','PATCH','DELETE'])assert.equal(permitted(method,path),false);
+  for(const bad of [path+'/',path+'/publish',path+'/execute',path.replace('/admin/','/mobile/')])
+    assert.equal(permitted('GET',bad),false);
+  const changed=structuredClone(contract);changed.paths[path].get.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
+test('ZEV native observations permit only the exact owner-authenticated GET',()=>{
+  const path='/api/admin/zev/native-evidence';
+  assert.equal(contract.paths[path].get.operationId,'ReadZevNativeEvidence');
   assert.ok(permitted('GET',path));
   for(const method of ['POST','PUT','PATCH','DELETE'])assert.equal(permitted(method,path),false);
   for(const bad of [path+'/',path+'/publish',path+'/execute',path.replace('/admin/','/mobile/')])

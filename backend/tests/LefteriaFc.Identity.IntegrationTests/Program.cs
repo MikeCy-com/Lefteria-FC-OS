@@ -8,6 +8,14 @@ internal static class TestRunner
 {
     public static async Task<int> Main(string[] args)
     {
+        if(args is ["--zev-native-browser",var nativeFixturePath,var nativePublicKeyPath,var nativeOutputPath])
+        {
+            var bytes=await File.ReadAllBytesAsync(nativePublicKeyPath);
+            if(bytes.Length is <1 or >512)throw new InvalidOperationException("Invalid native fixture public key.");
+            var pin=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+            return await ZevNativeEvidenceBrowserHost.RunAsync(await FixtureConfiguration.LoadAsync(nativeFixturePath),
+                nativeFixturePath,Convert.ToBase64String(bytes),pin,outputPath:nativeOutputPath);
+        }
         if (args is ["--playerx-auth-fixture", var path])
         {
             try

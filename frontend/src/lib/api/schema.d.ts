@@ -3442,6 +3442,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/native-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadZevNativeEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/release-requests": {
         parameters: {
             query?: never;
@@ -13489,6 +13505,92 @@ export interface components {
             revision: number | string;
             /** Format: int32 */
             total_count: number | string;
+        };
+        ZevNativeEvidenceBoard: {
+            configured: boolean;
+            /** Format: date-time */
+            read_at: string;
+            reports: components["schemas"]["ZevNativeEvidenceRow"][];
+        };
+        ZevNativeEvidenceReport: {
+            artifact_kind: string;
+            artifact_name: string;
+            artifact_provenance_verified: boolean;
+            artifact_sha256: string;
+            /** Format: int32 */
+            artifact_size: number | string;
+            base_commit_sha: string;
+            build_attestation_file_sha256: string;
+            build_attestation_payload_sha256: string;
+            /** Format: date-time */
+            build_finished_at: string;
+            build_signer_sha256: string;
+            bundle_sha256: string;
+            candidate_commit_sha: string;
+            candidate_tree_sha: string;
+            compilation_observed: boolean;
+            compiled_semantics_verified: boolean;
+            compiler_correctness_verified: boolean;
+            compiler_sha256: string;
+            compiler_version: string;
+            contract_blob_sha: string;
+            contract_path: string;
+            contract_sha256: string;
+            /** Format: uuid */
+            cycle_id: string;
+            /** Format: int32 */
+            draft_pull_number: number | string;
+            environment: string;
+            goamd64: string;
+            import_path: string;
+            language_version: string;
+            lineage_dossier_sha256: string;
+            native_build_context_sha256: string;
+            native_build_signer_sha256: string;
+            /** Format: date-time */
+            native_built_at: string;
+            native_evidence_sha256: string;
+            /** Format: date-time */
+            native_expires_at: string;
+            observation_signer_sha256: string;
+            /** Format: date-time */
+            observed_at: string;
+            profile_id: string;
+            query_sha256: string;
+            recipe_sha256: string;
+            release_authorized: boolean;
+            repaired_path: string;
+            repaired_source_verified: boolean;
+            /** Format: uuid */
+            report_id: string;
+            repository: string;
+            /** Format: int32 */
+            revision: number | string;
+            /** Format: int32 */
+            schema_version: number | string;
+            solver_sha256: string;
+            source_blob_sha: string;
+            /** Format: date-time */
+            source_checked_at: string;
+            source_context_sha256: string;
+            source_contract_verified: boolean;
+            source_evidence_sha256: string;
+            source_evidence_signer_sha256: string;
+            /** Format: date-time */
+            source_expires_at: string;
+            source_path: string;
+            /** Format: int32 */
+            source_pull_number: number | string;
+            source_sha256: string;
+            target_arch: string;
+            target_os: string;
+            /** Format: date-time */
+            valid_until: string;
+            verifier_sha256: string;
+        };
+        ZevNativeEvidenceRow: {
+            report: components["schemas"]["ZevNativeEvidenceReport"];
+            status: string;
         };
         ZevPlanCommand: {
             goal: string;
@@ -28180,6 +28282,62 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadZevNativeEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevNativeEvidenceBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
