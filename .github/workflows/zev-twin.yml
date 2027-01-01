@@ -43,11 +43,12 @@ jobs:
           PREVIEW_OTP_KEY: unused
         run: |
           docker compose -f deploy/preview/compose.yaml --env-file deploy/preview/.env.example \
-            --profile tools config --format json | node --input-type=module -e '
+            --profile tools config --format json > "$RUNNER_TEMP/preview-layout.json"
+          node --input-type=module -e '
               import {readFileSync} from "node:fs";
               import {assertPreviewCompose} from "./ops/zev/preview-host-adapter.mjs";
               const images={api:process.env.PREVIEW_API_IMAGE,web:process.env.PREVIEW_WEB_IMAGE};
-              if (!assertPreviewCompose(JSON.parse(readFileSync(0,"utf8")),{images})) process.exit(1);'
+              if (!assertPreviewCompose(JSON.parse(readFileSync(0,"utf8")),{images})) process.exit(1);' < "$RUNNER_TEMP/preview-layout.json"
       - name: Check TLS through the relay without a token or repository request
         shell: bash
         run: |
@@ -122,7 +123,7 @@ jobs:
           done
           cd candidate
           docker pull "$(node --input-type=module -e 'import {POSTGRES} from "./ops/zev/twin-docker.mjs"; console.log(POSTGRES)')"
-          python3 - <<'PY' | node ops/zev/run-twin.mjs --ci
+          python3 - <<'PY' > "$RUNNER_TEMP/twin-request.json"
           import json, os
           from pathlib import Path
           folder = Path(os.environ["RUNNER_TEMP"])
@@ -131,3 +132,4 @@ jobs:
                   name: (folder / (key+"-"+name)).read_text().strip() for name in ("api", "web")}}
           print(json.dumps({"previous": build("previous","BEFORE"), "candidate": build("candidate","AFTER")}, separators=(",",":")))
           PY
+          node ops/zev/run-twin.mjs --ci < "$RUNNER_TEMP/twin-request.json"
