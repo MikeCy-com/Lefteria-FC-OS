@@ -58,6 +58,23 @@ def test_structural_evidence_only_no_payloads_rows_or_build_time():
     assert inventory.build(files) == data
 
 
+def test_forward_migration_can_reference_named_sql_declared_after_down():
+    files = fixture()
+    files[inventory.MIGRATIONS + "/20270102000001_Test.cs"] = '''
+        protected override void Up(MigrationBuilder m) => m.Sql(CreateHistory);
+        protected override void Down(MigrationBuilder m) => m.Sql(Reverse);
+        private const string CreateHistory = """
+            CREATE TABLE demo.history(parent_id int REFERENCES demo.parents(id));
+            ALTER TABLE demo.history ADD COLUMN prior_id int REFERENCES demo.history(id);
+        """;
+        private const string Reverse = """CREATE TABLE demo.old(id int);""";
+        private const string Unused = """CREATE TABLE demo.ignored(id int);""";'''
+    data = inventory.build(files)
+    assert set(data["tables"]) == {"demo.history", "demo.parents", "demo.records"}
+    assert ("demo.history", "demo.parents") in data["relationships"]
+    assert ("demo.history", "demo.history") in data["relationships"]
+
+
 def test_reports_real_gaps_without_claiming_unavailable_code_is_broken():
     files = fixture()
     files[inventory.CLIENT] = files[inventory.CLIENT].replace("get:", "post:")
@@ -105,6 +122,15 @@ def test_packaged_graph_contains_real_ef_sql_and_relocated_tables():
     assert "club.footvers_campaigns" not in data["tables"]
     assert all(a in data["tables"] and b in data["tables"] for a, b in data["relationships"])
     assert "/app/footvers/install" in data["pages"]  # SvelteKit layout reset.
+
+
+def test_catalog_gate_checks_identity_even_when_counts_match():
+    data = inventory._load()
+    tables = sorted(data["tables"])
+    edges = data["relationships"]
+    assert inventory.matches_catalog({"tables": tables, "relationships": edges})
+    assert not inventory.matches_catalog({"tables": [*tables[1:], "other.table"], "relationships": edges})
+    assert not inventory.matches_catalog({"tables": tables, "relationships": [edges[1], *edges[1:]]})
 
 
 def test_runtime_views_are_bounded_and_need_no_repository(monkeypatch):

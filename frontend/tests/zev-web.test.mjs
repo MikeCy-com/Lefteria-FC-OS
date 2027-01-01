@@ -108,7 +108,7 @@ test('activity shows current work, archived research, reuse and reader changes i
   }
 });
 test('bounded lab metrics are optional and cannot carry arbitrary worker text',()=>{
-  const lab={modules:44,pages:98,operations:557,tables:475,relationships:830,findings:16,focus:'academy',
+  const lab={modules:44,pages:98,operations:557,tables:500,relationships:871,findings:16,focus:'academy',
     attempts:12,verified:11,average_ms:2200,slow:1,issue:'slow',issue_stage:'drill',examples:10,
     evaluations:1,baseline:4,candidate:8,trials:8,activations:1,withdrawals:0,active:true};
   const board={...legacy,activity:{...activity,lab}};

@@ -55,7 +55,7 @@ test('cleanup refuses unrelated containers, a swapped disk or a published port',
 // Simulate the Docker CLI, not the policy. Inspect actual commands, SQL and cleanup.
 function daemon(fault=''){
   const rows=new Map(),sequence=[],journeys=[],networkId=digest('ephemeral');
-  let net,serial=0,markers=[],stored=[],databaseId,stopped=false,restored=false;
+  let net,serial=0,markers=[],stored=[],databaseId,stopped=false,restored=false,reference=false;
   const calls=[];
   function docker(args,opts={}){
     const [op,sub,value]=args,arg=name=>args[args.indexOf(name)+1];
@@ -136,9 +136,14 @@ function daemon(fault=''){
         if(!markers.length)assert.ok(sql.includes("'manager',false,false,false"));
         markers.push(sql.match(/VALUES\(\d,'([0-9a-f]+)'\)/)[1]);return '';
       }
-      if(sql.includes('CREATE DATABASE')){assert.ok(stopped);assert.equal(sql,'CREATE DATABASE zev_twin_restored TEMPLATE template0;\n');return '';}
+      if(sql.includes('CREATE DATABASE')){
+        assert.equal(sql,'CREATE DATABASE zev_twin_'+(stopped?'restored':'reference')+' TEMPLATE template0;\n');
+        return '';
+      }
       if(sql.includes('MigrationId'))return '47|current|10|20|30';
       if(sql.includes('FROM definitions;')){
+        assert.ok(reference);
+        assert.equal(arg('-d'),restored?'zev_twin_restored':'zev_twin_reference');
         const copy=arg('-d')==='zev_twin_restored';
         assert.equal(copy,restored);
         for(const term of ['pg_attribute','pg_get_constraintdef','pg_get_indexdef','pg_policies',
@@ -161,12 +166,23 @@ function daemon(fault=''){
     if(value==='pg_isready')return 'accepting connections';
     if(value==='pg_dump'&&args.includes('--schema-only')){
       assert.equal(arg('-d'),'zev_twin');
+      if(args.includes('-Fc')){
+        assert.equal(arg('-f'),'/tmp/reference.dump');
+        assert.ok(!stopped&&!reference);
+        return '';
+      }
       const column=stopped&&fault==='changed_schema'?'other':'id';
       return '--\n-- PostgreSQL database dump\n--\nCREATE TABLE t ('+column+' int);\n-- PostgreSQL database dump complete\n--';
     }
     if(value==='pg_dump'){stored=[...markers];return '';}
     if(value==='sha256sum')return (fault==='tamper'&&stopped?digest('tampered'):result.backup_sha256)+'  /tmp/twin.dump';
     if(value==='pg_restore'){
+      if(arg('-d')==='zev_twin_reference'){
+        assert.equal(args.at(-1),'/tmp/reference.dump');
+        assert.ok(!stopped&&!reference&&args.includes('--exit-on-error'));
+        reference=true;
+        return '';
+      }
       assert.equal(arg('-d'),'zev_twin_restored');assert.ok(stopped);restored=true;
       if(fault==='lost_write')markers.pop();
       if(fault==='bad_restore')stored=[];

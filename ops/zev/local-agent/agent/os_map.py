@@ -73,7 +73,14 @@ def _database(files, findings):
     for path, text in sorted(files.items()):
         if not path.startswith(MIGRATIONS + "/") or path == SNAPSHOT:
             continue
-        up = re.split(r"\boverride\s+void\s+Down\b", text, maxsplit=1)[0]
+        up, *tail = re.split(r"\boverride\s+void\s+Down\b", text, maxsplit=1)
+        # Some forward migrations call Sql(Schema) but declare that raw SQL
+        # after Down. Resolve only directly named constants, never rollback
+        # bodies, unused fragments or executable C# expressions.
+        used = set(re.findall(r"\b\w+\.Sql\(\s*(\w+)\s*(?:\)|\.Replace\()", up))
+        for key, body in re.findall(r'\bconst\s+string\s+(\w+)\s*=\s*"""(.*?)"""\s*;', "".join(tail), re.S):
+            if key in used:
+                up += "\n" + body
         # FootVers moves a declared list of existing tables, preserving their
         # foreign keys. Do not execute or try to evaluate arbitrary dynamic SQL.
         if ("FOREACH rel IN ARRAY objects LOOP" in up and
@@ -298,14 +305,28 @@ def context(index):
             "links": links, "findings": issues[:2]}
 
 
+def matches_catalog(catalog):
+    """Compare exact identities, including self-references. Never connect to a database."""
+    data = _load()
+    return catalog == {"tables": sorted(data["tables"]), "relationships": data["relationships"]}
+
+
 def main():
     parser = argparse.ArgumentParser(description="Maintain the offline LF OS structure map.")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true")
+    mode.add_argument("--check-catalog", action="store_true",
+                      help="Compare the packaged map with a disposable PostgreSQL inventory on stdin.")
     mode.add_argument("--write", action="store_true")
     args = parser.parse_args()
     if MAP.is_symlink():
         parser.error("Expected a regular OS map.")
+    if args.check_catalog:
+        import sys
+        if not matches_catalog(json.loads(sys.stdin.buffer.read(1_000_001))):
+            parser.error("OS map disagrees with migrated tables or foreign keys. Review the forward migrations.")
+        print(json.dumps(summary(), sort_keys=True))
+        return
     data = build(_sources(MAP.resolve().parents[4]))
     encoded = json.dumps(data, sort_keys=True, indent=2) + "\n"
     if args.write:

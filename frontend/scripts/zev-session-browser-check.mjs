@@ -135,7 +135,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             return send(200,{status:phase==='waiting'?'ready':phase==='backoff'?'partial':'running',
               failed:phase==='backoff'?['game']:[],next_run:phase==='researching'?null:'2027-01-01T10:15:00Z',
               activity:{stage:'game',phase,profile:'focused',deployments:2,rollbacks:1,archived:57,reused:4,rounds:9,
-                lab:{modules:44,pages:98,operations:557,tables:475,relationships:830,findings:16,focus:'academy',
+                lab:{modules:44,pages:98,operations:557,tables:500,relationships:871,findings:16,focus:'academy',
                   attempts:12,verified:11,average_ms:2200,slow:1,issue:'slow',issue_stage:'drill',examples:10,
                   evaluations:1,baseline:4,candidate:8,trials:8,activations:1,withdrawals:0,active:true},
                 writing:{corrected:4,withdrawn:1,active:['quiz']}},items:[

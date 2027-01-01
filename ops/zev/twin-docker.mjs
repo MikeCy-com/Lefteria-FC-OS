@@ -10,6 +10,7 @@ import {scenarioScript} from './twin-scenarios.mjs';
 
 export const POSTGRES='postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5';
 const database='zev_twin',restored='zev_twin_restored',owner='zev_twin_owner',role='zev_twin_app';
+const reference='zev_twin_reference';
 const label='cy.lefteria.zev.twin',id=/^[0-9a-f]{64}$/;
 const fail=code=>{throw Error(code);};
 const secret=()=>randomBytes(32).toString('base64');
@@ -263,7 +264,15 @@ export async function withTwin(pair,exercise,docker=run){
         "VALUES(gen_random_uuid(),'zev-twin-polls','Twin fixture','manager',false,false,false);"+pollFixture(1)+"COMMIT;");
       baseline=manifest(database);
       schema=schemaDigest(database);
-      catalog=definitions(database);
+      // PostgreSQL can move casts from whole arrays to their elements on
+      // restore. Round-trip a separate schema-only snapshot first so both
+      // catalogs have been parsed once. Never normalize away any expression.
+      docker(['exec',pg,'pg_dump','--no-password','-U',owner,'-Fc','--schema-only',
+        '-f','/tmp/reference.dump','-d',database],{timeout:120000});
+      sql('CREATE DATABASE '+reference+' TEMPLATE template0;');
+      docker(['exec',pg,'pg_restore','--exit-on-error','--no-password','-U',owner,'-d',reference,
+        '/tmp/reference.dump'],{timeout:120000});
+      catalog=definitions(reference);
       firstPolls=pollSnapshot(database,1);
       if(!/^[1-9]\d*\|[^|]+\|\d+\|\d+\|\d+$/.test(baseline)||markers(database)!==before)fail('twin_seed_unconfirmed');
       journeys('baseline',[before]);

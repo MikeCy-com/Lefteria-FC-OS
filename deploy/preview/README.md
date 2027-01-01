@@ -459,8 +459,10 @@ The prior applications must recover with both writes on the same disk
 and an unchanged PostgreSQL schema digest.
 The archive must retain its checksum and restore into a different database
 with just the first write, matching migrations and a matching digest of
-named database definitions. A restore can reorder dump statements. The
-live disk still requires its original schema dump digest.
+named database definitions. PostgreSQL can rewrite equivalent casts
+during restore. An independent schema-only restore provides the reference
+definitions before upgrade. The live disk still requires its original
+schema dump digest. Both restored databases stay on the disposable volume.
 Each write also creates a synthetic poll with two options, first for the
 club and then for the academy. The rehearsal compares full row digests
 before and after recovery. The backup must contain only the club poll.
