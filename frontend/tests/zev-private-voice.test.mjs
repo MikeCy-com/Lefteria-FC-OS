@@ -280,3 +280,19 @@ test('waiting for the device wake pattern never transcribes nearby speech',async
   f.feed(.25,7);f.feed(0,20);await flush();
   assert.deepEqual(f.calls.map(x=>[x.op,x.payload.language,x.payload.text]),[['speak','en-US','Hey Malin, tell me what you need?']]);
 });
+
+test('a canceled first sample cannot arm automatic resumption',async t=>{
+  const f=fixture();
+  let granted=0;
+  const auto={userId:'owner',restoring:false,ready:()=>granted++};
+  const host=privateVoiceHost(f.w,f.call,auto,()=>true);
+  const session=new LocalVoiceSession(host,()=>{},()=>assert.fail('pre-wake command'));
+  t.after(()=>session.stop());
+  session.start('el-GR',true,{greetingName:'Malin'});await flush();
+  assert.equal(granted,0);
+  f.feed(.25,7);
+  f.w.document.hidden=true;f.w.document.dispatchEvent(new Event('visibilitychange'));
+  f.feed(0,20);await flush();
+  assert.equal(granted,0);
+  assert.equal(f.calls.length,0);
+});

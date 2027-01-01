@@ -136,7 +136,11 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
             if(signal.aborted||w.document.hidden)return fail();
             const match=detector(data.subarray(start,length),hz);
             data.fill(0);
-            if(match)callbacks.result('Zev');
+            if(match){
+              // A new preference is only valid once a usable pattern exists.
+              if(auto&&!auto.restoring)auto.ready();
+              if(!signal.aborted&&!w.document.hidden)callbacks.result('Zev');
+            }
             return finish();
           }
           callbacks.processing?.();
@@ -171,7 +175,8 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
           }
         };
         source.connect(processor);processor.connect(ctx.destination);
-        auto?.ready();
+        if(!detector||auto?.restoring)auto?.ready();
+        if(signal.aborted)return;
         clearTimeout(timer);
         // Never submit an incomplete command cut off at the capture limit.
         timer=setTimeout(()=>finish(!wakeOnly&&start>=0),20000);
