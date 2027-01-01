@@ -149,6 +149,21 @@ The checked property applies only when callers satisfy the supplied
 precondition. It does not establish that real callers do so, that the contract
 captures the product requirement, or that other source files are correct.
 
+## Signed evidence for an exact candidate
+
+The additive `ops/zev/run-source-evidence.mjs` entry point now validates the
+existing v1 signed build evidence, reconstructs an exact one-file candidate
+commit, runs the native verifier on source read from that commit, and signs a
+separate source-evidence packet. Its independently reviewed context pins the
+build, contract, prover and signer identities and expires within ten minutes.
+
+The artifact is explicitly a source blob. The verified Go function is named
+separately from the repaired C#/TypeScript path, and the result does not claim
+that the repair or a compiled binary is mathematically verified. Existing v1
+payloads, repair permissions and publication/release controls are unchanged.
+See [SOURCE_EVIDENCE.md](SOURCE_EVIDENCE.md) for the trust boundary, exact input
+schema, creation/verification commands and remaining compiled-artifact work.
+
 ## Reproducible local checks and CI
 
 From this directory on a trusted Linux x64 engineering host, provision the
@@ -208,10 +223,11 @@ disabled explicitly; no Git provenance is claimed by this binary.
 1. Define and independently review useful contracts and artifact obligations
    per language. Extend each adapter only with matching semantic tests and a
    clear supported subset. Compare toolchains on equivalent real workloads.
-2. Bind this source evidence to the exact candidate commit and compiled
-   artifact, trusted verifier/toolchain configuration and signed build evidence.
-   Enforce freshness and independent authorization. An AI response or unsigned
-   receipt must never be enough to assert that a release proof passed.
+2. Extend the signed source-evidence sidecar with a reviewed native build profile
+   that retains actual compiled artifacts and establishes their provenance.
+   Integrate a reviewed consumer with freshness and independent authorization.
+   An AI response or unsigned receipt must never be enough to assert that a
+   release proof passed.
 3. Connect the reviewed adapter to the existing isolated candidate runner and
    publication workflow. Expose measured native performance, finite-policy
    evidence, source-contract evidence and artifact evidence separately in the

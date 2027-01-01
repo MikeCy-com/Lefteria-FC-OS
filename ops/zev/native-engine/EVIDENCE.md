@@ -107,3 +107,100 @@ PR #1079 remains stacked and draft. Its current head needs independent review
 and CI evidence; after PR #1078 lands, retarget and revalidate the resulting
 integration. Windows runtime verification, broader language adapters, measured
 candidate workloads and signed candidate/artifact binding remain future work.
+
+## Continuation: signed source evidence and integration repair
+
+Recorded 1 January 2027. The source-evidence increment starts from integration
+commit `933d37c8b3519761de64e6a4a82d0a455ee6be5a`. That non-destructive merge has
+parents `bf7434fefb3e0b57a64e7f606f3eba34a892c697` and foundation
+`a004ee83fb61dfd5565bea4b8bd66061df75587d`. Main remained
+`b4e03ff1b72508f0661d2c0642e275f9ae648823`. The foundation branch was not written.
+
+### Observed CI failure and prerequisite correction
+
+The earlier Rewrite run failed in `releaseRequestCommand`: TypeScript retained
+`number | null` for `r.revision`. This foundation file was introduced by the
+synthetic PR merge, not by the native Go source changes. The failing checkout was
+`e2bd841e0930a5d8e74b68ee153b42747ccae59e` (`bf7434...` into `f6f367a...`).
+
+Both managers independently approved a PR-local correction: capture
+`const r = board?.latest` before guarding `!r || r.revision === null`. Existing
+permission, freshness, health, ID and consent checks remain unchanged. Two
+denial assertions were added for a null board and a null revision. No cast,
+default revision or non-null assertion was used.
+
+- TypeScript 6.0.3 was provisioned from the exact package-lock URL and verified
+  against its SHA-512 integrity value. The actual strict compiler command
+  reproduced TS2322 before the edit and exited zero afterwards.
+- `node --test frontend/tests/zev-release-requests.test.mjs`: all three existing
+  groups passed, including the additional denial assertions.
+- A separate read-only reviewer compared the two complete files with the
+  immutable foundation version and approved only that small correction.
+- Actual Svelte CI on integration commit `933d37c8...` succeeded. Its synthetic
+  merge was `6de54d30033f532fa54722a16f2823bceddaa893`, against `a004ee83...`.
+  The log reported zero errors and 63 warnings. Web tests, build and smoke passed.
+  This is evidence for the prerequisite commit, not for later unrun revisions.
+
+### Manager decisions and scope
+
+Engineering and Delivery exchanged and resolved these constraints before giving
+GO for the additive sidecar:
+
+- Existing v1 build payloads use strict schemas across Node and .NET. The sidecar
+  must use its own version and signature domain, leaving those payloads intact.
+- The signed build head is the original commit; the published candidate must be
+  reconstructed as its exact one-file child with the signed candidate blob.
+- Current repair permissions exclude Go, so the covered Go source and repaired
+  C#/TypeScript path must remain separately named. Source coverage cannot be
+  relabelled as mathematical verification of the repair.
+- Existing artifacts are source blobs/archives. Disposable build outputs are
+  not retained; a supplied binary digest cannot establish compiled provenance.
+- A current independently reviewed context must pin the build, contract, signer
+  and prover identities. Offline freshness checks do not consume live leases or
+  establish remote-head freshness; existing authorization controls keep those
+  responsibilities.
+
+Root owns `source-evidence.mjs`, `run-source-evidence.mjs`, workflow and docs.
+The test specialist owns only `ops/zev/tests/source-evidence.test.mjs`.
+The release reviewer is read-only and did not author either implementation.
+
+### Completed local source-evidence acceptance
+
+`node --test ops/zev/tests/source-evidence.test.mjs` ran with all four approved
+native/Z3 path and digest variables and `ZEV_REQUIRE_REAL_SOLVER=1`.
+On Node 24.24.0, **19 top-level tests and 138 subtests passed: 157 total, zero
+failed, skipped or cancelled**. Runtime was 25.528 seconds.
+
+Coverage includes real Git lineage and immutable object reads, real native/Z3
+verification, fresh packet creation and signature verification, the actual CLI,
+changed source/contract/build/context/signature rejection, source-only flags,
+v1 compatibility, and private signing-key boundaries. V1 build records are
+explicit synthetic fixtures for validation; this suite does not claim Docker
+build execution. Negative executable helpers test process failures only.
+
+The outer output-cap helper was rejected in 184 ms. The outer deadline helper
+was rejected in 8.146 seconds. These verify the new adapter's process limits
+separately from the existing Go solver tests. Removing required real-tool
+configuration deliberately caused the configuration check to exit one.
+
+Independent review identified one expiry edge during implementation: an existing
+build attestation could cross its validity limit while native verification ran.
+Creation now re-verifies build freshness at completion before reading the signing
+key. Controlled-clock regressions cover build expiry, context expiry and a clock
+moving backwards during actual native work.
+
+Both new Node modules passed `node --check`. The local v1 dependency files match
+their immutable Git blob identities. The native Go implementation is unchanged
+from the previously tested version. CI now runs the new real-tool suite as well
+as the existing native tests, vet, executable checks and Windows cross-build.
+
+| Recorded local artifact | SHA-256 |
+| --- | --- |
+| Final source-evidence test file | `c56e7fcdfd50cb71d07fb306a9d99f04763ce24eb3ebd72635f58bb14c0e7760` |
+| Complete final local test log | `5779b7ce9e56cbf349fba8fdf8a45f082afeaa8275d87189fac60a6df8b01863` |
+
+The PR description records the final published head, independent exact-head
+review and current CI conclusions. The packet authenticates source evidence; it
+does not authorize release, verify the repaired C#/TypeScript source, establish
+compiled-artifact equivalence, or replace a live publication authorization gate.
+See [SOURCE_EVIDENCE.md](SOURCE_EVIDENCE.md) for the complete boundary and commands.

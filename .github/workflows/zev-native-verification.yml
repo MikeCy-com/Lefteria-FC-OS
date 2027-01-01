@@ -3,6 +3,14 @@ on:
   pull_request:
     paths:
       - 'ops/zev/native-engine/**'
+      - 'ops/zev/source-evidence.mjs'
+      - 'ops/zev/run-source-evidence.mjs'
+      - 'ops/zev/tests/source-evidence.test.mjs'
+      - 'ops/zev/prepare-patch.mjs'
+      - 'ops/zev/run-candidate.mjs'
+      - 'ops/zev/run-cycle.mjs'
+      - 'ops/zev/publish-repair.mjs'
+      - '.nvmrc'
       - '.github/workflows/zev-native-verification.yml'
 permissions:
   contents: read
@@ -24,6 +32,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
       - name: Provision checksum-pinned Go and Z3
         run: python3 ci/provision_tools.py "$RUNNER_TEMP/zev-toolchains"
       - name: Test native engine with real mathematical solver and vet
@@ -43,6 +54,11 @@ jobs:
             -solver "$ZEV_Z3_PATH" -solver-sha256 "$ZEV_Z3_SHA256"
       - name: Record local verification benchmark
         run: go test -run '^$' -bench=BenchmarkVerification -benchtime=100ms
+      - name: Verify signed source evidence against real Git and native solver
+        run: |
+          export ZEV_NATIVE_PATH="$RUNNER_TEMP/zev-native"
+          export ZEV_NATIVE_SHA256="$(sha256sum "$ZEV_NATIVE_PATH" | cut -d ' ' -f 1)"
+          node --test ../tests/source-evidence.test.mjs
       - name: Cross-build Windows x64 engine (compile only)
         run: GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/zev-native.exe" .
 
