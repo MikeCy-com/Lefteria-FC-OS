@@ -11,7 +11,7 @@ public sealed record ZevCyclePublicationResult(Guid CycleId,int Revision,string 
     string SourceHeadSha,int DraftPullNumber,string DraftHeadSha,string BaseBranch,string Branch,string CandidateBlobSha,
     string AttestationSha256,DateTimeOffset RecordedAt,ZevCycleCiObservation? CiObservation,ZevFollowupStatus? Followup);
 public sealed record ZevCyclePublicationBoard(bool Enabled,IReadOnlyList<ZevCyclePublicationResult> Publications,
-    bool DispatchEnabled,IReadOnlyList<ZevPublicationDispatchStatus> Dispatches,bool FollowupEnabled);
+    bool DispatchEnabled,IReadOnlyList<ZevPublicationDispatchStatus> Dispatches,bool FollowupEnabled,bool FollowupBuildEnabled);
 public sealed record ZevPublicationTarget(ZevEngineeringCycle Cycle,ZevCycleBuildResult Build,int DraftPullNumber);
 public sealed record ZevVerifiedPublication(int DraftPullNumber,string DraftHeadSha,string BaseBranch,string Branch);
 

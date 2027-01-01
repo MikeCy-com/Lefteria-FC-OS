@@ -9,7 +9,8 @@ public sealed record ZevBuildReport(Guid CycleId,int Revision,string BundleSha25
 public static class ZevEngineeringBuildDispatchPolicy
 {
     public const string Domain="ZEV_BUILD_HANDOFF_V1\n";
-    public static string AssociatedData(Guid id,int revision,string bundle,string key)=>Domain+
+    public const string FollowupDomain="ZEV_FOLLOWUP_BUILD_HANDOFF_V1\n";
+    public static string AssociatedData(Guid id,int revision,string bundle,string key,bool followup=false)=>(followup?FollowupDomain:Domain)+
         id.ToString("D")+"\n"+revision.ToString(System.Globalization.CultureInfo.InvariantCulture)+"\n"+bundle+"\n"+key;
     public static bool Valid(ZevBuildDispatchStatus x)=>x is not null&&x.CycleId!=Guid.Empty&&x.Revision is 2 or 5&&
         ZevEngineeringCyclePolicy.Hash(x.BundleSha256)&&x.UpdatedAt>=x.QueuedAt&&

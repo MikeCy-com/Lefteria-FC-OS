@@ -5,7 +5,7 @@
   import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleStates,cycleNext,cycleCanCancel,cycleCanRetry,
     engineeringBuildBoard,engineeringBuildResult,matchingBuild,buildImport,cycleBuildHandoff,buildStates,matchingBuildDispatch,dispatchStates,
     engineeringPublicationBoard,engineeringPublicationResult,matchingPublication,ciObservationLabel,
-    engineeringPublicationDispatch,matchingPublicationDispatch,publicationDispatchStates,publicationApproval,reconciliationStates,followupCommand,engineeringFollowupResult,followupStates,
+    engineeringPublicationDispatch,matchingPublicationDispatch,publicationDispatchStates,publicationApproval,reconciliationStates,followupCommand,engineeringFollowupResult,followupStates,retestStates,
     type FollowupCommand,type FollowupResult,type CyclePublicationResult,
     type PublicationApprovalCommand,type CyclePublicationBoard,type CyclePublicationCommand,type CycleBuildResult,type PublicationDispatchStatus,
     type CycleBuildBoard,type CycleBuildCommand,type EngineeringCycle,type CycleBoard,type CycleSelection,type CycleControl,type CycleDispatchCommand,type CycleDispatch,type CycleEnqueue} from './zev-engineering-cycle.ts';
@@ -64,7 +64,8 @@
           followed=parent?await engineeringFollowupResult(r.data,action.body,parent):null;
           if(!live())return;
           if(!followed)throw Error();
-          notice=followed.bundle_json?'Η δεύτερη πρόταση καταγράφηκε. Εξήγαγε το πακέτο για απομονωμένη δοκιμή.':followupStates[followed.status.state]+' — δεν παραδόθηκε νέο πακέτο.';
+          notice=followed.status.retest?'Η δεύτερη πρόταση καταγράφηκε στην ουρά απομονωμένης δοκιμής.':followed.bundle_json?
+            'Η δεύτερη πρόταση καταγράφηκε. Εξήγαγε το πακέτο για απομονωμένη δοκιμή.':followupStates[followed.status.state]+' — δεν παραδόθηκε νέο πακέτο.';
         }else if(action.kind==='publication-approval'){
           const approved=engineeringPublicationDispatch(r.data);
           if(!approved||approved.cycle_id!==action.body.cycle_id||approved.revision!==action.body.revision||approved.state!=='approved'||
@@ -168,7 +169,8 @@
     event.preventDefault();
     if(busy||!publications?.followup_enabled||!event.currentTarget||document.hidden)return;
     const consent=new FormData(event.currentTarget as HTMLFormElement).get('consent')==='yes';
-    const body=followupCommand(row,publication,crypto.randomUUID(),consent);
+    const autoBuild=publications.followup_build_enabled&&new FormData(event.currentTarget as HTMLFormElement).get('auto_build')==='yes';
+    const body=followupCommand(row,publication,crypto.randomUUID(),consent,Date.now(),autoBuild);
     if(body)void perform({kind:'follow-up',body});
   }
   function exportFollowup(){
@@ -321,6 +323,18 @@
                     <strong>{followupStates[published.followup.state]}</strong>
                     <small>{dates.format(new Date(published.followup.requested_at))} · μία προσπάθεια ανά επαληθευμένο draft.</small>
                     {#if published.followup.bundle_sha256}<code>{published.followup.bundle_sha256}</code>{/if}
+                    {#if published.followup.retest}
+                      {@const retest=published.followup.retest}
+                      <strong>{retestStates[retest.state]}</strong>
+                      <small>Δεύτερη δοκιμή · {dates.format(new Date(retest.updated_at))}</small>
+                      {#if retest.lease_until}<small>Κράτηση έως {dates.format(new Date(retest.lease_until))}</small>{/if}
+                      {#if retest.evidence}
+                        <strong>{buildStates[retest.evidence.state]}</strong>
+                        <small>Candidate: <code>{retest.evidence.candidate_blob_sha}</code></small>
+                        <small>Αποτύπωμα υπογραφής: <code>{retest.evidence.attestation_sha256}</code></small>
+                      {/if}
+                      <small>Απομονωμένη δεύτερη δοκιμή μόνο — όχι πλήρες CI, δημοσίευση ή release.</small>
+                    {/if}
                     {#if followupPreview?.status.request_id===published.followup.request_id&&followupPreview.draft&&followupPreview.bundle_json}
                       <small>Προτεινόμενη αλλαγή — χωρίς εκτέλεση</small>
                       <pre>{followupPreview.draft.original_lines.map(line=>'- '+line).join('\n')+'\n'+followupPreview.draft.replacement_lines.map(line=>'+ '+line).join('\n')}</pre>
@@ -328,11 +342,14 @@
                       <button type="button" class="admin-secondary" disabled={busy} onclick={exportFollowup}>Εξαγωγή για απομονωμένη δοκιμή</button>
                       <small>Το πακέτο είναι προσωρινά διαθέσιμο στην τρέχουσα προβολή. Αποθήκευσέ το πριν την ανανέωση.</small>
                     {:else if published.followup.state==='proposal'}
-                      <small>Η πρόταση καταγράφηκε με αποτύπωμα. Το περιεχόμενο δεν αποθηκεύτηκε στον server.</small>
+                      <small>Η πρόταση καταγράφηκε με αποτύπωμα. Δεν αποθηκεύτηκε ως απλό κείμενο στον server.</small>
                     {/if}
                   {:else if publications?.followup_enabled&&row.state==='awaiting_build'}
                     <form class="actions" onsubmit={event=>requestFollowup(event,row,published)}>
                       <label><input type="checkbox" name="consent" value="yes" required disabled={busy}/> Εγκρίνω μία στοχευμένη πρόταση AI για αυτό το σφάλμα και το ακριβές commit.</label>
+                      {#if publications?.followup_build_enabled}
+                        <label><input type="checkbox" name="auto_build" value="yes" checked disabled={busy}/> Αποστολή της πρότασης απευθείας στον απομονωμένο runner.</label>
+                      {/if}
                       <button type="submit" class="admin-secondary" disabled={busy}>Δημιουργία δεύτερης διόρθωσης</button>
                     </form>
                     <small>Απαιτείται νέα απομονωμένη δοκιμή. Δεν επιτρέπεται αυτόματη δημοσίευση.</small>

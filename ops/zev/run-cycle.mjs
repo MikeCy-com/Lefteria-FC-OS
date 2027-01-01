@@ -9,6 +9,7 @@ import {validateBundle} from './prepare-patch.mjs';
 import {profileFor,runCandidate} from './run-candidate.mjs';
 
 export const DOMAIN='ZEV_BUILD_ATTESTATION_V1\n';
+export const FOLLOWUP_DOMAIN='ZEV_FOLLOWUP_BUILD_ATTESTATION_V1\n';
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const hex=(v,n)=>typeof v==='string'&&v.length===n&&!/[^0-9a-f]/.test(v);
 const guid=v=>typeof v==='string'&&v.length===36&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
@@ -24,6 +25,12 @@ export function validateHandoff(v){
   return {handoff:v,bundle};
 }
 export function buildAttestation(handoff,receiptBytes,finishedAt,key){
+  return signBuild(handoff,receiptBytes,finishedAt,key,DOMAIN);
+}
+export function buildFollowupAttestation(handoff,receiptBytes,finishedAt,key){
+  return signBuild(handoff,receiptBytes,finishedAt,key,FOLLOWUP_DOMAIN);
+}
+function signBuild(handoff,receiptBytes,finishedAt,key,domain){
   const {bundle}=validateHandoff(handoff);
   if(!Buffer.isBuffer(receiptBytes)||receiptBytes.length<1||receiptBytes.length>32768)fail('invalid_receipt');
   const r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(receiptBytes));
@@ -45,7 +52,7 @@ export function buildAttestation(handoff,receiptBytes,finishedAt,key){
     archive_sha256:r.archive_sha256,receipt_sha256:hash(receiptBytes),state:r.state,exit_code:r.exit_code,
     container_removed:true,repository_modified:false,full_ci_verified:false,release_authorized:false,finished_at:finishedAt.toISOString()
   });
-  const signature=sign('sha256',Buffer.from(DOMAIN+payload),{key:privateKey,dsaEncoding:'ieee-p1363'}).toString('base64');
+  const signature=sign('sha256',Buffer.from(domain+payload),{key:privateKey,dsaEncoding:'ieee-p1363'}).toString('base64');
   return {envelope:{payload,signature},signer_sha256:hash(createPublicKey(privateKey).export({format:'der',type:'spki'}))};
 }
 function readBounded(path,max,privateFile=false){

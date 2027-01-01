@@ -127,6 +127,15 @@ public static class ZevEngineeringStore
             cmd.Parameters.AddWithValue("hash",NpgsqlDbType.Text,(object?)hash??DBNull.Value);
         },r=>ZevEngineeringFollowupPolicy.Matches(r,input)&&r.State!="reserved",ct);
 
+    public static Task<ZevFollowupStatus> FinishFollowupWithBuildAsync(WebAdminConnections db,string digest,ZevFollowupCommand input,
+        ZevBuildEnvelope encrypted,CancellationToken ct)=>
+        ExecuteAsync<ZevFollowupStatus>(db,digest,"SELECT zev.admin_finish_followup_with_build(@digest,@request,@id,@rev,@hash,@envelope)::text",cmd=>{
+            cmd.Parameters.AddWithValue("request",input.RequestId);cmd.Parameters.AddWithValue("id",input.CycleId);
+            cmd.Parameters.AddWithValue("rev",input.Revision);cmd.Parameters.AddWithValue("hash",encrypted.BundleSha256);
+            cmd.Parameters.AddWithValue("envelope",NpgsqlDbType.Jsonb,JsonSerializer.Serialize(encrypted,Wire));
+        },r=>ZevEngineeringFollowupPolicy.Matches(r,input)&&r.State!="reserved"&&
+            (r.State!="proposal"||r.BundleSha256==encrypted.BundleSha256&&r.Retest is not null),ct);
+
     private static async Task<T> ExecuteAsync<T>(WebAdminConnections db,string digest,string sql,
         Action<NpgsqlCommand>? bind,Func<T,bool> valid,CancellationToken ct) where T:class
     {

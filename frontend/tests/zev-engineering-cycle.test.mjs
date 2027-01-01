@@ -81,13 +81,13 @@ test('publication displays only the exact signed candidate or its cancelled hist
     branch:'fix/zev-repair/pr-'+row.pull_number+'-'+row.head_sha.slice(0,12)+'-'+build.candidate_blob_sha.slice(0,12),
     candidate_blob_sha:build.candidate_blob_sha,attestation_sha256:build.attestation_sha256,recorded_at:at,ci_observation:null,followup:null};
   assert.ok(engineeringPublicationResult(publication));
-  const board=engineeringPublicationBoard({enabled:true,publications:[publication],dispatch_enabled:false,dispatches:[],followup_enabled:false});
+  const board=engineeringPublicationBoard({enabled:true,publications:[publication],dispatch_enabled:false,dispatches:[],followup_enabled:false,followup_build_enabled:false});
   assert.deepEqual(matchingPublication(board,row,build),publication);
   assert.equal(matchingPublication(board,row,{...build,attestation_sha256:'0'.repeat(64)}),null);
   assert.equal(matchingPublication(board,row,null),null);
   assert.equal(matchingPublication(board,{...row,revision:5},build),null);
   assert.deepEqual(matchingPublication(board,{...row,state:'cancelled',revision:3,bundle_sha256:null},null),publication);
-  assert.equal(engineeringPublicationBoard({enabled:true,publications:[publication,publication],dispatch_enabled:false,dispatches:[],followup_enabled:false}),null);
+  assert.equal(engineeringPublicationBoard({enabled:true,publications:[publication,publication],dispatch_enabled:false,dispatches:[],followup_enabled:false,followup_build_enabled:false}),null);
   assert.equal(engineeringPublicationResult({...publication,branch:'main'}),null);
 });
 
@@ -125,7 +125,7 @@ test('publication approval binds the exact verified build and a staged package',
   const delivery={cycle_id:id,revision:2,bundle_sha256:bundle,key_sha256:'e'.repeat(64),state:'staged',
     queued_at:at,updated_at:at,claimed_at:null,lease_until:null,approved_attestation_sha256:null,draft_pull_number:null,draft_head_sha:null,reconciliation:null};
   assert.deepEqual(engineeringPublicationDispatch(delivery),delivery);
-  const board=engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery],followup_enabled:false});
+  const board=engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery],followup_enabled:false,followup_build_enabled:false});
   assert.deepEqual(matchingPublicationDispatch(board,row),delivery);
   assert.deepEqual(publicationApproval(row,evidence,delivery,true),{cycle_id:id,revision:2,attestation_sha256:attestation,consent:true});
   assert.equal(publicationApproval(row,evidence,delivery,false),null);
@@ -134,7 +134,7 @@ test('publication approval binds the exact verified build and a staged package',
   assert.equal(publicationApproval(row,evidence,{...delivery,state:'approved'},true),null);
   assert.equal(engineeringPublicationDispatch({...delivery,state:'reported',approved_attestation_sha256:attestation}),null);
   assert.equal(engineeringPublicationDispatch({...delivery,ciphertext:'private'}),null);
-  assert.equal(engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery,delivery],followup_enabled:false}),null);
+  assert.equal(engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery,delivery],followup_enabled:false,followup_build_enabled:false}),null);
 });
 
 test('reconciliation status is bounded metadata, never a publisher claim or release decision',()=>{
@@ -170,7 +170,8 @@ test('follow-up validates consent, exact failed head and immutable bundle digest
   const p={cycle_id:id,revision:2,bundle_sha256:bundle,source_head_sha:row.head_sha,draft_head_sha:head,
     ci_observation:{state:'observed',failure:1,checked_at:at,failure_target:target},followup:null};
   const command=followupCommand(row,p,request,true,Date.parse(at));
-  assert.deepEqual(command,{request_id:request,cycle_id:id,revision:2,head_sha:head,check_id:'17',consent:true});
+  assert.deepEqual(command,{request_id:request,cycle_id:id,revision:2,head_sha:head,check_id:'17',consent:true,auto_build:false});
+  assert.equal(followupCommand(row,p,request,true,Date.parse(at),true).auto_build,true);
   assert.equal(followupCommand(row,p,request,false,Date.parse(at)),null);
   assert.equal(followupCommand(row,p,request,true,Date.parse(at)+86400001),null);
   assert.equal(followupCommand(row,{...p,revision:5},request,true,Date.parse(at)),null);
@@ -181,7 +182,7 @@ test('follow-up validates consent, exact failed head and immutable bundle digest
   const bundle_json=JSON.stringify(patch)+'\n';
   const digest=createHash('sha256').update(bundle_json).digest('hex');
   const status={request_id:request,cycle_id:id,revision:2,head_sha:head,check_id:'17',state:'proposal',
-    requested_at:at,finished_at:at,bundle_sha256:digest};
+    requested_at:at,finished_at:at,bundle_sha256:digest,retest:null};
   assert.deepEqual(engineeringFollowupStatus(status),status);
   assert.equal(followupCommand(row,{...p,followup:status},request,true,Date.parse(at)),null);
   const result={status,draft,bundle_json};
@@ -190,4 +191,18 @@ test('follow-up validates consent, exact failed head and immutable bundle digest
   assert.equal(await engineeringFollowupResult({...result,status:{...status,head_sha:'c'.repeat(40)}},command,p),null);
   assert.equal(await engineeringFollowupResult({...result,draft:{...draft,error_codes:['CS0103']}},command,p),null);
   assert.equal(engineeringFollowupStatus({...status,release_authorized:true}),null);
+  const queued={state:'queued',queued_at:at,updated_at:at,lease_until:null,evidence:null};
+  const automated={...status,retest:queued};
+  assert.deepEqual(engineeringFollowupStatus(automated),automated);
+  assert.deepEqual(await engineeringFollowupResult({...result,status:automated},{...command,auto_build:true},p),{...result,status:automated});
+  assert.equal(await engineeringFollowupResult(result,{...command,auto_build:true},p),null);
+  const evidence={cycle_id:request,revision:2,bundle_sha256:digest,state:'profile_passed',exit_code:0,profile:'backend',
+    image_id:'sha256:'+'1'.repeat(64),candidate_blob_sha:'e'.repeat(40),patch_sha256:'2'.repeat(64),receipt_sha256:'3'.repeat(64),
+    signer_sha256:'4'.repeat(64),attestation_sha256:'5'.repeat(64),finished_at:at,recorded_at:at};
+  const verified={...queued,state:'verified',evidence};
+  assert.ok(engineeringFollowupStatus({...status,retest:verified}));
+  assert.equal(engineeringFollowupStatus({...status,retest:{...verified,evidence:{...evidence,cycle_id:id}}}),null);
+  assert.equal(engineeringFollowupStatus({...status,retest:{...verified,evidence:{...evidence,bundle_sha256:bundle}}}),null);
+  assert.equal(engineeringFollowupStatus({...status,retest:{...queued,evidence}}),null);
+  assert.equal(engineeringFollowupStatus({...status,retest:{...queued,state:'leased'}}),null);
 });

@@ -452,6 +452,69 @@ internal static class ZevEngineeringChecks
             Check.True(cancelledFollowup.State=="cancelled"&&cancelledFollowup.BundleSha256 is null,"Cancelled follow-up accepted a late proposal.");
             await transaction.RollbackAsync("followup_cancel_fixture");
             await transaction.ReleaseAsync("followup_cancel_fixture");
+            // Exercise the isolated retest mailbox, then restore manual export.
+            await transaction.SaveAsync("followup_retest_fixture");
+            using(var retestEncryptionKey=RSA.Create(3072))
+            {
+                buildConfig["Zev:Engineering:BuildDispatchEnabled"]="true";
+                buildConfig["Zev:Engineering:BuildDispatchPublicKey"]=Convert.ToBase64String(retestEncryptionKey.ExportSubjectPublicKeyInfo());
+                var retestEnvelope=new ZevEngineeringBuildEncryptor(buildConfig).Encrypt(followupInput.RequestId,2,"{\"fixture\":\"private retest\"}\n",true)
+                    ??throw new InvalidOperationException("Follow-up encryption unavailable.");
+                const string retestQueue="SELECT zev.admin_finish_followup_with_build(@digest,@request,@job,@rev,@hash,@envelope::jsonb)::text";
+                const string retestClaim="SELECT zev.followup_build_claim(@key)::text";
+                const string retestSubmit="SELECT zev.followup_build_submit(@request,@rev,@lease,@payload,@signature)";
+                const string retestNext="SELECT zev.followup_build_verify_next()::text";
+                const string retestFinish="SELECT zev.followup_build_verify_finish(@request,@rev,@report,@signer)";
+                var retestQueueArgs=new (string Name,object Value)[]{("digest",owner.Digest),("request",followupInput.RequestId),("job",normal),("rev",2),
+                    ("hash",retestEnvelope.BundleSha256),("envelope",JsonSerializer.Serialize(retestEnvelope,Wire))};
+                await Refuse("42501",retestQueue,retestQueueArgs.Select(a=>a.Name=="digest"?("digest",(object)other.Digest):a).ToArray());
+                var retestQueued=await Read<ZevFollowupStatus>(retestQueue,retestQueueArgs);
+                Check.True(ZevEngineeringFollowupPolicy.Valid(retestQueued)&&retestQueued.Retest is {State:"queued"}&&
+                    retestQueued.BundleSha256==retestEnvelope.BundleSha256&&await Read<ZevFollowupStatus>(retestQueue,retestQueueArgs)==retestQueued,
+                    "Follow-up proposal and encrypted retest were not atomically or idempotently queued.");
+                Check.True((await Run(retestClaim,("key",new string('f',64)))) is null or DBNull,"Foreign retest key was accepted.");
+                using var retestLeaseDoc=JsonDocument.Parse((string)(await Run(retestClaim,("key",retestEnvelope.KeySha256))
+                    ??throw new InvalidOperationException("Missing retest lease.")));
+                var retestLeaseId=retestLeaseDoc.RootElement.GetProperty("lease").GetGuid();
+                Check.True(retestLeaseDoc.RootElement.GetProperty("envelope").Deserialize<ZevBuildEnvelope>(Wire)==retestEnvelope&&
+                    (await Run(retestClaim,("key",retestEnvelope.KeySha256))) is null or DBNull,"Retest lease did not consume the exact ciphertext once.");
+                var retestPayload=payload with{CycleId=followupInput.RequestId,BundleSha256=retestEnvelope.BundleSha256,
+                    HeadSha=followupInput.HeadSha,CheckId=followupInput.CheckId,BaseBlobSha=recorded.CandidateBlobSha,
+                    CandidateBlobSha=new string('e',40),FinishedAt=DateTimeOffset.UtcNow.AddSeconds(1)};
+                var retestPayloadText=JsonSerializer.Serialize(retestPayload,Wire);
+                var retestSignature=Convert.ToBase64String(signingKey.SignData(Encoding.UTF8.GetBytes(
+                    ZevEngineeringFollowupRetestPolicy.Domain+retestPayloadText),HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+                var retestCommand=new ZevCycleBuildCommand(retestPayloadText,retestSignature);
+                var retestVerified=verifier.VerifyFollowup(retestCommand)??throw new InvalidOperationException("Valid retest signature rejected.");
+                Check.True(verifier.Verify(retestCommand) is null&&verifier.VerifyFollowup(Sign(retestPayload)) is null,
+                    "Retest and ordinary publication signature domains were interchangeable.");
+                var retestSubmitArgs=new (string Name,object Value)[]{("request",followupInput.RequestId),("rev",2),("lease",retestLeaseId),
+                    ("payload",retestPayloadText),("signature",retestSignature)};
+                Check.True(await Run(retestSubmit,retestSubmitArgs.Select(a=>a.Name=="lease"?("lease",(object)Guid.NewGuid()):a).ToArray()) is false,
+                    "A foreign retest lease was accepted.");
+                await transaction.SaveAsync("retest_cancel_fixture");
+                await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","cancel"));
+                Check.True(await Run(retestSubmit,retestSubmitArgs) is false,"Cancelled retest accepted a late report.");
+                await transaction.RollbackAsync("retest_cancel_fixture");
+                await transaction.ReleaseAsync("retest_cancel_fixture");
+                Check.True(await Run(retestSubmit,retestSubmitArgs) is true&&await Run(retestSubmit,retestSubmitArgs) is false,
+                    "Retest report submission was not single-use.");
+                var retestReport=await Read<ZevBuildReport>(retestNext);
+                var retestFinishArgs=new (string Name,object Value)[]{("request",followupInput.RequestId),("rev",2),
+                    ("report",retestReport.ReportSha256),("signer",retestVerified.SignerSha256)};
+                Check.True(await Run(retestFinish,retestFinishArgs.Select(a=>a.Name=="report"?("report",(object)new string('0',64)):a).ToArray()) is false,
+                    "Retest verifier accepted an unrelated report.");
+                Check.True(await Run(retestFinish,retestFinishArgs) is true&&await Run(retestFinish,retestFinishArgs) is false,
+                    "Retest verification was not single-use.");
+                var retestPublication=(await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",owner.Digest))).Single();
+                Check.True(ZevEngineeringPublicationPolicy.Valid(retestPublication)&&retestPublication.Followup?.Retest is
+                    {State:"verified",Evidence:{State:"profile_passed"} retestEvidence}&&
+                    retestEvidence.AttestationSha256==retestVerified.AttestationSha256&&
+                    (await Read<ZevCycleBuildResult[]>(buildReadSql,("digest",owner.Digest))).Single()==recorded&&
+                    (await Run(retestNext)) is null or DBNull,"Retest evidence was missing or entered the ordinary publication flow.");
+            }
+            await transaction.RollbackAsync("followup_retest_fixture");
+            await transaction.ReleaseAsync("followup_retest_fixture");
             var proposed=await Read<ZevFollowupStatus>(followupFinishSql,finishFollowupArgs);
             Check.True(ZevEngineeringFollowupPolicy.Matches(proposed,followupInput)&&proposed.State=="proposal"&&proposed.BundleSha256==proposalHash&&
                 await Read<ZevFollowupStatus>(followupFinishSql,finishFollowupArgs)==proposed,
@@ -507,6 +570,8 @@ internal static class ZevEngineeringChecks
                   NOT has_table_privilege(@role,'zev.engineering_publication_evidence','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_ci_attempts','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_followups','SELECT') AND
+                  NOT has_table_privilege(@role,'zev.engineering_followup_builds','SELECT') AND
+                  NOT has_function_privilege(@role,'zev.followup_build_claim(text)','EXECUTE') AND
                   NOT has_function_privilege(@role,'zev.admin_claim_followup(text,uuid,uuid,integer,text,text)','EXECUTE') AND
                   NOT has_table_privilege(@role,'zev.engineering_build_dispatches','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_publication_dispatches','SELECT') AND

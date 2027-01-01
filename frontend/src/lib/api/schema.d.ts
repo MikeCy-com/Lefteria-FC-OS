@@ -13000,6 +13000,7 @@ export interface components {
             dispatch_enabled: boolean;
             dispatches: components["schemas"]["ZevPublicationDispatchStatus"][];
             enabled: boolean;
+            followup_build_enabled: boolean;
             followup_enabled: boolean;
             publications: components["schemas"]["ZevCyclePublicationResult"][];
         };
@@ -13242,6 +13243,8 @@ export interface components {
             training: components["schemas"]["ZevTrainingSummary"];
         };
         ZevFollowupCommand: {
+            /** @default false */
+            auto_build: boolean;
             check_id: string;
             consent: boolean;
             /** Format: uuid */
@@ -13257,6 +13260,16 @@ export interface components {
             draft: null | components["schemas"]["ZevEngineeringRepairDraft"];
             status: components["schemas"]["ZevFollowupStatus"];
         };
+        ZevFollowupRetest: {
+            evidence: null | components["schemas"]["ZevCycleBuildResult"];
+            /** Format: date-time */
+            lease_until: null | string;
+            /** Format: date-time */
+            queued_at: string;
+            state: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         ZevFollowupStatus: {
             bundle_sha256: null | string;
             check_id: string;
@@ -13269,6 +13282,7 @@ export interface components {
             request_id: string;
             /** Format: date-time */
             requested_at: string;
+            retest: null | components["schemas"]["ZevFollowupRetest"];
             /** Format: int32 */
             revision: number | string;
             state: string;

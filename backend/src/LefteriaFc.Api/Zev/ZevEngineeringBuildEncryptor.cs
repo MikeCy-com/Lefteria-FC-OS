@@ -27,7 +27,7 @@ public sealed class ZevEngineeringBuildEncryptor
         catch(Exception){/* Invalid configuration remains unavailable. */}
     }
     public bool Available=>publicKey is not null&&fingerprint is not null;
-    public ZevBuildEnvelope? Encrypt(Guid cycle,int revision,string bundle)
+    public ZevBuildEnvelope? Encrypt(Guid cycle,int revision,string bundle,bool followup=false)
     {
         if(publicKey is null||fingerprint is null||cycle==Guid.Empty||revision is not (2 or 5))return null;
         byte[]? plain=null,key=null;
@@ -39,7 +39,7 @@ public sealed class ZevEngineeringBuildEncryptor
             key=RandomNumberGenerator.GetBytes(32);
             var nonce=RandomNumberGenerator.GetBytes(12);var tag=new byte[16];var cipher=new byte[plain.Length];
             using var aes=new AesGcm(key,16);
-            aes.Encrypt(nonce,plain,cipher,tag,Utf8.GetBytes(ZevEngineeringBuildDispatchPolicy.AssociatedData(cycle,revision,hash,fingerprint)));
+            aes.Encrypt(nonce,plain,cipher,tag,Utf8.GetBytes(ZevEngineeringBuildDispatchPolicy.AssociatedData(cycle,revision,hash,fingerprint,followup)));
             using var rsa=RSA.Create();rsa.ImportSubjectPublicKeyInfo(publicKey,out _);
             return new(1,cycle,revision,hash,fingerprint,Convert.ToBase64String(rsa.Encrypt(key,RSAEncryptionPadding.OaepSHA256)),
                 Convert.ToBase64String(nonce),Convert.ToBase64String(tag),Convert.ToBase64String(cipher));

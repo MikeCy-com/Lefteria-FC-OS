@@ -5,9 +5,9 @@ namespace LefteriaFc.Application.WebAdmin;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ZevFollowupCommand([property:JsonRequired] Guid RequestId,[property:JsonRequired] Guid CycleId,
     [property:JsonRequired] int Revision,[property:JsonRequired] string HeadSha,[property:JsonRequired] string CheckId,
-    [property:JsonRequired] bool Consent);
+    [property:JsonRequired] bool Consent,bool AutoBuild=false);
 public sealed record ZevFollowupStatus(Guid RequestId,Guid CycleId,int Revision,string HeadSha,string CheckId,
-    string State,DateTimeOffset RequestedAt,DateTimeOffset? FinishedAt,string? BundleSha256);
+    string State,DateTimeOffset RequestedAt,DateTimeOffset? FinishedAt,string? BundleSha256,ZevFollowupRetest? Retest);
 public sealed record ZevFollowupClaim(bool Claimed,ZevFollowupStatus Status);
 public sealed record ZevFollowupResult(ZevFollowupStatus Status,ZevEngineeringRepairDraft? Draft,string? BundleJson);
 
@@ -19,6 +19,7 @@ public static class ZevEngineeringFollowupPolicy
         x.Revision is 2 or 5&&ZevEngineeringPolicy.Sha(x.HeadSha)&&ZevEngineeringPolicy.CheckId(x.CheckId)&&
         (x.State=="reserved"?x.FinishedAt is null:x.FinishedAt is { } finished&&finished>=x.RequestedAt)&&
         (x.State=="proposal"?ZevEngineeringCyclePolicy.Hash(x.BundleSha256):x.BundleSha256 is null)&&
+        (x.Retest is null||ZevEngineeringFollowupRetestPolicy.Valid(x.Retest,x))&&
         x.State is "reserved" or "proposal" or "inconclusive" or "failed" or "expired" or "cancelled";
     public static bool Matches(ZevFollowupStatus x,ZevFollowupCommand c)=>Valid(x)&&Valid(c)&&x.RequestId==c.RequestId&&
         x.CycleId==c.CycleId&&x.Revision==c.Revision&&x.HeadSha==c.HeadSha&&x.CheckId==c.CheckId;

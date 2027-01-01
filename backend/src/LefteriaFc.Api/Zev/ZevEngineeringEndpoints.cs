@@ -120,12 +120,14 @@ public static class ZevEngineeringEndpoints
         }),"RecordZevEngineeringBuild").Produces<ZevCycleBuildResult>();
         Register(group.MapGet("/cycles/publications",async (HttpContext http,WebAdminConnections db,IWebAdminSecrets secrets,
             ZevEngineeringSettings settings,ZevEngineeringBuildVerifier verifier,ZevEngineeringPublicationDispatchSettings dispatch,
-            ZevEngineeringFollowupService followup,CancellationToken ct)=>{
+            ZevEngineeringFollowupService followup,ZevEngineeringBuildEncryptor encryptor,ZevEngineeringBuildIntakeSettings intake,
+            IConfiguration configuration,CancellationToken ct)=>{
             var digest=Require(http,secrets);
             var enabled=settings.PublicationEvidenceEnabled&&verifier.Available;
             return TypedResults.Ok(new ZevCyclePublicationBoard(enabled,
                 await ZevEngineeringStore.ReadCyclePublicationsAsync(db,digest,ct),enabled&&dispatch.Enabled,
-                await ZevEngineeringStore.ReadPublicationDispatchesAsync(db,digest,ct),followup.Available));
+                await ZevEngineeringStore.ReadPublicationDispatchesAsync(db,digest,ct),followup.Available,
+                FollowupBuildEnabled(configuration,followup,encryptor,intake)));
         }),"ReadZevEngineeringPublications").Produces<ZevCyclePublicationBoard>();
         Register(group.MapPost("/cycles/publications",async (ZevCyclePublicationCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevEngineeringSettings settings,ZevEngineeringBuildVerifier verifier,IZevEngineeringProvider provider,CancellationToken ct)=>{
@@ -155,10 +157,13 @@ public static class ZevEngineeringEndpoints
             return TypedResults.Ok(await ZevEngineeringStore.ApprovePublicationDispatchAsync(db,digest,input,key,ct));
         }),"ApproveZevEngineeringPublicationDispatch").Produces<ZevPublicationDispatchStatus>();
         Register(group.MapPost("/cycles/follow-up",async (ZevFollowupCommand input,HttpContext http,WebAdminConnections db,
-            IWebAdminSecrets secrets,ZevEngineeringFollowupService followup,CancellationToken ct)=>{
+            IWebAdminSecrets secrets,ZevEngineeringFollowupService followup,ZevEngineeringBuildEncryptor encryptor,
+            ZevEngineeringBuildIntakeSettings intake,IConfiguration configuration,CancellationToken ct)=>{
             var digest=Require(http,secrets);
             if(!ZevEngineeringFollowupPolicy.Valid(input))throw Invalid();
             if(!followup.Available)throw new WebAdminException(409,"zev_followup_disabled","Follow-up repair drafting is not configured.");
+            if(input.AutoBuild&&!FollowupBuildEnabled(configuration,followup,encryptor,intake))
+                throw new WebAdminException(409,"zev_followup_build_disabled","Follow-up build dispatch is not configured.");
             var cycle=(await ZevEngineeringStore.ReadCyclesAsync(db,digest,ct)).SingleOrDefault(c=>c.Id==input.CycleId&&c.Revision==input.Revision);
             var build=(await ZevEngineeringStore.ReadCycleBuildsAsync(db,digest,ct)).SingleOrDefault(b=>b.CycleId==input.CycleId&&b.Revision==input.Revision);
             var publication=(await ZevEngineeringStore.ReadCyclePublicationsAsync(db,digest,ct)).SingleOrDefault(p=>p.CycleId==input.CycleId&&p.Revision==input.Revision);
@@ -181,7 +186,12 @@ public static class ZevEngineeringEndpoints
             var bundle=draft?.State=="proposal"?ZevEngineeringCyclePolicy.Bundle(draft):null;
             if(bundle is not null&&System.Text.Encoding.UTF8.GetByteCount(bundle)>32768){draft=null;bundle=null;}
             var hash=bundle is null?null:ZevEngineeringCyclePolicy.Digest(bundle);
-            var finished=await ZevEngineeringStore.FinishFollowupAsync(db,digest,input,draft?.State??"failed",hash,ct);
+            var encrypted=input.AutoBuild&&bundle is not null&&FollowupBuildEnabled(configuration,followup,encryptor,intake)?
+                encryptor.Encrypt(input.RequestId,input.Revision,bundle,true):null;
+            // Do not silently downgrade an explicitly requested automatic build.
+            if(input.AutoBuild&&bundle is not null&&encrypted is null){draft=null;bundle=null;hash=null;}
+            var finished=encrypted is null?await ZevEngineeringStore.FinishFollowupAsync(db,digest,input,draft?.State??"failed",hash,ct):
+                await ZevEngineeringStore.FinishFollowupWithBuildAsync(db,digest,input,encrypted,ct);
             var accepted=finished.State=="proposal"&&hash is not null&&finished.BundleSha256==hash;
             return TypedResults.Ok(new ZevFollowupResult(finished,accepted?draft:null,accepted?bundle:null));
         }),"DraftZevEngineeringFollowup").Produces<ZevFollowupResult>();
@@ -278,6 +288,10 @@ public static class ZevEngineeringEndpoints
         if(!ZevMonitorPolicy.Allows(session.User))throw new WebAdminException(403,"zev_denied","ZEV access is required.");
         return secrets.TokenDigest(cookie);
     }
+
+    private static bool FollowupBuildEnabled(IConfiguration config,ZevEngineeringFollowupService followup,
+        ZevEngineeringBuildEncryptor encryptor,ZevEngineeringBuildIntakeSettings intake)=>followup.Available&&encryptor.Available&&intake.Enabled&&
+        string.Equals(config["Zev:Engineering:FollowupBuildEnabled"],"true",StringComparison.OrdinalIgnoreCase);
 
     private static bool CyclesEnabled(IConfiguration configuration,ZevEngineeringSettings settings,ZevEngineeringRepairModel repair)=>
         settings.SourceEnabled&&repair.Available&&string.Equals(configuration["Zev:Engineering:CyclesEnabled"],"true",StringComparison.OrdinalIgnoreCase);

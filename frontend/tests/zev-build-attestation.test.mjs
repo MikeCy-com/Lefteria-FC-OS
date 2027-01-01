@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,verify} from 'node:crypto';
-import {DOMAIN,validateHandoff,buildAttestation} from '../../ops/zev/run-cycle.mjs';
+import {DOMAIN,FOLLOWUP_DOMAIN,validateHandoff,buildAttestation,buildFollowupAttestation} from '../../ops/zev/run-cycle.mjs';
 import {verifySignedPublication} from '../../ops/zev/publish-repair.mjs';
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const sha='a'.repeat(40),path='backend/src/Foo.cs',cycle_id='11111111-2222-4333-8444-555555555555';
@@ -72,4 +72,16 @@ test('signed publisher verifies exact approval, pinned runner key, receipt and c
   const failed=bytes({...receipt,state:'profile_failed',exit_code:1});
   const failedAttestation=file(buildAttestation(handoff,failed,now,privateKey).envelope);
   assert.throws(()=>check({receiptBytes:failed,attestation:failedAttestation,approval:hash(failedAttestation)}));
+});
+
+test('follow-up test attestation cannot be used as ordinary publication evidence',()=>{
+  const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const der=publicKey.export({format:'der',type:'spki'}),signer=hash(der),receiptBytes=bytes(receipt);
+  const {envelope}=buildFollowupAttestation(handoff,receiptBytes,now,privateKey);
+  const signature=Buffer.from(envelope.signature,'base64');
+  const valid=domain=>verify('sha256',Buffer.from(domain+envelope.payload),{key:publicKey,dsaEncoding:'ieee-p1363'},signature);
+  assert.equal(valid(FOLLOWUP_DOMAIN),true);
+  assert.equal(valid(DOMAIN),false);
+  const attestation=Buffer.from(JSON.stringify(envelope,null,2)+'\n');
+  assert.throws(()=>verifySignedPublication(handoff,receiptBytes,attestation,der,hash(attestation),signer,now));
 });

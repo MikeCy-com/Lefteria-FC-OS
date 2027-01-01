@@ -24,7 +24,7 @@ BEGIN
 END $guard$;
 GRANT USAGE ON SCHEMA zev TO :"zev_build_runner_role";
 REVOKE EXECUTE ON FUNCTION zev.build_dispatch_submit(uuid,integer,uuid,text,text) FROM :"zev_build_runner_role";
-GRANT EXECUTE ON FUNCTION zev.build_dispatch_claim(text),zev.build_dispatch_submit_with_artifacts(uuid,integer,uuid,text,text,jsonb) TO :"zev_build_runner_role";
+GRANT EXECUTE ON FUNCTION zev.build_dispatch_claim(text),zev.build_dispatch_submit_with_artifacts(uuid,integer,uuid,text,text,jsonb),zev.followup_build_claim(text),zev.followup_build_submit(uuid,integer,uuid,text,text) TO :"zev_build_runner_role";
 DO $verify$
 DECLARE role_name text:=current_setting('lefteria.zev_build_runner_role');
 BEGIN
@@ -39,11 +39,13 @@ BEGIN
         ELSE false END)
     OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND p.prosecdef
-        AND p.oid NOT IN ('zev.build_dispatch_claim(text)'::regprocedure,'zev.build_dispatch_submit_with_artifacts(uuid,integer,uuid,text,text,jsonb)'::regprocedure) AND has_schema_privilege(role_name,n.oid,'USAGE')
+        AND p.oid NOT IN ('zev.build_dispatch_claim(text)'::regprocedure,'zev.build_dispatch_submit_with_artifacts(uuid,integer,uuid,text,text,jsonb)'::regprocedure,'zev.followup_build_claim(text)'::regprocedure,'zev.followup_build_submit(uuid,integer,uuid,text,text)'::regprocedure) AND has_schema_privilege(role_name,n.oid,'USAGE')
         AND has_function_privilege(role_name,p.oid,'EXECUTE'))
     OR NOT has_schema_privilege(role_name,'zev','USAGE')
     OR NOT has_function_privilege(role_name,'zev.build_dispatch_claim(text)','EXECUTE')
     OR NOT has_function_privilege(role_name,'zev.build_dispatch_submit_with_artifacts(uuid,integer,uuid,text,text,jsonb)','EXECUTE')
+    OR NOT has_function_privilege(role_name,'zev.followup_build_claim(text)','EXECUTE')
+    OR NOT has_function_privilege(role_name,'zev.followup_build_submit(uuid,integer,uuid,text,text)','EXECUTE')
   THEN RAISE EXCEPTION 'Unsafe effective ZEV build runner grants'; END IF;
 END $verify$;
 COMMIT;

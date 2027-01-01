@@ -179,28 +179,47 @@ export function ciObservationLabel(v:CycleCiObservation):string{
   if((v.total??0)>0&&v.success===v.total)return 'Όλα τα παρατηρημένα checks πέρασαν';
   return 'Μη οριστικό αποτέλεσμα checks';
 }
-export type FollowupCommand={request_id:string;cycle_id:string;revision:number;head_sha:string;check_id:string;consent:true};
+export type FollowupCommand={request_id:string;cycle_id:string;revision:number;head_sha:string;check_id:string;consent:true;auto_build:boolean};
+export type FollowupRetest={state:'queued'|'leased'|'submitted'|'verified'|'rejected'|'failed'|'expired'|'cancelled';
+  queued_at:string;updated_at:string;lease_until:string|null;evidence:CycleBuildResult|null};
+export const retestStates={queued:'Στην κρυπτογραφημένη ουρά δεύτερης δοκιμής',leased:'Παραλήφθηκε από τον runner',
+  submitted:'Αναμονή ανεξάρτητης επαλήθευσης',verified:'Υπογεγραμμένο αποτέλεσμα δεύτερης δοκιμής',
+  rejected:'Η αναφορά απορρίφθηκε',failed:'Δεν παρήχθη αναφορά',expired:'Έληξε η δεύτερη δοκιμή',cancelled:'Η δεύτερη δοκιμή ακυρώθηκε'} as const;
+export function engineeringFollowupRetest(v:unknown,parent:FollowupStatus):FollowupRetest|null{
+  if(!rec(v,['state','queued_at','updated_at','lease_until','evidence'])||
+    parent.state!=='proposal'||!parent.finished_at||typeof v.state!=='string'||!Object.hasOwn(retestStates,v.state)||
+    !date(v.queued_at)||!date(v.updated_at)||Date.parse(v.queued_at)<Date.parse(parent.finished_at)||
+    Date.parse(v.updated_at)<Date.parse(v.queued_at))return null;
+  if(v.state==='leased'?(!date(v.lease_until)||Date.parse(v.lease_until)<=Date.parse(v.updated_at)):v.lease_until!==null)return null;
+  if(v.state==='verified'){
+    const e=engineeringBuildResult(v.evidence);
+    if(!e||e.cycle_id!==parent.request_id||e.revision!==parent.revision||e.bundle_sha256!==parent.bundle_sha256||
+      Date.parse(e.finished_at)<Date.parse(v.queued_at)||Date.parse(e.recorded_at)!==Date.parse(v.updated_at))return null;
+  }else if(v.evidence!==null)return null;
+  return v as unknown as FollowupRetest;
+}
 export type FollowupStatus={request_id:string;cycle_id:string;revision:number;head_sha:string;check_id:string;
-  state:'reserved'|'proposal'|'inconclusive'|'failed'|'expired'|'cancelled';requested_at:string;finished_at:string|null;bundle_sha256:string|null};
+  state:'reserved'|'proposal'|'inconclusive'|'failed'|'expired'|'cancelled';requested_at:string;finished_at:string|null;bundle_sha256:string|null;retest:FollowupRetest|null};
 export type FollowupResult={status:FollowupStatus;draft:EngineeringRepairDraft|null;bundle_json:string|null};
 export const followupStates={reserved:'Δημιουργία δεύτερης πρότασης',proposal:'Δεύτερη πρόταση διαθέσιμη για δοκιμή',
   inconclusive:'Ανεπαρκές πλαίσιο για δεύτερη πρόταση',failed:'Η δεύτερη προσπάθεια δεν επιβεβαιώθηκε',
   expired:'Έληξε η δεύτερη προσπάθεια',cancelled:'Η δεύτερη προσπάθεια ακυρώθηκε'} as const;
 export function engineeringFollowupStatus(v:unknown):FollowupStatus|null{
-  if(!rec(v,['request_id','cycle_id','revision','head_sha','check_id','state','requested_at','finished_at','bundle_sha256'])||
+  if(!rec(v,['request_id','cycle_id','revision','head_sha','check_id','state','requested_at','finished_at','bundle_sha256','retest'])||
     !guid(v.request_id)||!guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||!hex(v.head_sha,40)||!checkId(v.check_id)||
     typeof v.state!=='string'||!Object.hasOwn(followupStates,v.state)||!date(v.requested_at))return null;
   if(v.state==='reserved'?v.finished_at!==null:(!date(v.finished_at)||Date.parse(v.finished_at)<Date.parse(v.requested_at)))return null;
   if(v.state==='proposal'?!hex(v.bundle_sha256,64):v.bundle_sha256!==null)return null;
+  if(v.retest!==null&&!engineeringFollowupRetest(v.retest,v as unknown as FollowupStatus))return null;
   return v as unknown as FollowupStatus;
 }
-export function followupCommand(row:EngineeringCycle,p:CyclePublicationResult,requestId:string,consent:boolean,now=Date.now()):FollowupCommand|null{
+export function followupCommand(row:EngineeringCycle,p:CyclePublicationResult,requestId:string,consent:boolean,now=Date.now(),autoBuild=false):FollowupCommand|null{
   const ci=p.ci_observation,target=ci?.failure_target;
   if(!consent||!guid(requestId)||row.state!=='awaiting_build'||row.id!==p.cycle_id||row.revision!==p.revision||
     row.bundle_sha256!==p.bundle_sha256||row.head_sha!==p.source_head_sha||p.followup!==null||
     ci?.state!=='observed'||(ci.failure??0)<1||!target||target.path!==row.location.path||!engineeringCiFailureTarget(target)||
     Date.parse(ci.checked_at)<now-86400000||Date.parse(ci.checked_at)>now+300000)return null;
-  return {request_id:requestId,cycle_id:row.id,revision:row.revision,head_sha:p.draft_head_sha,check_id:target.check_id,consent:true};
+  return {request_id:requestId,cycle_id:row.id,revision:row.revision,head_sha:p.draft_head_sha,check_id:target.check_id,consent:true,auto_build:autoBuild};
 }
 export function matchesFollowup(s:FollowupStatus,c:FollowupCommand):boolean{
   return s.request_id===c.request_id&&s.cycle_id===c.cycle_id&&s.revision===c.revision&&s.head_sha===c.head_sha&&s.check_id===c.check_id;
@@ -211,7 +230,7 @@ export async function engineeringFollowupResult(v:unknown,c:FollowupCommand,p:Cy
   if(!status||!matchesFollowup(status,c)||p.cycle_id!==c.cycle_id||p.revision!==c.revision||p.draft_head_sha!==c.head_sha)return null;
   if(v.draft===null&&v.bundle_json===null)return {status,draft:null,bundle_json:null};
   const t=p.ci_observation?.failure_target;
-  if(status.state!=='proposal'||!t||t.check_id!==c.check_id||typeof v.bundle_json!=='string')return null;
+  if(status.state!=='proposal'||(c.auto_build&&status.retest===null)||!t||t.check_id!==c.check_id||typeof v.bundle_json!=='string')return null;
   const location:EngineeringLocation={path:t.path,start_line:t.start_line,end_line:t.end_line,level:'failure'};
   const failure:EngineeringFailure={check_id:t.check_id,name:null,conclusion:'failure',locations:[location]};
   const draft=engineeringRepairDraft(v.draft,c.head_sha,failure,location);
@@ -242,7 +261,7 @@ export type PublicationDispatchStatus={cycle_id:string;revision:number;bundle_sh
   state:'staged'|'approved'|'leased'|'reported'|'unconfirmed'|'expired'|'cancelled';
   queued_at:string;updated_at:string;claimed_at:string|null;lease_until:string|null;approved_attestation_sha256:string|null;
   draft_pull_number:number|null;draft_head_sha:string|null;reconciliation:PublicationReconciliation|null};
-export type CyclePublicationBoard={enabled:boolean;publications:CyclePublicationResult[];dispatch_enabled:boolean;dispatches:PublicationDispatchStatus[];followup_enabled:boolean};
+export type CyclePublicationBoard={enabled:boolean;publications:CyclePublicationResult[];dispatch_enabled:boolean;dispatches:PublicationDispatchStatus[];followup_enabled:boolean;followup_build_enabled:boolean};
 export const publicationDispatchStates={staged:'Κρυπτογραφημένο πακέτο διαθέσιμο',approved:'Έγκριση καταγράφηκε — αναμονή publisher',
   leased:'Παραλήφθηκε από τον publisher',reported:'Ο publisher ανέφερε draft PR — απαιτείται επαλήθευση',
   unconfirmed:'Μη επιβεβαιωμένη δημοσίευση — απαιτείται έλεγχος GitHub',
@@ -297,8 +316,9 @@ export function engineeringPublicationResult(v:unknown):CyclePublicationResult|n
   return v as unknown as CyclePublicationResult;
 }
 export function engineeringPublicationBoard(v:unknown):CyclePublicationBoard|null{
-  if(!rec(v,['enabled','publications','dispatch_enabled','dispatches','followup_enabled'])||typeof v.enabled!=='boolean'||typeof v.dispatch_enabled!=='boolean'||
-    typeof v.followup_enabled!=='boolean'||(v.followup_enabled&&!v.enabled)||
+  if(!rec(v,['enabled','publications','dispatch_enabled','dispatches','followup_enabled','followup_build_enabled'])||typeof v.enabled!=='boolean'||typeof v.dispatch_enabled!=='boolean'||
+    typeof v.followup_enabled!=='boolean'||(v.followup_enabled&&!v.enabled)||typeof v.followup_build_enabled!=='boolean'||
+    (v.followup_build_enabled&&!v.followup_enabled)||
     (v.dispatch_enabled&&!v.enabled)||!Array.isArray(v.publications)||v.publications.length>50||
     !v.publications.every(p=>engineeringPublicationResult(p)!==null)||new Set(v.publications.map(p=>p.cycle_id)).size!==v.publications.length||
     new Set(v.publications.map(p=>p.draft_pull_number)).size!==v.publications.length||

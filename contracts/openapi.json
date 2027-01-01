@@ -24578,6 +24578,9 @@
           "enabled": {
             "type": "boolean"
           },
+          "followup_build_enabled": {
+            "type": "boolean"
+          },
           "followup_enabled": {
             "type": "boolean"
           },
@@ -24593,7 +24596,8 @@
           "publications",
           "dispatch_enabled",
           "dispatches",
-          "followup_enabled"
+          "followup_enabled",
+          "followup_build_enabled"
         ],
         "type": "object"
       },
@@ -25592,6 +25596,10 @@
       "ZevFollowupCommand": {
         "additionalProperties": false,
         "properties": {
+          "auto_build": {
+            "default": false,
+            "type": "boolean"
+          },
           "check_id": {
             "type": "string"
           },
@@ -25657,6 +25665,46 @@
         ],
         "type": "object"
       },
+      "ZevFollowupRetest": {
+        "properties": {
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevCycleBuildResult"
+              }
+            ]
+          },
+          "lease_until": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "queued_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "queued_at",
+          "updated_at",
+          "lease_until",
+          "evidence"
+        ],
+        "type": "object"
+      },
       "ZevFollowupStatus": {
         "properties": {
           "bundle_sha256": {
@@ -25690,6 +25738,16 @@
             "format": "date-time",
             "type": "string"
           },
+          "retest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevFollowupRetest"
+              }
+            ]
+          },
           "revision": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -25711,7 +25769,8 @@
           "state",
           "requested_at",
           "finished_at",
-          "bundle_sha256"
+          "bundle_sha256",
+          "retest"
         ],
         "type": "object"
       },

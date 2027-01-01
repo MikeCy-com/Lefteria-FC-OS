@@ -39,7 +39,9 @@ public sealed class ZevEngineeringBuildVerifier
     public bool Available=>publicKey is not null&&signer is not null;
     public bool Trusts(string hash)=>Available&&string.Equals(signer,hash,StringComparison.Ordinal);
 
-    public ZevVerifiedBuild? Verify(ZevCycleBuildCommand input)
+    public ZevVerifiedBuild? Verify(ZevCycleBuildCommand input)=>VerifyCore(input,ZevEngineeringBuildPolicy.Domain);
+    public ZevVerifiedBuild? VerifyFollowup(ZevCycleBuildCommand input)=>VerifyCore(input,ZevEngineeringFollowupRetestPolicy.Domain);
+    private ZevVerifiedBuild? VerifyCore(ZevCycleBuildCommand input,string domain)
     {
         if(!Available||publicKey is null||signer is null||input.Payload is not {Length:>0 and <=8192}||
             input.Signature is not {Length:88})return null;
@@ -50,7 +52,7 @@ public sealed class ZevEngineeringBuildVerifier
             if(bytes.Length>8192||signature.Length!=64||Convert.ToBase64String(signature)!=input.Signature)return null;
             using var key=ECDsa.Create();
             key.ImportSubjectPublicKeyInfo(publicKey,out _);
-            if(!key.VerifyData(Utf8.GetBytes(ZevEngineeringBuildPolicy.Domain+input.Payload),signature,
+            if(!key.VerifyData(Utf8.GetBytes(domain+input.Payload),signature,
                 HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation))return null;
             using var document=JsonDocument.Parse(bytes,new JsonDocumentOptions{AllowDuplicateProperties=false,MaxDepth=8});
             var payload=document.RootElement.Deserialize<ZevCycleBuildPayload>(Wire);

@@ -6,7 +6,7 @@ import {constants,createHash,createPrivateKey,createPublicKey,privateDecrypt,cre
 import {lstatSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {validateHandoff,buildAttestation} from './run-cycle.mjs';
+import {validateHandoff,buildAttestation,buildFollowupAttestation} from './run-cycle.mjs';
 import {encryptPublicationEnvelope} from './publication-envelope.mjs';
 import {assertIdleCandidateRunner,profileFor,runCandidate} from './run-candidate.mjs';
 
@@ -22,15 +22,15 @@ const b64=(v,min,max)=>{
   if(bytes.length<min||bytes.length>max||bytes.toString('base64')!==v)fail('invalid_envelope_encoding');
   return bytes;
 };
-export function associatedData(e){
-  return Buffer.from('ZEV_BUILD_HANDOFF_V1\n'+e.cycle_id+'\n'+e.revision+'\n'+e.bundle_sha256+'\n'+e.key_sha256);
+export function associatedData(e,followup=false){
+  return Buffer.from((followup?'ZEV_FOLLOWUP_BUILD_HANDOFF_V1\n':'ZEV_BUILD_HANDOFF_V1\n')+e.cycle_id+'\n'+e.revision+'\n'+e.bundle_sha256+'\n'+e.key_sha256);
 }
 export function runnerKeyId(key){
   const k=key?.type==='private'?key:createPrivateKey(key);
   if(k.asymmetricKeyType!=='rsa'||k.asymmetricKeyDetails?.modulusLength!==3072)fail('rsa3072_required');
   return hash(createPublicKey(k).export({format:'der',type:'spki'}));
 }
-export function decryptHandoff(e,privateKey){
+export function decryptHandoff(e,privateKey,followup=false){
   if(!exact(e,['schema_version','cycle_id','revision','bundle_sha256','key_sha256','wrapped_key','nonce','tag','ciphertext'])||
     e.schema_version!==1||!guid(e.cycle_id)||![2,5].includes(e.revision)||!hex(e.bundle_sha256,64)||!hex(e.key_sha256,64)||
     e.key_sha256!==runnerKeyId(privateKey))fail('invalid_build_envelope');
@@ -39,7 +39,7 @@ export function decryptHandoff(e,privateKey){
   try{
     if(key.length!==32)fail('invalid_envelope_key');
     const decipher=createDecipheriv('aes-256-gcm',key,b64(e.nonce,12,12));
-    decipher.setAAD(associatedData(e));decipher.setAuthTag(b64(e.tag,16,16));
+    decipher.setAAD(associatedData(e,followup));decipher.setAuthTag(b64(e.tag,16,16));
     plaintext=Buffer.concat([decipher.update(b64(e.ciphertext,1,32768)),decipher.final()]);
     if(hash(plaintext)!==e.bundle_sha256)fail('bundle_hash_mismatch');
     const handoff={schema_version:1,cycle_id:e.cycle_id,revision:e.revision,bundle_sha256:e.bundle_sha256,
@@ -66,10 +66,12 @@ const roleProof=String.raw`        SELECT current_user=session_user AND current_
           AND has_schema_privilege(current_user,'zev','USAGE')
           AND has_function_privilege(current_user,'zev.build_dispatch_claim(text)','EXECUTE')
           AND has_function_privilege(current_user,'zev.build_dispatch_submit_with_artifacts(uuid,integer,uuid,text,text,jsonb)','EXECUTE')
+          AND has_function_privilege(current_user,'zev.followup_build_claim(text)','EXECUTE')
+          AND has_function_privilege(current_user,'zev.followup_build_submit(uuid,integer,uuid,text,text)','EXECUTE')
           AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
             WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND p.prosecdef
             AND p.oid NOT IN ('zev.build_dispatch_claim(text)'::regprocedure,
-              'zev.build_dispatch_submit_with_artifacts(uuid,integer,uuid,text,text,jsonb)'::regprocedure)
+              'zev.build_dispatch_submit_with_artifacts(uuid,integer,uuid,text,text,jsonb)'::regprocedure,'zev.followup_build_claim(text)'::regprocedure,'zev.followup_build_submit(uuid,integer,uuid,text,text)'::regprocedure)
             AND has_schema_privilege(current_user,n.oid,'USAGE') AND has_function_privilege(current_user,p.oid,'EXECUTE'))`;
 function privateFile(path,max,read=false){
   const file=resolve(path),s=lstatSync(file);
@@ -96,21 +98,23 @@ function database(service,pass){
   return {
     claim(key){
       if(!hex(key,64))fail('invalid_runner_key');
-      const raw=query('zev.build_dispatch_claim('+literal(key)+')');
+      let raw=query('zev.build_dispatch_claim('+literal(key)+')'),followup=false;
+      if(!raw){raw=query('zev.followup_build_claim('+literal(key)+')');followup=true;}
       if(!raw)return null;
       const v=JSON.parse(raw);
       if(!exact(v,['lease','envelope'])||!guid(v.lease)||!guid(v.envelope?.cycle_id)||![2,5].includes(v.envelope.revision))
         fail('invalid_runner_lease');
-      return v;
+      return {...v,followup};
     },
     submit(job,envelope,artifacts=null){
-      if(!guid(job.lease)||!guid(job.envelope?.cycle_id)||![2,5].includes(job.envelope.revision)||
+      if(typeof job.followup!=='boolean'||(job.followup&&artifacts!==null)||!guid(job.lease)||!guid(job.envelope?.cycle_id)||![2,5].includes(job.envelope.revision)||
         (envelope!==null&&(!exact(envelope,['payload','signature'])||typeof envelope.payload!=='string'||
           Buffer.byteLength(envelope.payload)<1||Buffer.byteLength(envelope.payload)>8192||typeof envelope.signature!=='string'||envelope.signature.length!==88)))
         fail('invalid_runner_report');
-      const raw=query('zev.build_dispatch_submit_with_artifacts('+literal(job.envelope.cycle_id)+'::uuid,'+job.envelope.revision+','+
-        literal(job.lease)+'::uuid,'+literal(envelope?.payload??null)+','+literal(envelope?.signature??null)+','+
-        literal(artifacts===null?null:JSON.stringify(artifacts))+'::jsonb)');
+      const args=literal(job.envelope.cycle_id)+'::uuid,'+job.envelope.revision+','+
+        literal(job.lease)+'::uuid,'+literal(envelope?.payload??null)+','+literal(envelope?.signature??null);
+      const raw=job.followup?query('zev.followup_build_submit('+args+')'):
+        query('zev.build_dispatch_submit_with_artifacts('+args+','+literal(artifacts===null?null:JSON.stringify(artifacts))+'::jsonb)');
       if(raw!=='true'&&raw!=='false')fail('runner_submission_unconfirmed');
       return raw==='true';
     }
@@ -132,28 +136,29 @@ function main(){
   if(!job){process.stdout.write('{"state":"idle"}\n');return;}
   let result,signed,submitted=false,submissionStarted=false;
   try{
-    const {handoff,bundle}=decryptHandoff(job.envelope,privateKey);
+    const {handoff,bundle}=decryptHandoff(job.envelope,privateKey,job.followup);
     privateKey=null;
     result=runCandidate(repo,bundle,profileFor(bundle)==='backend'?backend:frontend);
     const receiptBytes=readFileSync(join(result.directory,'build-receipt.json'));
     if(JSON.stringify(JSON.parse(receiptBytes.toString('utf8')))!==JSON.stringify(result.receipt))fail('receipt_mismatch');
     const signingBytes=privateFile(signPath,8192,true);
-    try{signed=buildAttestation(handoff,receiptBytes,new Date(),createPrivateKey(signingBytes));}
+    try{signed=(job.followup?buildFollowupAttestation:buildAttestation)(handoff,receiptBytes,new Date(),createPrivateKey(signingBytes));}
     finally{signingBytes.fill(0);}
     // Only the optional encrypted package enters the mailbox. Keep the
     // private local artifacts for separately reviewed recovery.
     writeFileSync(join(result.directory,'cycle-handoff.json'),JSON.stringify(handoff,null,2)+'\n',{flag:'wx',mode:0o600});
     const attestationBytes=Buffer.from(JSON.stringify(signed.envelope,null,2)+'\n');
     writeFileSync(join(result.directory,'build-attestation.json'),attestationBytes,{flag:'wx',mode:0o600});
-    const artifacts=publisherDer&&result.receipt.state==='profile_passed'?
+    const artifacts=!job.followup&&publisherDer&&result.receipt.state==='profile_passed'?
       encryptPublicationEnvelope(handoff,receiptBytes,attestationBytes,publisherDer):null;
     submissionStarted=true;
     submitted=db.submit(job,signed.envelope,artifacts);
     if(!submitted)fail('runner_lease_no_longer_current');
     const passed=result.receipt.state==='profile_passed';
-    if(!passed)rmSync(result.directory,{recursive:true,force:true});
+    const retain=passed&&!job.followup;
+    if(!retain)rmSync(result.directory,{recursive:true,force:true});
     process.stdout.write(JSON.stringify({cycle_id:job.envelope.cycle_id,revision:job.envelope.revision,state:'submitted',
-      profile_state:result.receipt.state,release_authorized:false,...(passed?{private_artifacts:result.directory}:{})})+'\n');
+      profile_state:result.receipt.state,followup_test_only:job.followup,release_authorized:false,...(retain?{private_artifacts:result.directory}:{})})+'\n');
   }catch(e){
     // If cleanup or submission is unconfirmed, preserve the lease/artifacts;
     // never claim the candidate ran, and never retry a consumed lease.

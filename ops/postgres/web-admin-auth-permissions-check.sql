@@ -636,6 +636,7 @@ BEGIN
                   'zev.admin_approve_publication_dispatch(text,uuid,integer,text,text)'::regprocedure,
                   'zev.admin_claim_followup(text,uuid,uuid,integer,text,text)'::regprocedure,
                   'zev.admin_finish_followup(text,uuid,uuid,integer,text,text)'::regprocedure,
+                  'zev.admin_finish_followup_with_build(text,uuid,uuid,integer,text,jsonb)'::regprocedure,
                   'hub.read_playerx_agents(text,text)'::regprocedure,
                   'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,

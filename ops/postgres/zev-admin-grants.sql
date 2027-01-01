@@ -48,7 +48,8 @@ GRANT EXECUTE ON FUNCTION zev.admin_read_monitor(text),
   zev.admin_read_cycle_publications(text),zev.admin_record_cycle_publication(text,uuid,integer,integer,text,text,text,text),
   zev.admin_finish_cycle_with_build(text,uuid,integer,uuid,text,jsonb),zev.admin_read_build_dispatches(text),
   zev.admin_read_publication_dispatches(text),zev.admin_approve_publication_dispatch(text,uuid,integer,text,text),
-  zev.admin_claim_followup(text,uuid,uuid,integer,text,text),zev.admin_finish_followup(text,uuid,uuid,integer,text,text) TO :"admin_auth_role";
+  zev.admin_claim_followup(text,uuid,uuid,integer,text,text),zev.admin_finish_followup(text,uuid,uuid,integer,text,text),
+  zev.admin_finish_followup_with_build(text,uuid,uuid,integer,text,jsonb) TO :"admin_auth_role";
 DO $verify$
 DECLARE a text:=current_setting('lefteria.zev_admin_role'); m text:=current_setting('lefteria.zev_app_role');
 BEGIN
@@ -96,7 +97,8 @@ BEGIN
                      'zev.admin_read_publication_dispatches(text)'::regprocedure,
                      'zev.admin_approve_publication_dispatch(text,uuid,integer,text,text)'::regprocedure,
                      'zev.admin_claim_followup(text,uuid,uuid,integer,text,text)'::regprocedure,
-                     'zev.admin_finish_followup(text,uuid,uuid,integer,text,text)'::regprocedure))))
+                     'zev.admin_finish_followup(text,uuid,uuid,integer,text,text)'::regprocedure,
+                     'zev.admin_finish_followup_with_build(text,uuid,uuid,integer,text,jsonb)'::regprocedure))))
   THEN RAISE EXCEPTION 'Unsafe effective ZEV administrator grants'; END IF;
 END $verify$;
 COMMIT;
