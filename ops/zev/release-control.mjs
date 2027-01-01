@@ -9,6 +9,9 @@ import {checkProductionAuthorization} from '../release/verify-release-authorizat
 
 export const RELEASE_DOMAIN='ZEV_RELEASE_PLAN_V1\n';
 export const HEALTH_DOMAIN='ZEV_RELEASE_HEALTH_V1\n';
+export const PREVIEW_RELEASE_DOMAIN='ZEV_PREVIEW_RELEASE_PLAN_V1\n';
+export const PREVIEW_HEALTH_DOMAIN='ZEV_PREVIEW_RELEASE_HEALTH_V1\n';
+export const PREVIEW_TARGET='lefteria-os-preview';
 const repository=RELEASE_REPOSITORY,root='https://api.github.com/repos/'+repository;
 const refuse=code=>{throw new Error(code);};
 const hash=(v,algorithm='sha256')=>createHash(algorithm).update(v).digest('hex');
@@ -45,9 +48,16 @@ function verifiedEnvelope(envelope,der,pin,domain){
   return value;
 }
 export function verifyReleasePlan(envelope,operatorDer,operatorPin,targetId,now=new Date()){
-  const at=tick(now),p=verifiedEnvelope(envelope,operatorDer,operatorPin,RELEASE_DOMAIN);
+  return verifyPlan(envelope,operatorDer,operatorPin,targetId,'production',RELEASE_DOMAIN,now);
+}
+export function verifyPreviewReleasePlan(envelope,operatorDer,operatorPin,now=new Date()){
+  return verifyPlan(envelope,operatorDer,operatorPin,PREVIEW_TARGET,'preview',PREVIEW_RELEASE_DOMAIN,now);
+}
+function verifyPlan(envelope,operatorDer,operatorPin,targetId,environment,domain,now){
+  const at=tick(now),p=verifiedEnvelope(envelope,operatorDer,operatorPin,domain);
   if(!exact(p,planKeys)||p.schema_version!==1||p.repository!==repository||!id(p.release_id)||
-    !['academy-mvp','full'].includes(p.scope)||p.environment!=='production'||
+    !['academy-mvp','full'].includes(p.scope)||p.environment!==environment||(environment==='preview'&&p.scope!=='academy-mvp')||
+    (environment==='production'&&targetId===PREVIEW_TARGET)||
     typeof targetId!=='string'||!/^[a-z0-9][a-z0-9_-]{2,63}$/.test(targetId)||p.target_id!==targetId||
     !hex(p.source_sha,40)||!images(p.images)||!hex(p.schema_sha256,64)||!exact(p.previous,previousKeys)||
     !id(p.previous.release_id)||p.previous.release_id===p.release_id||!hex(p.previous.source_sha,40)||
@@ -92,6 +102,7 @@ async function exactJson(path,sha,fetchImpl,token){
 // caller-supplied green CI report or edit the existing NO-GO files.
 export async function inspectReleasePreflight(proof,{fetchImpl=fetch,token='',clock=()=>new Date()}={}){
   const p=deployingPlan(proof,clock());
+  if(p.environment!=='production')refuse('production_preflight_requires_production_plan');
   if(typeof fetchImpl!=='function'||typeof token!=='string'||token.length>1024||/[\r\n]/.test(token))refuse('invalid_read_only_adapter');
   const ci=await verifyExactMainCi(p.source_sha,{fetchImpl,token,requireMainHead:true});
   const manifest=await exactJson('ops/release/go-live-gates.json',p.source_sha,fetchImpl,token);
@@ -103,19 +114,73 @@ export async function inspectReleasePreflight(proof,{fetchImpl=fetch,token='',cl
     candidate_sha:p.source_sha,checked_at:clock().toISOString(),authorization,protection});
   preflights.add(result);return result;
 }
+// A preview approval is not a production GO decision. It requires its own
+// signature domain, fixed target, exact-main CI and verified published bundle.
+// No local report, mutable tag, unreviewed archive or production plan qualifies.
+export function validatePreviewReleaseManifest(bytes,expected){
+  if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>32768||!hex(expected?.source_sha,40)||!images(expected.images))
+    refuse('invalid_preview_manifest_input');
+  const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  if(!exact(m,['schema_version','repository','source_sha','platform','images'])||m.schema_version!==1||
+    m.repository!==repository||m.source_sha!==expected.source_sha||m.platform!=='linux/amd64'||
+    !exact(m.images,['api','web','import']))refuse('preview_manifest_mismatch');
+  for(const name of ['api','web','import']){
+    const row=m.images[name];
+    if(!exact(row,['reference','id','archive'])||!image(row.id)||
+      row.reference===' '||row.reference!=='lefteria-fc-os-'+name+':'+expected.source_sha||
+      row.archive!=='lefteria-fc-os-'+name+'.tar.gz'||(name!=='import'&&row.id!==expected.images[name]))
+      refuse('preview_manifest_image_mismatch');
+  }
+  if(new Set(Object.values(m.images).map(x=>x.id)).size!==3)refuse('preview_image_set_invalid');
+  return freeze(m);
+}
+export async function inspectPreviewReleasePreflight(proof,{manifestBytes,fetchImpl=fetch,token='',clock=()=>new Date()}={}){
+  const p=deployingPlan(proof,clock());
+  if(p.environment!=='preview'||p.target_id!==PREVIEW_TARGET||typeof fetchImpl!=='function'||
+    typeof token!=='string'||token.length>1024||/[\r\n]/.test(token))refuse('isolated_preview_plan_required');
+  const manifest=validatePreviewReleaseManifest(manifestBytes,p);
+  if(hash(manifestBytes)!==p.artifact_evidence_sha256)refuse('preview_manifest_not_approved');
+  const tag='preview-'+p.source_sha;
+  async function get(path){
+    const response=await fetchImpl(root+path,{method:'GET',redirect:'error',signal:AbortSignal.timeout(15000),
+      headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',
+        ...(token?{Authorization:'Bearer '+token}:{})}});
+    if(response?.ok!==true)refuse('preview_bundle_unavailable');
+    return JSON.parse(await readBoundedResponse(response,262144));
+  }
+  const ci=await verifyExactMainCi(p.source_sha,{fetchImpl,token,requireMainHead:true});
+  const protection=await verifyMainProtection(p.source_sha,{fetchImpl,token});
+  const ref=await get('/git/ref/tags/'+tag),release=await get('/releases/tags/'+tag);
+  const expected=['manifest.json','SHA256SUMS',...Object.values(manifest.images).map(x=>x.archive)].sort();
+  const assets=release?.assets;
+  const published=ref?.ref==='refs/tags/'+tag&&ref.object?.type==='commit'&&ref.object?.sha===p.source_sha&&
+    release?.tag_name===tag&&release.target_commitish===p.source_sha&&release.draft===false&&release.prerelease===true&&
+    Array.isArray(assets)&&assets.length===expected.length&&
+    JSON.stringify(assets.map(a=>a?.name).sort())===JSON.stringify(expected)&&
+    assets.every(a=>a.state==='uploaded'&&Number.isSafeInteger(a.size)&&a.size>0)&&
+    assets.find(a=>a.name==='manifest.json')?.size===manifestBytes.length&&
+    assets.find(a=>a.name==='manifest.json')?.digest==='sha256:'+p.artifact_evidence_sha256;
+  deployingPlan(proof,clock());
+  const result=freeze({ready:ci.verified===true&&protection.verified===true&&published===true,
+    plan_sha256:proof.plan_sha256,candidate_sha:p.source_sha,checked_at:clock().toISOString(),
+    authorization:{ready:published===true,environment:'preview',production_authorized:false},protection});
+  preflights.add(result);return result;
+}
+
 function freshPreflight(proof,preflight,now){
   const age=tick(now)-Date.parse(preflight?.checked_at);
   return preflights.has(preflight)&&preflight.ready===true&&preflight.plan_sha256===proof.plan_sha256&&age>=0&&age<=60000;
 }
 export function verifyReleaseObservation(proof,envelope,monitorDer,monitorPin,now=new Date()){
-  const p=activePlan(proof,now),at=tick(now),o=verifiedEnvelope(envelope,monitorDer,monitorPin,HEALTH_DOMAIN);
+  const p=activePlan(proof,now),at=tick(now),o=verifiedEnvelope(envelope,monitorDer,monitorPin,
+    p.environment==='preview'?PREVIEW_HEALTH_DOMAIN:HEALTH_DOMAIN);
   const candidate=o?.release_id===p.release_id,expected=candidate?p:p.previous;
   if(monitorPin===proof.operator_sha256||!exact(o,healthKeys)||o.schema_version!==1||o.repository!==repository||
     o.environment!==p.environment||o.target_id!==p.target_id||o.release_id!==expected.release_id||
     o.source_sha!==expected.source_sha||!images(o.images)||!sameImages(o.images,expected.images)||
     o.schema_sha256!==expected.schema_sha256||!Number.isSafeInteger(o.sequence)||o.sequence<1||!iso(o.observed_at)||
     Date.parse(o.observed_at)>at||at-Date.parse(o.observed_at)>120000||o.runtime_verified!==true||
-    !['paused','enabled','unknown'].includes(o.outbound)||!exact(o.health,probes)||
+    !['paused','enabled','unknown'].includes(o.outbound)||(p.environment==='preview'&&o.outbound!=='paused')||!exact(o.health,probes)||
     !probes.every(k=>['healthy','failed','unknown'].includes(o.health[k])))refuse('observation_not_current_or_exact');
   const result=freeze({plan_sha256:proof.plan_sha256,monitor_sha256:monitorPin,evidence_sha256:hash(envelope.payload),
     kind:candidate?'candidate':'previous',data:o});

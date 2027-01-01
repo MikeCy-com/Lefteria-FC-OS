@@ -279,6 +279,43 @@ The host controller must persist an atomic write-ahead intent before invoking a 
 
 These are trusted-host policy, durable journal and adapter contracts with synthetic tests. They do **not** provision a Hostinger adapter, monitor signing service, timer, production credentials, or Admin Panel integration. The production GO/NO-GO files remain blocked and unchanged. Before activating any deployment, independently authenticate all infrastructure evidence, validate the signed plan keys and live host observations, implement and rehearse the fixed deployment/pause/rollback adapters on isolated staging, and wire the ZEV status UI to audited read-only results. No production execution is authorized by this increment.
 
+
+## Increment 35: isolated Hostinger preview release adapter
+
+The production and preview release plans now have distinct signature domains and
+the preview target is hard-coded to `lefteria-os-preview`. A preview plan is not
+a production GO decision. Its read-only preflight requires current exact-main
+CI, main protection, the signed local bundle manifest digest, and the published
+commit-specific GitHub prerelease/tag with all five expected assets and the
+manifest asset digest. Missing GitHub digest metadata is a blocker, not a
+reason to bypass verification. The existing production preflight is unchanged.
+
+The independent root-operated host entry point is
+`ops/zev/run-preview-release.mjs`. Its local adapter checks the pinned Compose
+file, exact project/container identities, immutable image IDs and OCI labels,
+dedicated preview database, two internal networks and disabled outbound
+providers. It refuses foreign services or changed state. It atomically changes
+only `PREVIEW_SOURCE_SHA`, `PREVIEW_API_IMAGE` and `PREVIEW_WEB_IMAGE` in the
+private environment; every other line (including import pin and credentials)
+is preserved. It recreates only `api web` using fixed Docker arguments and
+`--no-deps --no-build --pull never`, then verifies the edge and database
+container IDs have not changed. No pull, image build, migration, import,
+database/edge restart, DNS, production operation or provider activation is
+implemented. The candidate must already be locally loaded and separately
+approved as compatible with the unchanged schema/Compose/edge configuration.
+
+The host controller requires a private root-owned control directory, separate
+reviewed keys and signed live observations, a dedicated target journal and an
+explicit local enable file. Install only separately reviewed trusted tooling;
+never run it from an unreviewed candidate or grant the ZEV API/model the Docker
+socket, arbitrary sudo, or root access. The rollback adapter can refresh only
+the exact previous API/web images and must see a newer signed observation of
+the already-isolated outbound state. If an effect is ambiguous, reconcile the
+journal and host manually; do not retry an intent. See the preview README for
+the restricted operator entry points. This slice is source integration plus
+synthetic tests; the signed monitor service, independent actual-host rehearsal
+and any activation remain separate. No real Hostinger command has been run.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

@@ -8,8 +8,16 @@ import {validateReleaseRecord} from './release-control.mjs';
 const id=v=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v);
 const fail=()=>{throw new Error('release_journal_refused');};
 export function openReleaseJournal(directory,targetId){
+  return openJournal(directory,targetId,false);
+}
+// Only the explicitly installed root-owned preview helper may use this fixed
+// directory. No root-owned production journal or arbitrary path is exposed.
+export function openPreviewReleaseJournal(){
+  return openJournal('/srv/lefteria-os-preview/release-control/journal','lefteria-os-preview',true);
+}
+function openJournal(directory,targetId,previewRoot){
   const dir=resolve(directory),s=lstatSync(dir);
-  if(process.platform!=='linux'||typeof process.getuid!=='function'||process.getuid()===0||
+  if(process.platform!=='linux'||typeof process.getuid!=='function'||(previewRoot?process.getuid()!==0:process.getuid()===0)||
     typeof targetId!=='string'||!/^[a-z0-9][a-z0-9_-]{2,63}$/.test(targetId)||
     !s.isDirectory()||s.uid!==process.getuid()||(s.mode&0o077)!==0)fail();
   const file=release=>{if(!id(release))fail();return join(dir,release+'.json');};

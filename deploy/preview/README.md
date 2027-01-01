@@ -215,6 +215,42 @@ that ID before the commands below; it must never identify the legacy database.
    requires a separate controlled recovery procedure. Never restore it into
    legacy production or alter its domain/services during this upgrade.
 
+
+## ZEV application-only preview release controller (default off)
+
+For separately approved application-only changes, the independently reviewed
+`ops/zev/run-preview-release.mjs` helper may be installed by the infrastructure
+operator on the isolated Linux preview host. This is **not** a fresh install,
+a database migration, or a production deploy. The existing upgrade procedure
+above remains mandatory when schema, grants, edge or imports change.
+
+The protected root-owned directory `/srv/lefteria-os-preview/release-control`
+(mode 0700) contains `host.json` (schema_version 1, exact SHA-256 pins
+`compose_sha256`, `operator_sha256`, `monitor_sha256`), distinct reviewed public
+keys `operator.der` and `monitor.der`, the signed `plan.json`, independently
+signed fresh `observation.json`, a repository-restricted read-only
+`github-read-token`, and the empty private `journal/` directory. All files
+must be root-only. The signed plan uses the preview-only signature domain and
+fixed target, names the exact candidate and previous locally loaded images and
+same schema, and binds the raw candidate manifest digest. The independently
+reviewed backup/restore and rollback evidence is still required. The helper
+does not generate approvals or fabricate observations.
+
+From trusted, independently installed code, the operator may explicitly run
+`node ops/zev/run-preview-release.mjs --prepare`, then `--deploy` only within
+the approved window. The root-only `enabled` file must contain exactly
+`enabled` followed by a newline for any application-changing operation.
+`--record` accepts a newer verified monitor sample and `--status` reads the
+current journal; `--rollback` requires the existing preapproved failure
+threshold, current signed failure evidence and a newer signed outbound-pause
+confirmation. There is no automatic monitor timer in this increment. The
+helper invokes fixed preview-only Docker operations and never receives
+arbitrary command arguments. Do not delegate it or the Docker socket to
+the application, a model or untrusted code. Rehearse on an isolated host
+with the real monitor and compatible images before enabling it. An interrupted
+operation requires manual reconciliation; never delete journal/lock state to
+force a retry. Preserve all environment secrets and the original import pin.
+
 ## Training Hub acceptance (isolated preview only)
 
 The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by
