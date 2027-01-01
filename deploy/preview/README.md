@@ -306,6 +306,93 @@ the sequence counter or delete journal/history to recover a failure.
 The Admin Panel reads and verifies the latest report and transition history.
 This does not authorize or execute deployment or rollback from the browser.
 
+### Owner release requests and independent review (optional, default off)
+
+The new migration creates a bounded preview-only request ledger. Reapply
+reviewed admin grants and configure `PREVIEW_ZEV_RELEASE_REQUESTS_ENABLED=true`
+only after isolated acceptance. The API needs the already pinned status
+verification public key. An owner may request deployment, pause or rollback
+against the exact verified report; one request remains pending at a time for
+up to five minutes. It can be cancelled until reviewed. The state reviewed
+only means independent acknowledgment; it does not mean execution.
+
+Provision a separate NOINHERIT login `lefteria_os_preview_zev_release_review`
+in the preview database with no ownership, direct table access, CREATE/TEMP
+rights or other privileged functions. Use
+`ops/postgres/zev-preview-release-review-grants.sql` as owner with
+`zev_preview_release_review_role=lefteria_os_preview_zev_release_review`.
+The private control directory contains its distinct
+`release-review-db-password` and the already pinned status public DER
+`release-status.der`. An explicit root-only `release-review-enabled` file
+containing enabled plus newline allows local reviews. After checking the
+exact request ID in the dashboard, the independent operator may run the
+trusted installed helper `node ops/zev/run-preview-release-review.mjs
+--inspect REQUEST_UUID`, followed by `--accept REQUEST_UUID` or
+`--decline REQUEST_UUID` for the reviewed request. It cannot run any release
+command. No timer is provided. If evidence, journal or requesting session
+changes, the review is refused. Rehearse with disposable data and independently
+review migration/grants, the UI and the host helper before enabling; keep all
+existing production and host execution gates unchanged.
+
+### Authorized preview execution bridge (optional, default off)
+
+Provision the independent NOINHERIT login
+`lefteria_os_preview_zev_release_execution` in the preview database only;
+apply `ops/postgres/zev-preview-release-execution-grants.sql` as owner with
+`zev_preview_release_execution_role=lefteria_os_preview_zev_release_execution`.
+Keep its independent password in the root-only
+`release-execution-db-password` file. No role memberships, ownership,
+direct data grants or other privileged functions are permitted. After the
+migrations and independent review, a separate root-only
+`release-execution-bridge-enabled` file containing enabled plus newline
+opts in; the existing execution switch and signed plan must also be active.
+
+From independently reviewed installed tooling, use
+`node ops/zev/run-preview-release-execution.mjs --inspect REQUEST_UUID`.
+The explicit operator command is
+`node ops/zev/run-preview-release-execution.mjs --execute REQUEST_UUID ACTION PLAN_SHA256`,
+where ACTION is exactly deploy, pause or rollback and the full plan digest
+comes from the inspected signed evidence. Only a current independently
+reviewed, unclaimed request is eligible. Keep the existing deployment and
+rollback approval gates. The helper is not a general shell or a model tool.
+No timer invokes it. Never replay a claim or remove a journal, claim or
+unconfirmed execution to force a retry. The dashboard distinguishes
+execution receipts from verified runtime health. A pause disables only
+future controller actions and cannot stop an in-flight operation; it does
+not resume automatically. Independently rehearse on isolated disposable
+data before enabling. No production authorization or credentials are added.
+
+### Read-only end-to-end cycle lineage inspection (default off)
+
+After independent review and migrations, provision the dedicated NOINHERIT
+login `lefteria_os_preview_zev_cycle_lineage` with no ownership, direct data
+access, other privileged functions, or CREATE/TEMP rights. Apply
+`ops/postgres/zev-cycle-lineage-grants.sql` as owner with
+`zev_cycle_lineage_role=lefteria_os_preview_zev_cycle_lineage`. Keep its
+distinct password in root-only `cycle-lineage-db-password`. The control
+directory also contains `cycle-runner.der` (the independently trusted
+ordinary runner public key), `cycle-lineage-host.json` with schema_version 1,
+runner_sha256 (the exact DER digest) and reviewer_id (the independently
+selected GitHub human reviewer numeric account ID), and the root-only
+`cycle-lineage-enabled` file containing enabled plus newline. Use the existing
+read-only repository token, signed preview plan, candidate manifest and
+independent monitor. Never share private host or repository credentials.
+
+From independently reviewed installed tooling, run
+`node ops/zev/run-cycle-lineage.mjs --inspect CYCLE_UUID REVISION` (revision
+2 or 5). It only reads the exact scoped ordinary repair dossier, GitHub
+evidence, host journal and verified monitor; it performs no host mutations.
+It emits bounded stage/reason metadata. verified_preview requires current
+main CI, exact independently reviewed merges, unchanged tested file, exact
+image bundle and independently confirmed current healthy runtime.
+recovered_previous is not candidate certification. Non-preserved merge
+ancestry, missing reviewer/CI evidence, expired plans or stale health fail
+closed. No automated merge or approval, production authorization or
+deployment is created. This first profile does not certify stacked follow-up
+repair publications or squash/rebase merges; those need separate evidence
+handling. Run only on a provisioned isolated preview host with synthetic
+acceptance first.
+
 ## Training Hub acceptance (isolated preview only)
 
 The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by

@@ -177,6 +177,9 @@ export const reviewedAdminEntries = [
   // ZEV's fixed monitor only; backend rechecks live super-admin scope.
   ['get','/api/admin/zev/monitor'],
   ['get','/api/admin/zev/release-status'],
+  ['get','/api/admin/zev/release-requests'],
+  ['post','/api/admin/zev/release-requests'],
+  ['post','/api/admin/zev/release-requests/cancel'],
   ['put','/api/admin/zev/monitor/settings'],
   ['post','/api/admin/zev/monitor/jobs'],
   ['post','/api/admin/zev/monitor/jobs/{id}/cancel'],

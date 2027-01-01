@@ -283,6 +283,7 @@ app.MapWebAdmin();
 app.MapAdminAssistant();
 app.MapZevMonitor();
 app.MapZevReleaseStatus();
+app.MapZevReleaseRequests();
 app.MapZevBrain();
 app.MapZevActions();
 app.MapZevResearch();

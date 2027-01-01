@@ -101,6 +101,74 @@ internal static class ZevEngineeringChecks
                 Check.True(statusVerifier.Verify(Payload(ready),Signature(Payload(report)),stamp) is null,"Tampered status was accepted.");
                 var bad=Payload(ready with{Sequence=4,ProductionAuthorized=true});
                 await Refuse("22023",releasePublish,("payload",bad),("signature",Signature(bad)));
+                const string requestRead="SELECT zev.admin_read_preview_release_requests(@digest)::text";
+                const string requestCreate="SELECT zev.admin_create_preview_release_request(@digest,@request,@release,@plan,@revision,@sequence,@report,@action)::text";
+                const string requestCancel="SELECT zev.admin_cancel_preview_release_request(@digest,@request)::text";
+                const string hostRead="SELECT zev.host_read_preview_release_request(@request)::text";
+                const string hostReview="SELECT zev.host_review_preview_release_request(@request,@sequence,@report,true)::text";
+                var pauseReport=ready with{Sequence=4,ExecutionEnabled=true};
+                Check.True(await Publish(pauseReport),"Request fixture status did not publish.");
+                var releaseRequestId=Guid.NewGuid();
+                var statusDigest=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Payload(pauseReport)))).ToLowerInvariant();
+                var requestConsent=new ZevReleaseRequestCommand(releaseRequestId,pauseReport.ReleaseId,pauseReport.PlanSha256,0,4,"pause",true);
+                Check.True(ZevReleaseRequestPolicy.Matches(requestConsent,pauseReport,stamp)&&
+                    !ZevReleaseRequestPolicy.Valid(requestConsent with{Consent=false})&&
+                    !ZevReleaseRequestPolicy.Eligible(pauseReport,"deploy",stamp),"Preview request policy accepted missing requestConsent or missing health.");
+                var requestArgs=new (string Name,object Value)[]{("digest",owner.Digest),("request",releaseRequestId),("release",pauseReport.ReleaseId),
+                    ("plan",pauseReport.PlanSha256),("revision",0L),("sequence",4L),("report",statusDigest),("action","pause")};
+                await Refuse("42501",requestRead,("digest",manager.Digest));
+                var pendingRequest=await Read<ZevReleaseRequestView>(requestCreate,requestArgs);
+                Check.True(ZevReleaseRequestPolicy.Matches(pendingRequest,requestConsent)&&pendingRequest.State=="pending_review","Consent-bound request was not recorded.");
+                Check.True((await Read<ZevReleaseRequestView>(requestCreate,requestArgs)).RequestId==releaseRequestId,"Identical request replay changed identity.");
+                Check.True((await Read<ZevReleaseRequestView[]>(requestRead,("digest",other.Digest))).Length==0,"Cross-actor request disclosure.");
+                await Refuse("42501",requestCancel,("digest",other.Digest),("request",releaseRequestId));
+                await Refuse("55000",requestCreate,requestArgs.Select(a=>a.Name=="request"?("request",(object)Guid.NewGuid()):a).ToArray());
+                var reviewPacket=await Read<JsonDocument>(hostRead,("request",releaseRequestId));
+                using(reviewPacket)
+                {
+                    var q=reviewPacket.RootElement.GetProperty("request");
+                    Check.True(q.GetProperty("request_id").GetGuid()==releaseRequestId&&!q.TryGetProperty("actor_id",out _)&&
+                        !q.TryGetProperty("session_id",out _),"Host review exposed internal authority data.");
+                }
+                await Refuse("55000",hostReview,("request",releaseRequestId),("sequence",3L),("report",statusDigest));
+                var reviewedRequest=await Read<ZevReleaseRequestView>(hostReview,("request",releaseRequestId),("sequence",4L),("report",statusDigest));
+                Check.True(reviewedRequest.State=="reviewed"&&ZevReleaseRequestPolicy.Valid(reviewedRequest),"Independent review was not recorded.");
+                const string executionRead="SELECT zev.host_read_reviewed_preview_release_request(@request)::text";
+                const string executionClaim="SELECT zev.host_claim_preview_release_execution(@request,@action,@sequence,@report)::text";
+                const string executionCheck="SELECT zev.host_check_preview_release_execution(@request,@claim)";
+                const string executionFinish="SELECT zev.host_finish_preview_release_execution(@request,@claim,@outcome)::text";
+                await transaction.SaveAsync("release_execution_fixture");
+                Check.True(await Run(executionRead,("request",releaseRequestId)) is string,"Reviewed request not available to executor.");
+                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","deploy"),("sequence",4L),("report",statusDigest));
+                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","pause"),("sequence",3L),("report",statusDigest));
+                using var executionPacket=await Read<JsonDocument>(executionClaim,("request",releaseRequestId),("action","pause"),("sequence",4L),("report",statusDigest));
+                var executionId=executionPacket.RootElement.GetProperty("claim_id").GetGuid();
+                Check.True(await Run(executionCheck,("request",releaseRequestId),("claim",executionId)) is true,"Execution claim not current.");
+                Check.True(await Run(executionRead,("request",releaseRequestId)) is null or DBNull,"Claimed execution was exposed for replay.");
+                var cannotCancel=await Read<ZevReleaseRequestView>(requestCancel,("digest",owner.Digest),("request",releaseRequestId));
+                Check.True(cannotCancel.State=="execution_claimed","A claimed execution could be cancelled or retried.");
+                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","pause"),("sequence",4L),("report",statusDigest));
+                await Refuse("55000",executionFinish,("request",releaseRequestId),("claim",executionId),("outcome","dispatched"));
+                var pausedRequest=await Read<ZevReleaseRequestView>(executionFinish,("request",releaseRequestId),("claim",executionId),("outcome","paused"));
+                Check.True(pausedRequest.State=="execution_paused"&&ZevReleaseRequestPolicy.Valid(pausedRequest),"Execution receipt not stored.");
+                Check.True(await Run(executionCheck,("request",releaseRequestId),("claim",executionId)) is false,"Completed claim remained active.");
+                await Refuse("55000",executionFinish,("request",releaseRequestId),("claim",executionId),("outcome","paused"));
+                await transaction.RollbackAsync("release_execution_fixture");
+                await transaction.ReleaseAsync("release_execution_fixture");
+                await transaction.SaveAsync("release_cancel_review_fixture");
+                var cancelledReviewed=await Read<ZevReleaseRequestView>(requestCancel,("digest",owner.Digest),("request",releaseRequestId));
+                Check.True(cancelledReviewed.State=="cancelled","Reviewed request could not be withdrawn before claim.");
+                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","pause"),("sequence",4L),("report",statusDigest));
+                await transaction.RollbackAsync("release_cancel_review_fixture");
+                await transaction.ReleaseAsync("release_cancel_review_fixture");
+
+                await Refuse("55000",hostReview,("request",releaseRequestId),("sequence",4L),("report",statusDigest));
+                var nextId=Guid.NewGuid();
+                var nextArgs=requestArgs.Select(a=>a.Name=="request"?("request",(object)nextId):a).ToArray();
+                var nextRequest=await Read<ZevReleaseRequestView>(requestCreate,nextArgs);
+                var cancelledRequest=await Read<ZevReleaseRequestView>(requestCancel,("digest",owner.Digest),("request",nextRequest.RequestId));
+                Check.True(cancelledRequest.State=="cancelled","Pending request could not be cancelledRequest.");
+                await Refuse("55000",hostReview,("request",nextId),("sequence",4L),("report",statusDigest));
             }
             await Refuse("42501",boardSql,("digest",manager.Digest));
             await Refuse("42501",reserveSql,("digest",narrow.Digest),("id",Guid.NewGuid()));
@@ -305,6 +373,9 @@ internal static class ZevEngineeringChecks
                     reportedPublication.DraftPullNumber==1079&&
                     (await Read<ZevCyclePublicationResult[]>("SELECT zev.admin_read_cycle_publications(@digest)::text",("digest",owner.Digest))).Length==0,
                     "Publisher report was incorrectly treated as independent evidence.");
+                const string lineageSql="SELECT zev.cycle_lineage_packet(@id,@revision)::text";
+                Check.True(await Run(lineageSql,("id",normal),("revision",2)) is null or DBNull,
+                    "Unreconciled publication was exposed as lineage evidence.");
                 const string reconcileClaim="SELECT zev.publication_reconcile_claim()::text";
                 const string reconcileFinish="SELECT zev.publication_reconcile_finish(@id,@lease,@head,@base,@branch)";
                 var reconcileJob=await Read<ZevPublicationReconcileLease>(reconcileClaim);
@@ -342,6 +413,20 @@ internal static class ZevEngineeringChecks
                 Check.True(ZevEngineeringPublicationPolicy.Matches(reconciled,reconcileJob.Target(),remoteCandidate)&&
                     (await Read<ZevPublicationDispatchStatus[]>(publishRead,("digest",owner.Digest))).Single().Reconciliation is {State:"verified",Attempt:1}&&
                     (await Run(reconcileClaim)) is null or DBNull,"Verified draft was not independently recorded.");
+                using(var lineagePacket=JsonDocument.Parse((string)(await Run(lineageSql,("id",normal),("revision",2))
+                    ??throw new InvalidOperationException("Reconciled lineage packet unavailable."))))
+                {
+                    var lineage=lineagePacket.RootElement;
+                    Check.True(lineage.GetProperty("cycle_id").GetGuid()==normal&&
+                        lineage.GetProperty("draft_pull_number").GetInt32()==1079&&
+                        lineage.GetProperty("draft_head_sha").GetString()==reconciled.DraftHeadSha&&
+                        lineage.GetProperty("attestation_sha256").GetString()==autoEvidence.AttestationSha256&&
+                        !lineage.TryGetProperty("actor_id",out _)&&!lineage.TryGetProperty("session_id",out _),
+                        "Lineage dossier did not bind the exact reconciled build.");
+                }
+                Check.True(await Run(lineageSql,("id",normal),("revision",5)) is null or DBNull,
+                    "A different cycle revision was treated as lineage evidence.");
+
                 const string autoCiClaim="SELECT zev.engineering_ci_claim()::text";
                 var autoCi=await Read<ZevCiLease>(autoCiClaim);
                 Check.True(autoCi.DraftHeadSha==reconciled.DraftHeadSha&&autoCi.DraftPullNumber==reconciled.DraftPullNumber,

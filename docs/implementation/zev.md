@@ -370,6 +370,99 @@ slice; interactive owner approval/command requests and end-to-end live
 staging rehearsal remain separate. No real host reports, timers or changes
 were executed by this PR.
 
+## Increment 37b: owner-consented preview release requests and independent review
+
+The Release Control Center provides typed deployment, pause and rollback
+requests. The API independently verifies the current signed preview status,
+checks explicit consent, exact release/plan/revision/report sequence and action
+eligibility, then binds the actual report payload digest in SQL. Requests are
+owner/session scoped; the PostgreSQL functions revalidate live access and
+both organizations. One pending request is allowed globally; request lifetime
+is at most five minutes and is clipped to the approved action window. A
+requester can cancel a pending request even when creation is disabled.
+Replay, stale reports, wrong roles, wrong actions and concurrent conflicts
+fail closed. The browser only sees its own bounded request history.
+
+A separately provisioned host-review role can inspect a specific pending
+request and mark it reviewed or declined. The local review helper independently
+checks the pinned status signature, exact signed preview plan, journal revision,
+execution switch and relevant fresh monitor observation. The database checks
+the original session and grants again, plus the exact current signed payload
+digest; a cancelled, stale or already resolved request cannot be consumed.
+The acceptance state is an acknowledgment, not a deployment approval or a
+claim that any host action occurred. There is deliberately no command
+execution, shell, timer, production authority, auto-enabling or automatic
+resume in this slice. Pause requests mean pausing future controller actions,
+not stopping a running service or interrupting an in-flight deployment.
+The separate operator-authorized host execution workflow still applies.
+See the preview runbook for opt-in provisioning. Actual request-to-execution
+handoff, CI and isolated-host rehearsal remain separate.
+
+## Increment 37c: independently authorized preview execution bridge
+
+A reviewed release request may now be dispatched by the separate, explicitly
+invoked host executor. Its dedicated database role cannot review requests,
+publish status, read application tables or obtain actor/session credentials.
+The operator inspects the exact reviewed request, then provides its UUID,
+explicit action and signed plan digest to the fixed executor. It rechecks the
+pinned status signature, exact signed preview plan, local journal revision,
+execution switch, relevant live monitor sample and (for deployment) the
+existing exact-main/image-bundle preflight. The SQL claim revalidates the
+original live session and both organization grants and consumes the request
+once. The claim is persisted before any host mutation. The executor checks
+the claim and revocation/expiry again before dispatch and at the application
+adapter's actual mutation boundaries. The existing journal CAS remains the
+independent host-side authority for deployment/rollback.
+
+The only actions are preview deploy, pause and preapproved application-only
+rollback. Pause first records hold at the exact journal revision and then
+removes the existing root-only execution enable file; it never stops the
+applications or monitor, interrupts an in-flight deployment, or automatically
+enables execution. The executor's receipt distinguishes claimed,
+dispatched, paused and unconfirmed. Dispatched is not runtime-health proof;
+separate signed monitor evidence is required for healthy/rolled-back state.
+A reviewed but unclaimed request may still be withdrawn. A lost claim or
+completion receipt, or unconfirmed effect, blocks new executor claims until
+independent reconciliation; no retry or state-reset command is provided.
+The bridge is default off, preview-only, and has no automatic deployment
+timer or browser-to-host command channel. Tests use synthetic signatures and
+fake adapters plus the existing PostgreSQL integration harness. Real host
+provisioning, end-to-end isolated staging acceptance and CI remain separate.
+
+## Increment 38a: end-to-end ordinary repair lineage inspection
+
+The independent preview-host inspector now connects a reconciled ordinary
+repair cycle to an exact reviewed release candidate and its observed runtime.
+A narrow database function exports only the original check/commit, the
+independently reconciled stacked draft, and the original P-256 runner
+attestation. It requires the current authorized cycle/revision, verified build,
+approved publication report and successful independent reconciliation.
+The dedicated database role cannot write, approve or dispatch anything.
+
+The inspector independently verifies the runner signature/digests, original
+GitHub failure, both merged pull identities, a pinned non-author human
+reviewer's approval of each exact final head, both exact-head PR CI inventories
+and preserved merge-commit ancestry. It checks every sibling tree entry on
+the repaired path to prove the stacked repair only changed the tested regular
+file, then checks the exact candidate blob on current main. It independently
+reuses existing exact-main CI, protection and immutable preview bundle gates.
+Audit-only preflight evidence cannot authorize a deployment. A fresh signed
+monitor sample and matching local journal with three qualifying healthy
+observations are required for verified_preview. A healthy restored previous
+release is reported as recovered_previous, not certified candidate. Missing,
+changed or ambiguous evidence blocks certification. The report is read-only
+and never grants production or deployment authority.
+
+This deliberately conservative first lineage profile supports ordinary
+independently reconciled repairs and preserved two-parent merges only. Squash,
+rebase, separately reviewed follow-up publications and additional changed
+versions of the tested file are not inferred to be equivalent. It requires
+an active signed preview plan within the rollback window. No automated merge,
+deployment timer, new host permissions for the model or production approval
+is introduced. See the preview runbook; the next slice is durable signed
+cycle-level evidence and its Admin Panel projection. Actual host rehearsal
+and full CI remain required.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

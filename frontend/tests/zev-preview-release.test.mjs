@@ -4,6 +4,11 @@ import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {PREVIEW_RELEASE_DOMAIN,PREVIEW_HEALTH_DOMAIN,RELEASE_DOMAIN,verifyPreviewReleasePlan,verifyReleasePlan,
   verifyReleaseObservation,inspectPreviewReleasePreflight,inspectReleasePreflight,validatePreviewReleaseManifest}
   from '../../ops/zev/release-control.mjs';
+import {inspectCycleLineage,verifyCyclePacket} from '../../ops/zev/cycle-lineage.mjs';
+import {DOMAIN,FOLLOWUP_DOMAIN} from '../../ops/zev/run-cycle.mjs';
+import {inspectPreviewReleaseEvidence,dispatchDeployment,prepareReleaseRecord,recordReleaseObservation} from '../../ops/zev/release-control.mjs';
+import {buildReleaseStatus,signReleaseStatus} from '../../ops/zev/preview-release-status.mjs';
+import {authorizeReviewedExecution,executeReviewedRequest} from '../../ops/zev/preview-release-execution.mjs';
 import {rewritePreviewEnv,assertPreviewImage,assertPreviewCompose,assertPreviewStack} from '../../ops/zev/preview-host-adapter.mjs';
 import {REQUIRED_WORKFLOWS,RELEASE_REPOSITORY} from '../../ops/release/verify-exact-ci.mjs';
 import {REQUIRED_MAIN_CHECKS} from '../../ops/release/verify-main-protection.mjs';
@@ -109,4 +114,223 @@ test('runtime inspection refuses foreign or non-isolated project containers and 
   assert.throws(()=>assertPreviewStack(rows,foreign,candidate));
   const wrong=structuredClone(rows);wrong[0].Config.Labels['com.docker.compose.project']='production';
   assert.throws(()=>assertPreviewStack(wrong,networks,candidate));
+});
+
+
+// The real policy, signature verification, preflight and journal transitions
+// are exercised here; only external GitHub reads, SQL and host effects are fakes.
+const statusKey=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const statusPrivate=Buffer.from(statusKey.privateKey.export({format:'pem',type:'pkcs8'}));
+const healthy={api:'healthy',web:'healthy',readiness:'healthy',critical_smoke:'healthy'};
+const sample=(r,sequence,time,failed=false)=>({schema_version:1,repository:RELEASE_REPOSITORY,environment:'preview',
+  target_id:target,release_id:r.release_id,source_sha:r.source_sha,images:r.images,schema_sha256:r.schema_sha256,
+  sequence,observed_at:time.toISOString(),runtime_verified:true,outbound:'paused',health:{...healthy,api:failed?'failed':'healthy'}});
+async function executionFixture(){
+  let at=now;
+  const baselineEnvelope=signed(sample(prev,1,now),monitor,PREVIEW_HEALTH_DOMAIN);
+  const localPlan={...plan,previous:{...prev,healthy_evidence_sha256:hash(baselineEnvelope.payload)}};
+  const verified=verifyPreviewReleasePlan(signed(localPlan,operator,PREVIEW_RELEASE_DOMAIN),der(operator),pin(operator),now);
+  const preflight=await inspectPreviewReleasePreflight(verified,{manifestBytes:bytes,fetchImpl:fakeGithub(),clock:()=>at});
+  let observation=verifyReleaseObservation(verified,baselineEnvelope,der(monitor),pin(monitor),now);
+  let current=prepareReleaseRecord(verified,preflight,observation,now),executionEnabled=true,sessionAllowed=true,claimCount=0;
+  let outstanding=null,block=false;
+  const effects=[],receipts=[];
+  const clock=()=>at,store={read:async()=>current,compareAndSet:async(before,next)=>{
+    if(current!==before)return false;current=next;return true;}};
+  const setObservation=(r,sequence,seconds,failed=false)=>{
+    at=new Date(later(seconds));
+    observation=verifyReleaseObservation(verified,signed(sample(r,sequence,at,failed),monitor,PREVIEW_HEALTH_DOMAIN),
+      der(monitor),pin(monitor),at);
+  };
+  const record=()=>{current=recordReleaseObservation(verified,current,observation,at);};
+  function request(action,id='33333333-3333-4333-8333-333333333333'){
+    const report=buildReleaseStatus(verified,current,observation,{executionEnabled,monitorEnabled:true,sequence:current.revision+1,now:at});
+    const q={request_id:id,release_id:candidate.release_id,plan_sha256:verified.plan_sha256,revision:current.revision,
+      report_sequence:report.sequence,action,state:'reviewed',requested_at:new Date(at.getTime()-2000).toISOString(),
+      expires_at:new Date(at.getTime()+240000).toISOString(),resolved_at:new Date(at.getTime()-1000).toISOString()};
+    const packet={request:q,status:signReleaseStatus(report,statusPrivate,pin(statusKey),pin(operator),pin(monitor))};
+    const context={requestId:id,proof:verified,record:current,observation,executionEnabled,monitorEnabled:true,
+      statusDer:der(statusKey),statusPin:pin(statusKey),operatorPin:pin(operator),monitorPin:pin(monitor),now:at};
+    const confirmation={action,planSha256:verified.plan_sha256};
+    return {packet,context,confirmation,authorization:authorizeReviewedExecution(packet,context,confirmation)};
+  }
+  async function run(authorization,overrides={}){
+    return executeReviewedRequest({authorization,proof:verified,preflight,store,clock,
+      enabled:async()=>executionEnabled,
+      claim:async a=>{
+        claimCount++;
+        if(block||outstanding||receipts.some(r=>r.request_id===a.request_id))throw Error('already claimed');
+        outstanding={request_id:a.request_id,claim_id:'44444444-4444-4444-8444-444444444444',action:a.action,
+          release_id:a.release_id,revision:a.revision,plan_sha256:a.plan_sha256,report_sequence:a.sequence,
+          report_sha256:a.report_sha256,expires_at:a.expires_at};return outstanding;
+      },
+      check:async c=>sessionAllowed&&c===outstanding,
+      finish:async(c,outcome)=>{
+        assert.equal(c,outstanding);outstanding=null;if(outcome==='unconfirmed')block=true;
+        const receipt={request_id:c.request_id,release_id:c.release_id,plan_sha256:c.plan_sha256,action:c.action,state:'execution_'+outcome};
+        receipts.push(receipt);return receipt;
+      },
+      makeAdapter:authorizeChange=>({enabled:async()=>executionEnabled,currentObservation:async()=>observation,
+        deployApplications:async t=>{assert.equal(await authorizeChange(),true);assert.equal(current.state,'deployment_in_progress');
+          assert.equal(t.release_id,candidate.release_id);effects.push('deploy');},
+        pauseOutbound:async()=>{assert.equal(current.state,'rollback_in_progress');
+          setObservation(candidate,observation.data.sequence+1,(at.getTime()-now.getTime())/1000+1,true);},
+        rollbackApplications:async t=>{assert.equal(await authorizeChange(),true);assert.equal(t.release_id,prev.release_id);effects.push('rollback');},
+        pauseExecution:async()=>{assert.equal(await authorizeChange(),true);assert.equal(current.state,'hold');effects.push('pause');executionEnabled=false;}}),
+      ...overrides});
+  }
+  return {request,run,store,clock,setObservation,record,effects,receipts,get claimCount(){return claimCount;},
+    revoke:()=>{sessionAllowed=false;},get current(){return current;},get proof(){return verified;}};
+}
+test('reviewed request bridge dispatches exact preview deployment and rollback, but health needs separate evidence',async()=>{
+  const f=await executionFixture(),deploy=f.request('deploy');
+  const dispatched=await f.run(deploy.authorization);
+  assert.equal(dispatched.state,'execution_dispatched');assert.equal(dispatched.runtime_verified,false);
+  assert.equal(f.current.state,'deployment_in_progress');
+  await assert.rejects(f.run(deploy.authorization));assert.equal(f.claimCount,1);
+  for(const [seq,sec] of [[2,30],[3,60],[4,90]]){f.setObservation(candidate,seq,sec,true);f.record();}
+  assert.equal(f.current.state,'rollback_required');
+  const rollback=f.request('rollback','55555555-5555-4555-8555-555555555555');
+  assert.equal((await f.run(rollback.authorization)).state,'execution_dispatched');
+  assert.equal(f.current.state,'rollback_in_progress');
+  for(const [seq,sec] of [[6,120],[7,150],[8,180]]){f.setObservation(prev,seq,sec,false);f.record();}
+  assert.equal(f.current.state,'rolled_back');assert.deepEqual(f.effects,['deploy','rollback']);
+});
+test('reviewed pause consumes journal revision and disables future actions without claiming application recovery',async()=>{
+  const f=await executionFixture(),q=f.request('pause');
+  assert.throws(()=>authorizeReviewedExecution({...q.packet,request:{...q.packet.request,state:'pending_review',resolved_at:null}},q.context,q.confirmation));
+  assert.throws(()=>authorizeReviewedExecution(q.packet,q.context,{...q.confirmation,action:'deploy'}));
+  assert.throws(()=>authorizeReviewedExecution(q.packet,q.context,{...q.confirmation,planSha256:h('0')}));
+  assert.equal((await f.run(q.authorization)).state,'execution_paused');
+  assert.equal(f.current.state,'hold');assert.deepEqual(f.effects,['pause']);
+  await assert.rejects(f.run(q.authorization));assert.equal(f.claimCount,1);
+});
+test('no effect follows revoked session, forged authorization, ambiguous claim or blocked preflight',async()=>{
+  const forged=await executionFixture(),a=forged.request('deploy').authorization;
+  await assert.rejects(forged.run({...a}));assert.equal(forged.claimCount,0);
+  const revoked=await executionFixture();const r=revoked.request('deploy');revoked.revoke();
+  await assert.rejects(revoked.run(r.authorization));assert.deepEqual(revoked.effects,[]);
+  assert.equal(revoked.receipts[0].state,'execution_unconfirmed');
+  const lost=await executionFixture();await assert.rejects(lost.run(lost.request('deploy').authorization,{claim:async()=>null}));
+  assert.deepEqual(lost.effects,[]);assert.equal(lost.receipts.length,0);
+  const blocked=await executionFixture();await assert.rejects(blocked.run(blocked.request('deploy').authorization,{preflight:null}));
+  assert.deepEqual(blocked.effects,[]);assert.equal(blocked.receipts[0].state,'execution_unconfirmed');
+});
+
+
+// The complete inspection uses signed runner and monitor fixtures and actual
+// release journal transitions. GitHub/SQL/host effects are injected safe fakes.
+const lineageRunner=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const lineageCycle='99999999-9999-4999-8999-999999999999';
+const oldHead=h('1',40),repairHead=h('2',40),repairMerge=h('3',40),sourceHead=h('4',40),sourceMerge=h('5',40);
+const oldBlob=h('6',40),newBlob=h('7',40),repairPath='frontend/src/Foo.ts',sourceBranch='fix/example';
+const repairBranch='fix/zev-repair/pr-1078-'+oldHead.slice(0,12)+'-'+newBlob.slice(0,12);
+function lineagePacket(domain=DOMAIN){
+  const payload=JSON.stringify({schema_version:1,cycle_id:lineageCycle,revision:2,bundle_sha256:h('8'),head_sha:oldHead,
+    check_id:'123',path:repairPath,profile:'frontend',image_id:'sha256:'+h('1'),base_blob_sha:oldBlob,candidate_blob_sha:newBlob,
+    patch_sha256:h('2'),archive_sha256:h('3'),receipt_sha256:h('4'),state:'profile_passed',exit_code:0,container_removed:true,
+    repository_modified:false,full_ci_verified:false,release_authorized:false,finished_at:later(-200)});
+  const signature=sign('sha256',Buffer.from(domain+payload),{key:lineageRunner.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64');
+  return {schema_version:1,repository:RELEASE_REPOSITORY,cycle_id:lineageCycle,revision:2,source_pull_number:1078,
+    source_head_sha:oldHead,check_id:'123',path:repairPath,draft_pull_number:1079,draft_head_sha:repairHead,
+    base_branch:sourceBranch,branch:repairBranch,bundle_sha256:h('8'),attestation_sha256:hash(payload),
+    report_sha256:hash(payload+'\n'+signature),signer_sha256:pin(lineageRunner),payload,signature,reconciled_at:later(-150)};
+}
+function lineageGithub(packet,{unmerged=false,badReview=false,badCi=false,badAncestry=false,changedBlob=false,extraPath=false,wrongDigest=false}={}){
+  const trees=new Map();
+  function tree(entries){
+    const sha=createHash('sha1').update(JSON.stringify(entries)).digest('hex');
+    trees.set(sha,{sha,truncated:false,tree:entries});return sha;
+  }
+  const blob=(path,sha)=>({path,mode:'100644',type:'blob',sha});
+  const sub=(path,sha)=>({path,mode:'040000',type:'tree',sha});
+  function root(sha,extra=false){
+    const leaf=tree([blob('Foo.ts',sha),...(extra?[blob('Extra.ts',newBlob)]:[])]);
+    return tree([sub('frontend',tree([sub('src',leaf)])),blob('README.md',h('a',40))]);
+  }
+  const originalTree=root(oldBlob),repairTree=root(newBlob,extraPath),finalTree=root(changedBlob?oldBlob:newBlob);
+  const c=(sha,tree,parents)=>({sha,tree:{sha:tree},parents:parents.map(sha=>({sha}))});
+  const commits=new Map([
+    [oldHead,c(oldHead,originalTree,[])],[repairHead,c(repairHead,repairTree,[oldHead])],
+    [repairMerge,c(repairMerge,repairTree,[oldHead,repairHead])],[sourceMerge,c(sourceMerge,finalTree,[prev.source_sha,sourceHead])],
+    [candidate.source_sha,c(candidate.source_sha,finalTree,[sourceMerge])]
+  ]);
+  const repos={full_name:RELEASE_REPOSITORY};
+  const evidence={cycle_id:packet.cycle_id,revision:packet.revision,bundle_sha256:packet.bundle_sha256,
+    signer_sha256:packet.signer_sha256,attestation_file_sha256:hash(JSON.stringify({payload:packet.payload,signature:packet.signature},null,2)+'\n'),
+    signed_payload_sha256:packet.attestation_sha256,receipt_sha256:h('4')};
+  const draft={number:1079,state:unmerged?'open':'closed',merged:!unmerged,draft:false,user:{id:10},
+    base:{ref:sourceBranch,repo:repos},head:{ref:repairBranch,repo:repos,sha:repairHead},merge_commit_sha:repairMerge,merged_at:later(-100),
+    body:'Signed runner evidence: '+JSON.stringify(evidence)};
+  const sourcePr={number:1078,state:'closed',merged:true,draft:false,user:{id:11},
+    base:{ref:'main',repo:repos},head:{ref:sourceBranch,repo:repos,sha:sourceHead},merge_commit_sha:sourceMerge,merged_at:later(-20)};
+  const workflows=Object.entries(REQUIRED_WORKFLOWS),fallback=fakeGithub({wrongDigest});
+  return async(url,options)=>{
+    assert.equal(options.method,'GET');assert.equal(options.redirect,'error');
+    const u=new URL(url),path=u.pathname.slice(('/repos/'+RELEASE_REPOSITORY).length);
+    let data;
+    if(path==='/check-runs/123')data={id:123,head_sha:oldHead,status:'completed',conclusion:'failure',app:{slug:'github-actions'}};
+    else if(path==='/pulls/1079')data=draft;
+    else if(path==='/pulls/1078')data=sourcePr;
+    else if(path==='/pulls/1079/reviews'||path==='/pulls/1078/reviews'){
+      const pr=path.includes('1079')?draft:sourcePr;
+      data=[{id:pr.number,user:{id:99,type:'User'},state:'APPROVED',
+        commit_id:badReview?oldHead:pr.head.sha,submitted_at:new Date(Date.parse(pr.merged_at)-1000).toISOString()}];
+    }else if(path==='/actions/runs'&&u.searchParams.get('event')==='pull_request'){
+      const pr=u.searchParams.get('head_sha')===repairHead?draft:sourcePr,offset=pr.number===1079?100:200;
+      data={total_count:workflows.length,workflow_runs:workflows.map(([name],i)=>({id:offset+i,name,event:'pull_request',head_sha:pr.head.sha,
+        head_branch:pr.head.ref,repository:repos,head_repository:repos,pull_requests:[{number:pr.number,head:{sha:pr.head.sha}}],
+        status:'completed',conclusion:badCi?'failure':'success',updated_at:new Date(Date.parse(pr.merged_at)-1000).toISOString()}))};
+    }else if(/^\/actions\/runs\/[12]0[01]\/jobs$/.test(path)){
+      const n=Number(path.split('/').at(-2)),pr=n<200?draft:sourcePr,jobs=workflows[n%100][1].map(name=>({
+        name,status:'completed',conclusion:'success',head_sha:pr.head.sha,completed_at:new Date(Date.parse(pr.merged_at)-1000).toISOString()}));
+      data={total_count:jobs.length,jobs};
+    }else if(path.startsWith('/git/commits/'))data=commits.get(path.split('/').at(-1));
+    else if(path.startsWith('/git/trees/'))data=trees.get(path.split('/').at(-1));
+    else if(path.startsWith('/compare/')){
+      const [base]=path.slice('/compare/'.length).split('...');
+      data={status:badAncestry?'diverged':'ahead',base_commit:{sha:base},merge_base_commit:{sha:base},ahead_by:1,behind_by:0};
+    }else return fallback(url,options);
+    if(data===undefined)throw Error('unexpected lineage GET '+path);
+    return new Response(JSON.stringify(data),{status:200});
+  };
+}
+async function inspectFixture(f,packet,options={},observation=null){
+  return inspectCycleLineage({packet,runnerDer:der(lineageRunner),runnerPin:pin(lineageRunner),reviewerId:99,
+    releaseEnvelope:signed(f.proof.plan,operator,PREVIEW_RELEASE_DOMAIN),operatorDer:der(operator),operatorPin:pin(operator),
+    monitorDer:der(monitor),monitorPin:pin(monitor),observationEnvelope:observation,manifestBytes:bytes,
+    readRecord:async()=>f.current,readPacket:async()=>packet,fetchImpl:lineageGithub(packet,options),clock:f.clock});
+}
+test('exact signed ordinary repair lineage reaches verified preview only after independent runtime confirmation',async()=>{
+  const f=await executionFixture(),packet=lineagePacket();
+  assert.equal(verifyCyclePacket(packet,der(lineageRunner),pin(lineageRunner),now).payload.candidate_blob_sha,newBlob);
+  const waiting=await inspectFixture(f,packet);
+  assert.equal(waiting.state,'waiting_runtime');assert.equal(waiting.deployment_authorized,false);
+  await f.run(f.request('deploy').authorization);
+  for(const [seq,sec] of [[2,30],[3,60],[4,90]]){f.setObservation(candidate,seq,sec,false);f.record();}
+  const observation=signed(sample(candidate,4,f.clock(),false),monitor,PREVIEW_HEALTH_DOMAIN);
+  const verified=await inspectFixture(f,packet,{},observation);
+  assert.equal(verified.state,'verified_preview',JSON.stringify(verified));
+  assert.equal(verified.production_authorized,false);
+  assert.equal(verified.deployment_authorized,false);
+  for(const options of [{unmerged:true},{badReview:true},{badCi:true},{badAncestry:true},{changedBlob:true},{extraPath:true},{wrongDigest:true}]){
+    const result=await inspectFixture(f,packet,options,observation);
+    assert.equal(result.state,'blocked',JSON.stringify({options,result}));
+  }
+  assert.throws(()=>verifyCyclePacket(lineagePacket(FOLLOWUP_DOMAIN),der(lineageRunner),pin(lineageRunner),now));
+});
+test('read-only release evidence cannot replace deployment preflight; recovered previous is not a certified candidate',async()=>{
+  const f=await executionFixture(),packet=lineagePacket();
+  const evidence=await inspectPreviewReleaseEvidence(f.proof,{manifestBytes:bytes,fetchImpl:fakeGithub(),clock:f.clock});
+  assert.equal(evidence.ready,true);
+  await assert.rejects(dispatchDeployment({proof:f.proof,preflight:evidence,store:f.store,adapter:{
+    enabled:async()=>true,currentObservation:async()=>{throw Error('must not be reached');},deployApplications:async()=>{throw Error('must not be reached');}
+  },clock:f.clock}),/deployment_not_approved/);
+  await f.run(f.request('deploy').authorization);
+  for(const [seq,sec] of [[2,30],[3,60],[4,90]]){f.setObservation(candidate,seq,sec,true);f.record();}
+  await f.run(f.request('rollback','55555555-5555-4555-8555-555555555555').authorization);
+  for(const [seq,sec] of [[6,120],[7,150],[8,180]]){f.setObservation(prev,seq,sec,false);f.record();}
+  const report=await inspectFixture(f,packet,{},signed(sample(prev,8,f.clock(),false),monitor,PREVIEW_HEALTH_DOMAIN));
+  assert.equal(report.state,'recovered_previous',JSON.stringify(report));
+  assert.equal(report.deployment_authorized,false);
 });

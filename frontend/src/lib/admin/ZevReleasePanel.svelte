@@ -2,6 +2,7 @@
   import {onMount} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
+  import ZevReleaseRequestsPanel from './ZevReleaseRequestsPanel.svelte';
   import {zevReleaseBoard,releaseReportFresh,releaseHealthFresh,releaseStates,type ReleaseBoard} from './zev-release-status.ts';
   let {auth}:{auth:AdminAuthController}=$props();
   let board=$state.raw<ReleaseBoard|null>(null),busy=$state(false),error=$state(''),now=$state(Date.now());
@@ -94,7 +95,8 @@
       </ol>
     </details>
   {/if}
-  <p class="boundary">Μόνο ανάγνωση. Η καταγραφή δεν είναι εντολή εγκατάστασης, πλήρης έλεγχος παραγωγής ή απόδειξη διαθεσιμότητας. Οι εγκρίσεις, το deployment, η παύση και η επαναφορά παραμένουν στο χωριστό υπογεγραμμένο workflow του host.</p>
+  <ZevReleaseRequestsPanel {auth} {board} {now} onRefresh={()=>void refresh()}/>
+  <p class="boundary">Η αναφορά κατάστασης είναι μόνο ανάγνωση. Τα αιτήματα καταγράφουν συγκατάθεση για ανεξάρτητο έλεγχο· δεν αποτελούν εκτέλεση ή εξουσιοδότηση παραγωγής.</p>
 </section>
 <style>
   .release{display:grid;gap:14px;min-width:0}

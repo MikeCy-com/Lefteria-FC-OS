@@ -236,11 +236,11 @@ function syncDirectory(path){const fd=openSync(path,'r');try{fsyncSync(fd);}fina
 function enabled(){
   try{return decode(readProtected(CONTROL+'/enabled',32))==='enabled\n';}catch{return false;}
 }
-export function previewHostAdapter({proof,composeSha256,currentObservation}){
+export function previewHostAdapter({proof,composeSha256,currentObservation,authorizeChange=async()=>true}){
   rootOnly();
   const p=proof?.plan;
   if(p?.environment!=='preview'||p.target_id!==PREVIEW_TARGET||typeof currentObservation!=='function'||
-    typeof composeSha256!=='string'||!/^[0-9a-f]{64}$/.test(composeSha256))fail('isolated_preview_plan_required');
+    typeof composeSha256!=='string'||!/^[0-9a-f]{64}$/.test(composeSha256)||typeof authorizeChange!=='function')fail('isolated_preview_plan_required');
   function verifyCompose(){
     if(hash(readProtected(COMPOSE,65536,{privateMode:false}))!==composeSha256)fail('reviewed_preview_compose_changed');
   }
@@ -249,7 +249,7 @@ export function previewHostAdapter({proof,composeSha256,currentObservation}){
     if(v===p&&hash(bytes)!==p.artifact_evidence_sha256)fail('preview_manifest_not_approved');
     validatePreviewReleaseManifest(bytes,v);
   }
-  function apply(from,to,requested,id){
+  async function apply(from,to,requested,id){
     if(!enabled()||id!==p.release_id||requested?.environment!=='preview'||requested.target_id!==PREVIEW_TARGET||
       requested.release_id!==to.release_id||requested.schema_sha256!==to.schema_sha256||requested.migration_mode!=='none'||
       !equal(requested,to)||!SOURCE.test(from.source_sha)||!SOURCE.test(to.source_sha)||!SOURCE.test(p.source_sha))
@@ -267,10 +267,14 @@ export function previewHostAdapter({proof,composeSha256,currentObservation}){
       const latest=inspectStack(from);
       if(!enabled()||Object.keys(before).some(k=>before[k]!==latest[k])||
         !readProtected(ENV,65536).equals(original))fail('preview_state_changed');
+      if(await authorizeChange()!==true||!enabled()||
+        Date.now()>=Date.parse(to===p?p.expires_at:p.rollback_until)||
+        !readProtected(ENV,65536).equals(original))fail('preview_execution_authority_changed');
       // Persist pins first; the durable controller intent already exists.
       // Any failure after this point is ambiguous: no silent retry or reset.
       renameSync(temporary,ENV);installed=true;syncDirectory(dirname(ENV));
-      if(!enabled())fail('preview_execution_disabled_after_intent');
+      if(await authorizeChange()!==true||!enabled()||Date.now()>=Date.parse(to===p?p.expires_at:p.rollback_until))
+        fail('preview_execution_disabled_after_intent');
       compose(ENV,['up','-d','--no-deps','--no-build','--pull','never','--force-recreate','api','web'],180000);
       const after=inspectStack(to);
       if(after.edge!==before.edge||after.postgres!==before.postgres)fail('preview_nonapp_container_changed');
@@ -279,6 +283,15 @@ export function previewHostAdapter({proof,composeSha256,currentObservation}){
   return Object.freeze({
     enabled:async()=>enabled(),currentObservation,
     deployApplications:async(target,id)=>apply(p.previous,p,target,id),
+    pauseExecution:async(requested,id)=>{
+      if(id!==p.release_id||requested?.environment!=='preview'||requested.target_id!==PREVIEW_TARGET||
+        requested.release_id!==p.release_id||!equal(requested,p)||!enabled()||await authorizeChange()!==true||
+        Date.now()>=Date.parse(p.rollback_until)||!enabled())fail('preview_pause_refused');
+      // Remove only the fixed root-owned execution enable file; never alter
+      // provider state or stop containers, and never write an enable file.
+      unlinkSync(CONTROL+'/enabled');syncDirectory(CONTROL);
+      if(enabled())fail('preview_pause_unconfirmed');
+    },
     pauseOutbound:async(target,id)=>{
       if(id!==p.release_id||target?.release_id!==p.release_id||!equal(target,p)||!enabled())fail('preview_pause_refused');
       verifyCompose();inspectStack(p);
