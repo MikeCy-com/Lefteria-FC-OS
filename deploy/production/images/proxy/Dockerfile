@@ -32,14 +32,16 @@ RUN mkdir -p /out \
     && ! grep -F 'github.com/go-jose/go-jose/v3' /out/caddy.buildinfo \
     && printf '%s\n' '0d98caea58f794f88e709b1bef2880996a471bca' > /out/source-commit
 
-# Minimal runtime: no Go compiler, git, curl or package manager cache.
-FROM alpine:3.25
-# Refresh packages inherited from the base image, including BusyBox and its applets.
-RUN apk upgrade --no-cache \
-    && apk add --no-cache ca-certificates mailcap tzdata \
-    && update-ca-certificates \
-    && addgroup -S -g 1000 caddy \
-    && adduser -S -D -H -u 1000 -G caddy caddy \
+# Only the static Caddy binary and its metadata cross the runtime boundary.
+FROM debian:trixie-slim
+RUN apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends upgrade \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates media-types tzdata \
+    && rm -rf /var/lib/apt/lists/* \
+    && test -s /etc/ssl/certs/ca-certificates.crt \
+    && test -s /etc/mime.types \
+    && groupadd --gid 1000 caddy \
+    && useradd --uid 1000 --gid 1000 --no-create-home --home-dir /srv --shell /usr/sbin/nologin caddy \
     && mkdir -p /etc/caddy /data /config /srv /licenses /usr/share/caddy \
     && chown -R 1000:1000 /data /config /srv
 COPY --from=build /out/caddy /usr/bin/caddy

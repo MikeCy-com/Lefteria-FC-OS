@@ -1,15 +1,17 @@
-FROM node:24-alpine AS build
+FROM node:24-trixie-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run check && npm run build && npm prune --omit=dev --no-audit --no-fund
 
-FROM node:24-alpine AS runtime
+FROM node:24-trixie-slim AS runtime
 # Refresh signed distro packages and remove the build-time package manager
 # from the final image. The SvelteKit adapter runs directly with Node; npm
 # and npx are neither required by CMD nor the Compose healthcheck.
-RUN apk upgrade --no-cache \
+RUN apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends upgrade \
+    && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/local/lib/node_modules/npm \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx \
     && test ! -e /usr/local/lib/node_modules/npm \
