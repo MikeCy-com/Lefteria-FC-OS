@@ -11,7 +11,11 @@ Use an Android 12 or later phone with current Android System WebView, an on-devi
 3. Ask a read-only question. Verify that recording stops before playback, resumes after each reply or silence and continues beyond five minutes. Stop, background, lock or leave the overview and verify that the microphone stays off. Repeat in five-minute mode and verify it expires. Cancel while the permission prompt is open and verify that a late permission result cannot restart speech.
 4. Repeat with microphone permission denied, an unsupported voice and a missing language pack. Verify the written assistant remains usable. Check that actions requiring confirmation still require review on screen.
 
-The native bridge accepts messages only from the preview origin's top-level dashboard. It uses Android on-device recognition and locally installed voices, with no background service. The recognized text goes to the existing assistant. The app does not save audio or transmit it to the club API. Continuous mode has no session time limit while turns continue. A minute without any active turn clears native consent, as do stopping, leaving the overview and errors other than silence.
+The native bridge accepts messages only from the preview origin's top-level dashboard. On-device mode uses Android recognition and locally installed voices. Only recognized text goes to the assistant. Continuous mode has no session time limit while turns continue. A minute without any active turn clears local consent, as do stopping, leaving the overview and errors other than silence.
+
+The optional private server mode requires a configured preview service and a separate native consent prompt even if Android already allows microphone access. In this mode the app sends each spoken turn and the reply text to the club server for recognition and speech playback. The capture limit is 20 seconds per turn. Both modes are foreground only.
+
+Verify private mode separately. Cancel the private prompt and confirm no capture starts. Start again, accept, grant microphone access, then test a short spoken question and playback. Stop, background, or leave the overview and confirm the microphone indicator disappears. Reopening requires fresh consent. The WebView must deny other origins, non-dashboard pages, cameras and mixed camera/microphone requests.
 
 ## Build
 

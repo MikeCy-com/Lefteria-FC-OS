@@ -587,6 +587,18 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
     {
         var account = await database.SeedAsync();
         using var client = Client();
+        foreach(var operation in new[]{"answer","transcribe","speak"})
+        {
+            var path="/api/admin/zev/private-voice/"+operation;
+            using var crossOrigin=Mutation(path,JsonContent.Create(new{language="el-GR",text="test"}));
+            crossOrigin.Headers.Remove("Origin");
+            using var denied=await client.SendAsync(crossOrigin);
+            await ExpectJsonAsync(denied,403,"request_origin_denied");
+            var length=operation=="transcribe"?855_001:16_385;
+            using var oversized=Mutation(path,new StringContent(new string(' ',length),Encoding.UTF8,"application/json"));
+            using var tooLarge=await client.SendAsync(oversized);
+            await ExpectJsonAsync(tooLarge,413,"request_too_large");
+        }
         var body = JsonSerializer.Serialize(new { username = account.Username, password = WebAdminDatabaseFixture.Password });
         foreach (var mode in new[] { "missing-origin", "wrong-origin", "http-origin", "path-origin", "multiple-origins", "missing-custom", "multiple-custom", "cross-site" })
         {

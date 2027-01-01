@@ -1,0 +1,33 @@
+name: lf-zev-private
+x-restricted: &restricted
+  read_only: true
+  restart: unless-stopped
+  user: "65534:65534"
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:size=32m,noexec,nosuid"]
+  pids_limit: 64
+  cpu_shares: 128
+  cpus: 0.70
+  logging:
+    driver: none
+services:
+  model:
+    <<: *restricted
+    image: ghcr.io/ggml-org/llama.cpp@sha256:32ba20005892c83df1b9f609a27b5ccf58aa45e2f7539694a95c7dc971548461
+    command: ['-m','/chat.gguf','--host','0.0.0.0','--port','8080','-c','1536','-b','128','-ub','64','-t','1','-np','1','--no-warmup','--log-disable','--chat-template-kwargs','{"enable_thinking":false}']
+    volumes: ['./models/chat.gguf:/chat.gguf:ro']
+    mem_limit: 1670m
+    networks: [inference]
+  zev-private:
+    <<: *restricted
+    image: lf-private-voice:v1
+    volumes: ['./models:/models:ro','./worker.py:/opt/worker.py:ro','./arithmetic.py:/opt/arithmetic.py:ro']
+    mem_limit: 930m
+    networks: [inference,preview]
+networks:
+  inference:
+    internal: true
+  preview:
+    external: true
+    name: lefteria-os-preview_app

@@ -103,7 +103,7 @@ internal static class TestRunner
         }
         if (args.SequenceEqual(["--web-admin-configuration-policy"], StringComparer.Ordinal))
         {
-            try { WebAdminConfigurationChecks.Run(); return 0; }
+            try { WebAdminConfigurationChecks.Run(); await ZevPrivateVoiceAdapterChecks.RunAsync(); return 0; }
             catch (Exception error) { Console.Error.WriteLine("FAIL web admin configuration policy: " + error.GetType().Name); return 1; }
         }
         if (args.Length == 2 && args[0] == "--web-admin-fixture")

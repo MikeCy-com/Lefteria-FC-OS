@@ -103,7 +103,9 @@ public static class WebAdminRequestGuards
                 }
                 // Safe full public history/description are independently bounded;
                 // credential and session endpoints keep their original small cap.
-                // Only the exact draft-media POST gets a larger JSON budget.
+                // Only the exact transcription POST may send 20 s of encoded PCM.
+                var speechUpload = HttpMethods.IsPost(context.Request.Method) &&
+                    context.Request.Path.Value == "/api/admin/zev/private-voice/transcribe";
                 // The trusted Origin/header check above remains compulsory.
                 var mediaPath = HttpMethods.IsPost(context.Request.Method) &&
                     Regex.IsMatch(context.Request.Path.Value ?? "",
@@ -126,6 +128,7 @@ public static class WebAdminRequestGuards
                     (ownPhotoUpload || drillImageUpload || fanAdImageUpload || academyCoachPhotoUpload || academyPlayerPhotoUpload) ? MobileAvatarLimits.RequestBytes :
                     hubImagePath ? 2 * 1024 * 1024 + 8192 :
                     adultEditorial ? AdminTrainingAdultEditorialEndpoints.RequestLimitBytes :
+                    speechUpload ? 855_000 :
                     fanContentPolicy ? 128 * 1024 :
                     mediaPath ? 4 * 1024 * 1024 + 128 * 1024 :
                     HttpMethods.IsPut(context.Request.Method) && context.Request.Path == "/api/admin/club"

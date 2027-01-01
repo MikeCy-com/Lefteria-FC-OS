@@ -28,6 +28,13 @@ final class VoicePolicy {
         return mainFrame && (ORIGIN.equals(source) || (ORIGIN + "/").equals(source)) && dashboard(page);
     }
 
+    static boolean privateMic(boolean foreground, boolean consent, boolean permitted, String source,
+                              String page, String[] resources) {
+        return foreground && consent && permitted && allows(true, source, page)
+            && resources != null && resources.length == 1
+            && "android.webkit.resource.AUDIO_CAPTURE".equals(resources[0]);
+    }
+
     static boolean validId(String id) { return id != null && ID.matcher(id).matches(); }
     static boolean language(String tag) { return "el-GR".equals(tag) || "en-US".equals(tag); }
     static boolean text(String text, int limit) {
