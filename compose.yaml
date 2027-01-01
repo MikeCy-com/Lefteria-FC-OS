@@ -53,6 +53,8 @@ services:
     pids_limit: 160
     build:
       context: ./frontend
+      additional_contexts:
+        runtime-tools: ./deploy/production/images/runtime
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -206,6 +208,8 @@ services:
     pull_policy: never
     build:
       context: ./deploy/production/images/postgres
+      additional_contexts:
+        runtime-tools: ./deploy/production/images/runtime
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
