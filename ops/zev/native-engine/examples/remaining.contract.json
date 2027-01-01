@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "function": "Remaining",
+  "source_sha256": "7b0c9e301f88edfb3ee1770ee880c743c45d85cbd0e2d649d790f6af7295058a",
+  "requires": "used >= 0 && used <= limit",
+  "ensures": "result >= 0 && result <= limit && result + used == limit"
+}

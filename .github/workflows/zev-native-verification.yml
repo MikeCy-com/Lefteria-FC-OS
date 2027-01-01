@@ -1,0 +1,74 @@
+name: ZEV native verification
+on:
+  pull_request:
+    paths:
+      - 'ops/zev/native-engine/**'
+      - 'ops/zev/source-evidence.mjs'
+      - 'ops/zev/run-source-evidence.mjs'
+      - 'ops/zev/tests/source-evidence.test.mjs'
+      - 'ops/zev/native-build-evidence.mjs'
+      - 'ops/zev/run-native-build-evidence.mjs'
+      - 'ops/zev/tests/native-build-evidence.test.mjs'
+      - 'ops/zev/tests/helpers/**'
+      - 'ops/zev/prepare-patch.mjs'
+      - 'ops/zev/run-candidate.mjs'
+      - 'ops/zev/run-cycle.mjs'
+      - 'ops/zev/publish-repair.mjs'
+      - '.nvmrc'
+      - '.github/workflows/zev-native-verification.yml'
+permissions:
+  contents: read
+jobs:
+  native-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ops/zev/native-engine
+    env:
+      CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOFLAGS: '-mod=readonly'
+      ZEV_REQUIRE_REAL_SOLVER: '1'
+      ZEV_REQUIRE_REAL_COMPILER: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+      - name: Provision checksum-pinned Go compiler, linker and Z3
+        run: python3 ci/provision_tools.py "$RUNNER_TEMP/zev-toolchains"
+      - name: Test native engine with real mathematical solver and vet
+        run: |
+          go version
+          go test -count=1 -v ./...
+          go vet ./...
+      - name: Build native Linux engine and verify finite policies
+        run: |
+          go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/zev-native" .
+          "$RUNNER_TEMP/zev-native" verify
+          "$RUNNER_TEMP/zev-native" plan native-worker
+      - name: Check the exact example source contract
+        run: |
+          "$RUNNER_TEMP/zev-native" verify-go \
+            -source examples/remaining.go -contract examples/remaining.contract.json \
+            -solver "$ZEV_Z3_PATH" -solver-sha256 "$ZEV_Z3_SHA256"
+      - name: Record local verification benchmark
+        run: go test -run '^$' -bench=BenchmarkVerification -benchtime=100ms
+      - name: Verify signed source evidence against real Git and native solver
+        run: |
+          export ZEV_NATIVE_PATH="$RUNNER_TEMP/zev-native"
+          export ZEV_NATIVE_SHA256="$(sha256sum "$ZEV_NATIVE_PATH" | cut -d ' ' -f 1)"
+          node --test ../tests/source-evidence.test.mjs
+      - name: Verify retained native archive provenance and actual archive consumption
+        run: |
+          export ZEV_NATIVE_PATH="$RUNNER_TEMP/zev-native"
+          export ZEV_NATIVE_SHA256="$(sha256sum "$ZEV_NATIVE_PATH" | cut -d ' ' -f 1)"
+          node --test ../tests/native-build-evidence.test.mjs
+      - name: Cross-build Windows x64 engine (compile only)
+        run: GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/zev-native.exe" .
+

@@ -43,6 +43,8 @@ test('requests require explicit current preview report, exact revision and appro
   assert.equal(canRequestRelease(board,'rollback',now.getTime()),false);
   const command=releaseRequestCommand(board,'deploy',requestId,now.getTime());
   assert.equal(command.consent,true);
+  assert.equal(releaseRequestCommand(null,'deploy',requestId,now.getTime()),null);
+  assert.equal(releaseRequestCommand({...board,latest:{...report,revision:null}},'deploy',requestId,now.getTime()),null);
   assert.equal(requestMatchesReport(command,board,now.getTime()),true);
   assert.equal(requestMatchesReport(command,{...board,latest:{...report,sequence:4}},now.getTime()),false);
   assert.equal(canRequestRelease(board,'deploy',now.getTime()+121000),false);
