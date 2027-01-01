@@ -5,7 +5,8 @@
   import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleStates,cycleNext,cycleCanCancel,cycleCanRetry,
     engineeringBuildBoard,engineeringBuildResult,matchingBuild,buildImport,cycleBuildHandoff,buildStates,matchingBuildDispatch,dispatchStates,
     engineeringPublicationBoard,engineeringPublicationResult,matchingPublication,ciObservationLabel,
-    engineeringPublicationDispatch,matchingPublicationDispatch,publicationDispatchStates,publicationApproval,reconciliationStates,
+    engineeringPublicationDispatch,matchingPublicationDispatch,publicationDispatchStates,publicationApproval,reconciliationStates,followupCommand,engineeringFollowupResult,followupStates,
+    type FollowupCommand,type FollowupResult,type CyclePublicationResult,
     type PublicationApprovalCommand,type CyclePublicationBoard,type CyclePublicationCommand,type CycleBuildResult,type PublicationDispatchStatus,
     type CycleBuildBoard,type CycleBuildCommand,type EngineeringCycle,type CycleBoard,type CycleSelection,type CycleControl,type CycleDispatchCommand,type CycleDispatch,type CycleEnqueue} from './zev-engineering-cycle.ts';
 
@@ -13,11 +14,12 @@
   let board=$state.raw<CycleBoard|null>(null),preview=$state.raw<CycleDispatch|null>(null);
   let builds=$state.raw<CycleBuildBoard|null>(null),buildError=$state('');
   let publications=$state.raw<CyclePublicationBoard|null>(null),publicationError=$state('');
+  let followupPreview=$state.raw<FollowupResult|null>(null);
   let priority=$state<0|1>(0),consent=$state(false),autoBuild=$state(false),busy=$state(false),error=$state(''),notice=$state('');
   let active:AbortController|undefined;
   let next=$derived(cycleNext(board));
   const dates=new Intl.DateTimeFormat('el-CY',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Nicosia'});
-  function clearDraft(){preview=null;consent=false;autoBuild=false;}
+  function clearDraft(){preview=null;followupPreview=null;consent=false;autoBuild=false;}
   function stop(){
     active?.abort();active=undefined;busy=false;clearDraft();builds=null;publications=null;
   }
@@ -25,7 +27,7 @@
     stop();board=null;notice='';error='Η πρόσβαση στην ουρά χρειάζεται επαλήθευση.';onClear();
     if(status===401)auth.invalidateSession();else void auth.bootstrap();
   }
-  type Action={kind:'read'}|{kind:'enqueue';body:CycleEnqueue}|{kind:'dispatch';body:CycleDispatchCommand}|{kind:'control';body:CycleControl}|{kind:'build';body:CycleBuildCommand}|{kind:'publication';body:CyclePublicationCommand}|{kind:'publication-approval';body:PublicationApprovalCommand};
+  type Action={kind:'read'}|{kind:'enqueue';body:CycleEnqueue}|{kind:'dispatch';body:CycleDispatchCommand}|{kind:'control';body:CycleControl}|{kind:'build';body:CycleBuildCommand}|{kind:'publication';body:CyclePublicationCommand}|{kind:'publication-approval';body:PublicationApprovalCommand}|{kind:'follow-up';body:FollowupCommand};
   async function perform(action:Action={kind:'read'}){
     if(busy||document.hidden)return;
     clearDraft();busy=true;notice='';error='';buildError='';publicationError='';
@@ -34,7 +36,7 @@
     const api=createApiClient({baseUrl:location.origin});
     const options={credentials:'same-origin' as const,cache:'no-store' as const,redirect:'error' as const,
       signal:AbortSignal.any([c.signal,AbortSignal.timeout(60000)]),headers:{'X-Lefteria-Admin':'1'}};
-    let dispatched:CycleDispatch|null=null;
+    let dispatched:CycleDispatch|null=null,followed:FollowupResult|null=null;
     try{
       if(action.kind!=='read'){
         const r=action.kind==='enqueue'?await api.POST('/api/admin/zev/engineering/cycles',{...options,body:action.body}):
@@ -42,6 +44,7 @@
           action.kind==='build'?await api.POST('/api/admin/zev/engineering/cycles/builds',{...options,body:action.body}):
           action.kind==='publication'?await api.POST('/api/admin/zev/engineering/cycles/publications',{...options,body:action.body}):
           action.kind==='publication-approval'?await api.POST('/api/admin/zev/engineering/cycles/publication-approvals',{...options,body:action.body}):
+          action.kind==='follow-up'?await api.POST('/api/admin/zev/engineering/cycles/follow-up',{...options,body:action.body}):
           await api.POST('/api/admin/zev/engineering/cycles/control',{...options,body:action.body});
         if(!live())return;
         if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
@@ -56,6 +59,12 @@
           const recorded=engineeringBuildResult(r.data);
           if(!recorded||!board?.cycles.some(row=>row.id===recorded.cycle_id&&row.revision===recorded.revision&&row.bundle_sha256===recorded.bundle_sha256))throw Error();
           notice='Η υπογεγραμμένη αναφορά έγινε δεκτή. Δεν αποτελεί έγκριση release.';
+        }else if(action.kind==='follow-up'){
+          const parent=publications?.publications.find(p=>p.cycle_id===action.body.cycle_id&&p.revision===action.body.revision);
+          followed=parent?await engineeringFollowupResult(r.data,action.body,parent):null;
+          if(!live())return;
+          if(!followed)throw Error();
+          notice=followed.bundle_json?'Η δεύτερη πρόταση καταγράφηκε. Εξήγαγε το πακέτο για απομονωμένη δοκιμή.':followupStates[followed.status.state]+' — δεν παραδόθηκε νέο πακέτο.';
         }else if(action.kind==='publication-approval'){
           const approved=engineeringPublicationDispatch(r.data);
           if(!approved||approved.cycle_id!==action.body.cycle_id||approved.revision!==action.body.revision||approved.state!=='approved'||
@@ -103,6 +112,11 @@
       if(dispatched?.bundle_json&&dispatched.draft&&dispatched.cycle&&verified.cycles.some(row=>
         row.id===dispatched?.cycle?.id&&row.revision===dispatched?.cycle?.revision&&row.state==='awaiting_build'&&row.bundle_sha256===dispatched?.cycle?.bundle_sha256))
         preview=dispatched;
+      if(followed?.bundle_json&&followed.draft&&publications?.publications.some(p=>
+        p.cycle_id===followed?.status.cycle_id&&p.revision===followed?.status.revision&&p.draft_head_sha===followed?.status.head_sha&&
+        p.followup?.request_id===followed?.status.request_id&&p.followup?.bundle_sha256===followed?.status.bundle_sha256)&&
+        verified.cycles.some(row=>row.id===followed?.status.cycle_id&&row.revision===followed?.status.revision&&row.state==='awaiting_build'))
+        followupPreview=followed;
     }catch{if(live()){board=null;error='Δεν επιβεβαιώθηκε η κατάσταση της ουράς. Ανανέωσε το ιστορικό πριν από νέο αίτημα.';}}
     finally{if(active===c){active=undefined;busy=false;}}
   }
@@ -149,6 +163,24 @@
     const consent=new FormData(event.currentTarget as HTMLFormElement).get('consent')==='yes';
     const body=publicationApproval(row,evidence,delivery,consent);
     if(body)void perform({kind:'publication-approval',body});
+  }
+  function requestFollowup(event:SubmitEvent,row:EngineeringCycle,publication:CyclePublicationResult){
+    event.preventDefault();
+    if(busy||!publications?.followup_enabled||!event.currentTarget||document.hidden)return;
+    const consent=new FormData(event.currentTarget as HTMLFormElement).get('consent')==='yes';
+    const body=followupCommand(row,publication,crypto.randomUUID(),consent);
+    if(body)void perform({kind:'follow-up',body});
+  }
+  function exportFollowup(){
+    const result=followupPreview;
+    if(!result?.bundle_json||busy||document.hidden)return;
+    let url:string|undefined;
+    try{
+      url=URL.createObjectURL(new Blob([result.bundle_json],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download='zev-followup-'+result.status.request_id+'.json';
+      document.body.append(link);try{link.click();}finally{link.remove();}
+    }catch{error='Η εξαγωγή απέτυχε.';}
+    finally{if(url){const objectUrl=url;window.setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);}}
   }
   function recordPublication(event:SubmitEvent,row:EngineeringCycle){
     event.preventDefault();
@@ -285,7 +317,28 @@
                   <strong>Εντοπίστηκε συγκεκριμένο σφάλμα compiler</strong>
                   <code>{ci.failure_target.error_code} · {ci.failure_target.path}:{ci.failure_target.start_line}–{ci.failure_target.end_line}</code>
                   <small>Check #{ci.failure_target.check_id} · commit {published.draft_head_sha.slice(0,12)}</small>
-                  <p>Έτοιμο για στοχευμένη επανεξέταση. Δεν έχει δημιουργηθεί ή δοκιμαστεί νέα διόρθωση.</p>
+                  {#if published.followup}
+                    <strong>{followupStates[published.followup.state]}</strong>
+                    <small>{dates.format(new Date(published.followup.requested_at))} · μία προσπάθεια ανά επαληθευμένο draft.</small>
+                    {#if published.followup.bundle_sha256}<code>{published.followup.bundle_sha256}</code>{/if}
+                    {#if followupPreview?.status.request_id===published.followup.request_id&&followupPreview.draft&&followupPreview.bundle_json}
+                      <small>Προτεινόμενη αλλαγή — χωρίς εκτέλεση</small>
+                      <pre>{followupPreview.draft.original_lines.map(line=>'- '+line).join('\n')+'\n'+followupPreview.draft.replacement_lines.map(line=>'+ '+line).join('\n')}</pre>
+                      <p>{followupPreview.draft.reason}</p>
+                      <button type="button" class="admin-secondary" disabled={busy} onclick={exportFollowup}>Εξαγωγή για απομονωμένη δοκιμή</button>
+                      <small>Το πακέτο είναι προσωρινά διαθέσιμο στην τρέχουσα προβολή. Αποθήκευσέ το πριν την ανανέωση.</small>
+                    {:else if published.followup.state==='proposal'}
+                      <small>Η πρόταση καταγράφηκε με αποτύπωμα. Το περιεχόμενο δεν αποθηκεύτηκε στον server.</small>
+                    {/if}
+                  {:else if publications?.followup_enabled&&row.state==='awaiting_build'}
+                    <form class="actions" onsubmit={event=>requestFollowup(event,row,published)}>
+                      <label><input type="checkbox" name="consent" value="yes" required disabled={busy}/> Εγκρίνω μία στοχευμένη πρόταση AI για αυτό το σφάλμα και το ακριβές commit.</label>
+                      <button type="submit" class="admin-secondary" disabled={busy}>Δημιουργία δεύτερης διόρθωσης</button>
+                    </form>
+                    <small>Απαιτείται νέα απομονωμένη δοκιμή. Δεν επιτρέπεται αυτόματη δημοσίευση.</small>
+                  {:else}
+                    <p>Έτοιμο για στοχευμένη επανεξέταση όταν ενεργοποιηθεί η λειτουργία.</p>
+                  {/if}
                 </div>
               {:else if (ci.failure??0)>0}
                 <small>Δεν καταγράφηκε επιλέξιμο σφάλμα στο ίδιο αρχείο. Απαιτείται ανεξάρτητη διάγνωση.</small>

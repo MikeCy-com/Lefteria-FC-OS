@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,264);
+  assert.equal(guarded.length,265);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,247);
+  assert.equal(reviewed.size,248);
   for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
     const path='/api/admin/footvers/finance/'+suffix;
     assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
@@ -52,7 +52,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,264);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,265);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -76,7 +76,7 @@ test('ZEV engineering exposes only the exact authenticated history, inspection, 
 });
 test('ZEV engineering cycle queue exposes only exact authenticated operations',()=>{
   const base='/api/admin/zev/engineering/cycles';
-  for(const [suffix,verbs] of [['',['GET','POST']],['/builds',['GET','POST']],['/control',['POST']],['/dispatch',['POST']],['/publication-approvals',['POST']],['/publications',['GET','POST']]]){
+  for(const [suffix,verbs] of [['',['GET','POST']],['/builds',['GET','POST']],['/control',['POST']],['/dispatch',['POST']],['/follow-up',['POST']],['/publication-approvals',['POST']],['/publications',['GET','POST']]]){
     const path=base+suffix;
     for(const verb of ['GET','POST','PUT','PATCH','DELETE'])assert.equal(permitted(verb,path),verbs.includes(verb));
     for(const verb of verbs){

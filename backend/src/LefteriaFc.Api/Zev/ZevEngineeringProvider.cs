@@ -261,39 +261,53 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             using var client=clients.CreateClient("zev-engineering");
-            using var check=await ReadAsync(client,token,"/check-runs/"+target.CheckId,timeout.Token);
-            if(check is null)return null;
-            var row=check.RootElement;
-            if(Id(row,"id")!=target.CheckId||Field(row,"head_sha")!=target.HeadSha||Field(row,"status")!="completed"||
-                Field(row,"conclusion")!=target.Conclusion||!row.TryGetProperty("app",out var app)||Field(app,"slug")!="github-actions")return null;
-            using var annotations=await ReadAsync(client,token,"/check-runs/"+target.CheckId+"/annotations?per_page=5&page=1",timeout.Token);
-            if(annotations is null||annotations.RootElement.ValueKind!=JsonValueKind.Array||annotations.RootElement.GetArrayLength()>5)return null;
-            var codes=new HashSet<string>(StringComparer.Ordinal);
-            foreach(var annotation in annotations.RootElement.EnumerateArray())
-            {
-                if(Field(annotation,"annotation_level")!="failure"||Field(annotation,"path")!=target.Location.Path||
-                    !annotation.TryGetProperty("start_line",out var first)||first.ValueKind!=JsonValueKind.Number||
-                    !first.TryGetInt32(out var from)||from!=target.Location.StartLine||
-                    !annotation.TryGetProperty("end_line",out var last)||last.ValueKind!=JsonValueKind.Number||
-                    !last.TryGetInt32(out var to)||to!=target.Location.EndLine)continue;
-                foreach(var key in new[]{"title","message"})
-                {
-                    var value=Field(annotation,key);
-                    if(value is null)continue;
-                    foreach(Match match in Regex.Matches(value[..Math.Min(value.Length,4096)],
-                        @"(?<![A-Za-z0-9])(?:CS|TS)[0-9]{4,5}(?![A-Za-z0-9])",RegexOptions.CultureInvariant))
-                        if(ZevEngineeringRepairPolicy.RelevantCode(target.Location.Path,match.Value))codes.Add(match.Value);
-                }
-            }
-            if(codes.Count==0)return null;
-            var source=await ReadSourceCoreAsync(client,token,new(target.HeadSha,target.Location),timeout.Token);
-            if(source is null)return null;
-            var evidence=new ZevEngineeringRepairEvidence(source,codes.Order(StringComparer.Ordinal).Take(10).ToArray());
-            return ZevEngineeringRepairPolicy.Valid(evidence,target)?evidence:null;
+            return await ReadRepairEvidenceCoreAsync(client,token,target,timeout.Token);
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
         catch(Exception){return null;}
         finally{Interlocked.Decrement(ref inFlight);}
+    }
+
+    internal static async Task<ZevEngineeringRepairEvidence?> ReadRepairEvidenceCoreAsync(HttpClient client,string token,ZevEngineeringRepairTarget target,CancellationToken ct)
+    {
+        if(!ZevEngineeringRepairPolicy.Valid(target))return null;
+        using var check=await ReadAsync(client,token,"/check-runs/"+target.CheckId,ct);
+        if(check is null)return null;
+        var row=check.RootElement;
+        if(Id(row,"id")!=target.CheckId||Field(row,"head_sha")!=target.HeadSha||Field(row,"status")!="completed"||
+            Field(row,"conclusion")!=target.Conclusion||!row.TryGetProperty("app",out var app)||Field(app,"slug")!="github-actions")return null;
+        using var annotations=await ReadAsync(client,token,"/check-runs/"+target.CheckId+"/annotations?per_page=5&page=1",ct);
+        if(annotations is null||annotations.RootElement.ValueKind!=JsonValueKind.Array||annotations.RootElement.GetArrayLength()>5)return null;
+        var codes=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var annotation in annotations.RootElement.EnumerateArray())
+        {
+            if(Field(annotation,"annotation_level")!="failure"||Field(annotation,"path")!=target.Location.Path||
+                !annotation.TryGetProperty("start_line",out var first)||first.ValueKind!=JsonValueKind.Number||
+                !first.TryGetInt32(out var from)||from!=target.Location.StartLine||
+                !annotation.TryGetProperty("end_line",out var last)||last.ValueKind!=JsonValueKind.Number||
+                !last.TryGetInt32(out var to)||to!=target.Location.EndLine)continue;
+            foreach(var key in new[]{"title","message"})
+            {
+                var value=Field(annotation,key);
+                if(value is null)continue;
+                foreach(Match match in Regex.Matches(value[..Math.Min(value.Length,4096)],
+                    @"(?<![A-Za-z0-9])(?:CS|TS)[0-9]{4,5}(?![A-Za-z0-9])",RegexOptions.CultureInvariant))
+                    if(ZevEngineeringRepairPolicy.RelevantCode(target.Location.Path,match.Value))codes.Add(match.Value);
+            }
+        }
+        if(codes.Count==0)return null;
+        var source=await ReadSourceCoreAsync(client,token,new(target.HeadSha,target.Location),ct);
+        if(source is null)return null;
+        var evidence=new ZevEngineeringRepairEvidence(source,codes.Order(StringComparer.Ordinal).Take(10).ToArray());
+        return ZevEngineeringRepairPolicy.Valid(evidence,target)?evidence:null;
+    }
+
+    internal static async Task<bool> IsCurrentFollowupFailureAsync(HttpClient client,string token,ZevEngineeringRepairTarget target,CancellationToken ct)
+    {
+        if(!ZevEngineeringRepairPolicy.Valid(target))return false;
+        using var page=await ReadAsync(client,token,"/commits/"+target.HeadSha+"/check-runs?filter=latest&per_page=100&page=1",ct);
+        return page is not null&&ZevEngineeringCiObserver.EligibleFailureChecks(page.RootElement,target.HeadSha)
+            .Contains(target.CheckId,StringComparer.Ordinal);
     }
 
     private static async Task<ZevEngineeringSourceExcerpt?> ReadSourceCoreAsync(HttpClient client,string token,

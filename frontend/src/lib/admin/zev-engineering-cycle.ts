@@ -179,9 +179,56 @@ export function ciObservationLabel(v:CycleCiObservation):string{
   if((v.total??0)>0&&v.success===v.total)return 'Όλα τα παρατηρημένα checks πέρασαν';
   return 'Μη οριστικό αποτέλεσμα checks';
 }
+export type FollowupCommand={request_id:string;cycle_id:string;revision:number;head_sha:string;check_id:string;consent:true};
+export type FollowupStatus={request_id:string;cycle_id:string;revision:number;head_sha:string;check_id:string;
+  state:'reserved'|'proposal'|'inconclusive'|'failed'|'expired'|'cancelled';requested_at:string;finished_at:string|null;bundle_sha256:string|null};
+export type FollowupResult={status:FollowupStatus;draft:EngineeringRepairDraft|null;bundle_json:string|null};
+export const followupStates={reserved:'Δημιουργία δεύτερης πρότασης',proposal:'Δεύτερη πρόταση διαθέσιμη για δοκιμή',
+  inconclusive:'Ανεπαρκές πλαίσιο για δεύτερη πρόταση',failed:'Η δεύτερη προσπάθεια δεν επιβεβαιώθηκε',
+  expired:'Έληξε η δεύτερη προσπάθεια',cancelled:'Η δεύτερη προσπάθεια ακυρώθηκε'} as const;
+export function engineeringFollowupStatus(v:unknown):FollowupStatus|null{
+  if(!rec(v,['request_id','cycle_id','revision','head_sha','check_id','state','requested_at','finished_at','bundle_sha256'])||
+    !guid(v.request_id)||!guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||!hex(v.head_sha,40)||!checkId(v.check_id)||
+    typeof v.state!=='string'||!Object.hasOwn(followupStates,v.state)||!date(v.requested_at))return null;
+  if(v.state==='reserved'?v.finished_at!==null:(!date(v.finished_at)||Date.parse(v.finished_at)<Date.parse(v.requested_at)))return null;
+  if(v.state==='proposal'?!hex(v.bundle_sha256,64):v.bundle_sha256!==null)return null;
+  return v as unknown as FollowupStatus;
+}
+export function followupCommand(row:EngineeringCycle,p:CyclePublicationResult,requestId:string,consent:boolean,now=Date.now()):FollowupCommand|null{
+  const ci=p.ci_observation,target=ci?.failure_target;
+  if(!consent||!guid(requestId)||row.state!=='awaiting_build'||row.id!==p.cycle_id||row.revision!==p.revision||
+    row.bundle_sha256!==p.bundle_sha256||row.head_sha!==p.source_head_sha||p.followup!==null||
+    ci?.state!=='observed'||(ci.failure??0)<1||!target||target.path!==row.location.path||!engineeringCiFailureTarget(target)||
+    Date.parse(ci.checked_at)<now-86400000||Date.parse(ci.checked_at)>now+300000)return null;
+  return {request_id:requestId,cycle_id:row.id,revision:row.revision,head_sha:p.draft_head_sha,check_id:target.check_id,consent:true};
+}
+export function matchesFollowup(s:FollowupStatus,c:FollowupCommand):boolean{
+  return s.request_id===c.request_id&&s.cycle_id===c.cycle_id&&s.revision===c.revision&&s.head_sha===c.head_sha&&s.check_id===c.check_id;
+}
+export async function engineeringFollowupResult(v:unknown,c:FollowupCommand,p:CyclePublicationResult):Promise<FollowupResult|null>{
+  if(!rec(v,['status','draft','bundle_json']))return null;
+  const status=engineeringFollowupStatus(v.status);
+  if(!status||!matchesFollowup(status,c)||p.cycle_id!==c.cycle_id||p.revision!==c.revision||p.draft_head_sha!==c.head_sha)return null;
+  if(v.draft===null&&v.bundle_json===null)return {status,draft:null,bundle_json:null};
+  const t=p.ci_observation?.failure_target;
+  if(status.state!=='proposal'||!t||t.check_id!==c.check_id||typeof v.bundle_json!=='string')return null;
+  const location:EngineeringLocation={path:t.path,start_line:t.start_line,end_line:t.end_line,level:'failure'};
+  const failure:EngineeringFailure={check_id:t.check_id,name:null,conclusion:'failure',locations:[location]};
+  const draft=engineeringRepairDraft(v.draft,c.head_sha,failure,location);
+  const expected=draft&&engineeringPatchBundle(draft,c.head_sha,failure,location);
+  if(!draft||!expected||!draft.error_codes.includes(t.error_code))return null;
+  const bytes=new TextEncoder().encode(v.bundle_json);
+  if(bytes.length>32768)return null;
+  try{
+    const parsed:unknown=JSON.parse(v.bundle_json),keys=Object.keys(expected);
+    if(!rec(parsed,keys)||keys.some(key=>JSON.stringify(parsed[key])!==JSON.stringify(expected[key as keyof typeof expected])))return null;
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(b=>b.toString(16).padStart(2,'0')).join('');
+    return hash===status.bundle_sha256?{status,draft,bundle_json:v.bundle_json}:null;
+  }catch{return null;}
+}
 export type CyclePublicationCommand={cycle_id:string;revision:number;draft_pull_number:number};
 export type CyclePublicationResult={cycle_id:string;revision:number;bundle_sha256:string;source_pull_number:number;source_head_sha:string;
-  draft_pull_number:number;draft_head_sha:string;base_branch:string;branch:string;candidate_blob_sha:string;attestation_sha256:string;recorded_at:string;ci_observation:CycleCiObservation|null};
+  draft_pull_number:number;draft_head_sha:string;base_branch:string;branch:string;candidate_blob_sha:string;attestation_sha256:string;recorded_at:string;ci_observation:CycleCiObservation|null;followup:FollowupStatus|null};
 export type PublicationApprovalCommand={cycle_id:string;revision:number;attestation_sha256:string;consent:true};
 export type PublicationReconciliation={attempt:number;state:'reserved'|'verified'|'unconfirmed'|'cancelled';checked_at:string};
 export function engineeringPublicationReconciliation(v:unknown):PublicationReconciliation|null{
@@ -195,7 +242,7 @@ export type PublicationDispatchStatus={cycle_id:string;revision:number;bundle_sh
   state:'staged'|'approved'|'leased'|'reported'|'unconfirmed'|'expired'|'cancelled';
   queued_at:string;updated_at:string;claimed_at:string|null;lease_until:string|null;approved_attestation_sha256:string|null;
   draft_pull_number:number|null;draft_head_sha:string|null;reconciliation:PublicationReconciliation|null};
-export type CyclePublicationBoard={enabled:boolean;publications:CyclePublicationResult[];dispatch_enabled:boolean;dispatches:PublicationDispatchStatus[]};
+export type CyclePublicationBoard={enabled:boolean;publications:CyclePublicationResult[];dispatch_enabled:boolean;dispatches:PublicationDispatchStatus[];followup_enabled:boolean};
 export const publicationDispatchStates={staged:'Κρυπτογραφημένο πακέτο διαθέσιμο',approved:'Έγκριση καταγράφηκε — αναμονή publisher',
   leased:'Παραλήφθηκε από τον publisher',reported:'Ο publisher ανέφερε draft PR — απαιτείται επαλήθευση',
   unconfirmed:'Μη επιβεβαιωμένη δημοσίευση — απαιτείται έλεγχος GitHub',
@@ -233,7 +280,7 @@ const baseBranch=(v:unknown):v is string=>typeof v==='string'&&v.length<=120&&['
   !v.startsWith('fix/zev-repair/')&&!v.includes('..')&&v.split('/').every(s=>s.length>0&&!s.startsWith('.')&&!s.endsWith('.')&&!s.endsWith('.lock')&&!/[^A-Za-z0-9._-]/.test(s));
 export function engineeringPublicationResult(v:unknown):CyclePublicationResult|null{
   if(!rec(v,['cycle_id','revision','bundle_sha256','source_pull_number','source_head_sha','draft_pull_number','draft_head_sha','base_branch',
-    'branch','candidate_blob_sha','attestation_sha256','recorded_at','ci_observation'])||!guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||
+    'branch','candidate_blob_sha','attestation_sha256','recorded_at','ci_observation','followup'])||!guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||
     !hex(v.bundle_sha256,64)||!number(v.source_pull_number,1,2147483647)||!number(v.draft_pull_number,1,2147483647)||
     v.source_pull_number===v.draft_pull_number||!hex(v.source_head_sha,40)||!hex(v.draft_head_sha,40)||v.source_head_sha===v.draft_head_sha||
     !baseBranch(v.base_branch)||!hex(v.candidate_blob_sha,40)||!hex(v.attestation_sha256,64)||!date(v.recorded_at)||
@@ -242,10 +289,16 @@ export function engineeringPublicationResult(v:unknown):CyclePublicationResult|n
     const ci=engineeringCiObservation(v.ci_observation);
     if(!ci||Date.parse(ci.checked_at)<Date.parse(v.recorded_at))return null;
   }
+  if(v.followup!==null){
+    const f=engineeringFollowupStatus(v.followup),ci=engineeringCiObservation(v.ci_observation);
+    if(!f||!ci?.failure_target||f.cycle_id!==v.cycle_id||f.revision!==v.revision||f.head_sha!==v.draft_head_sha||
+      f.check_id!==ci.failure_target.check_id||Date.parse(f.requested_at)<Date.parse(ci.checked_at))return null;
+  }
   return v as unknown as CyclePublicationResult;
 }
 export function engineeringPublicationBoard(v:unknown):CyclePublicationBoard|null{
-  if(!rec(v,['enabled','publications','dispatch_enabled','dispatches'])||typeof v.enabled!=='boolean'||typeof v.dispatch_enabled!=='boolean'||
+  if(!rec(v,['enabled','publications','dispatch_enabled','dispatches','followup_enabled'])||typeof v.enabled!=='boolean'||typeof v.dispatch_enabled!=='boolean'||
+    typeof v.followup_enabled!=='boolean'||(v.followup_enabled&&!v.enabled)||
     (v.dispatch_enabled&&!v.enabled)||!Array.isArray(v.publications)||v.publications.length>50||
     !v.publications.every(p=>engineeringPublicationResult(p)!==null)||new Set(v.publications.map(p=>p.cycle_id)).size!==v.publications.length||
     new Set(v.publications.map(p=>p.draft_pull_number)).size!==v.publications.length||

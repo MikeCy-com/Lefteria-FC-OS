@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleSelection,cycleNext,cycleCanCancel,cycleCanRetry,engineeringBuildBoard,engineeringBuildResult,matchingBuild,engineeringBuildDispatch,matchingBuildDispatch,buildImport,cycleBuildHandoff} from '../src/lib/admin/zev-engineering-cycle.ts';
-import {engineeringPublicationResult,engineeringPublicationBoard,matchingPublication,engineeringCiObservation,ciObservationLabel,engineeringCiFailureTarget,engineeringPublicationDispatch,matchingPublicationDispatch,publicationApproval,engineeringPublicationReconciliation} from '../src/lib/admin/zev-engineering-cycle.ts';
+import {engineeringPublicationResult,engineeringPublicationBoard,matchingPublication,engineeringCiObservation,ciObservationLabel,engineeringCiFailureTarget,engineeringFollowupStatus,followupCommand,engineeringFollowupResult,engineeringPublicationDispatch,matchingPublicationDispatch,publicationApproval,engineeringPublicationReconciliation} from '../src/lib/admin/zev-engineering-cycle.ts';
 
 const id='11111111-2222-4333-8444-555555555555',other='22222222-2222-4333-8444-555555555555',
   inspection='33333333-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
@@ -79,15 +79,15 @@ test('publication displays only the exact signed candidate or its cancelled hist
   const publication={cycle_id:id,revision:2,bundle_sha256:row.bundle_sha256,source_pull_number:row.pull_number,source_head_sha:row.head_sha,
     draft_pull_number:row.pull_number+1,draft_head_sha:'c'.repeat(40),base_branch:'feat/example',
     branch:'fix/zev-repair/pr-'+row.pull_number+'-'+row.head_sha.slice(0,12)+'-'+build.candidate_blob_sha.slice(0,12),
-    candidate_blob_sha:build.candidate_blob_sha,attestation_sha256:build.attestation_sha256,recorded_at:at,ci_observation:null};
+    candidate_blob_sha:build.candidate_blob_sha,attestation_sha256:build.attestation_sha256,recorded_at:at,ci_observation:null,followup:null};
   assert.ok(engineeringPublicationResult(publication));
-  const board=engineeringPublicationBoard({enabled:true,publications:[publication],dispatch_enabled:false,dispatches:[]});
+  const board=engineeringPublicationBoard({enabled:true,publications:[publication],dispatch_enabled:false,dispatches:[],followup_enabled:false});
   assert.deepEqual(matchingPublication(board,row,build),publication);
   assert.equal(matchingPublication(board,row,{...build,attestation_sha256:'0'.repeat(64)}),null);
   assert.equal(matchingPublication(board,row,null),null);
   assert.equal(matchingPublication(board,{...row,revision:5},build),null);
   assert.deepEqual(matchingPublication(board,{...row,state:'cancelled',revision:3,bundle_sha256:null},null),publication);
-  assert.equal(engineeringPublicationBoard({enabled:true,publications:[publication,publication],dispatch_enabled:false,dispatches:[]}),null);
+  assert.equal(engineeringPublicationBoard({enabled:true,publications:[publication,publication],dispatch_enabled:false,dispatches:[],followup_enabled:false}),null);
   assert.equal(engineeringPublicationResult({...publication,branch:'main'}),null);
 });
 
@@ -125,7 +125,7 @@ test('publication approval binds the exact verified build and a staged package',
   const delivery={cycle_id:id,revision:2,bundle_sha256:bundle,key_sha256:'e'.repeat(64),state:'staged',
     queued_at:at,updated_at:at,claimed_at:null,lease_until:null,approved_attestation_sha256:null,draft_pull_number:null,draft_head_sha:null,reconciliation:null};
   assert.deepEqual(engineeringPublicationDispatch(delivery),delivery);
-  const board=engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery]});
+  const board=engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery],followup_enabled:false});
   assert.deepEqual(matchingPublicationDispatch(board,row),delivery);
   assert.deepEqual(publicationApproval(row,evidence,delivery,true),{cycle_id:id,revision:2,attestation_sha256:attestation,consent:true});
   assert.equal(publicationApproval(row,evidence,delivery,false),null);
@@ -134,7 +134,7 @@ test('publication approval binds the exact verified build and a staged package',
   assert.equal(publicationApproval(row,evidence,{...delivery,state:'approved'},true),null);
   assert.equal(engineeringPublicationDispatch({...delivery,state:'reported',approved_attestation_sha256:attestation}),null);
   assert.equal(engineeringPublicationDispatch({...delivery,ciphertext:'private'}),null);
-  assert.equal(engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery,delivery]}),null);
+  assert.equal(engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery,delivery],followup_enabled:false}),null);
 });
 
 test('reconciliation status is bounded metadata, never a publisher claim or release decision',()=>{
@@ -161,4 +161,33 @@ test('CI failure intake is metadata only and bound to a supported compiler locat
     assert.equal(engineeringCiFailureTarget(bad),null);
   assert.equal(engineeringCiObservation({...observed,success:2,failure:0}),null);
   assert.equal(engineeringCiObservation({...observed,state:'stale',total:null,success:null,failure:null,pending:null,other:null}),null);
+});
+
+test('follow-up validates consent, exact failed head and immutable bundle digest',async()=>{
+  const bundle='d'.repeat(64),head='b'.repeat(40),request='44444444-2222-4333-8444-555555555555';
+  const target={check_id:'17',path:'backend/src/Foo.cs',start_line:12,end_line:13,error_code:'CS0029'};
+  const row=job({state:'awaiting_build',revision:2,attempts:1,bundle_sha256:bundle});
+  const p={cycle_id:id,revision:2,bundle_sha256:bundle,source_head_sha:row.head_sha,draft_head_sha:head,
+    ci_observation:{state:'observed',failure:1,checked_at:at,failure_target:target},followup:null};
+  const command=followupCommand(row,p,request,true,Date.parse(at));
+  assert.deepEqual(command,{request_id:request,cycle_id:id,revision:2,head_sha:head,check_id:'17',consent:true});
+  assert.equal(followupCommand(row,p,request,false,Date.parse(at)),null);
+  assert.equal(followupCommand(row,p,request,true,Date.parse(at)+86400001),null);
+  assert.equal(followupCommand(row,{...p,revision:5},request,true,Date.parse(at)),null);
+  const draft={head_sha:head,check_id:'17',path:target.path,start_line:12,original_lines:['old','line'],
+    replacement_lines:['new'],error_codes:['CS0029'],state:'proposal',reason:'Minimal candidate.'};
+  const patch={schema_version:1,repository:'MikeCy-com/Lefteria-FC-OS',head_sha:head,check_id:'17',path:target.path,
+    start_line:12,original_lines:draft.original_lines,replacement_lines:draft.replacement_lines,error_codes:draft.error_codes};
+  const bundle_json=JSON.stringify(patch)+'\n';
+  const digest=createHash('sha256').update(bundle_json).digest('hex');
+  const status={request_id:request,cycle_id:id,revision:2,head_sha:head,check_id:'17',state:'proposal',
+    requested_at:at,finished_at:at,bundle_sha256:digest};
+  assert.deepEqual(engineeringFollowupStatus(status),status);
+  assert.equal(followupCommand(row,{...p,followup:status},request,true,Date.parse(at)),null);
+  const result={status,draft,bundle_json};
+  assert.deepEqual(await engineeringFollowupResult(result,command,p),result);
+  assert.equal(await engineeringFollowupResult({...result,bundle_json:bundle_json+' '},command,p),null);
+  assert.equal(await engineeringFollowupResult({...result,status:{...status,head_sha:'c'.repeat(40)}},command,p),null);
+  assert.equal(await engineeringFollowupResult({...result,draft:{...draft,error_codes:['CS0103']}},command,p),null);
+  assert.equal(engineeringFollowupStatus({...status,release_authorized:true}),null);
 });

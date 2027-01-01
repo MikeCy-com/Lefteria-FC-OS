@@ -9,9 +9,9 @@ public sealed record ZevCyclePublicationCommand([property:JsonRequired] Guid Cyc
 
 public sealed record ZevCyclePublicationResult(Guid CycleId,int Revision,string BundleSha256,int SourcePullNumber,
     string SourceHeadSha,int DraftPullNumber,string DraftHeadSha,string BaseBranch,string Branch,string CandidateBlobSha,
-    string AttestationSha256,DateTimeOffset RecordedAt,ZevCycleCiObservation? CiObservation);
+    string AttestationSha256,DateTimeOffset RecordedAt,ZevCycleCiObservation? CiObservation,ZevFollowupStatus? Followup);
 public sealed record ZevCyclePublicationBoard(bool Enabled,IReadOnlyList<ZevCyclePublicationResult> Publications,
-    bool DispatchEnabled,IReadOnlyList<ZevPublicationDispatchStatus> Dispatches);
+    bool DispatchEnabled,IReadOnlyList<ZevPublicationDispatchStatus> Dispatches,bool FollowupEnabled);
 public sealed record ZevPublicationTarget(ZevEngineeringCycle Cycle,ZevCycleBuildResult Build,int DraftPullNumber);
 public sealed record ZevVerifiedPublication(int DraftPullNumber,string DraftHeadSha,string BaseBranch,string Branch);
 
@@ -42,7 +42,10 @@ public static class ZevEngineeringPublicationPolicy
         ZevEngineeringPolicy.Sha(p.SourceHeadSha)&&ZevEngineeringPolicy.Sha(p.DraftHeadSha)&&p.DraftHeadSha!=p.SourceHeadSha&&
         ZevEngineeringPolicy.Sha(p.CandidateBlobSha)&&ZevEngineeringCyclePolicy.Hash(p.AttestationSha256)&&Branch(p.BaseBranch)&&
         p.Branch==RepairBranch(p.SourcePullNumber,p.SourceHeadSha,p.CandidateBlobSha)&&
-        (p.CiObservation is null||ZevEngineeringCiPolicy.Valid(p.CiObservation)&&p.CiObservation.CheckedAt>=p.RecordedAt);
+        (p.CiObservation is null||ZevEngineeringCiPolicy.Valid(p.CiObservation)&&p.CiObservation.CheckedAt>=p.RecordedAt)&&
+        (p.Followup is null||ZevEngineeringFollowupPolicy.Valid(p.Followup)&&p.Followup.CycleId==p.CycleId&&
+            p.Followup.Revision==p.Revision&&p.Followup.HeadSha==p.DraftHeadSha&&
+            p.CiObservation is {FailureTarget:{ } failure} ci&&failure.CheckId==p.Followup.CheckId&&p.Followup.RequestedAt>=ci.CheckedAt);
     public static bool Valid(IReadOnlyList<ZevCyclePublicationResult> rows)=>rows is {Count:<=50}&&rows.All(Valid)&&
         rows.Select(p=>p.CycleId).Distinct().Count()==rows.Count&&rows.Select(p=>p.DraftPullNumber).Distinct().Count()==rows.Count;
     public static bool Matches(ZevCyclePublicationResult p,ZevPublicationTarget t,ZevVerifiedPublication remote)=>Valid(p)&&Valid(remote,t)&&

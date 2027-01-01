@@ -24578,6 +24578,9 @@
           "enabled": {
             "type": "boolean"
           },
+          "followup_enabled": {
+            "type": "boolean"
+          },
           "publications": {
             "items": {
               "$ref": "#/components/schemas/ZevCyclePublicationResult"
@@ -24589,7 +24592,8 @@
           "enabled",
           "publications",
           "dispatch_enabled",
-          "dispatches"
+          "dispatches",
+          "followup_enabled"
         ],
         "type": "object"
       },
@@ -24666,6 +24670,16 @@
               "string"
             ]
           },
+          "followup": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevFollowupStatus"
+              }
+            ]
+          },
           "recorded_at": {
             "format": "date-time",
             "type": "string"
@@ -24703,7 +24717,8 @@
           "candidate_blob_sha",
           "attestation_sha256",
           "recorded_at",
-          "ci_observation"
+          "ci_observation",
+          "followup"
         ],
         "type": "object"
       },
@@ -25571,6 +25586,132 @@
           "currency",
           "training",
           "general"
+        ],
+        "type": "object"
+      },
+      "ZevFollowupCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "check_id": {
+            "type": "string"
+          },
+          "consent": {
+            "type": "boolean"
+          },
+          "cycle_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "request_id",
+          "cycle_id",
+          "revision",
+          "head_sha",
+          "check_id",
+          "consent"
+        ],
+        "type": "object"
+      },
+      "ZevFollowupResult": {
+        "properties": {
+          "bundle_json": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "draft": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevEngineeringRepairDraft"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ZevFollowupStatus"
+          }
+        },
+        "required": [
+          "status",
+          "draft",
+          "bundle_json"
+        ],
+        "type": "object"
+      },
+      "ZevFollowupStatus": {
+        "properties": {
+          "bundle_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "check_id": {
+            "type": "string"
+          },
+          "cycle_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "cycle_id",
+          "revision",
+          "head_sha",
+          "check_id",
+          "state",
+          "requested_at",
+          "finished_at",
+          "bundle_sha256"
         ],
         "type": "object"
       },
@@ -44866,6 +45007,101 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ZevCycleDispatch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Engineering"
+        ]
+      }
+    },
+    "/api/admin/zev/engineering/cycles/follow-up": {
+      "post": {
+        "operationId": "DraftZevEngineeringFollowup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZevFollowupCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevFollowupResult"
                 }
               }
             },

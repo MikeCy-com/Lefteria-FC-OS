@@ -112,6 +112,21 @@ public static class ZevEngineeringStore
         },r=>ZevEngineeringPublicationDispatchPolicy.Valid(r)&&r.CycleId==input.CycleId&&r.Revision==input.Revision&&
             r.State=="approved"&&r.KeySha256==key&&r.ApprovedAttestationSha256==input.AttestationSha256,ct);
 
+    public static Task<ZevFollowupClaim> ClaimFollowupAsync(WebAdminConnections db,string digest,ZevFollowupCommand input,CancellationToken ct)=>
+        ExecuteAsync<ZevFollowupClaim>(db,digest,"SELECT zev.admin_claim_followup(@digest,@request,@id,@rev,@head,@check)::text",cmd=>{
+            cmd.Parameters.AddWithValue("request",input.RequestId);cmd.Parameters.AddWithValue("id",input.CycleId);
+            cmd.Parameters.AddWithValue("rev",input.Revision);cmd.Parameters.AddWithValue("head",input.HeadSha);
+            cmd.Parameters.AddWithValue("check",input.CheckId);
+        },r=>ZevEngineeringFollowupPolicy.Valid(r,input),ct);
+
+    public static Task<ZevFollowupStatus> FinishFollowupAsync(WebAdminConnections db,string digest,ZevFollowupCommand input,
+        string state,string? hash,CancellationToken ct)=>
+        ExecuteAsync<ZevFollowupStatus>(db,digest,"SELECT zev.admin_finish_followup(@digest,@request,@id,@rev,@state,@hash)::text",cmd=>{
+            cmd.Parameters.AddWithValue("request",input.RequestId);cmd.Parameters.AddWithValue("id",input.CycleId);
+            cmd.Parameters.AddWithValue("rev",input.Revision);cmd.Parameters.AddWithValue("state",state);
+            cmd.Parameters.AddWithValue("hash",NpgsqlDbType.Text,(object?)hash??DBNull.Value);
+        },r=>ZevEngineeringFollowupPolicy.Matches(r,input)&&r.State!="reserved",ct);
+
     private static async Task<T> ExecuteAsync<T>(WebAdminConnections db,string digest,string sql,
         Action<NpgsqlCommand>? bind,Func<T,bool> valid,CancellationToken ct) where T:class
     {

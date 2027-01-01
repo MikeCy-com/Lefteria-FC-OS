@@ -428,6 +428,37 @@ internal static class ZevEngineeringChecks
             Check.True(failedObservation.CiObservation is {State:"observed",Failure:1}&&
                 failedObservation.CiObservation.FailureTarget==failureTarget&&ZevEngineeringPublicationPolicy.Valid(failedObservation)&&
                 (await Run(ciClaim)) is null or DBNull,"Failure target was not stored or terminal observation was replayed.");
+            const string followupClaimSql="SELECT zev.admin_claim_followup(@digest,@request,@job,@rev,@head,@check)::text";
+            const string followupFinishSql="SELECT zev.admin_finish_followup(@digest,@request,@job,@rev,@state,@hash)::text";
+            var followupInput=new ZevFollowupCommand(Guid.NewGuid(),normal,2,failedObservation.DraftHeadSha,failureTarget.CheckId,true);
+            var claimFollowupArgs=new (string Name,object Value)[]{("digest",owner.Digest),("request",followupInput.RequestId),
+                ("job",normal),("rev",2),("head",followupInput.HeadSha),("check",followupInput.CheckId)};
+            Check.True(ZevEngineeringFollowupPolicy.Eligible(followupInput,drafted,recorded,failedObservation,DateTimeOffset.UtcNow)&&
+                !ZevEngineeringFollowupPolicy.Eligible(followupInput with{Consent=false},drafted,recorded,failedObservation,DateTimeOffset.UtcNow),
+                "Follow-up did not bind consent and observed failure.");
+            await Refuse("42501",followupClaimSql,claimFollowupArgs.Select(a=>a.Name=="digest"?("digest",(object)other.Digest):a).ToArray());
+            await Refuse("55000",followupClaimSql,claimFollowupArgs.Select(a=>a.Name=="head"?("head",(object)new string('f',40)):a).ToArray());
+            var followupClaim=await Read<ZevFollowupClaim>(followupClaimSql,claimFollowupArgs);
+            Check.True(followupClaim.Claimed&&ZevEngineeringFollowupPolicy.Valid(followupClaim,followupInput)&&
+                !(await Read<ZevFollowupClaim>(followupClaimSql,claimFollowupArgs)).Claimed,"Follow-up claim was not single-use.");
+            await Refuse("23505",followupClaimSql,claimFollowupArgs.Select(a=>a.Name=="request"?("request",(object)Guid.NewGuid()):a).ToArray());
+            var proposalHash=new string('9',64);
+            var finishFollowupArgs=new (string Name,object Value)[]{("digest",owner.Digest),("request",followupInput.RequestId),
+                ("job",normal),("rev",2),("state","proposal"),("hash",proposalHash)};
+            await Refuse("42501",followupFinishSql,finishFollowupArgs.Select(a=>a.Name=="digest"?("digest",(object)other.Digest):a).ToArray());
+            await transaction.SaveAsync("followup_cancel_fixture");
+            await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","cancel"));
+            var cancelledFollowup=await Read<ZevFollowupStatus>(followupFinishSql,finishFollowupArgs);
+            Check.True(cancelledFollowup.State=="cancelled"&&cancelledFollowup.BundleSha256 is null,"Cancelled follow-up accepted a late proposal.");
+            await transaction.RollbackAsync("followup_cancel_fixture");
+            await transaction.ReleaseAsync("followup_cancel_fixture");
+            var proposed=await Read<ZevFollowupStatus>(followupFinishSql,finishFollowupArgs);
+            Check.True(ZevEngineeringFollowupPolicy.Matches(proposed,followupInput)&&proposed.State=="proposal"&&proposed.BundleSha256==proposalHash&&
+                await Read<ZevFollowupStatus>(followupFinishSql,finishFollowupArgs)==proposed,
+                "Follow-up result was not recorded idempotently.");
+            var followupPublication=(await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",owner.Digest))).Single();
+            Check.True(ZevEngineeringPublicationPolicy.Valid(followupPublication)&&followupPublication.Followup==proposed,
+                "Follow-up status was not bound to publication history.");
             await transaction.RollbackAsync("ci_failure_intake_fixture");
             await transaction.ReleaseAsync("ci_failure_intake_fixture");
             Check.True(await Run(ciFinish,finishArgs) is true&&await Run(ciFinish,finishArgs) is false,
@@ -475,6 +506,8 @@ internal static class ZevEngineeringChecks
                   NOT has_function_privilege(@role,'zev.admin_read_cycle_publications(text)','EXECUTE') AND
                   NOT has_table_privilege(@role,'zev.engineering_publication_evidence','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_ci_attempts','SELECT') AND
+                  NOT has_table_privilege(@role,'zev.engineering_followups','SELECT') AND
+                  NOT has_function_privilege(@role,'zev.admin_claim_followup(text,uuid,uuid,integer,text,text)','EXECUTE') AND
                   NOT has_table_privilege(@role,'zev.engineering_build_dispatches','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_publication_dispatches','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_publication_reconciliations','SELECT') AND
