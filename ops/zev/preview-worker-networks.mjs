@@ -98,7 +98,12 @@ export function assertWorkerLinks(by,networks,apiEnv,{pins,workers}){
   const api=by.api,attached=api.NetworkSettings.Networks,app=attached[full('app')];
   assertListener(apiEnv);
   if(typeof api.State?.Running!=='boolean'||!empty(api.HostConfig.ExtraHosts)||app?.IPAMConfig?.IPv4Address!==apiAddress||
-    api.State?.Running===true&&app.IPAddress!==apiAddress)refuse();
+    api.State.Running&&app.IPAddress!==apiAddress||
+    !exact(by.edge.NetworkSettings?.Networks,[full('app'),full('public')]))refuse();
+  for(const [key,rows] of [['app',[api,by.edge,by.web]],['data',[api,by.postgres]]]){
+    const net=networks.find(n=>n.Name===full(key));
+    if(!exact(net.Containers,rows.filter(r=>r.State?.Running===true).map(r=>r.Id)))refuse();
+  }
   // Refuse a core service also answering under a worker hostname.
   const reserved=new Set(Object.values(services).flatMap(s=>[s.service,s.alias].filter(Boolean)));
   for(const row of Object.values(by)){
@@ -124,7 +129,7 @@ export function assertWorkerLinks(by,networks,apiEnv,{pins,workers}){
       if(Object.values(by).some(row=>row.Id===pin.container_id))refuse();
       assertWorker(workers.find(row=>row.Id===pin.container_id),pin,services[key],net);
     }
-    snapshot.push([net.Id,pin?.container_id,pin?.image_id]);
+    snapshot.push([net.Id,pin?.container_id,pin?.image_id,pin&&net.Containers[pin.container_id].EndpointID]);
   }
   // Exclude the API endpoint ID, which changes when that application is replaced.
   return createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');

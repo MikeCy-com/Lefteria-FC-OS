@@ -393,6 +393,106 @@ future controller actions and cannot stop an in-flight operation; it does
 not resume automatically. Independently rehearse on isolated disposable
 data before enabling. No production authorization or credentials are added.
 
+### ZEV private worker networks
+
+The preview API connects to five internal bridges. It listens on the app
+address `172.30.92.3` and loopback. Keep the existing app subnet and edge
+address. Only edge, API and web belong on app. Only the API and PostgreSQL
+belong on data outside maintenance. Optional workers join their own bridge
+and never join app or data. No new public ports are needed.
+
+| Bridge suffix | Expected service | Purpose |
+| --- | --- | --- |
+| `zev_reader` | `zev-reader` (alias `zev-web`) | Public web research and the private creations journal |
+| `zev_repair` | `zev-code` (alias `zev-repair`) | Local compiler repair and independent second pass |
+| `zev_voice` | `zev-private` | Private speech worker |
+| `zev_pmc` | `zev-pmc` | Europe PMC TLS relay |
+| `zev_github` | `zev-github` | Read-only engineering API transport |
+
+1. Rehearse this topology separately before adopting it as the new preview
+   baseline. A topology change is outside image-only promotion. Back up
+   PostgreSQL, media and the local creations journal and verify restores
+   first. Keep the Compose projects, volume names and existing data intact.
+   Never run a volume prune or start a second writer on the journal.
+2. Provision the reviewed preview Compose file first. Check that the five
+   `lefteria-os-preview_` bridges exist and are internal. Use the matching
+   reviewed worker Compose files under `ops/zev` only for enabled services.
+   Verify DNS, API reachability from web and edge, loopback readiness,
+   worker calls from the API and denial of direct worker access to app and
+   data. Restrict researcher egress to public destinations at the host.
+3. For repository access use `ops/zev/github` with its pinned HAProxy image
+   and read-only configuration. Confirm TLS to `api.github.com:443` through
+   `zev-github:8443` and rejection of other SNI values. Only after verification
+   set `PREVIEW_ZEV_GITHUB_RELAY=true` with the separate engineering flags
+   and read-only token on the API. The relay passes through TLS. Neither the
+   model nor the proxy needs a GitHub token. The relay provides no web search.
+4. In root-only `/srv/lefteria-os-preview/release-control`, install a
+   root-owned 0600 `worker-pins.json` with compact JSON and one trailing LF.
+   For no attached workers use `{"schema_version":1,"workers":{}}`. For
+   each attached worker use its bridge suffix as the key and two fields
+   `container_id` (64 lowercase hex) and `image_id` (`sha256:` plus 64
+   lowercase hex). Verify the container, mounts, image and configuration
+   against the reviewed deployment before pinning. Never learn these pins
+   automatically from current network membership.
+5. Recheck the Compose hash, runtime manifest, smoke tests and health
+   observation before arming promotion. A missing, extra, stopped or
+   replaced worker blocks the linked layout. Change pins only outside
+   active release and rollback windows. The previous three-network
+   configuration remains valid only with its original detached workers.
+
+### Disposable OS twin
+
+For affected PRs, **ZEV disposable OS twin** builds base and head API/web
+images on a GitHub-hosted runner. It needs no deployment credentials or
+private club data. This is an app-only rehearsal. It migrates an empty
+database with the previous image. A candidate requiring new migrations or
+incompatible grants cannot pass this rehearsal. Use the separate schema
+change process for those releases.
+
+The twin runs on an internal Docker bridge with fresh credentials,
+PostgreSQL storage, and no host mounts or published ports. It checks API
+liveness, readiness, a protected endpoint and web responses. It writes a
+random marker, archives the database, switches to the candidate, writes
+another marker and stops the candidate API. Separate signed observations
+exercise the rollback policy on an accelerated clock with temporary keys.
+The prior applications must recover with both writes on the same disk
+and an unchanged PostgreSQL schema digest.
+The archive must retain its checksum and restore into a different database
+with just the first write and matching migration and schema counts.
+Cleanup checks ownership and removes only this run's disposable resources.
+After interruption or ambiguous cleanup, reconcile exact objects by their
+`cy.lefteria.zev.twin` label and IDs before another attempt. Never use a
+global cleanup command.
+
+The CI result cannot authorize a release. To rehearse the actual reviewed
+preview images on a trusted host before approval, use the following steps.
+
+1. Install the independently reviewed runner under
+   `/usr/local/lib/lefteria-zev` with its `ops/zev`, `ops/release` dependencies
+   and the matching `ops/postgres` grant SQL. Use Linux amd64, Node 24 and
+   the local Docker daemon. Preload the pinned PostgreSQL image in
+   `twin-docker.mjs` and both labelled API/web pairs. Check spare disk, RAM
+   and CPU. Keep the Docker socket and control directory away from workers.
+2. Install the optional `zev-twin.service` and `zev-twin.path` units. In the
+   protected release-control directory provision `twin-enabled` containing
+   `enabled` plus LF. Start the path watcher, then atomically rename a
+   root-owned 0600 file to `twin.request`. Use compact JSON and one LF,
+   replacing the placeholders with full Git SHAs and local image IDs.
+
+   ```json
+   {"previous":{"source_sha":"<40 hex>","images":{"api":"sha256:<64 hex>","web":"sha256:<64 hex>"}},"candidate":{"source_sha":"<40 hex>","images":{"api":"sha256:<64 hex>","web":"sha256:<64 hex>"}}}
+   ```
+
+3. The service runs `node ops/zev/run-twin.mjs --once`. Keep the request
+   unchanged. Only a successful run and cleanup can write a protected
+   `twin-<digest>.json`. Bind the exact report digest to
+   `rollback_rehearsal_sha256` in the signed preview plan. The rehearsal
+   must precede approval and be at most 24 hours old at promotion. The
+   previous and candidate revisions and all four image IDs must match.
+   This exercise does not test real traffic, uploaded files, the live
+   backup, external integrations or arbitrary application writes. Keep
+   the independent backup and restore checks in force.
+
 ### One-shot preview promotion
 
 The optional `zev-preview-promotion.path` and `.service` units automate the
@@ -407,11 +507,9 @@ able to write to the control directory. Rehearse on disposable data first.
    rollback. Require a fresh healthy observation of the exact prior images,
    at least ten minutes left in the rollback window, and active monitor and
    release-tick timers. A running timer alone cannot prove recovery.
-2. The protected preview app network admits only edge, API and web.
-   The data network admits only API and PostgreSQL. Attached optional
-   workers, including ZEV research, repair and private voice, block the
-   release. Use an isolated preview target with this exact topology.
-   Never detach services or weaken the check to force a rollout.
+2. Verify the [worker networks](#zev-private-worker-networks) and
+   [matching twin report](#disposable-os-twin) before issuing the ticket.
+   Never detach workers or change pins to force a rollout.
 3. After independent acceptance, the operator can opt into the path unit
    on the reviewed host by installing the units alongside the monitor,
    provisioning root-only `release-promotion-enabled` containing `enabled`

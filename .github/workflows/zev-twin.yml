@@ -19,6 +19,60 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  network:
+    name: Verify the preview layout and private GitHub route
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Validate normalized Compose with placeholders only
+        env:
+          PREVIEW_API_IMAGE: example.invalid/api:test
+          PREVIEW_WEB_IMAGE: example.invalid/web:test
+          PREVIEW_IMPORT_IMAGE: example.invalid/import:test
+          PREVIEW_GATE_HASH: unused
+          PREVIEW_OWNER_PASSWORD: unused
+          PREVIEW_APP_PASSWORD: unused
+          PREVIEW_SIGNING_KEY: unused
+          PREVIEW_OTP_KEY: unused
+        run: |
+          docker compose -f deploy/preview/compose.yaml --env-file deploy/preview/.env.example \
+            --profile tools config --format json | node --input-type=module -e '
+              import {readFileSync} from "node:fs";
+              import {assertPreviewCompose} from "./ops/zev/preview-host-adapter.mjs";
+              const images={api:process.env.PREVIEW_API_IMAGE,web:process.env.PREVIEW_WEB_IMAGE};
+              if (!assertPreviewCompose(JSON.parse(readFileSync(0,"utf8")),{images})) process.exit(1);'
+      - name: Check TLS through the relay without a token or repository request
+        shell: bash
+        run: |
+          set -euo pipefail
+          link=lefteria-os-preview_zev_github
+          docker network create --internal "$link"
+          trap 'docker compose -f ops/zev/github/compose.yaml down; docker network rm "$link"' EXIT
+          docker compose -f ops/zev/github/compose.yaml up -d
+          docker run --rm -i --network "$link" --read-only --cap-drop ALL --security-opt no-new-privileges \
+            node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 \
+            node --input-type=module - <<'JS'
+          import {connect} from 'node:tls';
+          import {once} from 'node:events';
+          import assert from 'node:assert/strict';
+          async function check(servername) {
+            const socket=connect({host:'zev-github',port:8443,servername,rejectUnauthorized:true});
+            socket.setTimeout(8000,()=>socket.destroy(Error('TLS timeout')));
+            try { await once(socket,'secureConnect'); assert.ok(socket.authorized); }
+            finally { socket.destroy(); }
+          }
+          await check('api.github.com');
+          await assert.rejects(check('unrelated.invalid'),{code:'ECONNRESET'});
+          await check('api.github.com');
+          JS
+
   rehearsal:
     name: Rehearse app-only rollback with synthetic data
     runs-on: ubuntu-latest

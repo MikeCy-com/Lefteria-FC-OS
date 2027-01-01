@@ -707,6 +707,16 @@ merges. [One-shot preview promotion](../../deploy/preview/README.md#one-shot-pre
 is a separate operator-authorized handoff to the signed application-only
 release controller. The research worker cannot issue promotion tickets.
 
+The [disposable OS twin](../../deploy/preview/README.md#disposable-os-twin)
+builds and tests the previous and candidate applications for affected PRs.
+It exercises an API outage, automatic rollback with writes made on both
+revisions, and a separate backup restore. CI uses synthetic records. A
+matching fresh report from the protected host runner is required for
+one-shot preview promotion. The [private worker links](../../deploy/preview/README.md#zev-private-worker-networks)
+let pinned research, repair, voice and TLS relay services stay connected
+during an application release. The API can read repository evidence through
+the dedicated GitHub relay. Public web requests stay with the reader.
+
 “What have you created?” or “Τι έφτιαξες;” leads to **Δημιουργίες ZEV**.
 The owner-only `GET /api/admin/zev/brain/creations` includes the active
 stage and reader setting, next run, counts, failures and 20 recent results.

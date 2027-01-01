@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
-import {assertPreviewImage} from './preview-host-adapter.mjs';
+import {assertPreviewImage,previewSchemaDigest} from './preview-host-adapter.mjs';
 import {checkedPair} from './twin-report.mjs';
 
 export const POSTGRES='postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5';
@@ -25,11 +25,11 @@ const probeScript=String.raw`
 })().catch(()=>process.exit(1));
 `;
 
-function run(args,{input,env={},timeout=30000}={}){
+function run(args,{input,env={},timeout=30000,maxBuffer=2*1024*1024}={}){
   // Make both daemon and binary independent of the caller's Docker context.
   const r=spawnSync('/usr/bin/docker',['--host','unix:///var/run/docker.sock',...args],{
     env:{PATH:'/usr/bin:/bin',HOME:'/nonexistent',LANG:'C',...env},input,timeout,
-    stdio:['pipe','pipe','pipe'],encoding:'utf8',maxBuffer:2*1024*1024});
+    stdio:['pipe','pipe','pipe'],encoding:'utf8',maxBuffer});
   if(r.error||r.status!==0)fail('twin_docker_'+args[0]+'_failed');
   return r.stdout.trim();
 }
@@ -56,11 +56,15 @@ export function assertOwnedContainer(row,{container,nonce,image,network,db,volum
 }
 
 export async function withTwin(pair,exercise,docker=run){
-  const {previous,candidate}=checkedPair(pair);
+  const {previous,candidate}=checkedPair(structuredClone(pair));
+  for(const build of [previous,candidate]){
+    Object.freeze(build.images);
+    Object.freeze(build);
+  }
   const nonce=randomBytes(16).toString('hex'),network='lf-zev-twin-'+nonce,mark=label+'='+nonce;
   const objects=new Map(),password=secret(),appPassword=secret(),signing=secret(),otp=secret();
   const before=randomBytes(16).toString('hex'),after=randomBytes(16).toString('hex');
-  let networkId,pg,volume,api,web,observer,active,failed=false,baseline;
+  let networkId,pg,volume,api,web,observer,active,failed=false,baseline,archive,schema;
   const inspect=(type,key)=>{
     const rows=JSON.parse(docker([type,'inspect',key]));
     if(rows.length!==1)fail('twin_ambiguous_inspection');
@@ -110,13 +114,22 @@ export async function withTwin(pair,exercise,docker=run){
   function remove(container){
     own(container);
     // Only the fresh anonymous volume attached at creation is eligible for removal.
-    docker(['rm','--force',...(container===pg?['--volumes']:[]),container]);
+    const {db}=objects.get(container);
+    if(db&&!id.test(volume))fail('twin_unverified_volume');
+    docker(['rm','--force',...(db?['--volumes']:[]),container]);
     objects.delete(container);
   }
   function sql(statement,name=database){
     if(!own(pg).State.Running)fail('twin_database_offline');
     return docker(['exec','-i',pg,'psql','-X','--no-password','-qAt','-v','ON_ERROR_STOP=1','-v','app_role='+role,
       '-U',owner,'-d',name,'-f','-'],{input:statement+'\n',timeout:120000});
+  }
+  function schemaDigest(){
+    const dump=docker(['exec',pg,'pg_dump','--no-password','--schema-only','--no-owner','--no-privileges',
+      '--lock-wait-timeout=5s','-U',owner,'-d',database],{timeout:45000,maxBuffer:32*1024*1024});
+    // The Docker runner strips trailing whitespace. Restore a final LF before
+    // using the same PG18 restriction-key normalization as the host monitor.
+    return previewSchemaDigest(dump+'\n');
   }
   function manifest(name){
     return sql('SELECT count(*),max("MigrationId"),(SELECT count(*) FROM pg_policies),'+
@@ -151,8 +164,9 @@ export async function withTwin(pair,exercise,docker=run){
   }
   const adapter={
     isolated,probe,
-    async switchTo(release){
-      if(!equal(release,previous)&&!equal(release,candidate))fail('twin_unexpected_release');
+    async switchTo(requested){
+      const release=[previous,candidate].find(build=>equal(build,requested));
+      if(!release)fail('twin_unexpected_release');
       isolated();
       if(active){remove(web);remove(api);}
       api=launch('api',release.images.api,{
@@ -170,11 +184,12 @@ export async function withTwin(pair,exercise,docker=run){
       sql("CREATE SCHEMA twin_control; CREATE TABLE twin_control.records(seq integer PRIMARY KEY,marker text NOT NULL);"+
         "INSERT INTO twin_control.records VALUES(1,'"+before+"');");
       baseline=manifest(database);
+      schema=schemaDigest();
       if(!/^[1-9]\d*\|[^|]+\|\d+\|\d+\|\d+$/.test(baseline)||markers(database)!==before)fail('twin_seed_unconfirmed');
       docker(['exec',pg,'pg_dump','--no-password','-U',owner,'-Fc','-f','/tmp/twin.dump',database],{timeout:120000});
-      const checksum=docker(['exec',pg,'sha256sum','/tmp/twin.dump']).split(' ')[0];
-      if(!id.test(checksum))fail('twin_backup_unconfirmed');
-      return checksum;
+      archive=docker(['exec',pg,'sha256sum','/tmp/twin.dump']).split(' ')[0];
+      if(!id.test(archive))fail('twin_backup_unconfirmed');
+      return archive;
     },
     writeAfterUpgrade(){
       sql("INSERT INTO twin_control.records VALUES(2,'"+after+"');");
@@ -186,7 +201,8 @@ export async function withTwin(pair,exercise,docker=run){
       failed=true;
     },
     verifyRecovery(){
-      if(!probe(previous)||manifest(database)!==baseline||markers(database)!==before+','+after)return false;
+      if(!probe(previous)||schemaDigest()!==schema||manifest(database)!==baseline||markers(database)!==before+','+after)return false;
+      if(!archive||docker(['exec',pg,'sha256sum','/tmp/twin.dump']).split(' ')[0]!==archive)fail('twin_archive_changed');
       sql('CREATE DATABASE '+restored+' TEMPLATE template0;');
       docker(['exec',pg,'pg_restore','--exit-on-error','--no-password','-U',owner,'-d',restored,'/tmp/twin.dump'],{timeout:120000});
       return manifest(restored)===baseline&&markers(restored)===before&&markers(database)===before+','+after&&probe(previous);
