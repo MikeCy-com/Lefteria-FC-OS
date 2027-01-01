@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {createHash,generateKeyPairSync,sign,verify} from 'node:crypto';
 import {PREVIEW_RELEASE_DOMAIN,PREVIEW_HEALTH_DOMAIN,RELEASE_DOMAIN,verifyPreviewReleasePlan,verifyReleasePlan,
   verifyReleaseObservation,inspectPreviewReleasePreflight,inspectReleasePreflight,validatePreviewReleaseManifest}
@@ -202,6 +203,28 @@ test('each private link accepts only the API and exactly its pinned interface, i
   changed.nets[6].Id=changed.workers[4].NetworkSettings.Networks[gh].NetworkID=
     changed.core[0].NetworkSettings.Networks[gh].NetworkID=hash('recreated');
   assert.notEqual(checkWorkers(changed).workers,previous.workers);
+});
+test('reader permits only the complete exact read-only host metrics pair or the legacy layout',()=>{
+  const metrics=[
+    {Type:'bind',Source:'/proc/meminfo',Destination:'/run/zev-host/meminfo',RW:false},
+    {Type:'bind',Source:'/proc/stat',Destination:'/run/zev-host/stat',RW:false}
+  ];
+  const compose=readFileSync(new URL('../../ops/zev/local-agent/compose.yaml',import.meta.url),'utf8');
+  for(const mount of metrics)assert.ok(compose.includes('- '+mount.Source+':'+mount.Destination+':ro'));
+  const current=()=>{
+    const f=withWorkers();f.workers[0].Mounts.push(...structuredClone(metrics));return f;
+  };
+  assert.doesNotThrow(()=>checkWorkers(current()),'the installed idle-aware reader must pass preflight');
+  assert.doesNotThrow(()=>checkWorkers(withWorkers()),'the exact legacy reader remains valid for rollback');
+  for(const mutate of [f=>f.workers[0].Mounts.pop(),f=>f.workers[0].Mounts[1].RW=true,
+    f=>f.workers[0].Mounts[1].Source='/fixture/meminfo',
+    f=>f.workers[0].Mounts[2].Source='/proc/../proc/stat',
+    f=>f.workers[0].Mounts[1].Destination='/run/zev-host/all',
+    f=>f.workers[0].Mounts.push({Type:'bind',Source:'/proc',Destination:'/proc',RW:false}),
+    f=>f.workers[0].Mounts.push(structuredClone(metrics[0])),
+    f=>f.workers[1].Mounts.push(...structuredClone(metrics))]){
+    const f=current();mutate(f);assert.throws(()=>checkWorkers(f),String(mutate));
+  }
 });
 test('reject unpinned, cross-attached, spoofed, privileged or drifting interfaces on the private links',()=>{
   const reader=target+'_zev_reader';
