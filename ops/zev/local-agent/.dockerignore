@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!bridge.py
+!requirements.txt
+!agent/
+agent/*
+!agent/__init__.py
+!agent/brain.py
+!tools/
+tools/*
+!tools/__init__.py
+!tools/registry.py
+!tools/research.py

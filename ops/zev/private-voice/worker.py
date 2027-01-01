@@ -10,6 +10,7 @@ import numpy as np
 from faster_whisper import WhisperModel
 from piper_tts import PiperVoice
 from arithmetic import calculate
+from reasoning import respond
 
 recognizer = WhisperModel("/models/asr", device="cpu", compute_type="int8",
                           cpu_threads=1, local_files_only=True)
@@ -23,35 +24,26 @@ def answer(text, lang):
     if number is not None:
         return {"text": ("Το αποτέλεσμα είναι " + number.replace(".", ",") if lang == "el"
                          else "The result is " + number) + "."}
-    language = "Greek" if lang == "el" else "English"
-    instructions = (
-        f"You are ZEV, the assistant for Lefteria FC. Reply in {language} only. "
-        "Use one or two short sentences, natural for speech. No markdown. "
-        "You are the conversation part of a club app with separate verified tools. "
-        "For concrete tools suggest 'check your backend code', 'task report', "
-        "'research goalkeeping' or 'remember that'. Do not invent club facts or claim actions."
-    )
-    if lang == "el":
-        instructions = (
-            "Είσαι ο Ζεβ, βοηθός της Λευτεριάς FC. Απάντησε στην τελευταία ερώτηση με ακρίβεια, σε απλά ελληνικά. "
-            "Μίλα φυσικά, σε μία ή δύο σύντομες προτάσεις, χωρίς μορφοποίηση. "
-            "Τα εργαλεία της εφαρμογής εκτελούν χωριστά εντολές όπως «έλεγξε τον κώδικά σου», «αναφορά εργασιών» ή «να θυμάσαι». "
-            "Μην ισχυρίζεσαι ότι εκτέλεσες ενέργειες."
-        )
+    return {"text": respond(text, lang, complete)}
+
+
+def complete(instructions, text, limit, timeout):
     body = {"messages": [{"role": "system", "content": instructions},
                          {"role": "user", "content": text}],
-            "max_tokens": 96, "temperature": 0.1, "stream": False,
+            "max_tokens": limit, "temperature": 0.1, "stream": False,
             "chat_template_kwargs": {"enable_thinking": False}}
     request = Request("http://model:8080/v1/chat/completions", json.dumps(body).encode(),
                       {"Content-Type": "application/json"})
-    with urlopen(request, timeout=72) as response:
-        result = json.loads(response.read(32768))["choices"][0]["message"]["content"].strip()
-    if not result or "<think>" in result:
+    with urlopen(request, timeout=timeout) as response:
+        result = json.loads(response.read(32768))["choices"][0]["message"]["content"]
+    if not isinstance(result, str) or not result.strip() or "<think>" in result or "</think>" in result:
         raise ValueError()
     result = result.replace("**", "").strip()
     if not result.endswith((".", "!", ";", "?", "…")) and ". " in result:
         result = result.rsplit(". ", 1)[0] + "."
-    return {"text": result[:700]}
+    if not result or any(ord(c) < 32 and c not in "\r\n\t" for c in result):
+        raise ValueError()
+    return result[:700]
 
 
 def handle(path, data):

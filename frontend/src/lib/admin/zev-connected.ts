@@ -1,7 +1,8 @@
 import type {Knowledge} from './zev-brain.ts';
 import type {ResearchTopic} from './zev-research.ts';
+import {webIntent} from './zev-web.ts';
 
-export type Connection='capabilities'|'check'|'improve'|'engineering'|'research'|'memory'|'teach'|'health'|'assign'|'report'|'hello';
+export type Connection='capabilities'|'check'|'improve'|'engineering'|'research'|'web'|'memory'|'teach'|'health'|'assign'|'report'|'hello';
 export type Request={kind:Connection;el:boolean;note?:string;topic?:ResearchTopic;query?:string};
 const clean=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/ς/g,'σ')
   .replace(/[^\p{L}\d]+/gu,' ').trim();
@@ -16,6 +17,8 @@ const topicOf=(q:string):ResearchTopic|undefined=>{
 // Routes describe intent only. No generated answer or stored note ever enters this function.
 export function connectedRequest(input:string,last?:Connection):Request|null{
   const el=/\p{Script=Greek}/u.test(input);
+  const query=webIntent(input);
+  if(query!==null)return {kind:'web',el,query};
   const q=clean(input).replace(/^(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ) /,'');
   if(/^(?:hey|hi|hello|hello zev|γεια|γεια σου|καλημερα|καλησπερα)$/.test(q))return {kind:'hello',el};
   const assignment=input.trim().match(/^(?:(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ)[ ,:]+)?(?:assign (?:you )?(?:a )?task|new task|your task|remind me|add (?:a )?task|νέα εργασία|νέα ανάθεση|σου αναθέτω|θύμισέ μου|υπενθύμισέ μου)[: ,]+(.+)$/iu);

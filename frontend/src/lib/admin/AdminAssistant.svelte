@@ -17,6 +17,7 @@
   import {dashboardCalendarOwners} from './dashboard-calendar.ts';
   import {connectedRequest,type Connection} from './zev-connected.ts';
   import {runConnection,confirmConnection,recall,type ConnectedReply,type Review} from './zev-connected-api.ts';
+  import type {WebResult} from './zev-web.ts';
   import {researchTopics} from './zev-research.ts';
   import {privateTurn} from './zev-private-api.ts';
   import {AccessChanged,localIntent,answerAssistant,type AssistantContext} from './assistant-knowledge.ts';
@@ -44,6 +45,8 @@
   let keyboard=$state(false);
   let input=$state(''),waiting=$state(false),saving=$state(false);
   let review=$state.raw<Review>();
+  let publicQuestion=$state('');
+  let lesson=$state('');
   let entries=$state.raw<{question:string;answer:ConnectedReply;chat?:boolean;connection?:Connection}[]>([]);
   let pending=$state.raw<{intent:AssistantScheduleIntent;prompt:string}>();
   let zevPending=$state.raw<ZevConversationTool>();
@@ -55,6 +58,28 @@
   let transcript=$state<HTMLDivElement>();
   let field=$state<HTMLInputElement>();
   onDestroy(()=>active?.abort());
+
+  function prepareDraft(web:WebResult){
+    if(!web.draft||review||waiting||saving||document.hidden||entries.at(-1)?.answer.web!==web)return;
+    review={kind:'saveDraft',draft:web.draft,id:web.draft.id,el:web.el};
+  }
+  function prepareLesson(){
+    const last=entries.at(-1);
+    if(!last?.chat||review||waiting||saving||document.hidden||!zevMode)return;
+    const id=crypto.randomUUID();
+    lesson=last.answer.text;
+    review={kind:'saveDraft',id,el:/\p{Script=Greek}/u.test(last.question),
+      draft:{id,expected_revision:0,scope:'general',kind:'note',title:'',body:'',
+        state:'draft',source_url:null,expires_on:new Date(Date.now()+30*86400000).toISOString().slice(0,10)}};
+  }
+  function hideResearch(){
+    if(!document.hidden||!zevMode)return;
+    if(review?.kind==='web'||review?.kind==='saveDraft'){
+      active?.abort();active=undefined;review=undefined;publicQuestion='';lesson='';
+      saving=false;onSaving(false);
+    }
+    entries=entries.filter(entry=>!entry.answer.web&&entry.connection!=='web');
+  }
 
   function clear(){
     if(saving||review||pending||zevPending||zevBatch)return;
@@ -87,29 +112,43 @@
   }
   async function decide(approve:boolean){
     if(!review||!zevMode||!zevAuth||saving||document.hidden)return;
-    const cmd=review,session=zevAuth.captureSessionGeneration();
+    const cmd=review.kind==='web'?{...review,query:publicQuestion.trim()}:
+      review.kind==='saveDraft'&&review.draft.kind==='note'?{...review,draft:{...review.draft,
+        title:lesson.trim().replace(/\s+/gu,' ').slice(0,95).trim(),body:lesson.trim()}}:review;
+    const session=zevAuth.captureSessionGeneration();
     if(!zevAuth.isSessionCurrent(session))return;
     if(!approve){
       review=undefined;
+      publicQuestion='';
+      if(cmd.kind==='saveDraft'){lesson='';return;}
+      if(cmd.kind==='web'){
+        entries=entries.slice(0,-1);
+        voicePanel?.reply(cmd.el?'Ακύρωση αναζήτησης.':'Search cancelled.');
+        return;
+      }
       finish(cmd.el?'Ακύρωση. Δεν έγινε καμία αλλαγή.':'Cancelled. Nothing was changed.',false);
       return;
     }
+    if(cmd.kind==='web'&&(cmd.query.length<3||cmd.query.length>240))return;
     const controller=new AbortController();
     active=controller;saving=true;onSaving(true);
     try{
       const answer=await confirmConnection(cmd,controller.signal);
       if(controller.signal.aborted||!zevAuth.isSessionCurrent(session))return;
-      entries=[...entries.slice(0,-1),{question:entries.at(-1)?.question??'',answer,connection:cmd.kind}];
+      if(cmd.kind==='saveDraft')entries=[...entries.slice(-5),{question:'',answer}];
+      else entries=[...entries.slice(0,-1),{question:cmd.kind==='web'?cmd.query:entries.at(-1)?.question??'',answer,connection:cmd.kind}];
       voicePanel?.reply(answer.text);
     }catch(error){
-      if(controller.signal.aborted)return;
+      if(controller.signal.aborted||!zevAuth.isSessionCurrent(session))return;
       if(error instanceof AccessChanged){voicePanel?.stop();entries=[];onDenied();return;}
-      const text=cmd.el?'Δεν επιβεβαιώθηκε το αποτέλεσμα. Έλεγξε το ιστορικό του ZEV πριν προσπαθήσεις ξανά.':
+      const text=cmd.kind==='web'?(cmd.el?'Δεν επιβεβαιώθηκε αναζήτηση με πηγές. Δεν αποθηκεύτηκε γνώση.':
+        'I couldn’t confirm a web search with usable sources. No knowledge was saved.'):
+        cmd.el?'Δεν επιβεβαιώθηκε το αποτέλεσμα. Έλεγξε το ιστορικό του ZEV πριν προσπαθήσεις ξανά.':
         'I could not confirm the result. Check ZEV history before trying again.';
       entries=[...entries.slice(-5),{question:'',answer:{text}}];
       voicePanel?.reply(text);
     }finally{
-      if(active===controller){review=undefined;active=undefined;saving=false;onSaving(false);void scroll();}
+      if(active===controller){review=undefined;publicQuestion='';lesson='';active=undefined;saving=false;onSaving(false);void scroll();}
     }
   }
   async function ask(value:string){
@@ -125,9 +164,12 @@
         const request=connectedRequest(question,entries.at(-1)?.connection);
         if(request){
           finance=null;context={};
+          const session=zevAuth?.captureSessionGeneration();
           const answer=await runConnection(request,controller.signal);
           controller.signal.throwIfAborted();
+          if(request.kind==='web'&&(document.hidden||!zevAuth?.isSessionCurrent(session??null)))return;
           review=answer.review;
+          if(review?.kind==='web')publicQuestion=review.query;
           entries=[...entries.slice(-5),{question,answer,connection:request.kind}];
           voicePanel?.reply(answer.text,review?'review':'result');
           return;
@@ -222,6 +264,7 @@
   }
 </script>
 
+<svelte:document onvisibilitychange={hideResearch}/>
 <section class="assistant" aria-labelledby={id+'-title'} data-testid="admin-assistant">
   <header>
     <h2 id={id+'-title'}>
@@ -252,7 +295,24 @@
     <div bind:this={transcript} class="transcript" role="log" aria-label="Συνομιλία" data-testid="assistant-log">
       {#each entries as entry}
         <p class="question">{entry.question}</p>
-        <p class="answer">{entry.answer.text}</p>
+        {#if entry.answer.web}
+          {@const web=entry.answer.web}
+          <p class="hint">{web.el?'Αναζήτηση ιστού · Έλεγξε τις πηγές':'Web search · Check the sources'} · {web.date}</p>
+          <p class="answer">{#each web.parts as part}{#if part.url}<a class="source" href={part.url} target="_blank" rel="noopener noreferrer">{part.text}</a>{:else}{part.text}{/if}{/each}</p>
+          {#if entries.at(-1)===entry&&!review&&!waiting&&zevMode}
+            {#if web.draft}
+              <button type="button" class="draft" onclick={()=>prepareDraft(web)}>{web.el?'Ετοιμασία προσχεδίου γνώσης':'Prepare knowledge draft'}</button>
+            {:else}
+              <p class="hint">{web.el?'Το μήκος ή η διεύθυνση πηγής δεν υποστηρίζεται στη βιβλιοθήκη.':'The length or source URL is incompatible with the library.'}</p>
+            {/if}
+          {/if}
+        {:else}
+          <p class="answer">{entry.answer.text}</p>
+          {#if entry.chat&&entries.at(-1)===entry&&!review&&!waiting&&zevMode}
+            <button type="button" class="draft" onclick={prepareLesson}>{(/\p{Script=Greek}/u.test(entry.question))?'Ετοιμασία σημείωσης':'Prepare lesson'}</button>
+          {/if}
+          {#if entry.answer.source}<a href={entry.answer.source} target="_blank" rel="noopener noreferrer">Πηγή · {entry.answer.source}</a>{/if}
+        {/if}
         {#if entry.answer.patch}
           <a download={entry.answer.patch.name} href={'data:text/plain;charset=utf-8,'+encodeURIComponent(entry.answer.patch.text)}>Λήψη πρότασης κώδικα · .patch</a>
         {/if}
@@ -267,11 +327,32 @@
   {/if}
   {#if review && zevAuth && zevMode}
     <section class="review" aria-label="Έλεγχος ZEV" data-testid="zev-reviewed-command">
-      {#if review.kind==='teach'||review.kind==='assign'}<p>{review.note}</p>
+      {#if review.kind==='web'}
+        <label for={id+'-public'}>{review.el?'Δημόσια ερώτηση':'Public question'}</label>
+        <input id={id+'-public'} type="text" autocomplete="off" disabled={saving} bind:value={publicQuestion} maxlength="240"/>
+        <p>{review.el?'Η τοπική AI μένει στον διακομιστή. Η ερώτηση θα σταλεί σε δημόσιες μηχανές αναζήτησης. Αφαίρεσε ονόματα, κωδικούς και ιδιωτικά δεδομένα.':
+          'The AI runs on your server. Public search engines will receive this question. Remove names, credentials and private details.'}</p>
+        {#if publicQuestion.trim().length>240}<p role="alert">{review.el?'Έως 240 χαρακτήρες.':'Use at most 240 characters.'}</p>{/if}
+        {#if saving}<p role="status">{review.el?'Αναζητώ πηγές…':'Searching for sources…'}</p>{/if}
+      {:else if review.kind==='saveDraft'}
+        <p>{review.el?'Κοινό προσχέδιο · λήξη':'Shared draft · expires'} {review.draft.expires_on}</p>
+        {#if review.draft.kind==='note'}
+          <label for={id+'-lesson'}>{review.el?'Μάθημα για έλεγχο':'Lesson for review'}</label>
+          <textarea id={id+'-lesson'} bind:value={lesson} rows="4" maxlength="1200" autocomplete="off" disabled={saving}></textarea>
+          <p>{review.el?'Οι εξουσιοδοτημένοι διαχειριστές θα δουν μόνο το παραπάνω κείμενο. Αφαίρεσε προσωπικά δεδομένα και κωδικούς.':
+            'Authorized administrators will see only the text above. Remove personal data and passwords.'}</p>
+        {:else}
+          <p><strong>{review.draft.title}</strong></p><p>{review.draft.body}</p>
+          <p>{review.draft.source_url}</p>
+        {/if}
+      {:else if review.kind==='teach'||review.kind==='assign'}<p>{review.note}</p>
       {:else if review.kind==='research'}<p>Europe PMC · {researchTopics[review.topic]}</p>
       {:else}<p>{review.el?'Σχέδιο ελέγχου κώδικα':'Engineering review plan'}</p>{/if}
-      <button type="button" disabled={saving} onclick={()=>void decide(true)}>
-        {saving?'…':review.kind==='assign'?(review.el?'Καταγραφή ανάθεσης':'Record shared task'):review.kind==='teach'?(review.el?'Επιβεβαίωση και κοινοποίηση':'Confirm and share note'):
+      <button type="button" disabled={saving||review.kind==='web'&&(publicQuestion.trim().length<3||publicQuestion.trim().length>240)||
+        review.kind==='saveDraft'&&review.draft.kind==='note'&&!lesson.trim()} onclick={()=>void decide(true)}>
+        {saving?'…':review.kind==='web'?(review.el?'Αναζήτηση στον ιστό':'Search the web'):
+          review.kind==='saveDraft'?(review.el?'Αποθήκευση κοινού προσχεδίου':'Save shared draft'):
+          review.kind==='assign'?(review.el?'Καταγραφή ανάθεσης':'Record shared task'):review.kind==='teach'?(review.el?'Επιβεβαίωση και κοινοποίηση':'Confirm and share note'):
           review.kind==='research'?(review.el?'Αναζήτηση':'Search Europe PMC'):(review.el?'Αποθήκευση σχεδίου':'Save plan')}
       </button>
       <button type="button" disabled={saving} onclick={()=>void decide(false)}>{review.el?'Ακύρωση':'Cancel'}</button>
@@ -330,7 +411,11 @@
   .examples { flex-wrap:wrap; gap:0 5px; margin:4px 0 -6px; }
   .examples button { position:relative; isolation:isolate; padding-inline:9px; }
   .examples button::before { content:''; position:absolute; inset:6px 0; z-index:-1; border-radius:6px; background:var(--admin-elevated); }
-  .review { padding:10px;background:var(--admin-tint);border-radius:8px; }
+  .review { min-width:0;padding:10px;background:var(--admin-tint);border-radius:8px;overflow-wrap:anywhere; }
+  .review input,.review textarea { display:block;box-sizing:border-box;width:100%;margin-block:8px;min-height:44px;font-size:1rem; }
+  .transcript a { max-width:100%;overflow-wrap:anywhere; }
+  .transcript a.source { display:inline;min-height:0;font-weight:650;color:var(--admin-gold);text-decoration:underline;margin-inline:3px; }
+  .assistant button.draft { min-height:44px;color:var(--admin-gold); }
   .assistant .review button,.evidence summary { min-height:44px;cursor:pointer;color:var(--admin-gold); }
   .evidence { font-size:.875rem;overflow-wrap:anywhere; }
   .transcript { overflow:auto; max-height:min(38dvh,18rem); min-width:0; margin-bottom:10px; scrollbar-width:thin; overscroll-behavior:contain; }

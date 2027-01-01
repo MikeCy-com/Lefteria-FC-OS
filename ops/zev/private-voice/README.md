@@ -6,6 +6,14 @@ The API verifies the admin session, role, organizations, origin, request bounds 
 
 ## Operator steps
 
+Install `reasoning.py` alongside `worker.py` and `arithmetic.py` using the
+read-only mounts in this folder. The same local model handles a bounded
+second review of complex answers when time remains. Run
+`python -B -m unittest test_reasoning.py` to check fallback and prompt selection
+without loading models. Public searches use the separately confirmed
+[research path](../local-agent/README.md) in the same OS assistant. This
+voice worker never forwards a conversation to a search engine.
+
 Use a dedicated root-owned directory outside the checkout on the preview VPS. Copy this folder there, keeping weights outside Git. Verify that lefteria-os-preview_app is internal and enough memory and CPU remain for production. The two containers are CPU limited and run at low CPU priority. Review model sources and licenses in download.sh before installation. Only provisioning needs network access.
 
 ```sh

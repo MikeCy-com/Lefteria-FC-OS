@@ -3170,6 +3170,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/brain/web": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SearchZevWeb"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/cycle-history": {
         parameters: {
             query?: never;
@@ -13914,6 +13930,7 @@ export interface components {
             research_enabled: boolean;
             revision: string;
             source_enabled: boolean;
+            web_search_enabled: boolean;
         };
         ZevSourceCheck: {
             code: string;
@@ -13944,6 +13961,28 @@ export interface components {
             paid_cents: number | string;
             /** Format: int64 */
             review_cents: number | string;
+        };
+        ZevWebAnswer: {
+            citations: components["schemas"]["ZevWebCitation"][];
+            /** Format: uuid */
+            request_id: string;
+            /** Format: date-time */
+            searched_at: string;
+            text: string;
+        };
+        ZevWebCitation: {
+            /** Format: int32 */
+            end: number | string;
+            /** Format: int32 */
+            start: number | string;
+            url: string;
+        };
+        ZevWebQuestion: {
+            confirm_public: boolean;
+            language: string;
+            question: string;
+            /** Format: uuid */
+            request_id: string;
         };
     };
     responses: never;
@@ -26850,6 +26889,93 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    SearchZevWeb: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZevWebQuestion"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevWebAnswer"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

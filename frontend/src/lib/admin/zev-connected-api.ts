@@ -2,14 +2,17 @@ import {saveTask,taskReport} from './zev-tasks.ts';
 import {reviewPatch} from './zev-proposal.ts';
 import {createApiClient} from '../api/client.ts';
 import {AccessChanged,type AssistantReply} from './assistant-knowledge.ts';
-import {brainBoard,knowledgeRow,planView,validKnowledgeCommand} from './zev-brain.ts';
+import {brainBoard,knowledgeRow,planView,validKnowledgeCommand,type KnowledgeCommand} from './zev-brain.ts';
+import {publicSource,webResult,type WebResult} from './zev-web.ts';
 import {researchBoard,researchSearch,type ResearchTopic} from './zev-research.ts';
 import {engineeringBoard} from './zev-engineering.ts';
 import {relevantNote,type Request} from './zev-connected.ts';
 
 export type Review={el:boolean;id:string}&(
-  {kind:'teach'|'assign';note:string}|{kind:'improve'}|{kind:'research';topic:ResearchTopic});
-export type ConnectedReply=AssistantReply&{review?:Review;details?:string;patch?:ReturnType<typeof reviewPatch>};
+  {kind:'teach'|'assign';note:string}|{kind:'improve'}|{kind:'research';topic:ResearchTopic}|
+  {kind:'web';query:string}|{kind:'saveDraft';draft:KnowledgeCommand});
+export type ConnectedReply=AssistantReply&{review?:Review;details?:string;patch?:ReturnType<typeof reviewPatch>;
+  web?:WebResult;source?:string};
 const link=(anchor:string,name:string)=>[{id:anchor,name,href:'/admin/zev#zev-'+anchor+'-title'}];
 function options(signal:AbortSignal){
   return {signal:AbortSignal.any([signal,AbortSignal.timeout(20000)]),cache:'no-store' as const,
@@ -30,7 +33,8 @@ export async function recall(question:string,el:boolean,signal:AbortSignal,expli
   if(!board)throw Error('Invalid memory');
   const note=relevantNote(board.knowledge,question,new Date().toISOString().slice(0,10),explicit);
   const links=link('brain',el?'Βιβλιοθήκη γνώσεων':'Knowledge library');
-  if(note)return {text:(el?'Από την ελεγμένη βιβλιοθήκη του συλλόγου. ':'From the reviewed club library. ')+note.body,links};
+  if(note)return {text:(el?'Από την ελεγμένη βιβλιοθήκη του συλλόγου. ':'From the reviewed club library. ')+note.body,
+    links,source:publicSource(note.source_url)?.href};
   if(!explicit)return null;
   return {text:el?'Δεν βρήκα σχετική ελεγμένη σημείωση. Πες «Να θυμάσαι» και μετά τη σημείωσή σου. Θα ζητήσω επιβεβαίωση.':
     'I found no matching reviewed note. Say “Remember that” followed by a fact. I’ll ask before saving it in the shared club library.',links};
@@ -59,7 +63,7 @@ export async function runConnection(request:Request,signal:AbortSignal):Promise<
     const board=researchBoard(verified(await api.GET('/api/admin/zev/research',opts),signal));
     if(!board)throw Error('Invalid research');
     const links=link('research',say('Review sources','Αξιολόγηση πηγών'));
-    if(!board.enabled)return {text:say('Online research is disabled on this server.','Η έρευνα στο διαδίκτυο είναι απενεργοποιημένη.'),links};
+    if(!board.enabled)return {text:say('Europe PMC research is disabled on this server.','Η έρευνα Europe PMC είναι απενεργοποιημένη.'),links};
     if(!request.topic)return {text:say('I can search Europe PMC for youth training, decision making, injury prevention, motivation or goalkeeping. Which topic should I research?',
       'Μπορώ να αναζητήσω πηγές στο Europe PMC για προπόνηση νέων, λήψη αποφάσεων, πρόληψη τραυματισμών, κίνητρα ή τερματοφύλακες. Ποιο θέμα θέλεις;'),links};
     return {text:say('Confirm the fixed public topic on screen. Only that search is sent to Europe PMC.','Επιβεβαίωσε το θέμα στην οθόνη. Μόνο η προκαθορισμένη αναζήτηση θα σταλεί στο Europe PMC.'),
@@ -76,13 +80,24 @@ export async function runConnection(request:Request,signal:AbortSignal):Promise<
   if(!report.checks?.length||!report.file_count||!report.line_count||!Array.isArray(report.proposals)||
     typeof report.research_enabled!=='boolean'||typeof report.repair_enabled!=='boolean'||
     report.checks.some(c=>typeof c.passed!=='boolean'||!c.file||!c.code))throw Error('Incomplete inspection');
+  if(kind==='web'){
+    if(report.web_search_enabled!==true)return {text:say('Public web search is off on this server. No question was sent.',
+      'Η αναζήτηση ιστού είναι κλειστή σε αυτόν τον διακομιστή. Δεν στάλθηκε ερώτηση.')};
+    return {text:say('Check the public question on screen. Edit out private details before you confirm.',
+      'Έλεγξε τη δημόσια ερώτηση στην οθόνη. Αφαίρεσε ιδιωτικά στοιχεία πριν επιβεβαιώσεις.'),
+      review:{kind,el,id:crypto.randomUUID(),query:request.query??''}};
+  }
   if(kind==='capabilities'){
     return {text:say(
       'I’m ZEV. I can check my backend, suggest code changes, check the club API, show fees and schedules, prepare training, record tasks and save confirmed facts. '+
-      (report.research_enabled?'I can find football studies on Europe PMC. ':'Online research is off. ')+
+      (report.private_voice_enabled?'I can compare options, plan steps and suggest ways to test a possible cause. ':'Private chat is off. ')+
+      (report.web_search_enabled?'Say “Search the web for” and a public question to review before sending. ':'Public web search is off. ')+
+      (report.research_enabled?'I can find football studies on Europe PMC. ':'')+
       'Try “Check your backend code” or “What do you remember?” Changes need review.',
       'Είμαι ο Ζεβ. Ελέγχω τον κώδικά μου και το API, προτείνω βελτιώσεις, βρίσκω οφειλές και πρόγραμμα, ετοιμάζω προπονήσεις, καταγράφω αναθέσεις και θυμάμαι όσα επιβεβαιώνεις. '+
-      (report.research_enabled?'Βρίσκω και ποδοσφαιρικές μελέτες στο Europe PMC. ':'Η διαδικτυακή έρευνα είναι κλειστή. ')+
+      (report.private_voice_enabled?'Συγκρίνω επιλογές, οργανώνω βήματα και προτείνω ελέγχους για πιθανά αίτια. ':'Η ιδιωτική συνομιλία είναι κλειστή. ')+
+      (report.web_search_enabled?'Πες «Ψάξε στο διαδίκτυο» και μια δημόσια ερώτηση για έλεγχο. ':'Η αναζήτηση ιστού είναι κλειστή. ')+
+      (report.research_enabled?'Βρίσκω και ποδοσφαιρικές μελέτες στο Europe PMC. ':'')+
       'Πες «έλεγξε τον κώδικά σου» ή «τι θυμάσαι;». Οι αλλαγές θέλουν έγκριση.'),links};
   }
   const rev=/^[0-9a-f]{40}$/.test(report.revision)?report.revision.slice(0,8):say('unidentified build','άγνωστη έκδοση');
@@ -103,6 +118,29 @@ export async function runConnection(request:Request,signal:AbortSignal):Promise<
 export async function confirmConnection(review:Review,signal:AbortSignal):Promise<ConnectedReply>{
   const api=client(),opts={...options(signal),headers:{'X-Lefteria-Admin':'1'}};
   const {id,el}=review;
+  if(review.kind==='web'){
+    const body={request_id:id,question:review.query,language:el?'el-GR':'en-US',confirm_public:true};
+    const r=await api.POST('/api/admin/zev/brain/web',{...opts,body,signal:AbortSignal.any([signal,AbortSignal.timeout(85000)])});
+    signal.throwIfAborted();
+    if(r.response.status===422)return {text:el?'Γράψε μια δημόσια ερώτηση χωρίς στοιχεία επικοινωνίας, κωδικούς ή συνδέσμους.':
+      'Use a public question without contact details, credentials or URLs.'};
+    if(r.response.status===429)return {text:el?'Έφτασες το όριο αναζητήσεων. Δοκίμασε αργότερα.':'Web search limit reached. Try later.'};
+    const web=webResult(verified(r,signal),id,review.query,el);
+    if(!web)throw Error('Missing evidence');
+    return {web,text:web.spoken};
+  }
+  if(review.kind==='saveDraft'){
+    const body=review.draft;
+    if(!validKnowledgeCommand(body)||body.state!=='draft'||body.scope!=='general'||body.expected_revision!==0||
+      !body.expires_on||body.id!==id||(body.kind==='research'?!publicSource(body.source_url):body.source_url!==null))
+      throw Error('Invalid draft');
+    const saved=knowledgeRow(verified(await api.PUT('/api/admin/zev/brain/knowledge',{...opts,body}),signal));
+    if(!saved||saved.id!==id||saved.revision!==1||saved.state!=='draft'||saved.kind!==body.kind||saved.scope!==body.scope||
+      saved.title!==body.title||saved.body!==body.body||saved.source_url!==body.source_url||saved.expires_on!==body.expires_on)
+      throw Error('Unconfirmed draft');
+    return {text:el?'Αποθηκεύτηκε προσχέδιο. Έλεγξέ το στη βιβλιοθήκη πριν το χρησιμοποιήσω.':
+      'Draft saved. Review it in the knowledge library before I can reuse it.',links:link('brain',el?'Βιβλιοθήκη':'Knowledge library')};
+  }
   if(review.kind==='assign'){
     await saveTask(id,review.note,signal);
     return {text:el?'Η ανάθεση είναι ανοιχτή. Πες «Αναφορά εργασιών» για ενημέρωση.':'Task recorded for review. Ask for a task report to check it.',

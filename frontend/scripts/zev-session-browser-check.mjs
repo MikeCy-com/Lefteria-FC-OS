@@ -23,7 +23,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
       try {
         const page=await context.newPage();page.setDefaultTimeout(15000);
         const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
-        const voiceCalls=[];
+        const voiceCalls=[],webCalls=[],lessons=[];
         page.on('pageerror',error=>errors.push(error.message));
         page.on('console',message=>{
           if(message.type()!=='error')return;
@@ -104,7 +104,18 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             revision:'a'.repeat(40),file_count:3,line_count:402,
             checks:[{code:'voice_role_before_worker',file:'ZevPrivateVoiceEndpoints.cs',line:15,passed:true}],
             proposals:[{code:'voice_busy_retry_after',file:'ZevPrivateVoiceEndpoints.cs',line:34,suggestion:'Return Retry-After.'}],
-            engineering_enabled:false,source_enabled:false,diagnostics_enabled:false,repair_enabled:false,research_enabled:true,private_voice_enabled:true});
+            engineering_enabled:false,source_enabled:false,diagnostics_enabled:false,repair_enabled:false,research_enabled:true,private_voice_enabled:true,web_search_enabled:true});
+          if(scenario==='batch-identical-poll'&&pathname==='/api/admin/zev/brain/web'){
+            const body=request.postDataJSON();webCalls.push(body);
+            assert.equal(request.headers()['x-lefteria-admin'],'1');
+            return send(200,{request_id:body.request_id,searched_at:'2027-01-01T10:00:00Z',text:'Trains 🚆 [1]',
+              citations:[{url:'https://example.org/report',start:10,end:13}]});
+          }
+          if(scenario==='batch-identical-poll'&&pathname==='/api/admin/zev/brain/knowledge'){
+            const {expected_revision,...body}=request.postDataJSON();lessons.push(body);
+            assert.equal(expected_revision,0);assert.equal(body.state,'draft');
+            return send(200,{...body,revision:1,created_at:'2027-01-01T10:00:00Z',updated_at:'2027-01-01T10:00:00Z'});
+          }
           if(pathname==='/api/admin/zev/brain')return send(200,{knowledge_total:0,knowledge:[],plan_total:0,plans:[],economy_available:false,advanced_available:false});
           if(pathname==='/api/admin/auth/me'){
             authReads++;
@@ -160,6 +171,13 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await page.evaluate(()=>{window.__zevVisibility(true);window.__zevVisibility(false);});
             assert.equal(await page.evaluate(()=>window.__testMic),5);
             assert.equal(await enrolled(),false);
+            await page.getByRole('button',{name:'Ετοιμασία σημείωσης'}).click();
+            await page.getByLabel('Μάθημα για έλεγχο').fill('Μόνο το νέο μάθημα.');
+            assert.equal(lessons.length,0);
+            await page.getByRole('button',{name:'Αποθήκευση κοινού προσχεδίου'}).click();
+            await page.getByText(/Αποθηκεύτηκε προσχέδιο/).waitFor();
+            assert.equal(lessons.length,1);assert.equal(lessons[0].body,'Μόνο το νέο μάθημα.');
+            assert.equal(lessons[0].kind,'note');
             await page.getByTestId('assistant-clear').click();
           }
           await voice.locator('summary').click();
@@ -202,6 +220,31 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await ask('New task: review kit tomorrow because we travel');
             await review.getByRole('button',{name:'Record shared task'}).waitFor();
             await review.getByRole('button',{name:'Cancel'}).click();
+            await ask('Search the web for a private placeholder');
+            await review.getByRole('button',{name:'Cancel'}).click();
+            assert.equal(await page.getByText(/private placeholder/).count(),0);
+            await ask('Search online for old draft');
+            await review.getByLabel('Public question').fill('Trains Cyprus');
+            assert.equal(webCalls.length,0);
+            await review.getByRole('button',{name:'Search the web'}).click();
+            const source=page.getByTestId('assistant-log').getByRole('link',{name:'example.org'});
+            await source.waitFor();
+            assert.equal(await source.getAttribute('href'),'https://example.org/report');
+            assert.deepEqual(webCalls,[{question:'Trains Cyprus',language:'en-US',confirm_public:true,request_id:webCalls[0].request_id}]);
+            assert.equal(lessons.length,1);
+            await page.getByRole('button',{name:'Prepare knowledge draft'}).click();
+            const fits=await review.evaluate(node=>node.scrollWidth<=node.clientWidth+1);
+            assert.equal(fits,true,'Draft overflows the review area');
+            if(process.env.LEFTERIA_UI_ARTIFACTS)
+              await review.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/zev-'+viewport.name+'.png'});
+            await review.getByRole('button',{name:'Save shared draft'}).click();
+            await page.getByText(/Draft saved/).waitFor();
+            assert.equal(lessons.length,2);assert.equal(lessons[1].source_url,'https://example.org/report');
+            assert.equal(lessons[1].kind,'research');assert.equal(lessons[1].expires_on,'2027-01-31');
+            await ask('Ψάξε στο διαδίκτυο για μεταφορές');
+            await review.getByLabel('Δημόσια ερώτηση').waitFor();
+            await page.evaluate(()=>{window.__zevVisibility(true);window.__zevVisibility(false);});
+            assert.equal(await review.count(),0);assert.equal(await source.count(),0);assert.equal(webCalls.length,1);
             await page.getByTestId('assistant-clear').click();
           }
           await page.getByTestId('assistant-input').fill('Financial report 2026-12 and FootVers safety report');

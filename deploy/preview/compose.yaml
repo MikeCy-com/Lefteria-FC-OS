@@ -80,6 +80,8 @@ services:
       Zev__PreviewRevision: "${PREVIEW_SOURCE_SHA:-}"
       Zev__Research__Enabled: "${PREVIEW_ZEV_RESEARCH_ENABLED:-false}"
       Zev__Research__Relay: "${PREVIEW_ZEV_RESEARCH_RELAY:-false}"
+      Zev__Web__Enabled: "${PREVIEW_ZEV_WEB_ENABLED:-false}"
+      Zev__Web__BridgeToken: "${PREVIEW_ZEV_WEB_BRIDGE_TOKEN:-}"
       Zev__NativeEvidence__PublicKey: "${PREVIEW_ZEV_NATIVE_EVIDENCE_PUBLIC_KEY:-}"
       Zev__NativeEvidence__SignerSha256: "${PREVIEW_ZEV_NATIVE_EVIDENCE_SIGNER_SHA256:-}"
       Zev__Release__StatusEnabled: "${PREVIEW_ZEV_RELEASE_STATUS_ENABLED:-false}"

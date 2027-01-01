@@ -657,6 +657,31 @@ real. Installed Docker-host execution remains unverified and default-off.
 Independent published-head review and final CI must not be inferred from local
 results. This increment performs no production action.
 
+## Local reasoning, web research and reviewed lessons
+
+The ZEV assistant in the existing dashboard accepts English and Greek speech
+and text. The private model selects a comparison, diagnosis, planning or
+analysis response style and may check a complex draft once within the same
+time budget. The arithmetic path still runs first. To keep a lesson, edit
+the answer and explicitly save a shared draft for review in the existing
+ZEV Brain. No transcript is attached.
+
+An explicit “Search the web for …” or “Ψάξε στο διαδίκτυο για …” opens a
+separate editable public question. Only confirmation invokes
+`POST /api/admin/zev/brain/web`. Server configuration defaults off and
+the endpoint checks the same current owner and both organization grants
+before and after research. The public question goes through local SearXNG.
+A local model summarizes fetched public sources. Open links deliberately
+and verify the evidence. A draft can be saved separately with its sources
+and date. Both types of lessons initially expire after 30 days. Unreviewed
+and expired drafts do not answer questions or authorize actions.
+
+See the [local worker and maintenance guide](../../ops/zev/local-agent/README.md)
+for the VPS network boundary, limits, rollback and offline tests. The
+maintenance console cannot access app conversations or automatically install
+new tools. The public research worker cannot run console tasks. No new
+database schema, automatic model retraining or live activation is included.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

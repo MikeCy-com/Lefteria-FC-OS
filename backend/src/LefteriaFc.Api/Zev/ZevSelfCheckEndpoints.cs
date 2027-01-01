@@ -7,7 +7,7 @@ public sealed record ZevSourceCheck(string Code, string File, int Line, bool Pas
 public sealed record ZevSourceProposal(string Code, string File, int Line, string Suggestion);
 public sealed record ZevSelfCheckReport(string Revision, int FileCount, int LineCount,
     ZevSourceCheck[] Checks, ZevSourceProposal[] Proposals, bool EngineeringEnabled, bool SourceEnabled,
-    bool DiagnosticsEnabled, bool RepairEnabled, bool ResearchEnabled, bool PrivateVoiceEnabled);
+    bool DiagnosticsEnabled, bool RepairEnabled, bool ResearchEnabled, bool PrivateVoiceEnabled, bool WebSearchEnabled);
 
 public static class ZevSelfCheckEndpoints
 {
@@ -15,7 +15,7 @@ public static class ZevSelfCheckEndpoints
     {
         endpoints.MapGet("/api/admin/zev/self-check", (HttpContext http, IConfiguration config,
             ZevEngineeringSettings engineering, ZevEngineeringRepairModel repair,
-            ZevResearchSettings research, ZevPrivateVoice voice) =>
+            ZevResearchSettings research, ZevPrivateVoice voice, ZevWebSearch web) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
             if (http.Items[typeof(WebAdminSessionDto)] is not WebAdminSessionDto session)
@@ -25,7 +25,7 @@ public static class ZevSelfCheckEndpoints
             if (http.Request.QueryString.HasValue)
                 throw new WebAdminException(400, "zev_invalid", "Unexpected self-check query.");
 
-            return TypedResults.Ok(Inspect(config["Zev:PreviewRevision"], engineering, repair, research, voice));
+            return TypedResults.Ok(Inspect(config["Zev:PreviewRevision"], engineering, repair, research, voice, web.Enabled));
         }).RequireAuthorization(WebAdminServices.Policy).WithTags("ZEV").WithName("ZevSelfCheck")
             .Produces<ZevSelfCheckReport>().Produces<WebAdminError>(400).Produces<WebAdminError>(401)
             .Produces<WebAdminError>(403).Produces<WebAdminError>(503);
@@ -34,13 +34,13 @@ public static class ZevSelfCheckEndpoints
     // These are static indicators in the compiled release, not a proof of runtime safety.
     // No HTTP input selects code, patterns, filenames, URLs or proposed edits.
     public static ZevSelfCheckReport Inspect(string? revision, ZevEngineeringSettings engineering,
-        ZevEngineeringRepairModel repair, ZevResearchSettings research, ZevPrivateVoice voice)
+        ZevEngineeringRepairModel repair, ZevResearchSettings research, ZevPrivateVoice voice, bool webEnabled = false)
     {
         var source = Snapshot.Value;
         return new(revision is { Length: 40 } && revision.All(char.IsAsciiHexDigitLower) ? revision : "",
             source.FileCount, source.LineCount, source.Checks, source.Proposals,
             engineering.Enabled, engineering.SourceEnabled, engineering.DiagnosticsEnabled,
-            engineering.SourceEnabled && engineering.DiagnosticsEnabled && repair.Available, research.Enabled, voice.Enabled);
+            engineering.SourceEnabled && engineering.DiagnosticsEnabled && repair.Available, research.Enabled, voice.Enabled, webEnabled);
     }
 
     private sealed record SourceSnapshot(int FileCount, int LineCount, ZevSourceCheck[] Checks, ZevSourceProposal[] Proposals);
