@@ -8,6 +8,7 @@
   import {overviewAccess} from './admin-overview-data.ts';
   import {isAdminRole} from './permissions.ts';
   import AdminAssistant from './AdminAssistant.svelte';
+  import {useZevDock} from './ZevMini.svelte';
   import AdminFrame from './AdminFrame.svelte';
   import AdminClubMetrics from './AdminClubMetrics.svelte';
   import AdminRoleWorkboard from './AdminRoleWorkboard.svelte';
@@ -23,7 +24,9 @@
   const user=$derived(session.user);
   const landing=$derived(adminLanding(user,page.url));
   const zevAllowed=$derived(canOpenZev(user));
-  let revision=$state(0);
+  const dock=useZevDock();
+  let refreshed=$state(0);
+  const revision=$derived(refreshed+(dock?.revision??0));
   const showCalendar=$derived(dashboardCalendarOwners(user).length>0);
   const weekday=new Intl.DateTimeFormat('el-GR',{weekday:'long',timeZone:'UTC'});
   const date=new Intl.DateTimeFormat('el-GR',{day:'numeric',month:'long',timeZone:'UTC'});
@@ -49,14 +52,16 @@
 </script>
 
 {#snippet assistant()}
-  <AdminAssistant {user} zevAuth={zevAllowed?auth:undefined} onChange={()=>revision++} onDenied={onRefresh} onSaving={value=>saving=value}/>
+  <AdminAssistant {user} zevAuth={zevAllowed?auth:undefined} onChange={()=>refreshed++} onDenied={onRefresh} onSaving={value=>saving=value}/>
 {/snippet}
 
 <AdminFrame {user} active={landing} {busy} {onLogout}>
   {#if landing==='zaevrox'}
-    <div id="overview-assistant" data-testid="admin-zev-home">
-      {@render assistant()}
-    </div>
+    {#if dock}
+      <div id="overview-assistant" data-testid="admin-zev-home" bind:this={dock.home}></div>
+    {:else}
+      <div id="overview-assistant" data-testid="admin-zev-home">{@render assistant()}</div>
+    {/if}
   {:else}
   <div class="admin-dashboard-body">
     <nav class="admin-section-links" aria-label="Ενότητες επισκόπησης">
@@ -83,7 +88,7 @@
             </time>
           </h1>
           <button type="button" class="admin-secondary" disabled={busy||(!zevAllowed&&saving)} aria-label="Ανανέωση" title="Ανανέωση"
-            onclick={()=>{revision++;onRefresh();}} data-testid="admin-dashboard-refresh">
+            onclick={()=>{refreshed++;onRefresh();}} data-testid="admin-dashboard-refresh">
             <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/>
             </svg>

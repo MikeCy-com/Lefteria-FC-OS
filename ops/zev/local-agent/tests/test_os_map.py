@@ -42,6 +42,26 @@ def fixture():
     }
 
 
+def test_native_inventory_keeps_only_paths_and_unambiguous_operation_names():
+    files = fixture()
+    path = inventory.NATIVE[0] + "Fixtures.kt"
+    files[path] = 'val url = "/api/fixture?DO_NOT_COPY=private"'
+    files["native/footvers/checks/Fake.swift"] = 'let url = "/api/fixture"'
+    data = inventory.build(files)
+    assert data["native"] == {path: ["ReadFixture"]} and "DO_NOT_COPY" not in json.dumps(data)
+
+
+def test_surface_rotation_provides_distinct_local_targets():
+    views = [inventory.surface_context(i) for i in range(4)]
+    assert [v["surface"] for v in views] == ["public", "admin", "mobile_web", "native"]
+    transactional = {"/login", "/auth/callback", "/auth/web-callback", "/checkout", "/checkout/success", "/payments/return"}
+    assert transactional <= inventory._load()["pages"].keys()
+    assert sum(v["pages"] for v in views[:3]) + len(transactional) == inventory.summary()["pages"]
+    assert all(v["target"] and v["linked_operations"] and len(v["operations"]) <= 3 for v in views)
+    assert views[3]["source_files"] > 200
+    assert inventory.surface_context(7)["target"] != views[3]["target"]
+
+
 def test_structural_evidence_only_no_payloads_rows_or_build_time():
     files = fixture()
     data = inventory.build(files)
@@ -131,6 +151,17 @@ def test_catalog_gate_checks_identity_even_when_counts_match():
     assert inventory.matches_catalog({"tables": tables, "relationships": edges})
     assert not inventory.matches_catalog({"tables": [*tables[1:], "other.table"], "relationships": edges})
     assert not inventory.matches_catalog({"tables": tables, "relationships": [edges[1], *edges[1:]]})
+
+
+def test_surface_reviews_keep_playerx_and_sign_in_out_of_public_seo():
+    def targets(index):
+        size = inventory.surface_context(index)["pages"]
+        return {inventory.surface_context(index + 4 * offset)["target"] for offset in range(size)}
+
+    assert {"/playerx", "/app/[...path]"} <= targets(2)
+    public = targets(0)
+    assert "/news/[slug]" in public
+    assert not {"/playerx", "/login", "/checkout", "/auth/callback", "/payments/return"} & public
 
 
 def test_runtime_views_are_bounded_and_need_no_repository(monkeypatch):

@@ -2,11 +2,14 @@ name: ZEV disposable OS twin
 
 on:
   pull_request:
-    branches: [main, codex/zev-web-reasoning]
+    branches: [main]
     paths:
       - 'backend/**'
       - 'contracts/openapi.json'
       - 'frontend/**'
+      - 'native/**'
+      - 'phone/**'
+      - 'wear/**'
       - 'ops/zev/**'
       - 'ops/postgres/**'
       - 'deploy/preview/**'

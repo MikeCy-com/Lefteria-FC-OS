@@ -3,6 +3,7 @@
   import type {WebAdminSession} from './controller.ts';
   import {page} from '$app/state';
   import PlayerXBrand from '../playerx/PlayerXBrand.svelte';
+  import ZevMini from './ZevMini.svelte';
   import {hubOrganizationHint,trainingHubOrganizations} from './hub-workspace-access.ts';
 
   let {user,busy,onLogout,children}:{
@@ -17,6 +18,7 @@
   <header>
     <a href={home} aria-label="PlayerX · Πίνακας σχολής"><PlayerXBrand variant="header" alt=""/></a>
     <nav aria-label="Διαχείριση PlayerX">
+      <ZevMini/>
       {#if user.role!=='school_manager'}
         <a href="/admin">ΛΕΥΤΕΡΙΑ FC OS</a>
       {/if}

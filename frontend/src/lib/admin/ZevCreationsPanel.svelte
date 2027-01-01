@@ -5,6 +5,8 @@
   import type {KnowledgeCommand} from './zev-brain.ts';
   import {creationDraft,creationLabel,cycleHeadline,labStatus,nextStep,readingMethod,recentCreations,writingStatus,type Creations} from './zev-creations.ts';
   import {readCreations,confirmConnection} from './zev-connected-api.ts';
+  import {newsArticle} from './zev-news.ts';
+  import ZevArticleDraft from './ZevArticleDraft.svelte';
 
   let {auth,onImported}:{auth:AdminAuthController;onImported:()=>void}=$props();
   let board=$state.raw<Creations|null>(null),message=$state(''),busy=$state(false),readFailed=$state(false);
@@ -132,6 +134,9 @@
               <a href={url} target="_blank" rel="noopener noreferrer">{new URL(url).hostname}</a>
             {/each}
           </div>
+          {#if newsArticle(item)}
+            <ZevArticleDraft {auth} {item} disabled={busy||readFailed}/>
+          {/if}
           {#if saved.includes(item.id)}
             <a href="/admin/zev#zev-brain-title">Έλεγχος στη βιβλιοθήκη</a>
           {:else if draft}

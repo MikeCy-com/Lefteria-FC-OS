@@ -17,6 +17,11 @@ PROGRAM = API + "/Program.cs"
 INFRA = "backend/src/LefteriaFc.Infrastructure"
 MIGRATIONS = INFRA + "/Persistence/Migrations"
 SNAPSHOT = MIGRATIONS + "/LefteriaDbContextModelSnapshot.cs"
+NATIVE = ("native/footvers/android/src/main/", "native/footvers/android/src/release/",
+          "native/footvers/ios/FootVers/", "native/member-apps/android/src/main/",
+          "native/member-apps/android/src/clubOS/", "native/member-apps/android/src/clubOSRelease/",
+          "native/member-apps/android/src/playerx/", "native/member-apps/ios/PlayerX/",
+          "native/member-apps/ios/Sources/", "phone/src/main/", "wear/src/main/")
 ACTIONS = {
     "planned": "Check current product coverage before proposing implementation or updating the catalog.",
     "missing_page": "Restore the catalog destination or correct the navigation link.",
@@ -33,10 +38,13 @@ def _sources(root):
     # source files, never a checkout's env files, ignored artifacts or local data.
     import subprocess
     names = subprocess.check_output(
-        ["git", "ls-files", "-z", "--", CONTRACT, "frontend/src", API, INFRA], cwd=root)
+        ["git", "ls-files", "-z", "--", CONTRACT, "frontend/src", API, INFRA, *NATIVE], cwd=root)
     files = {}
     for name in names.decode("utf-8").split("\0"):
-        if (name != CONTRACT and not name.endswith((".svelte", ".ts", ".cs"))) or name.endswith(".Designer.cs"):
+        if name.startswith(NATIVE):
+            if not name.endswith((".java", ".kt", ".swift")):
+                continue
+        elif (name != CONTRACT and not name.endswith((".svelte", ".ts", ".cs"))) or name.endswith(".Designer.cs"):
             continue
         if not re.fullmatch(r"[a-zA-Z0-9._+/@\[\]-]+", name) or ".." in name.split("/"):
             raise ValueError("Invalid source name.")
@@ -240,12 +248,27 @@ def _ui(files, routes, findings):
     return modules, pages
 
 
+def _native(files, routes):
+    # Store only source paths and unambiguous operation names. Never copy
+    # hostnames, literal parameters, device settings or deep link values.
+    by_path = defaultdict(set)
+    for (_, path), operation in routes.items():
+        by_path[path].add(operation)
+    clients = {}
+    for path, source in files.items():
+        if path.startswith(NATIVE):
+            literals = re.findall(r'"(/api/[\w/-]+)(?=["?])', source)
+            clients[path] = sorted({op for url in literals if len(by_path[url]) == 1 for op in by_path[url]})
+    return clients
+
+
 def build(files):
     findings = set()
     tables, relationships, routines = _database(files, findings)
     operations, routes, groups, handlers, access = _api(files, tables, routines, findings)
     modules, pages = _ui(files, routes, findings)
     return {"version": 1, "modules": modules, "pages": pages, "operations": operations,
+            "native": _native(files, routes),
             "tables": tables, "relationships": relationships, "findings": sorted(findings),
             "registrations": groups, "handlers": handlers, "table_references": access,
             "gaps": {"pages_without_literal_operations": sum(not ops for ops in pages.values()),
@@ -266,6 +289,29 @@ def _load():
 def summary():
     data = _load()
     return {key: len(data[key]) for key in ("modules", "pages", "operations", "tables", "relationships", "findings")}
+
+
+def surface_context(index):
+    """Alternate public, admin, mobile web and native reviews without pretending to have runtime telemetry."""
+    data = _load()
+    surface = ("public", "admin", "mobile_web", "native")[index % 4]
+    if surface == "native":
+        paths = data["native"]
+    else:
+        def category(route):
+            if route == "/footvers-admin" or route == "/admin" or route.startswith("/admin/"):
+                return "admin"
+            if route.startswith("/app/") or route == "/playerx":
+                return "mobile_web"
+            if route.startswith(("/auth/", "/payments/", "/checkout")) or route == "/login":
+                return "transaction"  # No sign-in or checkout pages for public SEO proposals.
+            return "public"
+        paths = {route: ops for route, ops in data["pages"].items() if category(route) == surface}
+    names = sorted(paths)
+    target = names[index // 4 % len(names)] if names else None
+    return {"surface": surface, "source_files" if surface == "native" else "pages": len(names),
+            "linked_operations": len({op for group in paths.values() for op in group}),
+            "target": target, "operations": paths.get(target, [])[:3]}
 
 
 def context(index):

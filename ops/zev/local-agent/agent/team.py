@@ -4,6 +4,62 @@ from functools import partial
 from agent import learning, os_map, ranker
 
 
+# Fixed journeys from the installed inventory. Nothing here is an HTTP target.
+PROJECTS = {
+    "Lefteria FC OS": (
+        ("/", "GetPublicNews"), ("/news/[slug]", "GetPublicNews"), ("/admin/news", "GetAdminWebsiteNews")),
+    "PlayerX": (
+        ("/playerx", "PlayerXNextLesson"), ("/admin/playerx", "ReadAdminPlayerXAgents"),
+        ("/admin/playerx", "ReadAdminPlayerXProgress")),
+    "FootVers": (
+        ("/footvers-admin", "ReadFootVersOfficialPages"), ("/footvers-admin", "ReadFootVersControls"),
+        ("/footvers-admin", "ListFootVersReports")),
+}
+SURFACES = {
+    "public": ("Website SEO", "Test titles and canonical links for public articles. Keep previews, private "
+               "records and youth profiles out of search indexes."),
+    "admin": ("Admin marketing", "Improve content review or marketing approval. Measure completion steps "
+              "in a staff fixture. Retain role checks and human signoff."),
+    "mobile_web": ("Mobile web speed", "Compare request count and loading time on the same simulated phone "
+                   "before and after one change. Never share a private cache."),
+    "native": ("Native app speed", "Compare time to first usable screen on a fixed test device with the "
+               "same identity and network. Keep login and consent gates."),
+}
+
+
+def project_checks():
+    """Look for page → GET → handler links. Missing static evidence needs inspection, not an outage alert."""
+    data = os_map._load()
+    drift = {target for code, target, _ in data["findings"] if code == "client_drift"}
+    checks = {}
+    for project, journeys in PROJECTS.items():
+        gaps = []
+        for page, operation in journeys:
+            if page not in data["pages"]:
+                gaps.append(f"Check route {page}")
+            elif operation not in data["pages"][page]:
+                gaps.append(f"Trace {operation} from {page}")
+            elif (operation in drift or operation not in data["operations"]
+                  or data["operations"][operation][0] != "GET"):
+                gaps.append(f"Compare client and contract for {operation}")
+            elif not data["handlers"].get(operation):
+                gaps.append(f"Locate the handler for {operation}")
+        checks[project] = {"mapped": len(journeys) - len(gaps), "total": len(journeys), "gaps": gaps}
+    return checks
+
+
+def annotate(body, checks):
+    """Keep local checks separate from the model's evidence. Respect the 1,000 UTF-16 unit board limit."""
+    counts = [f"{project} {row['mapped']}/{row['total']}" for project, row in checks.items()]
+    result = body.strip() + "\nStatic page/API links · " + " · ".join(counts) + " · Live status unknown"
+    for project, row in checks.items():
+        if row["gaps"]:
+            detail = f"\n{project} · {row['gaps'][0]}"
+            if len((result + detail).encode("utf-16-le")) <= 2000:
+                result += detail
+    return result
+
+
 def record(state, stage, failure, elapsed_ms):
     # A bounded, content-free window. A timeout is a symptom, never proof of a code defect.
     recent = state.setdefault("observed", [])
@@ -38,7 +94,9 @@ class Architect:
     def plan(state, index):
         module = os_map.context(index)
         state["focus"] = module["module"]
-        return {"workflow": module, "observed": diagnostics(state)}
+        return {"workflow": module, "observed": diagnostics(state), "static_links": project_checks(),
+                "target_project": tuple(PROJECTS)[index % len(PROJECTS)],
+                "target_surface": os_map.surface_context(index)}
 
 
 class Researcher:
@@ -66,16 +124,31 @@ class Developer:
             "Choose a concrete improvement for the assigned target. Distinguish a hypothesis from a "
             "confirmed issue. Specify the affected workflow, a regression check, a measurable expected "
             "result and a reversible change. Never claim a change ran or expose private source.")
-        payload = {"architecture": plan}
         if function:
             instruction += " The assigned target is the installed ZEV function."
-            payload["installed_function"] = function
+            payload = {"installed_function": function,
+                       "architecture": {key: plan[key] for key in ("workflow", "observed")}}
         else:
-            instruction += " The assigned target is the mapped OS workflow. Prioritize a specific finding if present."
+            surface = plan["target_surface"]["surface"]
+            payload = {"architecture": plan}
+            instruction += (
+                " Propose one test for the target project and surface. The static inventory is a starting point. "
+                "The example route or file may belong to a different project. Check for gaps before assuming a "
+                "workflow exists. Timings refer to the research worker only. "
+                "Do not infer site availability, speed, rankings, traffic or conversions. " + SURFACES[surface][1])
         return instruction, payload
 
 
 class Coach:
+    @staticmethod
+    def article(project):
+        # Editorial content never needs the internal map, diagnostics or code.
+        return ("Write an original short football article for the named audience. Supply a headline and one "
+                "complete paragraph with a concrete example and a practical next step. Do not write an outline, "
+                "invent club news, quote a person, name players, advertise an offer or claim product features. "
+                "Give the editor a separate fact or suitability check before publication.",
+                {"audience": project})
+
     @staticmethod
     def brief(kind):
         return ("You are the football coach. Give one observable decision a player can practise. "

@@ -2,9 +2,11 @@ import type {Knowledge} from './zev-brain.ts';
 import type {ResearchTopic} from './zev-research.ts';
 import {webIntent} from './zev-web.ts';
 import {creationIntent,type Format} from './zev-creations.ts';
+import {playerLookupRequest} from './zev-player-lookup.ts';
 
-export type Connection='capabilities'|'check'|'improve'|'engineering'|'research'|'web'|'internet'|'creations'|'memory'|'teach'|'health'|'assign'|'report'|'hello';
-export type Request={kind:Connection;el:boolean;note?:string;topic?:ResearchTopic;query?:string;format?:Format};
+export type Connection='capabilities'|'check'|'improve'|'engineering'|'research'|'web'|'internet'|'creations'|'memory'|'teach'|'health'|'assign'|'report'|'hello'|'player'|'platform'|'evolution'|'sites';
+export type Request={kind:Connection;el:boolean;note?:string;topic?:ResearchTopic;query?:string;format?:Format;
+  lookup?:NonNullable<ReturnType<typeof playerLookupRequest>>};
 const clean=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/ς/g,'σ')
   .replace(/[^\p{L}\d]+/gu,' ').trim();
 const topicOf=(q:string):ResearchTopic|undefined=>{
@@ -19,6 +21,8 @@ const topicOf=(q:string):ResearchTopic|undefined=>{
 export function connectedRequest(input:string,last?:Connection):Request|null{
   const el=/\p{Script=Greek}/u.test(input);
   const q=clean(input).replace(/^(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ) /,'');
+  const lookup=playerLookupRequest(input);
+  if(lookup)return {kind:'player',el,lookup};
   // Connectivity and self-improvement requests inspect the OS. They must
   // never turn private instructions into a prefilled public query.
   if(/^(?:(?:please|can you|could you) )?(?:(?:connect(?: yourself)? to|access|check|enable|use|turn on|do you have access to|are you connected to) (?:the )?(?:internet|web)|are you online|(?:internet|web) (?:access|connection|status)|(?:start|check) (?:your )?(?:continuous|automatic) research)(?: |$)/.test(q)||
@@ -40,6 +44,16 @@ export function connectedRequest(input:string,last?:Connection):Request|null{
       /remember that |μάθε ότι |να θυμάσαι |note[: ,]|σημείωση/iu.test(input))){
     return {kind:'teach',el,note:teach[1].trim()};
   }
+  // Answer capability questions from authenticated measurements. A model
+  // cannot know what is configured, running or deployed on this installation.
+  if(/\b(?:vpn|vps)\b/.test(q)&&/access|control|connect|server|work|check|status|προσβαση|ελεγ|συνδε/.test(q))
+    return {kind:'platform',el};
+  if(/^(?:(?:please|can you|could you) )?(?:check|show|monitor|improve|optimi[sz]e|audit|review|what is the status of|ελεγξε|βελτιωσε|δειξε|παρακολουθησε) /.test(q)&&
+      /(?:three|3|all) (?:projects|products|sites)|player ?x.*foot ?vers|foot ?vers.*player ?x|seo|system speed|site speed|site performance|marketing strateg|ιστοσελιδ|τρια εργα|3 εργα/.test(q))
+    return {kind:'sites',el};
+  if(/(?:have you|did you|are you|what have you|what did you|εχεισ|εκανεσ|τι εχεισ|τι εκανεσ)/.test(q)&&
+      /(?:\b(?:code|backend|evolv\w*|self improvement)\b|εξελι|κωδικ)/.test(q)&&
+      /inspect|check|improv|fix|evolv|change|updat|repair|ελεγ|βελτι|διορθ|εξελι/.test(q))return {kind:'evolution',el};
   if(/who are you|ποιοσ εισαι|what (?:else )?can you do|what you can do|your capabilities|what are your (?:skills|capabilities|abilities)|what do you do|how can you help|τι (?:αλλο )?μπορεισ να κανεισ|τι δυνατοτητεσ|πωσ μπορεισ να (?:με )?βοηθησεισ|^help$|^βοηθεια$/.test(q))return {kind:'capabilities',el};
   if(/(?:git ?hub|pull request|continuous integration|ελεγχοσ pr|ελεγξε τα pr|open prs|failed checks)/.test(q))return {kind:'engineering',el};
   if(/(?:research|search online|look up online|learn online|learn from (?:the )?(?:internet|web)|pubmed|europe pmc|μελετεσ|ερευν|ψαξε στο διαδικτυο|μαθε απο το διαδικτυο)/.test(q))return {kind:'research',el,topic:topicOf(q)};
@@ -48,8 +62,8 @@ export function connectedRequest(input:string,last?:Connection):Request|null{
     return {kind:'memory',el,query};
   }
   if(/system health|server status|check (?:the |your )?(?:server|api|services)|κατασταση συστηματοσ|υγεια συστηματοσ|ελεγξε τον διακομιστη/.test(q))return {kind:'health',el};
-  const source=/back ?end|source code|your (?:own )?code|yourself|own software|κωδικ|μπακ εντ|εαυτο σου|self check|self audit/.test(q);
-  const follow=last==='check'||last==='improve'||last==='engineering';
+  const source=/back ?end|source code|you(?:r)? (?:own )?code|yourself|own software|κωδικ|μπακ εντ|εαυτο σου|self check|self audit/.test(q);
+  const follow=last==='check'||last==='improve'||last==='engineering'||last==='evolution';
   if(/(?:prepare|create|make|save) (?:an? )?(?:engineering|improvement|repair) plan|σχεδιο βελτιωσησ/.test(q))return {kind:'improve',el};
   if((source||follow||/self improvement|self repair/.test(q))&&/fix|change|improv|evolve|upgrade|repair|proposal|patch|διορθ|βελτι|αλλαξε|εξελι|προτειν/.test(q))return {kind:'improve',el};
   if(source&&(!/yourself|εαυτο σου/.test(q)||/check|audit|ελεγ/.test(q))||follow&&/^(?:check it|run it|do it|ελεγξε το|κανε το)$/.test(q))return {kind:'check',el};

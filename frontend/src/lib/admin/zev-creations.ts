@@ -99,6 +99,11 @@ export function cycleStatus(board:Creations,el:boolean){
 
 // Scheduling and PlayerX have their own flows. Only explicit requests for new material open a preview.
 export function creationIntent(input:string){
+  const article=input.trim().match(/^(?:(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ)[ ,:]+)?(?:(?:can|could) you )?(?:please )?(?:(?:write|create|draft) (?:an? )?(?:(?:website|news|web) )?article (?:about|on|for)|(?:γρ[αά]ψε|δημιο[υύ]ργησε) (?:[εέ]να )?[αά]ρθρο για) (.+)$/iu);
+  if(article&&!/player\s*x|foot\s*vers/iu.test(input)){
+    const prefix=/\p{Script=Greek}/u.test(input)?'Άρθρο ιστοσελίδας για ':'Website article about ';
+    return {format:'custom' as const,query:prefix+article[1].trim()};
+  }
   const match=input.trim().match(/^(?:(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ)[ ,:]+)?(?:please )?(?:create|build|make|write|φτι[αά]ξε|δημιο[υύ]ργησε|γρ[αά]ψε) (?:a |an |[εέ]να |μ[ιί]α )?(lesson|quiz|game|training session|drill|proposal|draft|μ[αά]θημα|κου[ιί]ζ|παιχν[ιί]δι|προπ[οό]νηση|[αά]σκηση|πρ[οό]ταση|προσχ[εέ]διο)(?: (?:on|about|for|για|σχετικ[αά] με) |[: ]+)(.+)$/iu);
   if(!match||/player\s*x|foot\s*vers/iu.test(input))return null;
   const local=zevIntent(input);

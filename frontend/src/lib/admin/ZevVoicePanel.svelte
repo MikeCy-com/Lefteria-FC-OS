@@ -3,6 +3,7 @@
   import {lockPageScroll} from '../public/dialog-scroll.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
   import ZevBrain from './ZevBrain.svelte';
+  import {useZevDock} from './ZevMini.svelte';
   import {brainScene,type Activity} from './zev-neural.ts';
   import {androidVoiceHost} from './zev-android.ts';
   import {browserVoiceHost,LocalVoiceSession,type VoiceHost,type VoiceLanguage,type VoicePack,
@@ -15,13 +16,16 @@
   import {privateTurn,VoiceBusy} from './zev-private-api.ts';
   import {AccessChanged} from './assistant-knowledge.ts';
 
-  let {blocked,onCommand,onDenied,userId,expiresAt,greetingName='',activity='idle'}:{
-    userId:string;expiresAt?:string;greetingName?:string;activity?:Activity;
+  let {blocked,onCommand,onDenied,userId,expiresAt,greetingName='',activity='idle',compact=false}:{
+    userId:string;expiresAt?:string;greetingName?:string;activity?:Activity;compact?:boolean;
     blocked:boolean;onDenied:()=>void;onCommand:(text:string)=>void
   }=$props();
   let lang=$state<VoiceLanguage>('el-GR'),pack=$state<VoicePack>('unavailable'),supported=$state(false),
       checking=$state(false),installing=$state(false),hasLocalVoice=$state(false),readAnswer=$state(false);
   let voiceState=$state<VoiceState>({active:false,phase:'idle',detail:''});
+  const dock=useZevDock();
+  let nativeBlocked=$state(false);
+  $effect(()=>{if(dock)dock.phase=voiceState.phase;});
   let host:(VoiceHost & {dispose?:()=>void})|null=null,session:LocalVoiceSession|null=null;
   let serverSession:LocalVoiceSession|null=null;
   let usingServer=$state(false);
@@ -41,7 +45,9 @@
     releaseScroll?.();releaseScroll=undefined;setup=false;
   }
   let restore:AbortController|undefined,pendingResume=false;
-  function live(){return alive&&!document.hidden&&!!userId&&Date.parse(expiresAt??'')>Date.now();}
+  function live(){
+    return alive&&!nativeBlocked&&!document.hidden&&(!compact||dock?.open===true)&&!!userId&&Date.parse(expiresAt??'')>Date.now();
+  }
   function cancelRestore(){restore?.abort();restore=undefined;restoring=false;pendingResume=false;}
   function forget(){
     cancelRestore();
@@ -55,12 +61,12 @@
   function toggleVoice(){
     if(voiceState.active)stopAndForget();
     else if(automatic)startPrivate();
-    else showVoice(true);
+    else showVoice(!compact);
   }
   function toggleAuto(enabled:boolean){
     dialog.close();
     if(!enabled){stopAndForget();return;}
-    if(!live()||blocked||voiceState.active)return;
+    if(compact||!live()||blocked||voiceState.active)return;
     automatic=true;
     startPrivate(false,true);
   }
@@ -268,9 +274,10 @@
   onMount(()=>{
     alive=true;
     const native=androidVoiceHost(window);
+    nativeBlocked=compact&&!native&&('LefteriaZev' in window||'LefteriaZevAuto' in window||'LefteriaZevPrivate' in window);
     if(native)connect(native);
-    const hide=()=>{if(document.hidden){dialog.close();stop();}else void resume();};
-    const show=(event:PageTransitionEvent)=>{if(event.persisted)void resume();};
+    const hide=()=>{if(document.hidden){dialog.close();stop();}else if(!compact)void resume();};
+    const show=(event:PageTransitionEvent)=>{if(event.persisted&&!compact)void resume();};
     const changed=(event:StorageEvent)=>{
       if(event.key===null||event.key===preferenceKey(userId)||event.key==='zev.wake.v1.'+userId){
         stop();
@@ -284,6 +291,7 @@
     void resume();
     return()=>{
       alive=false;++generation;releaseDialog();stop();serverSession=null;session=null;host?.dispose?.();host=null;
+      if(dock)dock.phase='idle';
       document.removeEventListener('visibilitychange',hide);
       window.removeEventListener('pagehide',stop);
       window.removeEventListener('pageshow',show);
@@ -294,8 +302,11 @@
 </script>
 
 <section class="voice" aria-label="Φωνητική συνομιλία ZEV" data-testid="zev-voice-panel">
-  <ZevBrain phase={voiceState.phase} {activity}/>
+  {#if !compact}<ZevBrain phase={voiceState.phase} {activity}/>{/if}
   <div class="controls">
+    {#if nativeBlocked}
+      <a href="/admin">Άνοιξε το Zaevrox για φωνητική συνομιλία</a>
+    {:else}
     <button type="button" class="icon" class:mic={!voiceState.active} class:stop={voiceState.active}
       data-testid={voiceState.active?'zev-voice-stop':'zev-voice-start'} disabled={!voiceState.active&&(blocked||restoring||installing)}
       aria-label={voiceState.active?'Διακοπή φωνής':'Φωνητική ενεργοποίηση'} aria-haspopup={!voiceState.active&&!automatic?'dialog':undefined}
@@ -319,6 +330,7 @@
         <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
       </svg>
     </button>
+    {/if}
   </div>
 
   <dialog bind:this={dialog} data-testid="zev-voice-dialog" aria-labelledby="zev-voice-title"
@@ -339,11 +351,15 @@
             <button type="button" onclick={()=>{dialog.close();stopAndForget();}}>Διακοπή</button>
           </div>
         {/if}
-        <label><input type="checkbox" data-testid="zev-auto-voice" checked={automatic} aria-describedby="zev-wake-privacy"
-          disabled={!automatic&&(blocked||voiceState.active||installing)} onchange={event=>toggleAuto(event.currentTarget.checked)}/>
-          Αυτόματη ακρόαση με «Zev»</label>
+        {#if compact&&!automatic}
+          <a href="/admin">Ενεργοποίησε την αυτόματη ακρόαση στο Zaevrox</a>
+        {:else}
+          <label><input type="checkbox" data-testid="zev-auto-voice" checked={automatic} aria-describedby="zev-wake-privacy"
+            disabled={!automatic&&(blocked||voiceState.active||installing)} onchange={event=>toggleAuto(event.currentTarget.checked)}/>
+            Αυτόματη ακρόαση με «Zev»</label>
+        {/if}
       {/if}
-      <p id="zev-wake-privacy">Η συσκευή αποθηκεύει το μοτίβο του «Zev» και το αναγνωρίζει τοπικά όταν ανοίγεις το Zaevrox. Η διακοπή το διαγράφει.</p>
+      <p id="zev-wake-privacy">Η συσκευή αποθηκεύει το μοτίβο του «Zev» και το αναγνωρίζει τοπικά όταν ανοίγεις το Zaevrox ή το μικρό παράθυρο Zev. Το κλείσιμο του παραθύρου σταματά την ακρόαση. Η «Διακοπή» διαγράφει το μοτίβο.</p>
       <p id="zev-server-privacy">Ακρόαση μόνο στην ορατή καρτέλα. Ο ιδιωτικός διακομιστής λαμβάνει την ερώτηση και εκφωνεί ακόμη και ιδιωτικές απαντήσεις.</p>
       {#if setup}
         <button class="admin-primary" type="button" data-testid="zev-enroll" disabled={blocked||restoring||voiceState.active}
@@ -359,6 +375,7 @@
             onclick={()=>{dialog.close();startPrivate();}}>Μόνο για αυτή τη συνεδρία</button>
           <p id="zev-manual-privacy">Χωρίς αποθήκευση μοτίβου, ο ιδιωτικός διακομιστής λαμβάνει και σύντομα αποσπάσματα ήχου για αναγνώριση του «Zev».</p>
         {/if}
+        {#if !compact||!automatic}
         <details>
           <summary>Γλώσσα και φωνή συσκευής</summary>
           <div class="device">
@@ -385,6 +402,7 @@
             <p>Στη λειτουργία συσκευής μόνο το κείμενο στέλνεται στον βοηθό. Η σύντομη συνεδρία δεν εκφωνεί ιδιωτικά αποτελέσματα.</p>
           </div>
         </details>
+        {/if}
       {/if}
     </div>
   </dialog>

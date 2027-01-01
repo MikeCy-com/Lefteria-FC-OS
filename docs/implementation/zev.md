@@ -2,6 +2,17 @@
 
 Owner-approved direction: one private central intelligence workspace for ΛΕΥΤΕΡΙΑ FC OS, PlayerX and FootVers, hosted alongside the existing platform. Preserve each product's separate identity, APIs, data authority and manager permissions.
 
+## Using Zev across the admin
+
+Zaevrox is the home screen for an authorized super admin with both club grants. The small brain in the other admin headers opens the same conversation. It shows activity during a request, review or spoken response. In-app navigation can finish a pending read without sending it twice. Opening the small panel can resume local wake recognition after device enrollment on Zaevrox. Closing the panel, leaving the page or hiding the tab stops capture. Login, the separate terminal and redirect pages have no assistant. A full reload or session change clears in-memory conversation state. The installed research worker has its own lifecycle and can continue while all browsers are closed.
+
+- Ask “Can you find me Carlos?” to search the two active rosters in parallel. Specify the academy or first team to narrow the search. Names stay in private request bodies and authorized result links. The spoken reply gives a count. Results never train the research worker.
+- Ask “Have you checked your code?” to see the installed self-check, recent worker results and available tested proposals. A server access question checks available VPS services. There is no general shell or VPN control.
+- Ask “Monitor all 3 projects” to check API readiness, the academy PlayerX agent board and club FootVers settings together. A verified response covers only that operation. Scheduled schema checks, static workflow links and real user performance are separate signals.
+- Ask “Write a website article about passing” or “Γράψε ένα άρθρο για πάσες”. Review the public search text before sending. The automatic cycle also prepares short articles on fixed public topics. For either path, review the cited draft, select the first team or academy and save to its private news workspace. Only the headline and paragraph are copied. The editor keeps control over publication.
+
+The [worker guide](../../ops/zev/local-agent/README.md) covers the map, research rotation, storage, self-tests and recovery. The [training guide](../../ops/zev/training/README.md) describes the separate local model candidate. Install the compatible API and client before the reader. Roll back the reader first. Never substitute a CI rehearsal for the release controller's host-specific evidence.
+
 ## Increment 1: a connected control center
 
 Route: `/admin/zev`. The current session must be a super admin with wildcard authority and both organization grants. The link appears on the main dashboard and in workspace search. Existing API policies remain authoritative, including record-level checks and revocation. The shared assistant retains its existing read and scheduling/confirmation flows. The page never invokes arbitrary commands, sends a new category of data to an AI service, or stores its conversation in browser storage.

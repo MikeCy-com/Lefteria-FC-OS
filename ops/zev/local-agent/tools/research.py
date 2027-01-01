@@ -6,6 +6,8 @@ import socket
 import ssl
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from urllib.parse import quote, urlencode, urlsplit
 
 import trafilatura
@@ -113,19 +115,26 @@ def research(topic: str, *, compose: bool = False) -> list[dict[str, str]]:
         results = _search(topic, compose, deadline)
     except (*_NETWORK_ERRORS, RecursionError):
         raise ValueError("Local search is unavailable.") from None
-    pages = []
-    seen = set()
-    for result in results:
-        if len(pages) >= 3 or time.monotonic() >= deadline:
-            break
-        url = result.get("url") if isinstance(result, dict) else None
-        if not isinstance(url, str) or url in seen:
-            continue
-        seen.add(url)
+    urls = iter(dict.fromkeys(row["url"] for row in results[:6]
+                              if isinstance(row, dict) and isinstance(row.get("url"), str)))
+
+    def fetch(url):
+        if time.monotonic() >= deadline:
+            return None
         try:
-            page = _article(url, deadline)
+            return _article(url, deadline)
         except _NETWORK_ERRORS:
-            continue
-        if all(page["url"] != old["url"] and page["text"] != old["text"] for old in pages):
-            pages.append(page)
+            return None
+
+    # Fill just the remaining evidence slots. Keep search order independent
+    # of network timing, with no speculative fourth fetch after three hits.
+    pages = []
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        while len(pages) < 3 and time.monotonic() < deadline:
+            batch = list(islice(urls, 3 - len(pages)))
+            if not batch:
+                break
+            for page in pool.map(fetch, batch):
+                if page and all(page["url"] != old["url"] and page["text"] != old["text"] for old in pages):
+                    pages.append(page)
     return pages
