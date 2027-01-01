@@ -30,18 +30,24 @@
   let actionSelection=$state.raw<ActionSelection|null>(null);
   let scheduleSelection=$state.raw<ActionSelection|null>(null);
   let active:AbortController|undefined;
+  let mounted=false;
+  let sessionGeneration:number|null=null;
+  const currentSession=()=>mounted&&auth.isSessionCurrent(sessionGeneration);
+  function stop(){active?.abort();active=undefined;checking=false;checked='';readings=empty();}
   const labels:Record<ZevProbe,string>={checking:'Έλεγχος…',verified:'Επιβεβαιώθηκε',unavailable:'Μη διαθέσιμο',unknown:'Χωρίς επιβεβαίωση'};
   const date=new Intl.DateTimeFormat('el-CY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'});
 
   async function check(){
-    if(checking||saving)return;
+    if(!currentSession()||document.hidden||checking||saving)return;
     const controller=new AbortController();
     active=controller;checking=true;checked='';readings=empty();
     const api=createApiClient({baseUrl:location.origin});
     const options={credentials:'same-origin' as const,cache:'no-store' as const,redirect:'error' as const,
       signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])};
     let denied=false;
+    const live=()=>currentSession()&&!document.hidden&&active===controller&&!controller.signal.aborted;
     const guard=(status:number)=>{
+      if(!live())return;
       if(status===401||status===403){
         denied=true;controller.abort();checked='';
         readings={club:{status:'unknown',detail:'Η πρόσβαση χρειάζεται επαλήθευση.'},
@@ -51,7 +57,7 @@
       }
     };
     const update=(id:Project,reading:Reading)=>{
-      if(!controller.signal.aborted&&active===controller)readings={...readings,[id]:reading};
+      if(live())readings={...readings,[id]:reading};
     };
     try{
       await Promise.allSettled([
@@ -89,7 +95,7 @@
         })()
       ]);
     }finally{
-      if(active===controller){
+      if(currentSession()&&active===controller){
         if(!controller.signal.aborted&&!denied){
           checked=date.format(new Date());revision++;
         }
@@ -97,7 +103,15 @@
       }
     }
   }
-  onMount(()=>{void check();return()=>{active?.abort();active=undefined;};});
+  onMount(()=>{
+    sessionGeneration=auth.captureSessionGeneration();mounted=true;
+    const unsubscribe=auth.subscribe(()=>{if(!auth.isSessionCurrent(sessionGeneration))stop();});
+    const visibility=()=>{if(document.hidden)stop();else void check();};
+    document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',stop);
+    void check();
+    return()=>{mounted=false;unsubscribe();document.removeEventListener('visibilitychange',visibility);
+      window.removeEventListener('pagehide',stop);stop();};
+  });
 </script>
 
 <section class="zev" aria-labelledby="zev-title" data-testid="zev-control-center">
@@ -125,7 +139,8 @@
         <div><h2 id="zev-conversation">Επικοινωνία με τον ZEV</h2>
           <p>Ζήτησε οικονομική αναφορά, οφειλές, αναφορά FootVers, εκπαιδευτικό προσχέδιο ή αλλαγή προγράμματος. Ο ZEV επιλέγει το εργαλείο και ζητά τα στοιχεία που λείπουν.</p></div>
       </div>
-      <AdminAssistant {user} zevAuth={auth} onChange={()=>revision++} onDenied={()=>void auth.bootstrap()} onSaving={value=>saving=value}/>
+      <AdminAssistant {user} zevAuth={auth} onChange={()=>{if(currentSession())revision++;}}
+        onDenied={()=>{if(currentSession())void auth.bootstrap();}} onSaving={value=>{if(currentSession())saving=value;}}/>
       <p class="boundary">Η συνομιλία παραμένει προσωρινή. Η προαιρετική φωνή χρησιμοποιεί την ίδια διαδρομή εντολών και απαιτεί υποστηριζόμενη τοπική αναγνώριση και φωνή.</p>
     </section>
     <section class="admin-panel activity" aria-labelledby="zev-activity">

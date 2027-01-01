@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync,createHash} from 'node:crypto';
 import {buildFollowupAttestation,buildAttestation} from '../../ops/zev/run-cycle.mjs';
 import {verifyFollowupReview,signFollowupReview,authorizeFollowupReview,followupBranch,publishReviewedFollowup} from '../../ops/zev/reviewed-followup.mjs';
+import {actionsFixture} from './fixtures/zev-actions.mjs';
 
 const hash=(v,algorithm='sha256')=>createHash(algorithm).update(v).digest('hex');
 const h=(s,n=64)=>s.repeat(n);
@@ -68,6 +69,8 @@ function fakeApi({stale=false,existing=false}={}){
       signer_sha256:runnerPin,attestation_file_sha256:h('8'),signed_payload_sha256:packet.prior_attestation_sha256,
       receipt_sha256:packet.prior_receipt_sha256})};
   const proof=verify(),branch=followupBranch(proof),newHead=h('f',40);
+  const actions=actionsFixture({headSha:bundle.head_sha,checkId:bundle.check_id,pullNumber:11,headBranch:packet.branch});
+  if(stale)actions.check.conclusion='success';
   let draft=null;
   const api=async(method,path,body)=>{
     calls.push({method,path});
@@ -75,6 +78,7 @@ function fakeApi({stale=false,existing=false}={}){
       if(path==='/pulls/10')return source;
       if(path==='/pulls/11')return prior;
       if(path==='/pulls/12')return draft;
+      const action=actions.read(path);if(action!==undefined)return action;
       if(path.startsWith('/commits/'))return {total_count:1,check_runs:[{id:123,head_sha:bundle.head_sha,
         status:'completed',conclusion:stale?'success':'failure',app:{slug:'github-actions'}}]};
       if(path==='/git/commits/'+bundle.head_sha)return {sha:bundle.head_sha,tree:{sha:h('1',40)},parents:[{sha:packet.source_head_sha}]};
@@ -95,7 +99,7 @@ function fakeApi({stale=false,existing=false}={}){
     }
     throw Error('unexpected '+method+' '+path);
   };
-  return {api,calls};
+  return {api,calls,actions};
 }
 test('reviewed publication creates only a new stacked draft, with fresh checks before each write',async()=>{
   const {api,calls}=fakeApi();let reads=0;
@@ -103,7 +107,7 @@ test('reviewed publication creates only a new stacked draft, with fresh checks b
   assert.equal(result.pr_number,12);assert.equal(result.release_authorized,false);
   assert.equal(result.full_ci_verified,false);assert.equal(reads,7);
   assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>c.path),['/git/blobs','/git/trees','/git/commits','/git/refs','/pulls']);
-  assert.ok(calls.length<=32);
+  assert.equal(calls.length,32);
 });
 test('stale failure, revoked live packet, existing branch and forged authorization cause no writes',async()=>{
   for(const [options,live,auth] of [[{stale:true},()=>packet,approval()],[{},()=>null,approval()],
@@ -111,5 +115,32 @@ test('stale failure, revoked live packet, existing branch and forged authorizati
     const {api,calls}=fakeApi(options);
     await assert.rejects(publishReviewedFollowup({authorization:auth,staged,candidate,livePacket:live},api,()=>now));
     assert.equal(calls.filter(c=>c.method==='POST').length,0);
+  }
+});
+
+test('reviewed followup refuses historical failures superseded by runs or attempts',async()=>{
+  for(const flags of [{newRun:'pending'},{newRun:'green'},{pendingAttempt:true},{changedAttempt:true},
+    {changedAttempt:true,greenAttempt:true},{missingJob:true},{wrongJob:true},{ambiguous:true},
+    {listAmbiguous:true},{truncated:true},{truncatedJobs:true},{duplicate:true},{noScope:true}]){
+    const f=fakeApi();Object.assign(f.actions.flags,flags);
+    await assert.rejects(publishReviewedFollowup({authorization:approval(),staged,candidate,livePacket:()=>packet},f.api,()=>now),undefined,JSON.stringify(flags));
+    assert.equal(f.calls.filter(c=>c.method==='POST').length,0,JSON.stringify(flags));
+    assert.ok(f.calls.length<=32);
+  }
+});
+test('reviewed followup guards every mutation and final result against a new applicable run',async()=>{
+  for(let allowed=0;allowed<=5;allowed++){
+    const f=fakeApi();
+    const api=async(...args)=>{if(f.calls.filter(c=>c.method==='POST').length>=allowed)f.actions.flags.newRun='green';return f.api(...args);};
+    await assert.rejects(publishReviewedFollowup({authorization:approval(),staged,candidate,livePacket:()=>packet},api,()=>now),/recorded_failure_not_current/);
+    assert.equal(f.calls.filter(c=>c.method==='POST').length,allowed);
+    assert.ok(f.calls.length<=32);
+  }
+});
+test('reviewed followup accepts demonstrably distinct PR or event without increasing the request cap',async()=>{
+  for(const flags of [{distinctPr:true},{distinctEvent:true}]){
+    const f=fakeApi();Object.assign(f.actions.flags,flags);
+    const result=await publishReviewedFollowup({authorization:approval(),staged,candidate,livePacket:()=>packet},f.api,()=>now);
+    assert.equal(result.pr_number,12);assert.ok(f.calls.length<=32);
   }
 });

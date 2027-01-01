@@ -33,7 +33,7 @@ export function enabledFootVersFeatures(value:unknown):number|null {
 }
 
 export type ZevProbe = 'checking'|'verified'|'unavailable'|'unknown';
-/** A failed request never proves a service outage. Only the documented 503 does. */
+/** Without a validated endpoint-specific outage payload, an HTTP failure is unconfirmed. */
 export function projectProbe(status:number,valid:boolean):ZevProbe {
-  return status===200&&valid?'verified':status===503?'unavailable':'unknown';
+  return status===200&&valid?'verified':'unknown';
 }

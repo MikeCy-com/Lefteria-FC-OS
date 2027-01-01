@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+
+// Runs in the existing isolated Playwright/Vite audit. Only synthetic sessions,
+// HTTP responses and build envelopes are used; no real API or signer is called.
+export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null) {
+  const results=[];
+  const cycleId='11111111-2222-4333-8444-555555555555',digest='a'.repeat(64);
+  const cycle={id:cycleId,inspection_id:'33333333-2222-4333-8444-555555555555',pull_number:1078,
+    head_sha:'a'.repeat(40),check_id:'2',location_index:0,location:{path:'backend/src/Foo.cs',start_line:12,end_line:13,level:'failure'},
+    priority:0,state:'awaiting_build',revision:2,attempts:1,created_at:'2026-12-31T12:00:00Z',updated_at:'2026-12-31T12:00:00Z',lease_until:null,bundle_sha256:digest};
+  const envelope=JSON.stringify({payload:JSON.stringify({cycle_id:cycleId,revision:2,bundle_sha256:digest}),signature:'A'.repeat(86)+'=='});
+  const receipt=command=>({id:command.request_id,plan_id:null,action:command.action,month:command.month,agent:null,expected_revision:null,
+    created_at:'2027-01-01T10:00:00Z',fees:command.action==='academy_fee_report'?{currency:'EUR',
+      training:{issued_count:1,cancelled_count:0,cancelled_cents:0,issued_cents:6000,paid_cents:6000,open_cents:0,review_cents:0},
+      general:{issued_count:0,issued_cents:0,collected_cents:0,outstanding_cents:0,overdue_count:0}}:null,
+    safety:command.action==='footvers_safety_report'?{total:0,urgent:0,unassigned:0}:null,draft:null});
+
+  for(const viewport of [{name:'desktop',width:1440,height:1000},{name:'phone',width:390,height:844}]) {
+    for(const scenario of ['batch-renewal','batch-identical-poll','import-renewal','import-unmount','import-hide-show','import-disabled',
+      'import-overlap','import-valid','import-wrong-binding','late-401','late-403','role-revoked']) {
+      if(onlyScenario!==null&&scenario!==onlyScenario)continue;
+      const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});
+      try {
+        const page=await context.newPage();page.setDefaultTimeout(15000);
+        const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
+        page.on('pageerror',error=>errors.push(error.message));
+        page.on('console',message=>{
+          if(message.type()!=='error')return;
+          if(message.text().startsWith('Failed to load resource:'))expectedResourceErrors++;
+          else consoleErrors.push(message.text());
+        });
+        await page.addInitScript(({scenario})=>{
+          // Headless Chromium exposes a speech feature without its OS service.
+          // Exercise the product's unsupported-voice path; this suite tests sessions.
+          Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:undefined});
+          Object.defineProperty(window,'webkitSpeechRecognition',{configurable:true,value:undefined});
+          window.__zevResponses=[];window.__zevFiles=[];
+          const fetchOriginal=window.fetch;
+          let held=false;
+          window.fetch=async(...args)=>{
+            const request=args[0],pathname=new URL(typeof request==='string'?request:request.url,location.origin).pathname;
+            const response=await fetchOriginal(...args);
+            const shouldHold=!held&&(scenario.startsWith('batch-')&&pathname==='/api/admin/zev/actions'&&request.method==='POST'||
+              scenario.startsWith('late-')&&pathname==='/api/admin/health');
+            if(!shouldHold)return response;
+            held=true;
+            // Delay an already received response: cancellation cannot guarantee
+            // that a queued response continuation will never run.
+            const bytes=await response.arrayBuffer();
+            await new Promise(resolve=>window.__zevResponses.push(resolve));
+            return new Response(bytes,{status:response.status,headers:response.headers});
+          };
+          const readText=File.prototype.text;
+          File.prototype.text=async function(){
+            await new Promise(resolve=>window.__zevFiles.push(resolve));
+            return readText.call(this);
+          };
+          let hidden=false;
+          Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
+          window.__zevVisibility=value=>{hidden=value;document.dispatchEvent(new Event('visibilitychange'));};
+        },{scenario});
+        await page.route(base+'/api/**',async route=>{
+          const request=route.request(),pathname=new URL(request.url()).pathname;
+          const send=(status,json)=>route.fulfill({status,json});
+          if(pathname==='/api/admin/auth/me'){
+            authReads++;
+            return send(200,{user:{id:'99999999-2222-4333-8444-555555555555',username:'synthetic-zev-owner',name:'Δοκιμαστική Διαχείριση',
+              role,permissions:role==='super_admin'?['*:*']:['news:read'],organizations:[{id:'lefteria_fc',name:'Λευτεριά FC'},
+                {id:'lefteria_fc_academy',name:'Λευτεριά FC Academy'}]},expires_at:version?'2090-01-02T00:00:00Z':'2090-01-01T00:00:00Z'});
+          }
+          if(pathname==='/api/admin/health'){
+            healthReads++;
+            return send(scenario.startsWith('late-')&&healthReads===1?Number(scenario.slice(5)):200,{status:'ready'});
+          }
+          if(pathname==='/api/admin/zev/actions'){
+            if(request.method()==='GET')return send(200,{total:0,receipts:[]});
+            const body=request.postDataJSON();writes.push(body);return send(200,receipt(body));
+          }
+          if(pathname==='/api/admin/zev/engineering')return send(200,{enabled:true,total:0,inspections:[],source_enabled:false,diagnostics_enabled:false,ai_review_enabled:false,repair_enabled:false});
+          if(pathname==='/api/admin/zev/engineering/cycles')return send(200,{enabled:true,cycles:[cycle]});
+          if(pathname==='/api/admin/zev/engineering/cycles/builds'){
+            if(request.method()==='GET')return send(200,{enabled:importsEnabled,builds:[],dispatch_enabled:false,dispatches:[]});
+            buildWrites.push(request.postDataJSON());
+            return send(200,{cycle_id:cycleId,revision:2,bundle_sha256:digest,state:'profile_passed',exit_code:0,profile:'backend',
+              image_id:'sha256:'+digest,candidate_blob_sha:'b'.repeat(40),patch_sha256:digest,receipt_sha256:digest,
+              signer_sha256:digest,attestation_sha256:digest,finished_at:'2027-01-01T10:00:00Z',recorded_at:'2027-01-01T10:00:00Z'});
+          }
+          if(pathname==='/api/admin/zev/engineering/cycles/publications')return send(200,{enabled:false,publications:[],dispatch_enabled:false,
+            dispatches:[],followup_enabled:false,followup_build_enabled:false});
+          if(request.method()!=='GET')unexpectedWrites.push(request.method()+' '+pathname);
+          return send(503,{code:'isolated_fixture_unavailable'});
+        });
+        await page.goto(base+'/admin/zev');
+        await page.getByTestId('zev-control-center').waitFor().catch(async error=>{throw new Error(scenario+': '+error.message+'; browser='+JSON.stringify(errors)+'; authReads='+authReads+'; body='+(await page.locator('body').innerText()).slice(0,2000));});
+        await page.locator('#zev-cycle-panel input[type="file"]').waitFor();
+        const refreshSession=async()=>{
+          const before=authReads;
+          const reply=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/admin/auth/me');
+          await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+          await reply;
+          assert.ok(authReads>before);
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        };
+        if(scenario.startsWith('batch-')){
+          await page.getByTestId('assistant-input').fill('Financial report 2026-12 and FootVers safety report');
+          await page.getByTestId('assistant-send').click();
+          await page.evaluate(()=>{
+            window.__zevBatchIds=[];const random=crypto.randomUUID.bind(crypto);
+            crypto.randomUUID=()=>{const id=random();window.__zevBatchIds.push(id);return id;};
+          });
+          await page.getByRole('button',{name:'Εκτέλεση δύο αναφορών',exact:true}).click();
+          await page.waitForFunction(()=>window.__zevResponses.length===1);
+          assert.equal(writes.length,1);
+          const ids=await page.evaluate(()=>window.__zevBatchIds);assert.equal(ids.length,2);
+          const firstId=writes[0].request_id,originalHealthReads=healthReads;assert.equal(firstId,ids[0]);
+          if(scenario==='batch-renewal')version++;
+          await refreshSession();
+          await page.evaluate(()=>window.__zevResponses.splice(0).forEach(resolve=>resolve()));
+          if(scenario==='batch-identical-poll'){
+            await page.getByTestId('assistant-log').getByText(/Ολοκληρώθηκαν 2 από 2/).waitFor();
+            assert.equal(writes.length,2);assert.equal(writes[0].request_id,firstId);
+            assert.equal(writes[1].request_id,ids[1]);assert.notEqual(writes[1].request_id,firstId);assert.equal(healthReads,originalHealthReads,'Identical poll remounted ZEV');
+          }else{
+            await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,150)));
+            assert.equal(writes.length,1,'Renewed session dispatched the second old batch action');
+            assert.equal(await page.getByTestId('zev-conversation-batch').count(),0);
+            assert.equal(await page.getByTestId('assistant-log').count(),0,'Old receipt entered the new conversation');
+            await page.getByTestId('assistant-input').fill('and previous month');await page.getByTestId('assistant-send').click();
+            assert.equal(writes.length,1,'Old finance context survived renewal');
+          }
+        }else if(scenario.startsWith('import-')){
+          const content=scenario==='import-wrong-binding'?envelope.replace(cycleId,'44444444-2222-4333-8444-555555555555'):envelope;
+          await page.locator('#zev-cycle-panel input[type="file"]').setInputFiles({name:'synthetic-build.json',mimeType:'application/json',buffer:Buffer.from(content)});
+          await page.waitForFunction(()=>window.__zevFiles.length===1);
+          if(scenario==='import-renewal'){version++;await refreshSession();}
+          if(scenario==='import-unmount'){
+            await page.locator('a[href="/admin"]').first().click();await page.waitForURL(base+'/admin');
+          }
+          if(scenario==='import-hide-show'){
+            await page.evaluate(()=>{window.__zevVisibility(true);window.__zevVisibility(false);});
+            await page.locator('#zev-cycle-panel input[type="file"]').waitFor();
+          }
+          if(scenario==='import-disabled'){
+            importsEnabled=false;
+            const stop=page.getByRole('button',{name:'Διακοπή αναμονής',exact:true});
+            if(await stop.count())await stop.click();else await page.getByRole('button',{name:'Ανανέωση ουράς',exact:true}).click();
+            await page.getByText('Η εισαγωγή αναφορών είναι απενεργοποιημένη στον host',{exact:true}).waitFor();
+          }
+          if(scenario==='import-overlap'){
+            // A second queued change event must not start another asynchronous read.
+            await page.locator('#zev-cycle-panel input[type="file"]').evaluate(input=>{
+              const transfer=new DataTransfer();transfer.items.add(new File(['{}'],'second.json',{type:'application/json'}));
+              input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+            });
+            assert.equal(await page.evaluate(()=>window.__zevFiles.length),1,'Overlapping import started another file read');
+          }
+          await page.evaluate(()=>window.__zevFiles.splice(0).reverse().forEach(resolve=>resolve()));
+          if(scenario==='import-valid'||scenario==='import-overlap'){
+            await page.getByText('Η υπογεγραμμένη αναφορά έγινε δεκτή. Δεν αποτελεί έγκριση release.',{exact:true}).waitFor();
+            assert.equal(buildWrites.length,1);
+          }else{
+            await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,150)));
+            assert.equal(buildWrites.length,0,'Obsolete or mismatched file import issued a POST');
+          }
+        }else if(scenario.startsWith('late-')){
+          await page.waitForFunction(()=>window.__zevResponses.length===1);
+          version++;await refreshSession();const readsAfterRenewal=authReads;
+          await page.evaluate(()=>window.__zevResponses.splice(0).forEach(resolve=>resolve()));
+          await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,150)));
+          assert.equal(authReads,readsAfterRenewal,'Old denial rechecked the newer session');
+          assert.equal(new URL(page.url()).pathname,'/admin/zev','Old denial invalidated the newer session');
+          assert.equal(await page.getByTestId('zev-control-center').count(),1);
+        }else{
+          role='editor';await refreshSession();
+          await page.getByRole('heading',{name:'Δεν έχεις πρόσβαση στο ZÆVROX',exact:true}).waitFor();
+          assert.equal(await page.getByTestId('zev-control-center').count(),0);
+        }
+        assert.deepEqual(errors,[],'Unexpected browser exception');
+        assert.deepEqual(consoleErrors,[],'Unexpected console error');
+        assert.deepEqual(unexpectedWrites,[],'Unexpected fixture write');
+        results.push({viewport:viewport.name,scenario,actions:writes.length,buildImports:buildWrites.length,expectedResourceErrors,status:'passed'});
+      }finally{await context.close();}
+    }
+  }
+  assert.equal(results.length,onlyScenario===null?24:2,'Incomplete ZEV lifecycle coverage');
+  return results;
+}

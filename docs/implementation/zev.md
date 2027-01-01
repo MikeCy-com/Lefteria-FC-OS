@@ -123,7 +123,7 @@ The economy adapter has a seven-second timeout, 128 maximum output tokens, six r
 
 ## Increment 17: explicitly consented AI repair drafts
 
-The disabled-by-default `Zev__Engineering__RepairEnabled=true` setting requires the existing economy Brain model and enabled read-only source preview. A separate exact authenticated POST accepts only an inspection ID, PR number, failed check ID, recorded annotation index and affirmative consent. The server resolves the caller's authorized history, verifies the exact completed failing GitHub Actions check and matching file/range/failure annotation, and accepts only known C# or TypeScript codes relevant to that file. It reads the source at the recorded immutable commit using the same regular-file metadata and byte limits. The selected range is at most five lines in one file. This is a conservative application/test source allowlist, excluding sensitive-named, authorization, security, payment, migration, generated, schema and ZEV files. The heuristic text filter rejects common credential forms and control characters but is not comprehensive secret detection.
+The disabled-by-default `Zev__Engineering__RepairEnabled=true` setting requires the existing economy Brain model, enabled read-only source preview and the existing explicit Actions diagnostics capability. A separate exact authenticated POST accepts only an inspection ID, PR number, failed check ID, recorded annotation index and affirmative consent. The server resolves the caller's authorized history, verifies the exact completed failing GitHub Actions check and matching file/range/failure annotation, and accepts only known C# or TypeScript codes relevant to that file. It reads the source at the recorded immutable commit using the same regular-file metadata and byte limits. The selected range is at most five lines in one file. This is a conservative application/test source allowlist, excluding sensitive-named, authorization, security, payment, migration, generated, schema and ZEV files. The heuristic text filter rejects common credential forms and control characters but is not comprehensive secret detection.
 
 The UI explicitly explains that up to 31 lines of private source (at most 8,000 characters), recognized codes, language and relative edit indices will be sent to the configured OpenAI model. The user must check consent and submit; the server rejects missing or false consent. Paths, repository identifiers, full files, raw logs, annotation prose, credentials and execution tools are not included in the prompt. Source is untrusted data, not instruction. The structured response may replace only the selected lines with at most ten bounded lines or return inconclusive. The server supplies the original lines from verified evidence and validates the response, target and live authorization again. The UI shows original and proposed text separately and labels it untested; no change is applied. No source or draft is persisted by this application. The preview clears on close, refresh, visibility loss, exit and denial. Provider retention is subject to configured service terms; store=false does not promise zero retention.
 
@@ -515,6 +515,77 @@ evidence are not executable; cancel and submit a fresh request. The migration
 preserves existing role grants and refuses destructive rollback after history
 exists. The disposable PostgreSQL fixture distinguishes request 4, review 5
 and claim 6, including a newer ineligible report.
+
+## Release readiness correction: invalidate obsolete client work
+
+The existing admin auth controller now exposes a local, non-secret session
+generation. Explicit authentication transitions and observed changes to the
+session user, expiry or grants invalidate pending ZEV work. An identical
+background `/me` response keeps the generation and workspace stable. This is
+not a server session identifier: externally replaced cookies that yield an
+identical user and expiry payload cannot be distinguished by this API contract.
+
+The workspace key, status probes, sequential report batch and build-receipt
+import use that authority. Responses are checked before changing shared auth or
+publishing results. The import owns its operation before `file.text()` and
+rechecks mount, visibility, current import availability and exact cycle/revision/
+digest binding before POST. Renewal, unmount, hide/show, revocation or a superseded
+operation cannot resume the old request. An uncertain already-issued write is
+not retried across sessions. Unvalidated PlayerX/FootVers 503 responses remain
+unconfirmed rather than being presented as verified service status.
+
+`frontend/scripts/zev-session-browser-check.mjs` runs inside the existing routes
+visual audit. It mounts the actual admin route at desktop and phone widths with
+synthetic HTTP responses and delayed real fetch/file continuations. The fixture
+uses the supported no-speech capability path and never opens a microphone or
+calls a live provider.
+
+## Release readiness correction: current Actions run and attempt
+
+Automatic repair evidence now binds the recorded check to its fixed-repository
+Actions run, workflow, check suite, current attempt and exact failed job in the
+attempt-specific job list. A complete workflow-run listing filtered to the
+exact head, without a completed-only filter, must prove that the same run and
+attempt are still the latest applicable PR execution. Missing Actions access,
+incomplete pages, ambiguous PR associations, newer pending or successful runs,
+partial reruns missing the original job, or changed attempt metadata refuse the
+operation. A demonstrably distinct PR or event is a separate execution lineage.
+
+The API retains an in-process pin with the returned evidence and checks it
+before the paid model call and again before accepting its result for a draft or
+build admission. Ordinary repair also reads the live source PR and requires it
+to remain open, unmerged, at the same repository/head/branch and targeting
+`main`; historical inspection or run metadata cannot replace that read.
+Follow-up proposals and actionable CI failure intake use the
+same policy. Ordinary source inspection remains separate. Automatic repair and
+cycles require the existing `DiagnosticsEnabled` opt-in; the read credential
+needs Actions read in addition to the documented source/Checks permissions.
+The separately configured CI failure-intake credential also needs Actions read
+to produce an actionable failure; unconfirmed evidence cannot trigger repair.
+
+Both trusted Node publishers use `ops/zev/current-actions-failure.mjs`. Three
+initial check/run/attempt-job reads establish the pin; fresh workflow listings
+protect every GitHub POST and final confirmation while retaining the existing
+source PR/ref, independent review and live lease checks. Both successful new-PR
+paths remain at exactly **32 GitHub requests**, within the existing 90-second
+transport deadline, per-call timeout and response-size limits. No retry or
+credential scope change is performed by the code. Interrupted writes still
+require reconciliation; later supersession prevents subsequent writes but
+cannot recall a request already sent.
+
+The APIs are documented by GitHub under [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs)
+and [attempt-specific workflow jobs](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt).
+These are bounded observations across separate requests, not an atomic GitHub
+lock. The offline candidate runner does not receive GitHub credentials or
+perform live freshness discovery; signed artifacts alone do not authorize a
+publication, merge or deployment.
+
+The existing integration runner exposes `--zev-engineering-policy` for actual
+provider/model HTTP-fake checks and `--zev-engineering-fixture <guarded-file>`
+for the disposable PostgreSQL suite. The latter runs the real migration SQL
+operations for empty `Down → Up` recovery, verifies restored routine definitions
+and ACLs, and proves populated `Down` refusal preserves request/review/claim and
+migration-history records. Full identity CI continues to execute these checks.
 
 ## Next increment: durable, bounded server core expansion
 

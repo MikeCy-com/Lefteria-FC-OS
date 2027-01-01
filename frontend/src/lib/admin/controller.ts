@@ -10,6 +10,8 @@ export interface AdminAuthState {
   session: WebAdminSession | null;
   busy: boolean;
   error: string | null;
+  /** Local, non-secret authority generation; never a cookie or API credential. */
+  sessionGeneration: number;
 }
 
 const UNAVAILABLE = 'Η υπηρεσία διαχείρισης δεν είναι διαθέσιμη. Δοκιμάστε ξανά.';
@@ -49,7 +51,7 @@ export const ADMIN_AUTH_CONTEXT = Symbol('web-admin-auth');
 export function createAdminAuthController(options: { baseUrl: string; fetch?: typeof globalThis.fetch; now?: () => number }) {
   const api = createApiClient(options);
   const now = options.now ?? Date.now;
-  let state: AdminAuthState = { status: 'initializing', session: null, busy: false, error: null };
+  let state: AdminAuthState = { status: 'initializing', session: null, busy: false, error: null, sessionGeneration: 0 };
   const store = writable(state);
   let revision = 0;
   let disposed = false;
@@ -60,8 +62,22 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
 
   function update(patch: Partial<AdminAuthState>) {
     if (disposed) return;
-    state = { ...state, ...patch };
+    const next = { ...state, ...patch };
+    // The request revision also changes on identical /me polling. It must not
+    // be used to invalidate user consent or remount an unchanged workspace.
+    const previousSession = state.status === 'authenticated' ? state.session : null;
+    const nextSession = next.status === 'authenticated' ? next.session : null;
+    next.sessionGeneration = state.sessionGeneration + (JSON.stringify(previousSession) !== JSON.stringify(nextSession) ? 1 : 0);
+    state = next;
     store.set(state);
+  }
+
+  function isSessionCurrent(generation: number | null): boolean {
+    return generation !== null && !disposed && state.status === 'authenticated' && state.session !== null &&
+      state.sessionGeneration === generation && Date.parse(state.session.expires_at) > now();
+  }
+  function captureSessionGeneration(): number | null {
+    return isSessionCurrent(state.sessionGeneration) ? state.sessionGeneration : null;
   }
 
   function accept(session: WebAdminSession) {
@@ -203,8 +219,10 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
     update({ status: 'anonymous', session: null, busy: false, error: message });
   }
 
-  return { subscribe: store.subscribe, getState: () => state, bootstrap, login, verifySms, cancelSms, logout, expireIfNeeded, invalidateSession,
-    dispose() { ++revision; pendingSms = null; disposed = true; state = { status: 'anonymous', session: null, busy: false, error: null }; store.set(state); } };
+  return { subscribe: store.subscribe, getState: () => state, captureSessionGeneration, isSessionCurrent,
+    bootstrap, login, verifySms, cancelSms, logout, expireIfNeeded, invalidateSession,
+    dispose() { ++revision; pendingSms = null; disposed = true;
+      state = { status: 'anonymous', session: null, busy: false, error: null, sessionGeneration: state.sessionGeneration + 1 }; store.set(state); } };
 }
 
 export type AdminAuthController = ReturnType<typeof createAdminAuthController>;

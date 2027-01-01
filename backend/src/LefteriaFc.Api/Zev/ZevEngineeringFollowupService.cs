@@ -7,7 +7,7 @@ namespace LefteriaFc.Api.Zev;
 public sealed class ZevEngineeringFollowupService(IConfiguration config,ZevEngineeringSettings settings,
     ZevEngineeringRepairModel model,ZevEngineeringBuildVerifier verifier,IHttpClientFactory clients)
 {
-    public bool Available=>settings.SourceEnabled&&settings.PublicationEvidenceEnabled&&verifier.Available&&model.Available&&
+    public bool Available=>settings.SourceEnabled&&settings.DiagnosticsEnabled&&settings.PublicationEvidenceEnabled&&verifier.Available&&model.Available&&
         string.Equals(config["Zev:Engineering:FollowupEnabled"],"true",StringComparison.OrdinalIgnoreCase);
     public bool Trusts(ZevCycleBuildResult build)=>verifier.Trusts(build.SignerSha256);
 
@@ -24,19 +24,23 @@ public sealed class ZevEngineeringFollowupService(IConfiguration config,ZevEngin
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(45));
             using var client=clients.CreateClient("zev-engineering");
+            if(!await live())return null;
+            var pin=await ZevEngineeringFailureEvidence.PinAsync(client,token,repairTarget.HeadSha,repairTarget.CheckId,publication.DraftPullNumber,timeout.Token);
+            if(pin is null)return null;
             async Task<bool> RemoteCurrent()
             {
                 var remote=await ZevEngineeringProvider.VerifyPublicationCoreAsync(client,token,target,timeout.Token);
                 return remote is not null&&ZevEngineeringPublicationPolicy.Matches(publication,target,remote)&&
-                    await ZevEngineeringProvider.IsCurrentFollowupFailureAsync(client,token,repairTarget,timeout.Token);
+                    await ZevEngineeringFailureEvidence.IsCurrentAsync(client,token,pin,timeout.Token);
             }
-            if(!await live()||!await RemoteCurrent())return null;
-            var evidence=await ZevEngineeringProvider.ReadRepairEvidenceCoreAsync(client,token,repairTarget,timeout.Token);
+            if(!await live()||!await ZevEngineeringFailureEvidence.IsCurrentAsync(client,token,pin,timeout.Token))return null;
+            var evidence=await ZevEngineeringProvider.ReadRepairEvidenceCoreAsync(client,token,repairTarget,pin,timeout.Token);
             if(evidence is null||!ZevEngineeringRepairPolicy.Valid(evidence,repairTarget)||
                 !evidence.ErrorCodes.Contains(failure.ErrorCode,StringComparer.Ordinal)||!await live())return null;
-            var draft=await model.ProposeAsync(repairTarget,evidence,timeout.Token);
+            async Task<bool> Current()=>Available&&await live()&&await RemoteCurrent()&&await live();
+            var draft=await model.ProposeCurrentAsync(repairTarget,evidence,Current,timeout.Token);
             if(draft is null||!ZevEngineeringRepairPolicy.Valid(draft,repairTarget,evidence)||
-                !await live()||!await RemoteCurrent()||!await live())return null;
+                !await live())return null;
             return draft;
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}

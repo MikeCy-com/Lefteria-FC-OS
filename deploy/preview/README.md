@@ -243,7 +243,7 @@ the approved window. The root-only `enabled` file must contain exactly
 `--record` accepts a newer verified monitor sample and `--status` reads the
 current journal; `--rollback` requires the existing preapproved failure
 threshold, current signed failure evidence and a newer signed outbound-pause
-confirmation. There is no automatic monitor timer in this increment. The
+confirmation. Opt-in monitor timer units are supplied below; they are not installed or enabled by this source change. The
 helper invokes fixed preview-only Docker operations and never receives
 arbitrary command arguments. Do not delegate it or the Docker socket to
 the application, a model or untrusted code. Rehearse on an isolated host

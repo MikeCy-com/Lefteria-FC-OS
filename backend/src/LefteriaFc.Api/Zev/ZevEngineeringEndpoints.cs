@@ -42,7 +42,7 @@ public static class ZevEngineeringEndpoints
             ZevEngineeringSettings settings,ZevEngineeringAnalysisModel analysis,ZevEngineeringRepairModel repair,CancellationToken ct)=>{
             var digest=Require(http,secrets);
             var history=await ZevEngineeringStore.ReadAsync(db,digest,ct);
-            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections,settings.SourceEnabled,settings.DiagnosticsEnabled,settings.DiagnosticsEnabled&&analysis.Available,settings.SourceEnabled&&repair.Available));
+            return TypedResults.Ok(new ZevEngineeringBoard(settings.Enabled,history.Total,history.Inspections,settings.SourceEnabled,settings.DiagnosticsEnabled,settings.DiagnosticsEnabled&&analysis.Available,settings.SourceEnabled&&settings.DiagnosticsEnabled&&repair.Available));
         }),"ReadZevEngineering").Produces<ZevEngineeringBoard>();
         Register(group.MapPost("/inspect",async (ZevEngineeringCommand input,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevEngineeringSettings settings,IZevEngineeringProvider provider,CancellationToken ct)=>{
@@ -75,14 +75,18 @@ public static class ZevEngineeringEndpoints
             var digest=Require(http,secrets);
             var command=new ZevEngineeringSourceCommand(input.InspectionId,input.PullNumber,input.CheckId,input.LocationIndex);
             if(!input.Consent||!ZevEngineeringPolicy.Valid(command))throw Invalid();
-            if(!settings.SourceEnabled||!repair.Available)throw new WebAdminException(409,"zev_repair_disabled","AI repair drafting is not enabled on this host.");
+            if(!settings.SourceEnabled||!settings.DiagnosticsEnabled||!repair.Available)throw new WebAdminException(409,"zev_repair_disabled","AI repair drafting is not enabled on this host.");
             var target=ZevEngineeringRepairPolicy.Resolve(await ZevEngineeringStore.ReadAsync(db,digest,ct),command);
             if(target is null)throw Invalid();
-            var evidence=await provider.ReadRepairEvidenceAsync(target,ct);
+            var evidence=await provider.ReadRepairEvidenceAsync(target,input.PullNumber,ct);
             if(ZevEngineeringRepairPolicy.Resolve(await ZevEngineeringStore.ReadAsync(db,digest,ct),command)!=target)throw Invalid();
             if(evidence is null||!ZevEngineeringRepairPolicy.Valid(evidence,target))
                 throw new WebAdminException(503,"zev_repair_evidence_unavailable","Matching compiler evidence or a permitted source excerpt could not be verified.");
-            var draft=await repair.ProposeAsync(target,evidence,ct);
+            async Task<bool> Current()=>settings.SourceEnabled&&settings.DiagnosticsEnabled&&
+                ZevEngineeringRepairPolicy.Resolve(await ZevEngineeringStore.ReadAsync(db,digest,ct),command)==target&&
+                await provider.IsRepairEvidenceCurrentAsync(target,evidence,input.PullNumber,ct)&&
+                ZevEngineeringRepairPolicy.Resolve(await ZevEngineeringStore.ReadAsync(db,digest,ct),command)==target;
+            var draft=await repair.ProposeCurrentAsync(target,evidence,Current,ct);
             if(ZevEngineeringRepairPolicy.Resolve(await ZevEngineeringStore.ReadAsync(db,digest,ct),command)!=target)throw Invalid();
             if(draft is null||!ZevEngineeringRepairPolicy.Valid(draft,target,evidence))
                 throw new WebAdminException(503,"zev_repair_unavailable","A bounded repair draft was not available.");
@@ -235,10 +239,12 @@ public static class ZevEngineeringEndpoints
                 ZevEngineeringCyclePolicy.Source(reserved));
             if(target is null||target!=ZevEngineeringCyclePolicy.Target(reserved)||!await LiveAsync())
                 return TypedResults.Ok(await FinishAsync("failed"));
-            var evidence=await provider.ReadRepairEvidenceAsync(target,ct);
+            var evidence=await provider.ReadRepairEvidenceAsync(target,reserved.PullNumber,ct);
             if(evidence is null||!ZevEngineeringRepairPolicy.Valid(evidence,target)||!await LiveAsync())
                 return TypedResults.Ok(await FinishAsync("failed"));
-            var draft=await repair.ProposeAsync(target,evidence,ct);
+            async Task<bool> Current()=>await LiveAsync()&&
+                await provider.IsRepairEvidenceCurrentAsync(target,evidence,reserved.PullNumber,ct)&&await LiveAsync();
+            var draft=await repair.ProposeCurrentAsync(target,evidence,Current,ct);
             if(draft is null||!ZevEngineeringRepairPolicy.Valid(draft,target,evidence)||!await LiveAsync())
                 return TypedResults.Ok(await FinishAsync("failed"));
             if(draft.State=="inconclusive")return TypedResults.Ok(await FinishAsync("inconclusive"));
@@ -294,7 +300,7 @@ public static class ZevEngineeringEndpoints
         string.Equals(config["Zev:Engineering:FollowupBuildEnabled"],"true",StringComparison.OrdinalIgnoreCase);
 
     private static bool CyclesEnabled(IConfiguration configuration,ZevEngineeringSettings settings,ZevEngineeringRepairModel repair)=>
-        settings.SourceEnabled&&repair.Available&&string.Equals(configuration["Zev:Engineering:CyclesEnabled"],"true",StringComparison.OrdinalIgnoreCase);
+        settings.SourceEnabled&&settings.DiagnosticsEnabled&&repair.Available&&string.Equals(configuration["Zev:Engineering:CyclesEnabled"],"true",StringComparison.OrdinalIgnoreCase);
     private static WebAdminException CycleDisabled()=>new(409,"zev_cycles_disabled","The engineering repair queue is not enabled on this host.");
 
     private static WebAdminException Invalid()=>new(422,"zev_invalid","Check the ZEV engineering request.");

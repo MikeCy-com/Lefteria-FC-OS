@@ -17,10 +17,14 @@
   let followupPreview=$state.raw<FollowupResult|null>(null);
   let priority=$state<0|1>(0),consent=$state(false),autoBuild=$state(false),busy=$state(false),error=$state(''),notice=$state('');
   let active:AbortController|undefined;
+  let mounted=false,lifecycle=0;
+  let sessionGeneration:number|null=null;
+  const currentSession=()=>mounted&&auth.isSessionCurrent(sessionGeneration);
   let next=$derived(cycleNext(board));
   const dates=new Intl.DateTimeFormat('el-CY',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Nicosia'});
   function clearDraft(){preview=null;followupPreview=null;consent=false;autoBuild=false;}
   function stop(){
+    lifecycle++;
     active?.abort();active=undefined;busy=false;clearDraft();builds=null;publications=null;
   }
   function deny(status:number){
@@ -29,10 +33,10 @@
   }
   type Action={kind:'read'}|{kind:'enqueue';body:CycleEnqueue}|{kind:'dispatch';body:CycleDispatchCommand}|{kind:'control';body:CycleControl}|{kind:'build';body:CycleBuildCommand}|{kind:'publication';body:CyclePublicationCommand}|{kind:'publication-approval';body:PublicationApprovalCommand}|{kind:'follow-up';body:FollowupCommand};
   async function perform(action:Action={kind:'read'}){
-    if(busy||document.hidden)return;
+    if(!currentSession()||busy||document.hidden)return;
     clearDraft();busy=true;notice='';error='';buildError='';publicationError='';
-    const c=new AbortController();active=c;
-    const live=()=>active===c&&!c.signal.aborted&&!document.hidden;
+    const c=new AbortController(),epoch=lifecycle;active=c;
+    const live=()=>currentSession()&&epoch===lifecycle&&active===c&&!c.signal.aborted&&!document.hidden;
     const api=createApiClient({baseUrl:location.origin});
     const options={credentials:'same-origin' as const,cache:'no-store' as const,redirect:'error' as const,
       signal:AbortSignal.any([c.signal,AbortSignal.timeout(60000)]),headers:{'X-Lefteria-Admin':'1'}};
@@ -119,7 +123,7 @@
         verified.cycles.some(row=>row.id===followed?.status.cycle_id&&row.revision===followed?.status.revision&&row.state==='awaiting_build'))
         followupPreview=followed;
     }catch{if(live()){board=null;error='Δεν επιβεβαιώθηκε η κατάσταση της ουράς. Ανανέωσε το ιστορικό πριν από νέο αίτημα.';}}
-    finally{if(active===c){active=undefined;busy=false;}}
+    finally{if(live()){active=undefined;busy=false;}}
   }
   function enqueue(){
     if(!selection||!board?.enabled)return;
@@ -149,14 +153,27 @@
   async function importBuild(event:Event){
     const target=event.currentTarget as HTMLInputElement,file=target.files?.[0];
     target.value='';
-    if(!file||busy||!builds?.enabled||document.hidden)return;
+    if(!currentSession()||!file||busy||!builds?.enabled||document.hidden)return;
     if(file.size<1||file.size>65536){buildError='Μη έγκυρο μέγεθος αναφοράς.';return;}
+    // Own the operation before File.text(): it is asynchronous and cannot be
+    // cancelled by AbortController, so every continuation needs the same fence.
+    const c=new AbortController(),epoch=lifecycle;active=c;busy=true;buildError='';
+    const live=()=>currentSession()&&epoch===lifecycle&&active===c&&!c.signal.aborted&&!document.hidden;
     try{
       const body=buildImport(await file.text());
-      if(document.hidden||busy)return;
+      if(!live()||!builds?.enabled)return;
       if(!body){buildError='Μη έγκυρη μορφή υπογεγραμμένης αναφοράς.';return;}
+      // This is a local target binding, not signature verification. The API
+      // remains responsible for signer trust and current owner/lease checks.
+      const payload:unknown=JSON.parse(body.payload);
+      if(!payload||typeof payload!=='object'||!('cycle_id' in payload)||!('revision' in payload)||!('bundle_sha256' in payload)||
+        !board?.cycles.some(row=>row.state==='awaiting_build'&&row.id===payload.cycle_id&&row.revision===payload.revision&&row.bundle_sha256===payload.bundle_sha256)){
+        buildError='Η αναφορά δεν αντιστοιχεί στην τρέχουσα εργασία. Ανανέωσε την ουρά.';return;
+      }
+      active=undefined;busy=false;
       void perform({kind:'build',body});
-    }catch{buildError='Δεν ήταν δυνατή η ανάγνωση της αναφοράς.';}
+    }catch{if(live())buildError='Δεν ήταν δυνατή η ανάγνωση της αναφοράς.';}
+    finally{if(live()){active=undefined;busy=false;}}
   }
   function approvePublication(event:SubmitEvent,row:EngineeringCycle,evidence:CycleBuildResult|null,delivery:PublicationDispatchStatus|null){
     event.preventDefault();
@@ -194,11 +211,15 @@
   }
   function stopWaiting(){stop();void perform();}
   onMount(()=>{
+    sessionGeneration=auth.captureSessionGeneration();mounted=true;
+    const unsubscribe=auth.subscribe(()=>{
+      if(!auth.isSessionCurrent(sessionGeneration)){stop();board=null;notice='';error='';buildError='';publicationError='';}
+    });
     const visibility=()=>{if(document.hidden)stop();else void perform();};
     document.addEventListener('visibilitychange',visibility);
     window.addEventListener('pagehide',stop);
     void perform();
-    return()=>{document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',stop);stop();};
+    return()=>{mounted=false;unsubscribe();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',stop);stop();};
   });
 </script>
 

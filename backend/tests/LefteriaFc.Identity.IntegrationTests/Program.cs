@@ -32,6 +32,20 @@ internal static class TestRunner
             await AdminSmsDownChecks.RunAsync(await FixtureConfiguration.LoadAsync(args[1]));
             return 0;
         }
+        if (args.SequenceEqual(["--zev-engineering-policy"], StringComparer.Ordinal))
+        {
+            await ZevEngineeringChecks.RunProviderChecksAsync();
+            Console.WriteLine("PASS ZEV engineering provider/model checks; synthetic HTTP only.");
+            return 0;
+        }
+        if (args is ["--zev-engineering-fixture", var zevPath])
+        {
+            var zevFixture=await FixtureConfiguration.LoadAsync(zevPath);
+            await zevFixture.VerifyServerAsync();
+            await ZevEngineeringChecks.RunAsync(zevFixture);
+            Console.WriteLine("PASS ZEV engineering evidence, authority and migration recovery on guarded disposable PostgreSQL.");
+            return 0;
+        }
         if (args.SequenceEqual(["--admin-assistant-policy"], StringComparer.Ordinal))
         {
             await AdminAssistantProviderChecks.RunAsync();
