@@ -27,6 +27,9 @@ RUN sed -i '/^#define DEFAULT_PGSOCKET_DIR/s|"/tmp"|"/var/run/postgresql"|' src/
     --with-system-tzdata=/usr/share/zoneinfo --without-gssapi --without-ldap \
     && make -s -j3 world-bin \
     && make -s install-world-bin DESTDIR=/output \
+    && sample=/output/usr/local/share/postgresql/postgresql.conf.sample \
+    && sed -i "s/^#listen_addresses = .*/listen_addresses = '*'/" "$sample" \
+    && grep -Fx "listen_addresses = '*'" "$sample" \
     && install -m 644 COPYRIGHT /output/usr/local/share/postgresql/
 
 FROM registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:8f5dac7be11c036cec13a1c02ed1ac9e2f885e50b69060f1dec8329558b0f66e AS packages

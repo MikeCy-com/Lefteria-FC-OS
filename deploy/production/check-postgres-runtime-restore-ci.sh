@@ -68,6 +68,8 @@ docker restart "$fixture" >/dev/null
 wait_ready
 docker exec "$fixture" sh -ec '
   export PGPASSWORD="$POSTGRES_PASSWORD"
+  test "$(psql -X -At -v ON_ERROR_STOP=1 -h 127.0.0.1 -U lefteria_scan -d lefteria_scan \
+    -c "SHOW listen_addresses")" = "*"
   test "$(psql -X -At -v ON_ERROR_STOP=1 -h 127.0.0.1 -U lefteria_scan -d lefteria_scan_restore \
     -c "SELECT id FROM backup_canary")" = 1
 '
