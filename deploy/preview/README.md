@@ -334,6 +334,34 @@ changes, the review is refused. Rehearse with disposable data and independently
 review migration/grants, the UI and the host helper before enabling; keep all
 existing production and host execution gates unchanged.
 
+### Authorized preview execution bridge (optional, default off)
+
+Provision the independent NOINHERIT login
+`lefteria_os_preview_zev_release_execution` in the preview database only;
+apply `ops/postgres/zev-preview-release-execution-grants.sql` as owner with
+`zev_preview_release_execution_role=lefteria_os_preview_zev_release_execution`.
+Keep its independent password in the root-only
+`release-execution-db-password` file. No role memberships, ownership,
+direct data grants or other privileged functions are permitted. After the
+migrations and independent review, a separate root-only
+`release-execution-bridge-enabled` file containing enabled plus newline
+opts in; the existing execution switch and signed plan must also be active.
+
+From independently reviewed installed tooling, use
+`node ops/zev/run-preview-release-execution.mjs --inspect REQUEST_UUID`.
+The explicit operator command is
+`node ops/zev/run-preview-release-execution.mjs --execute REQUEST_UUID ACTION PLAN_SHA256`,
+where ACTION is exactly deploy, pause or rollback and the full plan digest
+comes from the inspected signed evidence. Only a current independently
+reviewed, unclaimed request is eligible. Keep the existing deployment and
+rollback approval gates. The helper is not a general shell or a model tool.
+No timer invokes it. Never replay a claim or remove a journal, claim or
+unconfirmed execution to force a retry. The dashboard distinguishes
+execution receipts from verified runtime health. A pause disables only
+future controller actions and cannot stop an in-flight operation; it does
+not resume automatically. Independently rehearse on isolated disposable
+data before enabling. No production authorization or credentials are added.
+
 ## Training Hub acceptance (isolated preview only)
 
 The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by

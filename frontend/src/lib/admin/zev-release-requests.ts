@@ -9,7 +9,11 @@ export type ReleaseRequests={enabled:boolean;requests:ReleaseRequest[]};
 export type RequestCommand=components['schemas']['ZevReleaseRequestCommand'];
 export const releaseActionLabels={deploy:'Αίτημα εγκατάστασης',pause:'Αίτημα παύσης',rollback:'Αίτημα επαναφοράς'} as const;
 export const requestStateLabels={pending_review:'Αναμονή ανεξάρτητου ελέγχου',reviewed:'Ελέγχθηκε από τον host — όχι εκτέλεση',
-  declined:'Απορρίφθηκε',cancelled:'Ακυρώθηκε',expired:'Έληξε'} as const;
+  declined:'Απορρίφθηκε',cancelled:'Ακυρώθηκε',expired:'Έληξε',
+  execution_claimed:'Δεσμεύτηκε για μία εκτέλεση · αποτέλεσμα άγνωστο',
+  execution_dispatched:'Η εντολή ολοκληρώθηκε · αναμένεται έλεγχος λειτουργίας',
+  execution_paused:'Η παύση μελλοντικών ενεργειών επιβεβαιώθηκε',
+  execution_unconfirmed:'Μη επιβεβαιωμένη εκτέλεση · απαιτείται έλεγχος'} as const;
 const rec=(v:unknown,keys:readonly string[]):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)&&
   Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const number=(v:unknown,min:number):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min;
@@ -22,6 +26,8 @@ export function releaseRequest(v:unknown):ReleaseRequest|null{
     typeof v.action!=='string'||!Object.hasOwn(releaseActionLabels,v.action)||
     typeof v.state!=='string'||!Object.hasOwn(requestStateLabels,v.state)||!time(v.requested_at)||!time(v.expires_at)||
     Date.parse(v.expires_at)<=Date.parse(v.requested_at)||Date.parse(v.expires_at)-Date.parse(v.requested_at)>300000)return null;
+  if((v.state==='execution_paused'&&v.action!=='pause')||
+    (v.state==='execution_dispatched'&&v.action==='pause'))return null;
   if(v.state==='pending_review'?v.resolved_at!==null:(!time(v.resolved_at)||
     Date.parse(v.resolved_at)<Date.parse(v.requested_at)||Date.parse(v.resolved_at)>Date.parse(v.expires_at)))return null;
   return v as unknown as ReleaseRequest;
@@ -37,6 +43,12 @@ export function releaseRequests(v:unknown):ReleaseRequests|null{
 }
 export function pendingReleaseRequest(r:ReleaseRequest,now=Date.now()){
   return r.state==='pending_review'&&Date.parse(r.expires_at)>now;
+}
+export function cancellableReleaseRequest(r:ReleaseRequest,now=Date.now()){
+  return (r.state==='pending_review'||r.state==='reviewed')&&Date.parse(r.expires_at)>now;
+}
+export function blockingReleaseRequest(r:ReleaseRequest,now=Date.now()){
+  return cancellableReleaseRequest(r,now)||r.state==='execution_claimed'||r.state==='execution_unconfirmed';
 }
 export function canRequestRelease(board:ReleaseBoard|null,action:ReleaseAction,now=Date.now()):boolean{
   const r=board?.latest;

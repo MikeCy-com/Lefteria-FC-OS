@@ -277,10 +277,10 @@ const target=(p,v)=>freeze({environment:p.environment,target_id:p.target_id,rele
 // The store must offer durable atomic compare-and-set. Persist an intent
 // before external effects, and NEVER replay an in-progress operation. Its
 // success is established only by separately signed runtime observations.
-export async function dispatchDeployment({proof,preflight,store,adapter,clock=()=>new Date()}){
+export async function dispatchDeployment({proof,preflight,store,adapter,expectedRevision,clock=()=>new Date()}){
   requireAdapter(store,['read','compareAndSet']);requireAdapter(adapter,['enabled','currentObservation','deployApplications']);
   const p=deployingPlan(proof,clock()),r=boundRecord(proof,await store.read(p.release_id),clock());
-  if(r.state!=='ready'||!freshPreflight(proof,preflight,clock()))refuse('deployment_not_approved');
+  if(r.state!=='ready'||(expectedRevision!==undefined&&r.revision!==expectedRevision)||!freshPreflight(proof,preflight,clock()))refuse('deployment_not_approved');
   await guardEnabled(adapter);
   const baseline=await adapter.currentObservation(proof);
   requireCurrentMonitor(proof,r,baseline,'previous',clock());
@@ -300,10 +300,11 @@ export async function dispatchDeployment({proof,preflight,store,adapter,clock=()
   await adapter.deployApplications(target(p,p),p.release_id);
   return intent;
 }
-export async function dispatchAutomaticRollback({proof,store,adapter,clock=()=>new Date()}){
+export async function dispatchAutomaticRollback({proof,store,adapter,expectedRevision,clock=()=>new Date()}){
   requireAdapter(store,['read','compareAndSet']);requireAdapter(adapter,['enabled','currentObservation','pauseOutbound','rollbackApplications']);
   const p=activePlan(proof,clock()),r=boundRecord(proof,await store.read(p.release_id),clock());
-  if(!p.auto_rollback||r.state!=='rollback_required'||r.rollback_attempted||r.streak!=='failed'||r.streak_count!==3||
+  if(!p.auto_rollback||r.state!=='rollback_required'||(expectedRevision!==undefined&&r.revision!==expectedRevision)||
+    r.rollback_attempted||r.streak!=='failed'||r.streak_count!==3||
     tick(clock())-Date.parse(r.last_observed_at)>120000||Date.parse(r.last_observed_at)-Date.parse(r.streak_started_at)<60000)
     refuse('rollback_not_preapproved_or_current');
   await guardEnabled(adapter);
@@ -328,5 +329,22 @@ export async function dispatchAutomaticRollback({proof,store,adapter,clock=()=>n
   // Only immutable previous application images, same target and same schema.
   // Never run migrations, restore a database, roll back payments or change DNS.
   await adapter.rollbackApplications(target(p,p.previous),p.release_id);
+  return intent;
+}
+
+// Preview-only pause: consume the exact journal revision before turning off
+// future actions. This never stops running applications, the monitor, or an
+// already claimed deployment/rollback. No automatic resume is implemented.
+export async function dispatchPreviewPause({proof,store,adapter,expectedRevision,clock=()=>new Date()}){
+  requireAdapter(store,['read','compareAndSet']);requireAdapter(adapter,['enabled','pauseExecution']);
+  const p=activePlan(proof,clock()),r=boundRecord(proof,await store.read(p.release_id),clock());
+  if(p.environment!=='preview'||p.target_id!==PREVIEW_TARGET||!Number.isSafeInteger(expectedRevision)||
+    r.revision!==expectedRevision||!['ready','monitoring','healthy','rollback_required','hold'].includes(r.state))
+    refuse('preview_pause_not_current');
+  await guardEnabled(adapter);activePlan(proof,clock());
+  const intent=nextRecord(r,{state:'hold',...noStreak()},clock());
+  if(await store.compareAndSet(r,intent)!==true)refuse('preview_pause_already_claimed');
+  await requireCurrentIntent(store,intent);await guardEnabled(adapter);activePlan(proof,clock());
+  await adapter.pauseExecution(target(p,p),p.release_id);
   return intent;
 }

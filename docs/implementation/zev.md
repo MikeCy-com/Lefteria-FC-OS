@@ -398,6 +398,37 @@ The separate operator-authorized host execution workflow still applies.
 See the preview runbook for opt-in provisioning. Actual request-to-execution
 handoff, CI and isolated-host rehearsal remain separate.
 
+## Increment 37c: independently authorized preview execution bridge
+
+A reviewed release request may now be dispatched by the separate, explicitly
+invoked host executor. Its dedicated database role cannot review requests,
+publish status, read application tables or obtain actor/session credentials.
+The operator inspects the exact reviewed request, then provides its UUID,
+explicit action and signed plan digest to the fixed executor. It rechecks the
+pinned status signature, exact signed preview plan, local journal revision,
+execution switch, relevant live monitor sample and (for deployment) the
+existing exact-main/image-bundle preflight. The SQL claim revalidates the
+original live session and both organization grants and consumes the request
+once. The claim is persisted before any host mutation. The executor checks
+the claim and revocation/expiry again before dispatch and at the application
+adapter's actual mutation boundaries. The existing journal CAS remains the
+independent host-side authority for deployment/rollback.
+
+The only actions are preview deploy, pause and preapproved application-only
+rollback. Pause first records hold at the exact journal revision and then
+removes the existing root-only execution enable file; it never stops the
+applications or monitor, interrupts an in-flight deployment, or automatically
+enables execution. The executor's receipt distinguishes claimed,
+dispatched, paused and unconfirmed. Dispatched is not runtime-health proof;
+separate signed monitor evidence is required for healthy/rolled-back state.
+A reviewed but unclaimed request may still be withdrawn. A lost claim or
+completion receipt, or unconfirmed effect, blocks new executor claims until
+independent reconciliation; no retry or state-reset command is provided.
+The bridge is default off, preview-only, and has no automatic deployment
+timer or browser-to-host command channel. Tests use synthetic signatures and
+fake adapters plus the existing PostgreSQL integration harness. Real host
+provisioning, end-to-end isolated staging acceptance and CI remain separate.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

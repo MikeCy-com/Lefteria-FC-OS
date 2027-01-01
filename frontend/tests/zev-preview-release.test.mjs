@@ -4,6 +4,9 @@ import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {PREVIEW_RELEASE_DOMAIN,PREVIEW_HEALTH_DOMAIN,RELEASE_DOMAIN,verifyPreviewReleasePlan,verifyReleasePlan,
   verifyReleaseObservation,inspectPreviewReleasePreflight,inspectReleasePreflight,validatePreviewReleaseManifest}
   from '../../ops/zev/release-control.mjs';
+import {prepareReleaseRecord,recordReleaseObservation} from '../../ops/zev/release-control.mjs';
+import {buildReleaseStatus,signReleaseStatus} from '../../ops/zev/preview-release-status.mjs';
+import {authorizeReviewedExecution,executeReviewedRequest} from '../../ops/zev/preview-release-execution.mjs';
 import {rewritePreviewEnv,assertPreviewImage,assertPreviewCompose,assertPreviewStack} from '../../ops/zev/preview-host-adapter.mjs';
 import {REQUIRED_WORKFLOWS,RELEASE_REPOSITORY} from '../../ops/release/verify-exact-ci.mjs';
 import {REQUIRED_MAIN_CHECKS} from '../../ops/release/verify-main-protection.mjs';
@@ -109,4 +112,105 @@ test('runtime inspection refuses foreign or non-isolated project containers and 
   assert.throws(()=>assertPreviewStack(rows,foreign,candidate));
   const wrong=structuredClone(rows);wrong[0].Config.Labels['com.docker.compose.project']='production';
   assert.throws(()=>assertPreviewStack(wrong,networks,candidate));
+});
+
+
+// The real policy, signature verification, preflight and journal transitions
+// are exercised here; only external GitHub reads, SQL and host effects are fakes.
+const statusKey=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const statusPrivate=Buffer.from(statusKey.privateKey.export({format:'pem',type:'pkcs8'}));
+const healthy={api:'healthy',web:'healthy',readiness:'healthy',critical_smoke:'healthy'};
+const sample=(r,sequence,time,failed=false)=>({schema_version:1,repository:RELEASE_REPOSITORY,environment:'preview',
+  target_id:target,release_id:r.release_id,source_sha:r.source_sha,images:r.images,schema_sha256:r.schema_sha256,
+  sequence,observed_at:time.toISOString(),runtime_verified:true,outbound:'paused',health:{...healthy,api:failed?'failed':'healthy'}});
+async function executionFixture(){
+  let at=now;
+  const baselineEnvelope=signed(sample(prev,1,now),monitor,PREVIEW_HEALTH_DOMAIN);
+  const localPlan={...plan,previous:{...prev,healthy_evidence_sha256:hash(baselineEnvelope.payload)}};
+  const verified=verifyPreviewReleasePlan(signed(localPlan,operator,PREVIEW_RELEASE_DOMAIN),der(operator),pin(operator),now);
+  const preflight=await inspectPreviewReleasePreflight(verified,{manifestBytes:bytes,fetchImpl:fakeGithub(),clock:()=>at});
+  let observation=verifyReleaseObservation(verified,baselineEnvelope,der(monitor),pin(monitor),now);
+  let current=prepareReleaseRecord(verified,preflight,observation,now),executionEnabled=true,sessionAllowed=true,claimCount=0;
+  let outstanding=null,block=false;
+  const effects=[],receipts=[];
+  const clock=()=>at,store={read:async()=>current,compareAndSet:async(before,next)=>{
+    if(current!==before)return false;current=next;return true;}};
+  const setObservation=(r,sequence,seconds,failed=false)=>{
+    at=new Date(later(seconds));
+    observation=verifyReleaseObservation(verified,signed(sample(r,sequence,at,failed),monitor,PREVIEW_HEALTH_DOMAIN),
+      der(monitor),pin(monitor),at);
+  };
+  const record=()=>{current=recordReleaseObservation(verified,current,observation,at);};
+  function request(action,id='33333333-3333-4333-8333-333333333333'){
+    const report=buildReleaseStatus(verified,current,observation,{executionEnabled,monitorEnabled:true,sequence:current.revision+1,now:at});
+    const q={request_id:id,release_id:candidate.release_id,plan_sha256:verified.plan_sha256,revision:current.revision,
+      report_sequence:report.sequence,action,state:'reviewed',requested_at:new Date(at.getTime()-2000).toISOString(),
+      expires_at:new Date(at.getTime()+240000).toISOString(),resolved_at:new Date(at.getTime()-1000).toISOString()};
+    const packet={request:q,status:signReleaseStatus(report,statusPrivate,pin(statusKey),pin(operator),pin(monitor))};
+    const context={requestId:id,proof:verified,record:current,observation,executionEnabled,monitorEnabled:true,
+      statusDer:der(statusKey),statusPin:pin(statusKey),operatorPin:pin(operator),monitorPin:pin(monitor),now:at};
+    const confirmation={action,planSha256:verified.plan_sha256};
+    return {packet,context,confirmation,authorization:authorizeReviewedExecution(packet,context,confirmation)};
+  }
+  async function run(authorization,overrides={}){
+    return executeReviewedRequest({authorization,proof:verified,preflight,store,clock,
+      enabled:async()=>executionEnabled,
+      claim:async a=>{
+        claimCount++;
+        if(block||outstanding||receipts.some(r=>r.request_id===a.request_id))throw Error('already claimed');
+        outstanding={request_id:a.request_id,claim_id:'44444444-4444-4444-8444-444444444444',action:a.action,
+          release_id:a.release_id,revision:a.revision,plan_sha256:a.plan_sha256,report_sequence:a.sequence,
+          report_sha256:a.report_sha256,expires_at:a.expires_at};return outstanding;
+      },
+      check:async c=>sessionAllowed&&c===outstanding,
+      finish:async(c,outcome)=>{
+        assert.equal(c,outstanding);outstanding=null;if(outcome==='unconfirmed')block=true;
+        const receipt={request_id:c.request_id,release_id:c.release_id,plan_sha256:c.plan_sha256,action:c.action,state:'execution_'+outcome};
+        receipts.push(receipt);return receipt;
+      },
+      makeAdapter:authorizeChange=>({enabled:async()=>executionEnabled,currentObservation:async()=>observation,
+        deployApplications:async t=>{assert.equal(await authorizeChange(),true);assert.equal(current.state,'deployment_in_progress');
+          assert.equal(t.release_id,candidate.release_id);effects.push('deploy');},
+        pauseOutbound:async()=>{assert.equal(current.state,'rollback_in_progress');
+          setObservation(candidate,observation.data.sequence+1,(at.getTime()-now.getTime())/1000+1,true);},
+        rollbackApplications:async t=>{assert.equal(await authorizeChange(),true);assert.equal(t.release_id,prev.release_id);effects.push('rollback');},
+        pauseExecution:async()=>{assert.equal(await authorizeChange(),true);assert.equal(current.state,'hold');effects.push('pause');executionEnabled=false;}}),
+      ...overrides});
+  }
+  return {request,run,store,clock,setObservation,record,effects,receipts,get claimCount(){return claimCount;},
+    revoke:()=>{sessionAllowed=false;},get current(){return current;},get proof(){return verified;}};
+}
+test('reviewed request bridge dispatches exact preview deployment and rollback, but health needs separate evidence',async()=>{
+  const f=await executionFixture(),deploy=f.request('deploy');
+  const dispatched=await f.run(deploy.authorization);
+  assert.equal(dispatched.state,'execution_dispatched');assert.equal(dispatched.runtime_verified,false);
+  assert.equal(f.current.state,'deployment_in_progress');
+  await assert.rejects(f.run(deploy.authorization));assert.equal(f.claimCount,1);
+  for(const [seq,sec] of [[2,30],[3,60],[4,90]]){f.setObservation(candidate,seq,sec,true);f.record();}
+  assert.equal(f.current.state,'rollback_required');
+  const rollback=f.request('rollback','55555555-5555-4555-8555-555555555555');
+  assert.equal((await f.run(rollback.authorization)).state,'execution_dispatched');
+  assert.equal(f.current.state,'rollback_in_progress');
+  for(const [seq,sec] of [[6,120],[7,150],[8,180]]){f.setObservation(prev,seq,sec,false);f.record();}
+  assert.equal(f.current.state,'rolled_back');assert.deepEqual(f.effects,['deploy','rollback']);
+});
+test('reviewed pause consumes journal revision and disables future actions without claiming application recovery',async()=>{
+  const f=await executionFixture(),q=f.request('pause');
+  assert.throws(()=>authorizeReviewedExecution({...q.packet,request:{...q.packet.request,state:'pending_review',resolved_at:null}},q.context,q.confirmation));
+  assert.throws(()=>authorizeReviewedExecution(q.packet,q.context,{...q.confirmation,action:'deploy'}));
+  assert.throws(()=>authorizeReviewedExecution(q.packet,q.context,{...q.confirmation,planSha256:h('0')}));
+  assert.equal((await f.run(q.authorization)).state,'execution_paused');
+  assert.equal(f.current.state,'hold');assert.deepEqual(f.effects,['pause']);
+  await assert.rejects(f.run(q.authorization));assert.equal(f.claimCount,1);
+});
+test('no effect follows revoked session, forged authorization, ambiguous claim or blocked preflight',async()=>{
+  const forged=await executionFixture(),a=forged.request('deploy').authorization;
+  await assert.rejects(forged.run({...a}));assert.equal(forged.claimCount,0);
+  const revoked=await executionFixture();const r=revoked.request('deploy');revoked.revoke();
+  await assert.rejects(revoked.run(r.authorization));assert.deepEqual(revoked.effects,[]);
+  assert.equal(revoked.receipts[0].state,'execution_unconfirmed');
+  const lost=await executionFixture();await assert.rejects(lost.run(lost.request('deploy').authorization,{claim:async()=>null}));
+  assert.deepEqual(lost.effects,[]);assert.equal(lost.receipts.length,0);
+  const blocked=await executionFixture();await assert.rejects(blocked.run(blocked.request('deploy').authorization,{preflight:null}));
+  assert.deepEqual(blocked.effects,[]);assert.equal(blocked.receipts[0].state,'execution_unconfirmed');
 });

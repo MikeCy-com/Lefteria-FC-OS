@@ -36,7 +36,9 @@ public static class ZevReleaseRequestPolicy
         r.Revision==c.Revision&&r.Sequence==c.ReportSequence;
     public static bool Valid(ZevReleaseRequestView v)=>v is not null&&v.RequestId!=Guid.Empty&&v.ReleaseId!=Guid.Empty&&
         Hash(v.PlanSha256)&&v.Revision is >=0 and <=Max&&v.ReportSequence is >=1 and <=Max&&Action(v.Action)&&
-        v.State is "pending_review" or "reviewed" or "declined" or "cancelled" or "expired"&&
+        (v.State is "pending_review" or "reviewed" or "declined" or "cancelled" or "expired" or "execution_claimed" or
+            "execution_dispatched" or "execution_paused" or "execution_unconfirmed")&&
+        (v.State!="execution_paused"||v.Action=="pause")&&(v.State!="execution_dispatched"||v.Action is "deploy" or "rollback")&&
         v.RequestedAt>DateTimeOffset.UnixEpoch&&v.ExpiresAt>v.RequestedAt&&v.ExpiresAt-v.RequestedAt<=TimeSpan.FromMinutes(5)&&
         (v.State=="pending_review"?v.ResolvedAt is null:v.ResolvedAt is { } t&&t>=v.RequestedAt&&t<=v.ExpiresAt);
     public static bool Matches(ZevReleaseRequestView v,ZevReleaseRequestCommand c)=>Valid(v)&&v.RequestId==c.RequestId&&v.ReleaseId==c.ReleaseId&&

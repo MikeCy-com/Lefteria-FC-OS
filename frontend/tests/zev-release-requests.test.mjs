@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {verifyPreviewReleasePlan,verifyReleaseObservation,PREVIEW_RELEASE_DOMAIN,PREVIEW_HEALTH_DOMAIN} from '../../ops/zev/release-control.mjs';
 import {buildReleaseStatus,signReleaseStatus} from '../../ops/zev/preview-release-status.mjs';
 import {reviewPreviewRequest} from '../../ops/zev/preview-release-review.mjs';
-import {canRequestRelease,releaseRequestCommand,requestMatchesReport,releaseRequests,pendingReleaseRequest} from '../src/lib/admin/zev-release-requests.ts';
+import {canRequestRelease,releaseRequestCommand,requestMatchesReport,releaseRequests,pendingReleaseRequest,cancellableReleaseRequest,blockingReleaseRequest} from '../src/lib/admin/zev-release-requests.ts';
 
 const h=(s,n=64)=>s.repeat(n),hash=b=>createHash('sha256').update(b).digest('hex');
 const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':
@@ -66,4 +66,16 @@ test('host review independently checks signed status, local plan, journal and ob
   assert.throws(()=>reviewPreviewRequest(packet,{...context,record:{...record,revision:1}}));
   assert.throws(()=>reviewPreviewRequest({...packet,status:{...packet.status,payload:packet.status.payload+' '}},context));
   assert.throws(()=>reviewPreviewRequest(packet,{...context,now:new Date(later(301))}));
+});
+
+
+test('only unclaimed pending or reviewed requests can be cancelled; uncertain executions block new requests',()=>{
+  const reviewed={...row,state:'reviewed',resolved_at:now.toISOString()};
+  assert.equal(cancellableReleaseRequest(reviewed,now.getTime()),true);
+  const claimed={...reviewed,state:'execution_claimed'};
+  assert.equal(cancellableReleaseRequest(claimed,now.getTime()),false);
+  assert.equal(blockingReleaseRequest(claimed,now.getTime()+360000),true);
+  assert.equal(blockingReleaseRequest({...claimed,state:'execution_unconfirmed'},now.getTime()+360000),true);
+  assert.equal(releaseRequests({enabled:true,requests:[{...claimed,state:'execution_dispatched'}]}).requests.length,1);
+  assert.equal(releaseRequests({enabled:true,requests:[{...claimed,state:'execution_paused'}]}),null);
 });

@@ -4,7 +4,7 @@
   import type {AdminAuthController} from './controller.ts';
   import type {ReleaseBoard} from './zev-release-status.ts';
   import {releaseRequest,releaseRequests,canRequestRelease,releaseRequestCommand,requestMatchesReport,requestMatchesResponse,
-    pendingReleaseRequest,releaseActionLabels,requestStateLabels,type ReleaseRequests,type ReleaseRequest,type ReleaseAction,type RequestCommand}
+    cancellableReleaseRequest,blockingReleaseRequest,releaseActionLabels,requestStateLabels,type ReleaseRequests,type ReleaseRequest,type ReleaseAction,type RequestCommand}
     from './zev-release-requests.ts';
 
   let {auth,board,now,onRefresh}:{auth:AdminAuthController;board:ReleaseBoard|null;now:number;onRefresh:()=>void}=$props();
@@ -18,14 +18,14 @@
     rollback:'Ζητά έλεγχο της ήδη προεγκεκριμένης επαναφοράς μετά από επιβεβαιωμένες αποτυχίες. Δεν επαναφέρει δεδομένα.'
   } as const;
   const formatter=new Intl.DateTimeFormat('el-CY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'});
-  const hasPending=$derived(!!requests?.requests.some(r=>pendingReleaseRequest(r,now)));
+  const hasPending=$derived(!!requests?.requests.some(r=>blockingReleaseRequest(r,now)));
   const selectionValid=$derived(!!chosen&&requestMatchesReport(chosen,board,now));
   const select=(action:ReleaseAction)=>{
     if(!requests?.enabled||hasPending||busy)return;
     chosen=releaseRequestCommand(board,action,crypto.randomUUID(),Date.now());consent=false;notice='';error='';
   };
   const clear=()=>{chosen=null;consent=false;};
-  const label=(r:ReleaseRequest)=>r.state==='pending_review'&&!pendingReleaseRequest(r,now)?requestStateLabels.expired:
+  const label=(r:ReleaseRequest)=>['pending_review','reviewed'].includes(r.state)&&!cancellableReleaseRequest(r,now)?requestStateLabels.expired:
     requestStateLabels[r.state as keyof typeof requestStateLabels];
   const format=(t:string)=>formatter.format(new Date(t));
   function options(controller:AbortController){
@@ -55,7 +55,7 @@
   async function submit(cancel?:ReleaseRequest){
     if(busy)return;
     const command=chosen;
-    if(cancel){if(!pendingReleaseRequest(cancel,Date.now()))return;}
+    if(cancel){if(!cancellableReleaseRequest(cancel,Date.now()))return;}
     else if(!command||!consent||!requests?.enabled||hasPending||!requestMatchesReport(command,board,Date.now()))return;
     const controller=new AbortController();active=controller;busy=true;error='';notice='';
     try{
@@ -65,7 +65,7 @@
       if(active!==controller||controller.signal.aborted)return;
       if(denied(result.response.status))return;
       const row=result.response.ok?releaseRequest(result.data):null;
-      if(!row||!(cancel?row.request_id===cancel.request_id&&row.state!=='pending_review':command&&requestMatchesResponse(command,row)))throw Error();
+      if(!row||!(cancel?row.request_id===cancel.request_id&&row.plan_sha256===cancel.plan_sha256&&row.action===cancel.action&&!['pending_review','reviewed'].includes(row.state):command&&requestMatchesResponse(command,row)))throw Error();
       // The response confirms only the durable request state, never host action.
       if(requests)requests={...requests,requests:[row,...requests.requests.filter(r=>r.request_id!==row.request_id)]
         .sort((a,b)=>Date.parse(b.requested_at)-Date.parse(a.requested_at)).slice(0,50)};
@@ -86,7 +86,7 @@
 
 <section class="requests" aria-labelledby="zev-release-requests" aria-busy={busy}>
   <header><div><h3 id="zev-release-requests">Αιτήματα ελεγχόμενης εκτέλεσης</h3>
-    <p>Μόνο preview. Ένα αίτημα δεν αποτελεί έγκριση παραγωγής ή εντολή προς τον VPS. Λήγει το αργότερο σε πέντε λεπτά.</p></div>
+    <p>Μόνο preview. Η αξιολόγηση δεν αρκεί για εκτέλεση: απαιτείται ξεχωριστή επιβεβαίωση στον host. Το αίτημα λήγει το αργότερο σε πέντε λεπτά.</p></div>
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση αιτημάτων</button></header>
   {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
@@ -98,7 +98,7 @@
           onclick={()=>select(action)}>{releaseActionLabels[action]}</button>
       {/each}
     </div>
-    {#if hasPending}<p role="status">Υπάρχει ενεργό αίτημα. Περίμενε την ανεξάρτητη αξιολόγηση ή ακύρωσέ το.</p>{/if}
+    {#if hasPending}<p role="status">Υπάρχει εκκρεμές αίτημα ή μη επιβεβαιωμένη εκτέλεση. Ακύρωσε μόνο αίτημα που δεν έχει δεσμευτεί ή ζήτησε ανεξάρτητο έλεγχο.</p>{/if}
     {#if chosen}
       <form class="confirm" onsubmit={event=>{event.preventDefault();void submit();}}>
         <h4>{releaseActionLabels[chosen.action as ReleaseAction]}</h4>
@@ -118,7 +118,7 @@
           <li><div><strong>{releaseActionLabels[r.action]} · {label(r)}</strong>
             <small>Αίτημα: <code>{r.request_id}</code></small>
             <small>Σχέδιο {r.plan_sha256.slice(0,12)} · rev {r.revision} · λήξη {format(r.expires_at)}</small></div>
-            {#if pendingReleaseRequest(r,now)}<button class="admin-secondary" type="button" disabled={busy} onclick={()=>void submit(r)}>Ακύρωση</button>{/if}
+            {#if cancellableReleaseRequest(r,now)}<button class="admin-secondary" type="button" disabled={busy} onclick={()=>void submit(r)}>Ακύρωση</button>{/if}
           </li>
         {/each}
       </ol>
