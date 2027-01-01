@@ -30,7 +30,8 @@ function pcm(input:Float32Array,sampleRate:number){
 
 /** Select explicitly before starting a session. Only the injected, authenticated
  * club API receives a spoken turn. No audio is stored between turns. */
-export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice):VoiceHost|null{
+export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
+    detector?:((samples:Float32Array,hz:number)=>boolean)|null):VoiceHost|null{
   const Audio=(w as Window & typeof globalThis).AudioContext;
   const media=w.navigator.mediaDevices;
   if(!w.isSecureContext||!media?.getUserMedia||!Audio||w.top!==w)return null;
@@ -79,7 +80,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice):VoiceH
   const host:VoiceHost={
     privateServer:true,stop,
     available:async()=>'available',hasVoice:()=>true,install:async()=>false,
-    listen(language,callbacks){
+    listen(language,callbacks,_continuous,wakeOnly=false){
       const ctx=open(),controller=new AbortController(),signal=controller.signal;
       let stream:MediaStream|null=null,source:MediaStreamAudioSourceNode|null=null;
       let processor:ScriptProcessorNode|null=null;
@@ -131,6 +132,13 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice):VoiceH
         processor=ctx.createScriptProcessor(2048,1,1);
         async function transcribe(){
           disconnect();
+          if(wakeOnly&&detector){
+            if(signal.aborted||w.document.hidden)return fail();
+            const match=detector(data.subarray(start,length),hz);
+            data.fill(0);
+            if(match)callbacks.result('Zev');
+            return finish();
+          }
           callbacks.processing?.();
           if(signal.aborted||w.document.hidden)return fail();
           timer=setTimeout(fail,60000);
@@ -145,7 +153,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice):VoiceH
           if(signal.aborted||!processor)return;
           if(w.document.hidden)return fail();
           const block=event.inputBuffer.getChannelData(0);
-          if(length+block.length>data.length)return finish(start>=0);
+          if(length+block.length>data.length)return finish(!wakeOnly&&start>=0);
           data.set(block,length);length+=block.length;
           let power=0;
           for(const sample of block)power+=sample*sample;
@@ -154,14 +162,19 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice):VoiceH
             if(start<0&&voiced>=hz*0.08)start=Math.max(0,length-voiced-Math.round(hz*0.3));
           }else{
             voiced=0;silence+=block.length;
-            if(start>=0&&silence>=hz*0.85)void transcribe().catch(fail);
+            if(start>=0&&silence>=hz*(wakeOnly&&detector?0.48:0.85)){
+              // Reject longer conversations on the device while waiting for
+              // the wake word. Include up to 300 ms of lead-in in this bound.
+              if(wakeOnly&&length-start-silence>hz*2.3)return finish();
+              void transcribe().catch(fail);
+            }
           }
         };
         source.connect(processor);processor.connect(ctx.destination);
         auto?.ready();
         clearTimeout(timer);
         // Never submit an incomplete command cut off at the capture limit.
-        timer=setTimeout(()=>finish(start>=0),20000);
+        timer=setTimeout(()=>finish(!wakeOnly&&start>=0),20000);
       }
       void record().catch(fail);
       return {cancel};

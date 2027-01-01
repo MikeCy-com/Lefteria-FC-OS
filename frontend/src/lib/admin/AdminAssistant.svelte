@@ -32,6 +32,8 @@
   const tools=$derived(assistantScheduleIntents(user));
   const calendar=$derived(dashboardCalendarOwners(user).length>0);
   const zevMode=$derived(!!zevAuth&&canOpenZev(user));
+  const greetingName=$derived([user.name.trim().split(/\s+/u)[0],user.username.trim()]
+    .find(value=>/^[\p{L}\p{N}][\p{L}\p{M}\p{N}_.’'-]{0,39}$/u.test(value))??'');
   const prompts=$derived([
     ...(calendar?[['Σήμερα','Τι έχω σήμερα;']]:[]),
     ...(tools.includes('match')?[['Νέος αγώνας','Δημιούργησε αγώνα']]:[]),
@@ -244,7 +246,7 @@
       text={zevMode?'Η ιδιωτική AI απαντά σε γενικές ερωτήσεις και μπορεί να κάνει λάθη. Θυμάται την προηγούμενη γενική ερώτηση και απάντηση για τη συνέχεια. Οι αλλαγές απαιτούν επιβεβαίωση.':"Χρησιμοποιώ τα στοιχεία που επιτρέπει ο ρόλος σου. Η συνομιλία μένει σε αυτή τη σελίδα. Για δυσνόητα αιτήματα, η προαιρετική υπηρεσία AI λαμβάνει μόνο λέξεις από προκαθορισμένο λεξιλόγιο. Μη γράφεις προσωπικά στοιχεία. Οι αλλαγές απαιτούν επιβεβαίωση."}/>
   </header>
   {#if zevMode}
-    <ZevVoicePanel userId={user.id} expiresAt={zevAuth?.getState().session?.expires_at} bind:this={voicePanel} onDenied={onDenied} blocked={!!review||waiting||saving||!!pending||!!zevPending||!!zevBatch} onCommand={value=>void ask(value)}/>
+    <ZevVoicePanel {greetingName} userId={user.id} expiresAt={zevAuth?.getState().session?.expires_at} bind:this={voicePanel} onDenied={onDenied} blocked={!!review||waiting||saving||!!pending||!!zevPending||!!zevBatch} onCommand={value=>void ask(value)}/>
   {/if}
   {#if entries.length}
     <div bind:this={transcript} class="transcript" role="log" aria-label="Συνομιλία" data-testid="assistant-log">

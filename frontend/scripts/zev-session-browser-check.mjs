@@ -23,6 +23,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
       try {
         const page=await context.newPage();page.setDefaultTimeout(15000);
         const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
+        const voiceCalls=[];
         page.on('pageerror',error=>errors.push(error.message));
         page.on('console',message=>{
           if(message.type()!=='error')return;
@@ -46,10 +47,11 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
               async resume(){} async close(){}
               createMediaStreamSource(){return {connect(){},disconnect(){}};}
               createScriptProcessor(){return {disconnect(){},connect(){
-                if(window.__testMic!==1)return;
+                if(window.__testMic>3)return;
                 queueMicrotask(()=>{
                   for(let i=0;i<10;i++){
-                    const samples=new Float32Array(2048).fill(i<2?0.12:0);
+                    const samples=new Float32Array(2048);
+                    if(i<2)for(let j=0;j<samples.length;j++)samples[j]=0.12*Math.sin((2048*i+j)*(window.__testMic===3?1.8:0.19));
                     this.onaudioprocess?.({inputBuffer:{getChannelData:()=>samples}});
                   }
                 });
@@ -91,7 +93,10 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           if(scenario==='batch-identical-poll'&&pathname.startsWith('/api/admin/zev/private-voice/')){
             const body=request.postDataJSON();
             assert.equal(request.headers()['x-lefteria-admin'],'1');
+            voiceCalls.push(pathname.split('/').pop());
             if(pathname.endsWith('/transcribe')&&body.audio)return send(200,{text:'Πώς λειτουργεί το ουράνιο τόξο;'});
+            if(pathname.endsWith('/speak')&&body.language==='en-US'&&body.text==='Hey Δοκιμαστική, tell me what you need?')
+              return send(200,{audio:btoa('RIFF0000WAVE')});
             if(pathname.endsWith('/answer')&&body.text==='Πώς λειτουργεί το ουράνιο τόξο;')return send(200,{text:'Το φως διαθλάται στις σταγόνες.'});
             if(pathname.endsWith('/speak')&&body.text==='Το φως διαθλάται στις σταγόνες.')return send(200,{audio:btoa('RIFF0000WAVE')});
           }
@@ -141,15 +146,20 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             assert.equal(await auto.isChecked(),false);
             await auto.check();
             await page.getByText('Το φως διαθλάται στις σταγόνες.',{exact:true}).waitFor();
-            await page.waitForFunction(()=>window.__played===1&&window.__testMic===2);
+            await page.waitForFunction(()=>window.__played===2&&window.__testMic===4);
+            assert.deepEqual(voiceCalls,['speak','transcribe','answer','speak']);
+            const enrolled=()=>page.evaluate(()=>!!localStorage.getItem('zev.wake.v1.99999999-2222-4333-8444-555555555555'));
+            assert.equal(await enrolled(),true);
             await page.evaluate(()=>window.__zevVisibility(true));
             await voice.locator('svg[data-phase="idle"]').waitFor();
             await page.evaluate(()=>window.__zevVisibility(false));
-            await page.waitForFunction(()=>window.__testMic===3);
+            await page.waitForFunction(()=>window.__testMic===5);
+            assert.equal(await enrolled(),true);
             await voice.getByRole('button',{name:'Διακοπή φωνής'}).click();
             assert.equal(await auto.isChecked(),false);
             await page.evaluate(()=>{window.__zevVisibility(true);window.__zevVisibility(false);});
-            assert.equal(await page.evaluate(()=>window.__testMic),3);
+            assert.equal(await page.evaluate(()=>window.__testMic),5);
+            assert.equal(await enrolled(),false);
             await page.getByTestId('assistant-clear').click();
           }
           await voice.locator('summary').click();
