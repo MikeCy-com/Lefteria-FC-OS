@@ -153,7 +153,7 @@
       </div>
     </div>
     <a class="admin-secondary" id="zev-conversation" href="/admin#overview-assistant">
-      Συνομιλία στην Επισκόπηση <PublicIcon name="arrow" size={18}/>
+      Επιστροφή στο Zaevrox <PublicIcon name="arrow" size={18}/>
     </a>
   </header>
 

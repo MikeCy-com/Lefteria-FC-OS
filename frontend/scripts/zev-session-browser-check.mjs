@@ -274,6 +274,15 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           await voice.getByText(/Δεν υπάρχει τοπική αναγνώριση/).waitFor();
           await voice.getByTestId('zev-voice-close').click();
           if(scenario==='batch-renewal'){
+            const skipToMain=async target=>{
+              const skip=page.locator('.admin-skip');
+              assert.equal(await skip.getAttribute('href'),target);
+              await skip.focus();
+              await page.keyboard.press('Enter');
+              await page.waitForFunction(()=>location.hash==='#admin-main'&&document.activeElement?.id==='admin-main');
+            };
+            await skipToMain('#admin-main');
+            await voice.waitFor();
             await voice.getByTestId('zev-voice-start').click();
             await voice.getByTestId('zev-enroll').click();
             await page.waitForFunction(()=>window.__testMic===1);
@@ -281,6 +290,9 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await page.getByTestId('admin-dashboard-heading').waitFor();
             assert.equal(await voice.count(),0);
             assert.equal(await page.evaluate(()=>window.__testStops),1,'Overview kept the microphone open');
+            await skipToMain('/admin?view=overview#admin-main');
+            await page.getByTestId('admin-dashboard-heading').waitFor();
+            assert.equal(await voice.count(),0);
             assert.equal(new URL(page.url()).search,'?view=overview');
             await navigate('admin-zev-entry');
             await voice.waitFor();
