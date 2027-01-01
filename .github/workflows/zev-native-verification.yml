@@ -9,7 +9,7 @@ permissions:
 jobs:
   native-proof:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: ops/zev/native-engine
@@ -19,21 +19,30 @@ jobs:
       GOPROXY: 'off'
       GOSUMDB: 'off'
       GOFLAGS: '-mod=readonly'
+      ZEV_REQUIRE_REAL_SOLVER: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Test and vet native engine
+      - name: Provision checksum-pinned Go and Z3
+        run: python3 ci/provision_tools.py "$RUNNER_TEMP/zev-toolchains"
+      - name: Test native engine with real mathematical solver and vet
         run: |
           go version
-          go test -count=1 ./...
+          go test -count=1 -v ./...
           go vet ./...
       - name: Build native Linux engine and verify finite policies
         run: |
-          go build -trimpath -o "$RUNNER_TEMP/zev-native" .
+          go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/zev-native" .
           "$RUNNER_TEMP/zev-native" verify
           "$RUNNER_TEMP/zev-native" plan native-worker
+      - name: Check the exact example source contract
+        run: |
+          "$RUNNER_TEMP/zev-native" verify-go \
+            -source examples/remaining.go -contract examples/remaining.contract.json \
+            -solver "$ZEV_Z3_PATH" -solver-sha256 "$ZEV_Z3_SHA256"
       - name: Record local verification benchmark
         run: go test -run '^$' -bench=BenchmarkVerification -benchtime=100ms
       - name: Cross-build Windows x64 engine (compile only)
-        run: GOOS=windows GOARCH=amd64 go build -trimpath -o "$RUNNER_TEMP/zev-native.exe" .
+        run: GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/zev-native.exe" .
+

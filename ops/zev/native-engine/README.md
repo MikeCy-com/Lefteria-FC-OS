@@ -1,85 +1,223 @@
 # ZEV — hybrid native engineering and mathematical verification
 
-## First increment
+ZEV's engineering host now has a native Go executable with a language planner,
+exhaustive finite-policy checks and a source-contract verifier backed by native
+Z3. The server remains ASP.NET Core/.NET and the interface remains SvelteKit.
+The executable uses the Go standard library; `verify-go` additionally requires
+a separately provisioned, trusted Z3 executable. Runtime commands are offline.
 
-A small, dependency-free Go executable for the ZEV engineering host. The server
-remains ASP.NET Core/.NET and the interface remains SvelteKit; the Windows
-desktop already uses Go. The executable is an offline design planner and
-verifier, not an unrestricted agent or a replacement for the existing isolated
-runner, signed build evidence, independent approval or deployment controls.
+## Capabilities and evidence boundaries
 
-- Native Linux executable; Windows x64 cross-build supported. Use a reviewed,
-  supported Go toolchain (module minimum 1.23). CGO is disabled.
-- A deterministic registry covers nine language profiles. Native targets are
-  preferred by default; C#, Python, TypeScript and Unity are retained when their
-  existing task requires them. Static profile properties are not measurements or
-  evidence that a toolchain is installed.
-- Rust/C++ are potential new native toolchains; Rattle/Blood are unverified
-  research targets in this registry. No compiler for any of these four is
-  installed, downloaded or invoked. Experimental options are never baseline
-  selections, and are listed as lab-only only with explicit lab opt-in and
-  planned isolation, subject to the native target requirement. Those flags
-  describe a plan, not actual sandbox enforcement.
-- Every plan first mathematically checks the finite routing policy and proposed
-  engineering review predicate. Verification uses complete enumeration of all
-  assignments and an independent declarative bit-mask specification. It refuses
-  to produce a plan on a counterexample. There are 128 routing assignments and
-  256 proposed review assignments. The latter allows exactly one assignment
-  (all seven required facts, with no experimental toolchain).
-- The output has deterministic, domain-separated SHA-256 truth-table digests.
-  These are unsigned model fingerprints, not authenticated build attestations,
-  compiler proofs, or artifact evidence. The proof covers only the specified
-  finite policy relations. It does not prove that the specification is correct,
-  that a candidate program is correct, or that a reported fact is true.
-- Every result has release_authorized=false. Plans always say artifact proof
-  is required but not verified and toolchain status is not probed. The review
-  predicate is a proposed contract; no existing release policy is changed.
+| Command | Implemented behavior | Evidence scope |
+| --- | --- | --- |
+| `plan` | Selects a design profile from nine language profiles | Static design preference; toolchains are not probed and performance is not measured |
+| `verify` | Exhaustively checks the routing and proposed engineering-review predicates | 128 routing assignments and 256 review assignments, compared with an independent declarative specification |
+| `verify-go` | Parses and type-checks exact Go source, translates a restricted contract, and invokes pinned Z3 | The specified source function under its supplied precondition; no compiled-artifact equivalence |
 
-## Local build and verification
+Every output retains `release_authorized: false`. Neither policy fingerprints
+nor source-contract receipts authorize publication or deployment. Existing
+isolated runners, signed build evidence, independent approval and rollback
+controls remain the integration boundary.
 
-From this directory, on the trusted engineering host, using its reviewed Go
-compiler:
+Native targets are preferred by the planner. C#, Python, TypeScript and Unity
+remain available for their existing uses through an explicit managed exception.
+Rust/C++ are potential new native toolchains; Rattle/Blood remain unverified
+research profiles. This increment installs or invokes none of those four
+compilers. Experimental profiles require lab opt-in and planned isolation;
+those flags describe a plan and do not enforce a sandbox. Registry order is a
+design preference, not a measured ranking.
+
+## Verify an actual Go source contract
+
+The checked-in example contains one standalone function:
+
+```go
+func Remaining(limit, used int64) int64 {
+    return limit - used
+}
+```
+
+Its contract states that `used >= 0 && used <= limit`. For every `int64` input
+satisfying that assumption, the result must be between zero and `limit`, and
+`result + used == limit` must hold over mathematical integers. The example's
+JSON identifies the exact complete source file with `source_sha256`.
+
+```sh
+zev-native verify-go \
+  -source examples/remaining.go \
+  -contract examples/remaining.contract.json \
+  -solver "$ZEV_Z3_PATH" \
+  -solver-sha256 "$ZEV_Z3_SHA256"
+```
+
+The operator supplies an absolute solver path and an independently provisioned
+expected SHA-256 digest. The contract cannot select an executable. Hashing an
+unknown executable and accepting that hash as its own trusted identity does not
+establish provenance. CI uses the reviewed artifact pins described below.
+
+The contract is strict JSON with exactly five required fields:
+
+| Field | Meaning |
+| --- | --- |
+| `schema_version` | Integer `1` |
+| `function` | Name of the single source function |
+| `source_sha256` | Lowercase SHA-256 of every byte in the source file |
+| `requires` | Boolean precondition over the parameters |
+| `ensures` | Boolean postcondition over the parameters and `result` |
+
+Missing, duplicate, unknown, null or incorrectly typed fields are rejected.
+Changing a source byte requires updating its contract binding. Changing any
+contract byte changes the receipt's contract digest. These identities do not
+authenticate who approved the source or contract; meaningful specifications
+still require independent review. A weak postcondition such as `true` can pass
+without establishing useful application behavior.
+
+### Supported subset
+
+- One UTF-8 Go file, no imports, and exactly one function declaration.
+- Between one and eight named `int64` parameters, one unnamed `int64` result,
+  and a body containing one return statement.
+- Source expressions: parameters, canonical decimal integer literals,
+  parentheses, unary `+`/`-`, addition and subtraction.
+- Contract expressions: the same integer arithmetic, comparisons, `true`,
+  `false`, `!`, `&&` and `||`. `result` is available only in the postcondition.
+  Contract arithmetic uses mathematical integers, not overflowing Go arithmetic.
+- Input bounds: source 64 KiB, JSON 16 KiB, each contract expression 4096 bytes;
+  each expression is limited to 256 nodes and nesting depth 32. Decimal literals
+  have at most 40 digits. Source identifiers use the checked ASCII subset.
+
+Imports, extra declarations, named results, directives, function calls,
+conversions, assignments, branches, loops, multiplication, division, pointers,
+shared state and other unsupported constructs are rejected. The supported Go
+language version is `go1.23`; supported runtime values have fixed `int64`
+semantics. Parsing and type checking precede solving. The candidate function is
+never executed.
+
+### What Z3 checks
+
+The translator generates quantifier-free linear integer arithmetic (QF_LIA).
+Parameter domains are restricted to `int64`. It then asks three questions:
+
+1. Can any input satisfy the precondition? The answer must be `sat`; an
+   inconsistent precondition is rejected as `vacuous_contract`.
+2. Can any runtime arithmetic intermediate exceed the `int64` range under that
+   precondition? The answer must be `unsat`. This includes expressions such as
+   `(x + 1) - 1`, whose final mathematical value can be in range after an
+   overflowing intermediate. Compile-time constants are folded using Go's
+   type checker and are distinguished from operations executed at runtime.
+3. Can the postcondition be false under the precondition? The answer must be
+   `unsat`.
+
+Only the exact three-answer transcript `sat unsat unsat`, with a successful
+process exit and no diagnostics, produces `status: "solver_checked"`. Z3's
+`unknown`, timeouts, excess output, invalid transcripts, nonzero exits, missing
+solver pins and identity mismatches fail closed. The CLI exits nonzero on any
+failure. After valid input translation, solver failures also return a scoped
+JSON receipt; invalid input is rejected before solver execution.
+
+The solver receives fixed arguments without a shell or inherited application
+environment. Each query has a two-second timeout and a resource limit; the
+process has a six-second wall deadline, a 128 MiB solver memory setting and a
+4096-byte limit on each output stream. These bounds are not a hostile-code
+sandbox or a total host resource quota. Use a trusted disposable worker.
+
+### Receipt and trust assumptions
+
+Receipts identify the source bytes, contract bytes, generated query, solver
+executable, expected solver digest, verifier executable, verifier version, Go
+version and solver stdout transcript. Solver identity is checked before and
+after execution. Receipts explicitly state:
+
+```json
+{
+  "status": "solver_checked",
+  "evidence_kind": "unsigned_local_solver_observation",
+  "scope": "single_standalone_go_function_under_supplied_contract; source_only; no_compiled_artifact_equivalence",
+  "release_authorized": false
+}
+```
+
+This excerpt omits the identity fields for readability. A receipt is not a
+signature, independently checked proof certificate, Git commit identity or
+compiled-binary proof. The translator, Go parser/type checker, Z3, verifier
+binary and trusted host remain part of the trust assumptions. Solver system
+libraries and the host are not fully identified by hashing the solver binary.
+Parent directories must be trusted; before/after hashes do not defeat a
+malicious host replacing an executable during execution.
+
+The checked property applies only when callers satisfy the supplied
+precondition. It does not establish that real callers do so, that the contract
+captures the product requirement, or that other source files are correct.
+
+## Reproducible local checks and CI
+
+From this directory on a trusted Linux x64 engineering host, provision the
+reviewed tools into a disposable directory:
+
+```sh
+export ZEV_TOOL_ROOT="$(mktemp -d)"
+python3 ci/provision_tools.py "$ZEV_TOOL_ROOT"
+```
+
+The script prints a JSON object with the Go executable path, solver path and
+expected solver digest. Put the printed Go directory on `PATH` and set
+`ZEV_Z3_PATH` and `ZEV_Z3_SHA256` from that reviewed provisioning result.
+In GitHub Actions the script writes these variables automatically.
+
+`ci/toolchains.json` pins the Go 1.27.5 Linux archive and Z3 5.5.0.0 Linux wheel
+by version, exact URL, byte length, archive digest and extracted executable
+digest. It extracts the native Z3 executable; no Python Z3 package is installed
+as a runtime dependency. Provisioning requires Python 3.12 or newer and network
+access to the pinned official distribution endpoints. Verifying a contract
+performs no download. Tool pin updates require normal code review.
 
 ```sh
 export CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
-go test -count=1 ./...
+export ZEV_REQUIRE_REAL_SOLVER=1
+go test -count=1 -v ./...
 go vet ./...
-go build -trimpath -o zev-native .
-./zev-native verify
-./zev-native plan native-worker
-./zev-native plan formal-contract
-./zev-native plan -allow-managed server-api
-./zev-native plan -allow-managed -lab -isolated native-worker
+go build -buildvcs=false -trimpath -o "$ZEV_TOOL_ROOT/zev-native" .
+"$ZEV_TOOL_ROOT/zev-native" verify
+"$ZEV_TOOL_ROOT/zev-native" plan native-worker
+"$ZEV_TOOL_ROOT/zev-native" plan -allow-managed server-api
+"$ZEV_TOOL_ROOT/zev-native" verify-go \
+  -source examples/remaining.go -contract examples/remaining.contract.json \
+  -solver "$ZEV_Z3_PATH" -solver-sha256 "$ZEV_Z3_SHA256"
 go test -run '^$' -bench=BenchmarkVerification -benchtime=100ms
-GOOS=windows GOARCH=amd64 go build -trimpath -o zev-native.exe .
+GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath \
+  -o "$ZEV_TOOL_ROOT/zev-native.exe" .
 ```
 
-The native-only planner intentionally returns no selected design candidate for
-tasks without a matching baseline native target. A managed exception is
-explicit, not an automatic migration. The registry order is a design preference,
-not a performance ranking. Benchmark timings describe the current hardware and
-bounded verifier only, never the whole ZEV platform. No remote model is used.
-The Windows cross-build does not establish Windows runtime behavior.
+CI requires the real solver: missing configuration fails instead of silently
+skipping integration tests. Without `ZEV_REQUIRE_REAL_SOLVER=1`, developer test
+runs can skip real-solver cases if no solver is configured; such a run is not
+acceptance evidence for this capability. Tests include real valid, mutated,
+overflowing and contradictory source contracts through the actual CLI. Native
+helper fixtures exercise process failures; fixture success is not mathematical
+evidence. The examples package contains no separate test functions.
 
-## Subsequent integration (not enabled by this PR)
+`CGO_ENABLED=0` produces a native standalone Go verifier. Z3 remains a separate
+native process. Windows x64 cross-compilation is compile-only evidence; a
+reviewed Windows solver distribution and real Windows runtime checks are still
+required. The benchmark measures only exhaustive finite-policy checking on
+the current host, not SMT solving or overall ZEV performance. VCS stamping is
+disabled explicitly; no Git provenance is claimed by this binary.
 
-1. Review the formal requirements independently, extend beyond the bounded
-   Boolean predicates with a reviewed SMT/proof-checker adapter, and define
-   exact artifact obligations per language. Compare native Go, Rust and C++
-   with equivalent workload and resource budgets; evaluate .NET NativeAOT only
-   for compatible components. Evaluate Rattle/Blood separately on an offline
-   disposable worker with pinned reviewed toolchains; do not make either a
-   production dependency before it has demonstrated suitability.
-2. Version the common adapter protocol, bind proof inputs and results to the
-   actual candidate SHA, contract digest, trusted verifier version/toolchain
-   and signed build evidence, and check freshness and independent authorization.
-   A model or unsigned receipt must not be able to assert that a proof passed.
-   Fail closed on missing, stale, invalid, unknown or inconclusive evidence.
-3. Connect the independently reviewed verifier to the existing isolated
-   candidate runner and publication workflow, then expose measured native
-   performance, policy proof, artifact proof and CI evidence separately in
-   the owner panel. Maintain the existing independent release/rollback gates.
+## Next integration boundary
 
-This increment deliberately exposes no new network endpoint, permissions,
-credentials, deployment command, arbitrary tool invocation, or automatic
-self-modification path.
+1. Define and independently review useful contracts and artifact obligations
+   per language. Extend each adapter only with matching semantic tests and a
+   clear supported subset. Compare toolchains on equivalent real workloads.
+2. Bind this source evidence to the exact candidate commit and compiled
+   artifact, trusted verifier/toolchain configuration and signed build evidence.
+   Enforce freshness and independent authorization. An AI response or unsigned
+   receipt must never be enough to assert that a release proof passed.
+3. Connect the reviewed adapter to the existing isolated candidate runner and
+   publication workflow. Expose measured native performance, finite-policy
+   evidence, source-contract evidence and artifact evidence separately in the
+   owner panel while preserving release and rollback gates.
+
+This increment adds no product endpoint, permission, credential, database
+change, deployment command or automatic self-modification path. Recovery is a
+revert of the additive CLI capability; there is no data migration.
+
