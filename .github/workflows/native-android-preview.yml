@@ -1,0 +1,144 @@
+name: Native Android testing APKs
+
+on:
+  pull_request:
+    paths:
+      - 'native/member-apps/**'
+      - 'native/footvers/**'
+      - 'frontend/static/os/**'
+      - 'frontend/static/footvers/**'
+      - 'frontend/static/playerx/**'
+      - '.github/workflows/native-android-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-android-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Android testing APK (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: clubos
+            package: cy.lefteria.os
+            filename: Lefteria-FC-OS-Android-test.apk
+          - app: playerx
+            package: cy.lefteria.playerx
+            filename: PlayerX-Android-test.apk
+          - app: footvers
+            package: cy.lefteria.footvers
+            filename: FootVers-Android-test.apk
+    env:
+      APP: ${{ matrix.app }}
+      EXPECTED_PACKAGE: ${{ matrix.package }}
+      APK_FILENAME: ${{ matrix.filename }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          gradle-version: '8.13'
+      - name: Verify default configuration and preview release boundary
+        if: matrix.app == 'clubos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          project=native/member-apps/android
+          gradle --no-daemon -p "$project" generateClubOSDebugBuildConfig
+          config="$project/build/generated/source/buildConfig/clubOS/debug/cy/lefteria/member/BuildConfig.java"
+          grep -F '"https://club.unconfigured.invalid"' "$config"
+          expect_failure() {
+            local expected="$1"
+            shift
+            if gradle --no-daemon -p "$project" "$@" > "$RUNNER_TEMP/preview-boundary.log" 2>&1; then
+              cat "$RUNNER_TEMP/preview-boundary.log"
+              exit 1
+            fi
+            if ! grep -F "$expected" "$RUNNER_TEMP/preview-boundary.log"; then
+              cat "$RUNNER_TEMP/preview-boundary.log"
+              exit 1
+            fi
+          }
+          expect_failure 'clubPreview is only for debug APKs; release builds are prohibited.' prePlayerxReleaseBuild -PclubPreview=true -PclubHost=club.example.com -PplayerxHost=school.example.com
+          expect_failure 'clubPreview must be true or false.' help -PclubPreview=invalid
+          expect_failure 'Provide separate lowercase DNS names without schemes, ports or paths.' help -PclubHost=same.example.com -PplayerxHost=same.example.com
+          expect_failure 'Provide separate lowercase DNS names without schemes, ports or paths.' help -PclubHost=https://club.example.com
+      - name: Build the native Android testing APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$APP" in
+            clubos)
+              gradle --no-daemon -p native/member-apps/android assembleClubOSDebug -PclubPreview=true
+              files=(native/member-apps/android/build/outputs/apk/clubOS/debug/*.apk)
+              ;;
+            playerx)
+              gradle --no-daemon -p native/member-apps/android assemblePlayerxDebug -PclubPreview=true
+              files=(native/member-apps/android/build/outputs/apk/playerx/debug/*.apk)
+              ;;
+            footvers)
+              gradle --no-daemon -p native/footvers/android assembleDebug
+              files=(native/footvers/android/build/outputs/apk/debug/*.apk)
+              ;;
+            *) exit 1 ;;
+          esac
+          test "${#files[@]}" -eq 1
+          test -f "${files[0]}"
+          mkdir -p dist
+          cp "${files[0]}" "dist/$APK_FILENAME"
+          if [ "$APP" != footvers ]; then
+            grep -F '"https://srv1649602.hstgr.cloud:8443"' native/member-apps/android/build/generated/source/buildConfig/*/debug/cy/lefteria/member/BuildConfig.java
+          fi
+      - name: Verify APK signature, identity and Android compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "dist/$APK_FILENAME" | tee dist/signature.txt
+          "$tools/aapt" dump badging "dist/$APK_FILENAME" | tee dist/manifest.txt
+          grep -F "package: name='$EXPECTED_PACKAGE' " dist/manifest.txt
+          grep -F "sdkVersion:'28'" dist/manifest.txt
+          grep -F "targetSdkVersion:'36'" dist/manifest.txt
+          grep -F 'launchable-activity:' dist/manifest.txt
+          (cd dist && sha256sum "$APK_FILENAME" > SHA256SUMS)
+          git rev-parse HEAD > dist/SOURCE-COMMIT.txt
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          limits = {
+              "clubos": "Native debug APK using the OS preview server. Account sign-in and device operation have not been verified.",
+              "playerx": "Native debug APK. PlayerX backend endpoints and sign-in setup are not available on the preview server.",
+              "footvers": "Native debug APK. Separate app origin and sign-in registration remain unconfigured."
+          }
+          pathlib.Path("dist/BUILD-INFO.json").write_text(json.dumps({
+              "app": os.environ["APP"],
+              "package": os.environ["EXPECTED_PACKAGE"],
+              "apk": os.environ["APK_FILENAME"],
+              "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "run_url": os.environ["GITHUB_SERVER_URL"] + "/" + os.environ["GITHUB_REPOSITORY"] + "/actions/runs/" + os.environ["GITHUB_RUN_ID"],
+              "minimum_android": "9",
+              "build_type": "debug",
+              "status": limits[os.environ["APP"]],
+              "signing": "CI debug certificate. This may not update an existing installation signed by another key.",
+              "device_installation_tested": False
+          }, indent=2) + "\n", encoding="utf-8")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.app }}-android-testing-${{ github.event.pull_request.head.sha || github.sha }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
