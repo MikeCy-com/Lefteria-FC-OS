@@ -1,0 +1,17 @@
+[Unit]
+Description=ZEV isolated preview record/rollback controller
+ConditionPathExists=/srv/lefteria-os-preview/release-control/monitor-enabled
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+ExecStart=/usr/bin/node /usr/local/lib/lefteria-zev/ops/zev/run-preview-release.mjs --tick
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/srv/lefteria-os-preview/release-control /srv/lefteria-os-preview/config
+TimeoutStartSec=360

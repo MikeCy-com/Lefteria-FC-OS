@@ -1,0 +1,11 @@
+[Unit]
+Description=Record isolated preview health and evaluate rollback
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=zev-preview-release-tick.service
+
+[Install]
+WantedBy=timers.target

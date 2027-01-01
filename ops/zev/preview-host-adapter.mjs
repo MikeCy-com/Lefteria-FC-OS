@@ -97,7 +97,8 @@ export function assertPreviewStack(rows,networks,expected){
       r.Config?.Labels?.['org.opencontainers.image.revision']!==expected.source_sha||r.HostConfig?.ReadonlyRootfs!==true||
       r.HostConfig?.Privileged===true||!empty(r.HostConfig?.PortBindings)||
       sorted(Object.keys(r.NetworkSettings?.Networks??{}))!==sorted(expectedNetworks)||
-      !Array.isArray(r.Mounts)||r.Mounts.some(m=>m.RW!==false||m.Destination!=='/var/lib/lefteria/media'||m.Type!=='volume'))
+      !Array.isArray(r.Mounts)||r.Mounts.some(m=>!(m.Type==='tmpfs'&&m.Destination==='/tmp')&&
+        !(m.Type==='volume'&&m.RW===false&&m.Destination==='/var/lib/lefteria/media')))
       fail('preview_running_app_mismatch');
   }
   if(!empty(by.postgres.HostConfig?.PortBindings)||envMap(by.postgres.Config?.Env).POSTGRES_DB!=='lefteria_os_preview'||
@@ -132,10 +133,10 @@ export function readProtected(path,max,{privateMode=true}={}){
   const b=readFileSync(path);if(b.length<1||b.length>max)fail('unsafe_preview_file');return b;
 }
 function decode(b){return new TextDecoder('utf-8',{fatal:true}).decode(b);}
-function docker(args,timeout=30000){
+function docker(args,timeout=30000,maxBuffer=1024*1024){
   const r=spawnSync('/usr/bin/docker',['--host','unix:///var/run/docker.sock',...args],{
     env:{PATH:'/usr/bin:/bin',HOME:'/root',LANG:'C',LC_ALL:'C'},cwd:PREVIEW_ROOT,encoding:'utf8',timeout,
-    maxBuffer:1024*1024,stdio:['ignore','pipe','pipe']});
+    maxBuffer,stdio:['ignore','pipe','pipe']});
   if(r.error||r.status!==0)fail('preview_docker_operation_unconfirmed');
   return r.stdout;
 }
@@ -144,13 +145,20 @@ function compose(env,args,timeout){
   return docker(['compose','--project-name',PREVIEW_TARGET,'--project-directory',dirname(COMPOSE),
     '--env-file',env,'--file',COMPOSE,...args],timeout);
 }
-function inspectStack(expected){
+function inspectCompose(env,expected){
+  // Include inactive tools in validation only. Never activate their profiles
+  // during the application-only up operation.
+  assertPreviewCompose(JSON.parse(compose(env,['--profile','tools','config','--format','json'])),expected);
+}
+function readStack(expected){
   const ids=docker(['ps','-a','--no-trunc','--filter','label=com.docker.compose.project='+PREVIEW_TARGET,
     '--format','{{.ID}}']).trim().split('\n');
   if(ids.length!==4||new Set(ids).size!==4||!ids.every(id=>ID.test(id)))fail('preview_stack_not_exact');
-  return assertPreviewStack(jsonDocker(['container','inspect',...ids]),
-    jsonDocker(['network','inspect',PREVIEW_TARGET+'_app',PREVIEW_TARGET+'_data']),expected);
+  const rows=jsonDocker(['container','inspect',...ids]);
+  const identity=assertPreviewStack(rows,jsonDocker(['network','inspect',PREVIEW_TARGET+'_app',PREVIEW_TARGET+'_data']),expected);
+  return {rows,identity};
 }
+function inspectStack(expected){return readStack(expected).identity;}
 function inspectImages(expected){
   for(const service of ['api','web']){
     const rows=jsonDocker(['image','inspect',expected.images[service]]);
@@ -158,6 +166,72 @@ function inspectImages(expected){
     assertPreviewImage(rows[0],expected.images[service],expected.source_sha);
   }
 }
+// Read-only monitor data. Never print raw Docker inspection, environment or SQL.
+// pg_dump uses the existing dedicated preview DB owner socket, schema only;
+// this is not a data backup, a grant attestation or permission to migrate.
+export function previewSchemaDigest(text){
+  if(typeof text!=='string'||text.length<1||text.length>32*1024*1024||!text.endsWith('\n')||
+    !text.startsWith('--\n-- PostgreSQL database dump\n--\n')||/[\r\0]/.test(text))fail('preview_schema_dump_invalid');
+  const rows=text.split('\n'),starts=[],ends=[];
+  for(let i=0;i<rows.length;i++){
+    if(/^\\restrict [A-Za-z0-9]+$/.test(rows[i]))starts.push(i);
+    if(/^\\unrestrict [A-Za-z0-9]+$/.test(rows[i]))ends.push(i);
+  }
+  // PostgreSQL 18 emits a random psql restriction key. Exclude only the
+  // matching outer header/trailer pair, not any other schema statement.
+  if(starts.length||ends.length){
+    if(starts.length!==1||ends.length!==1||starts[0]>12||ends[0]<rows.length-12||
+      rows[starts[0]].slice('\\restrict '.length)!==rows[ends[0]].slice('\\unrestrict '.length))
+      fail('preview_schema_dump_guard_invalid');
+  }
+  if(!rows.includes('-- PostgreSQL database dump complete'))fail('preview_schema_dump_incomplete');
+  return hash(rows.filter((_,i)=>!starts.includes(i)&&!ends.includes(i)).join('\n'));
+}
+export function containerHealth(state){
+  if(state?.Running===true&&state.Health?.Status==='healthy')return 'healthy';
+  if(state?.Running===true&&state.Health?.Status==='unhealthy')return 'failed';
+  if(state?.Running===false&&['exited','dead'].includes(state.Status))return 'failed';
+  return 'unknown';
+}
+function verifyPinnedCompose(pin){
+  if(typeof pin!=='string'||!/^[0-9a-f]{64}$/.test(pin)||
+    hash(readProtected(COMPOSE,65536,{privateMode:false}))!==pin)fail('reviewed_preview_compose_changed');
+}
+export function readPreviewRuntime(expected,composeSha256){
+  rootOnly();verifyPinnedCompose(composeSha256);
+  if(!Array.isArray(expected)||expected.length<1||expected.length>2||
+    !expected.every(v=>SOURCE.test(v?.source_sha??'')&&IMAGE.test(v?.images?.api??'')&&IMAGE.test(v?.images?.web??'')))
+    fail('preview_expected_release_invalid');
+  const bytes=readProtected(ENV,65536),{values}=parseEnv(decode(bytes));
+  const candidates=expected.filter(v=>equal(v,{source_sha:values.PREVIEW_SOURCE_SHA,images:{
+    api:values.PREVIEW_API_IMAGE,web:values.PREVIEW_WEB_IMAGE}}));
+  if(candidates.length!==1||typeof values.PREVIEW_HOST!=='string'||!/^[a-z0-9.-]{3,253}$/.test(values.PREVIEW_HOST))
+    fail('preview_runtime_release_unknown');
+  const release=candidates[0];
+  inspectCompose(ENV,release);inspectImages(release);
+  const stack=readStack(release);
+  const schema=previewSchemaDigest(docker(['exec',stack.identity.postgres,'pg_dump','--no-password','--schema-only',
+    '--no-owner','--no-privileges','--lock-wait-timeout=5s','-U','lefteria_os_preview_owner','-d','lefteria_os_preview'],
+    45000,32*1024*1024));
+  if(release.schema_sha256!==undefined&&schema!==release.schema_sha256)fail('preview_schema_changed');
+  const health=Object.fromEntries(stack.rows.filter(r=>['api','web'].includes(r.Config.Labels['com.docker.compose.service']))
+    .map(r=>[r.Config.Labels['com.docker.compose.service'],containerHealth(r.State)]));
+  const snapshot=Object.freeze({release_id:release.release_id,source_sha:release.source_sha,images:Object.freeze({...release.images}),
+    schema_sha256:schema,origin:'https://'+values.PREVIEW_HOST+':8443',environment_sha256:hash(bytes),
+    identity:stack.identity,health:Object.freeze(health)});
+  recheckPreviewRuntime(snapshot,composeSha256);
+  return snapshot;
+}
+export function recheckPreviewRuntime(snapshot,composeSha256){
+  verifyPinnedCompose(composeSha256);
+  if(hash(readProtected(ENV,65536))!==snapshot.environment_sha256)fail('preview_runtime_changed');
+  const latest=readStack(snapshot);
+  if(Object.keys(snapshot.identity).some(k=>snapshot.identity[k]!==latest.identity[k]))fail('preview_runtime_changed');
+  const health=Object.fromEntries(latest.rows.filter(r=>['api','web'].includes(r.Config.Labels['com.docker.compose.service']))
+    .map(r=>[r.Config.Labels['com.docker.compose.service'],containerHealth(r.State)]));
+  return Object.freeze(health);
+}
+
 function syncDirectory(path){const fd=openSync(path,'r');try{fsyncSync(fd);}finally{closeSync(fd);}}
 function enabled(){
   try{return decode(readProtected(CONTROL+'/enabled',32))==='enabled\n';}catch{return false;}
@@ -182,13 +256,13 @@ export function previewHostAdapter({proof,composeSha256,currentObservation}){
       fail('preview_application_operation_refused');
     verifyCompose();manifest(from);manifest(to);inspectImages(from);inspectImages(to);
     const before=inspectStack(from),original=readProtected(ENV,65536);
-    assertPreviewCompose(JSON.parse(compose(ENV,['config','--format','json'])),from);
+    inspectCompose(ENV,from);
     const updated=rewritePreviewEnv(decode(original),from,to);
     const temporary=join(dirname(ENV),'.zev-app-release-'+randomUUID()+'.env');
     const fd=openSync(temporary,'wx',0o600);let installed=false;
     try{
       try{writeFileSync(fd,updated,'utf8');fsyncSync(fd);}finally{closeSync(fd);}
-      assertPreviewCompose(JSON.parse(compose(temporary,['config','--format','json'])),to);
+      inspectCompose(temporary,to);
       verifyCompose();
       const latest=inspectStack(from);
       if(!enabled()||Object.keys(before).some(k=>before[k]!==latest[k])||

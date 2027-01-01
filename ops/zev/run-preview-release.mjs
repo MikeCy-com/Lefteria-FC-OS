@@ -12,7 +12,7 @@ const json=name=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(read(na
 const fail=()=>{throw new Error('preview_release_refused');};
 async function main(){
   const mode=process.argv[2];
-  if(process.argv.length!==3||!['--prepare','--deploy','--record','--rollback','--status'].includes(mode))fail();
+  if(process.argv.length!==3||!['--prepare','--deploy','--record','--rollback','--status','--tick'].includes(mode))fail();
   protectedDirectory(CONTROL,true);protectedDirectory(join(CONTROL,'journal'),true);
   const host=json('host.json');
   if(!host||Object.keys(host).sort().join(',')!=='compose_sha256,monitor_sha256,operator_sha256,schema_version'||
@@ -31,13 +31,27 @@ async function main(){
     const preflight=await inspectPreviewReleasePreflight(proof,{manifestBytes,token});
     if(!preflight.ready)fail();
     if(mode==='--prepare'){
-      result=prepareReleaseRecord(proof,preflight,await currentObservation());
+      const baseline=verifyReleaseObservation(proof,json('baseline-observation.json'),monitor,host.monitor_sha256);
+      result=prepareReleaseRecord(proof,preflight,baseline);
       if(!store.create(result))fail();
     }else result=await dispatchDeployment({proof,preflight,store,adapter});
-  }else if(mode==='--record'){
-    const record=store.read(p.release_id),observation=await currentObservation();
-    result=recordReleaseObservation(proof,record,observation);
-    if(!store.compareAndSet(record,result))fail();
+  }else if(mode==='--record'||mode==='--tick'){
+    const record=store.read(p.release_id);
+    if(mode==='--tick'&&(!record||['ready','hold','rolled_back'].includes(record.state))){
+      result=record;
+    }else{
+      const observation=await currentObservation();
+      if(mode==='--tick'&&observation.data.sequence===record?.last_sequence&&observation.evidence_sha256===record.last_evidence_sha256){
+        result=record;
+      }else{
+        result=recordReleaseObservation(proof,record,observation);
+        if(!store.compareAndSet(record,result))fail();
+      }
+      // Never deploy from a timer. Only the exact preapproved rollback can be
+      // requested, after a durable failure streak and another live observation.
+      if(mode==='--tick'&&result.state==='rollback_required'&&await adapter.enabled())
+        result=await dispatchAutomaticRollback({proof,store,adapter});
+    }
   }else if(mode==='--rollback')result=await dispatchAutomaticRollback({proof,store,adapter});
   else result=store.read(p.release_id);
   // Only minimized state metadata, never Docker config, credentials or body.

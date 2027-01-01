@@ -251,6 +251,35 @@ with the real monitor and compatible images before enabling it. An interrupted
 operation requires manual reconciliation; never delete journal/lock state to
 force a retry. Preserve all environment secrets and the original import pin.
 
+
+### Independent preview monitor
+
+The monitor uses a distinct root-only P-256 private key `monitor-key.pem` whose
+public DER matches the pinned `monitor.der`; never copy the operator signing
+key to the host. A root-only `preview-gate-authorization` file contains the
+existing preview Basic Authorization header. The monitor sends it only to
+local port 8443 under the configured preview TLS hostname. A separate
+`monitor-enabled` file must contain `enabled` plus newline. Before signing the
+plan, provision `baseline-target.json` with the exact previous release_id,
+source_sha and api/web image IDs and explicitly run
+`node ops/zev/run-preview-monitor.mjs --baseline`. Review the signed evidence
+and bind its payload SHA-256 and actual schema fingerprint into the plan.
+The monitor preserves `baseline-observation.json` separately from
+`observation.json`. A stale baseline requires a newly observed and signed plan.
+The schema-only dump excludes grants and data; all backup/restore and
+permission evidence remains mandatory.
+
+`--once` publishes a new independently signed sample for the approved release
+or fallback only. `--tick` records it and invokes the preapproved rollback
+only under the existing verified failure threshold and separate execution
+switch. The proposed opt-in units in `deploy/preview/zev-preview-monitor.*`
+and `zev-preview-release-tick.*` assume independently reviewed code installed
+at `/usr/local/lib/lefteria-zev` and Node at `/usr/bin/node`. Do not enable any
+timer or give either role's credentials to the application. First rehearse
+with isolated synthetic data, validate TLS and schema sampling time, confirm
+the rollback and journal on the actual preview host, and independently review
+the host-level permissions. These files are not installation or activation.
+
 ## Training Hub acceptance (isolated preview only)
 
 The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by

@@ -316,6 +316,36 @@ the restricted operator entry points. This slice is source integration plus
 synthetic tests; the signed monitor service, independent actual-host rehearsal
 and any activation remain separate. No real Hostinger command has been run.
 
+
+## Increment 36: independent signed preview monitoring and rollback tick
+
+The independently installed monitor now measures the actual isolated preview
+runtime: exact application image IDs/OCI source labels, project and private
+network identities, disabled provider configuration, Docker API/web health,
+a bounded read-only PostgreSQL schema-only fingerprint, and the existing
+eleven Academy MVP HTTP probes. The local HTTPS adapter connects only to
+loopback port 8443, verifies the configured preview hostname and certificate,
+and refuses redirects, other origins and unexpected/private response bodies.
+Unknown, stale, interrupted or mixed-release observations cannot authorize
+rollback. The schema digest excludes only the matching random pg_dump
+restriction pair and omits ownership/grants; it is not a data or permission
+audit. A changed schema or runtime identity stops evidence publication.
+
+The distinct preview monitor key signs canonical evidence with a monotonic,
+fsync-backed sequence and a root-only lock. Before signing a release plan the
+operator creates an independently observed healthy baseline with
+`run-preview-monitor.mjs --baseline`; the baseline is saved separately so the
+continuous monitor cannot overwrite its digest. Subsequent `--once` samples
+identify only the approved candidate or previous release. Separate opt-in
+systemd service/timer definitions are supplied for observation and
+`run-preview-release.mjs --tick`. The latter records new samples and can
+consume the existing single preapproved rollback only after its full failure
+threshold and a newer signed pause confirmation. A timer never deploys.
+Both operations remain disabled until independent operator provisioning and
+isolated-host rehearsal. No live observations, timers, migrations, deployment
+or rollback were executed from this PR. No Admin Panel or API access to the
+host credentials or Docker socket is introduced.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.
