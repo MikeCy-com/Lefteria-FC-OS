@@ -87,3 +87,42 @@ test('typed input pauses recognition and waits for disconnect before speaking',(
     assert.equal(states.at(-1).active,false);
   }finally{session.stop();}
 });
+
+test('continuous foreground mode survives silence and reads a Greek result before listening again',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {session,capture,speech,commands,states}=fixture();
+  try{
+    session.start('el-GR',true);
+    for(let i=0;i<4;i++){
+      capture[i].callbacks.end();
+      capture[i].callbacks.result('stale');
+      t.mock.timers.tick(300);
+    }
+    t.mock.timers.tick(300001);
+    assert.equal(states.at(-1).active,true);
+    assert.equal(capture.length,5);
+    capture[4].callbacks.result('Τι έχω σήμερα;');
+    capture[4].callbacks.end();
+    assert.deepEqual(commands,['Τι έχω σήμερα;']);
+    session.reply('Προπόνηση στις έξι.','result',true);
+    assert.equal(speech[0].text,'Προπόνηση στις έξι.');
+    t.mock.timers.tick(1000);
+    assert.equal(capture.length,5);
+    speech[0].callbacks.end();
+    t.mock.timers.tick(300);
+    assert.equal(capture.length,6);
+    capture[5].callbacks.result('Σταμάτα!');
+    t.mock.timers.tick(1000);
+    assert.equal(states.at(-1).active,false);
+    assert.equal(capture.length,6);
+  }finally{session.stop();}
+});
+
+test('short session still stops after five minutes',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {session,capture,states}=fixture();
+  session.start('el-GR');
+  t.mock.timers.tick(300000);
+  assert.equal(states.at(-1).active,false);
+  assert.equal(capture[0].cancelled,1);
+});

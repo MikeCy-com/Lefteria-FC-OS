@@ -26,7 +26,7 @@
     if(currentSession()&&wasBusy){error='Η αναμονή διακόπηκε. Έλεγξε το ιστορικό και ξεκίνησε νέο αίτημα.';onBusyChange(false);}
   }
   const label=(task:ReportTask)=>task.kind==='fees'?'Οικονομική αναφορά Ακαδημίας · '+task.month:'Αναφορά ασφάλειας FootVers';
-  const history:WorkspaceLink={id:'zev-receipt',name:'Ιστορικό ενεργειών',href:'#zev-actions-title'};
+  const history:WorkspaceLink={id:'zev-receipt',name:'Ιστορικό ενεργειών',href:'/admin/zev#zev-actions-title'};
 
   async function run(){
     if(!currentSession()||document.hidden||busy||blocked||tasks.length!==2||results.length===tasks.length)return;

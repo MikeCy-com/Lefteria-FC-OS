@@ -90,9 +90,17 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           if(request.method()!=='GET')unexpectedWrites.push(request.method()+' '+pathname);
           return send(503,{code:'isolated_fixture_unavailable'});
         });
-        await page.goto(base+'/admin/zev');
-        await page.getByTestId('zev-control-center').waitFor().catch(async error=>{throw new Error(scenario+': '+error.message+'; browser='+JSON.stringify(errors)+'; authReads='+authReads+'; body='+(await page.locator('body').innerText()).slice(0,2000));});
-        await page.locator('#zev-cycle-panel input[type="file"]').waitFor();
+        if(scenario.startsWith('batch-')){
+          await page.goto(base+'/admin');
+          await page.getByTestId('zev-voice-panel').locator('svg[data-phase="idle"]').waitFor();
+          assert.equal(await page.getByTestId('admin-assistant').count(),1);
+          assert.equal(await page.getByTestId('zev-control-center').count(),0);
+        }else{
+          await page.goto(base+'/admin/zev');
+          await page.getByTestId('zev-control-center').waitFor().catch(async error=>{throw new Error(scenario+': '+error.message+'; browser='+JSON.stringify(errors)+'; authReads='+authReads+'; body='+(await page.locator('body').innerText()).slice(0,2000));});
+          await page.locator('#zev-cycle-panel input[type="file"]').waitFor();
+          assert.equal(await page.getByTestId('zev-voice-panel').count(),0);
+        }
         const refreshSession=async()=>{
           const before=authReads;
           const reply=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/admin/auth/me');
@@ -174,6 +182,10 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           role='editor';await refreshSession();
           await page.getByRole('heading',{name:'Δεν έχεις πρόσβαση στο ZÆVROX',exact:true}).waitFor();
           assert.equal(await page.getByTestId('zev-control-center').count(),0);
+          await page.goto(base+'/admin');
+          await page.getByTestId('admin-assistant').waitFor();
+          assert.equal(await page.getByTestId('zev-voice-panel').count(),0);
+          assert.equal(await page.getByTestId('admin-zev-entry').count(),0);
         }
         assert.deepEqual(errors,[],'Unexpected browser exception');
         assert.deepEqual(consoleErrors,[],'Unexpected console error');

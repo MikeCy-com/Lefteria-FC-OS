@@ -1,0 +1,41 @@
+name: ZEV Android preview
+on:
+  pull_request:
+    paths:
+      - 'phone/**'
+      - '.github/workflows/phone-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          gradle-version: '9.6.0'
+      - name: Check preview origin, dashboard and voice input restrictions
+        working-directory: phone
+        run: |
+          javac -d "$RUNNER_TEMP" src/main/java/cy/lefteria/zev/preview/VoicePolicy.java checks/VoicePolicyChecks.java
+          java -cp "$RUNNER_TEMP" cy.lefteria.zev.preview.VoicePolicyChecks
+      - name: Build and verify the debug APK
+        run: |
+          gradle --no-daemon -p phone assembleDebug
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs phone/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: zev-phone-preview-${{ github.event.pull_request.head.sha || github.sha }}
+          path: phone/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -2,7 +2,6 @@
   import {onMount} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController,WebAdminSession} from './controller.ts';
-  import AdminAssistant from './AdminAssistant.svelte';
   import AdminInboxPanel from './AdminInboxPanel.svelte';
   import ZevMonitorPanel from './ZevMonitorPanel.svelte';
   import ZevBrainPanel from './ZevBrainPanel.svelte';
@@ -26,7 +25,7 @@
   const empty=():Record<Project,Reading>=>({
     club:{status:'checking',detail:''},playerx:{status:'checking',detail:''},footvers:{status:'checking',detail:''}});
   let readings=$state.raw(empty()),checked=$state(''),checking=$state(false);
-  let saving=$state(false),revision=$state(0);
+  let revision=$state(0);
   let actionSelection=$state.raw<ActionSelection|null>(null);
   let scheduleSelection=$state.raw<ActionSelection|null>(null);
   let active:AbortController|undefined;
@@ -38,7 +37,7 @@
   const date=new Intl.DateTimeFormat('el-CY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'});
 
   async function check(){
-    if(!currentSession()||document.hidden||checking||saving)return;
+    if(!currentSession()||document.hidden||checking)return;
     const controller=new AbortController();
     active=controller;checking=true;checked='';readings=empty();
     const api=createApiClient({baseUrl:location.origin});
@@ -135,13 +134,9 @@
 
   <div class="control-grid">
     <section class="admin-panel conversation" aria-labelledby="zev-conversation">
-      <div class="panel-heading">
-        <div><h2 id="zev-conversation">Επικοινωνία με τον ZEV</h2>
-          <p>Ζήτησε οικονομική αναφορά, οφειλές, αναφορά FootVers, εκπαιδευτικό προσχέδιο ή αλλαγή προγράμματος. Ο ZEV επιλέγει το εργαλείο και ζητά τα στοιχεία που λείπουν.</p></div>
-      </div>
-      <AdminAssistant {user} zevAuth={auth} onChange={()=>{if(currentSession())revision++;}}
-        onDenied={()=>{if(currentSession())void auth.bootstrap();}} onSaving={value=>{if(currentSession())saving=value;}}/>
-      <p class="boundary">Η συνομιλία παραμένει προσωρινή. Η προαιρετική φωνή χρησιμοποιεί την ίδια διαδρομή εντολών και απαιτεί υποστηριζόμενη τοπική αναγνώριση και φωνή.</p>
+      <h2 id="zev-conversation">Φωνή και συνομιλία</h2>
+      <p>Μίλησε με τον ZEV στην Επισκόπηση. Εδώ διαχειρίζεσαι τις ρυθμίσεις και τις εργασίες του συλλόγου.</p>
+      <a class="admin-secondary" href="/admin#overview-assistant">Συνομιλία στην Επισκόπηση</a>
     </section>
     <section class="admin-panel activity" aria-labelledby="zev-activity">
       <div class="panel-heading"><div><h2 id="zev-activity">Εκκρεμότητες συλλόγου</h2>
@@ -154,7 +149,7 @@
     <div class="panel-heading">
       <div><h2 id="zev-projects">Τα τρία projects</h2>
         <p role="status">{checking?'Ελέγχονται οι υπηρεσίες…':checked?'Τελευταίος έλεγχος: '+checked+' (Κύπρος)':'Δεν υπάρχει επιβεβαιωμένος έλεγχος.'}</p></div>
-      <button class="admin-secondary" type="button" disabled={checking||saving} onclick={()=>void check()}>Ανανέωση</button>
+      <button class="admin-secondary" type="button" disabled={checking} onclick={()=>void check()}>Ανανέωση</button>
     </div>
     <div class="projects">
       {#each zevProjects as project (project.id)}
@@ -219,7 +214,7 @@
   h3{margin:0;font:650 1rem/1.3 var(--admin-type)}
   p,dd{margin:0;color:var(--admin-muted);line-height:1.55;font-size:.875rem}
   .conversation,.activity{min-width:0}
-  .conversation :global(.assistant){padding-inline:0;padding-top:12px}
+  .conversation{display:grid;gap:12px;justify-items:start}
   .projects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
   .project{padding:15px;display:grid;gap:12px;align-content:start;border:1px solid var(--admin-line);
     border-radius:var(--admin-radius);min-width:0}

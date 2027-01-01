@@ -13,14 +13,15 @@ export interface VoiceHost {
   available:(lang:VoiceLanguage)=>Promise<VoicePack>;
   install:(lang:VoiceLanguage)=>Promise<boolean>;
   hasVoice:(lang:VoiceLanguage)=>boolean;
-  listen:(lang:VoiceLanguage,callbacks:CaptureCallbacks)=>Handle;
+  listen:(lang:VoiceLanguage,callbacks:CaptureCallbacks,continuous?:boolean)=>Handle;
+  stop?:()=>void;
   speak:(lang:VoiceLanguage,text:string,callbacks:SpeechCallbacks)=>Handle;
 }
 type LocalOptions={langs:VoiceLanguage[];processLocally:true;quality:'dictation'};
 type LocalRecognition={
   processLocally:boolean;lang:string;continuous:boolean;interimResults:boolean;maxAlternatives:number;
   onresult:((event:{resultIndex:number;results:ArrayLike<{isFinal:boolean;[index:number]:{transcript:string}}>} )=>void)|null;
-  onend:(()=>void)|null;onerror:(()=>void)|null;start:()=>void;abort:()=>void;
+  onend:(()=>void)|null;onerror:((event:{error:string})=>void)|null;start:()=>void;abort:()=>void;
 };
 type RecognitionConstructor={
   new():LocalRecognition;
@@ -68,7 +69,7 @@ export function browserVoiceHost(w:VoiceWindow):VoiceHost|null{
         if(result?.isFinal&&typeof result[0]?.transcript==='string')callbacks.result(result[0].transcript);
       };
       recognition.onend=()=>callbacks.end();
-      recognition.onerror=()=>callbacks.error();
+      recognition.onerror=event=>{if(event.error!=='no-speech')callbacks.error();};
       recognition.start();
       return {cancel:()=>recognition.abort()};
     },
@@ -119,6 +120,7 @@ export class LocalVoiceSession {
   private speechGeneration=0;
   private sessionGeneration=0;
   private emptyTurns=0;
+  private continuous=false;
   private restartTimer:ReturnType<typeof setTimeout>|undefined;
   private deadline:ReturnType<typeof setTimeout>|undefined;
   private closeTimer:ReturnType<typeof setTimeout>|undefined;
@@ -132,12 +134,12 @@ export class LocalVoiceSession {
 
   private phase(phase:VoicePhase,detail=''){this.notify({active:this.active,phase,detail});}
 
-  start(lang:VoiceLanguage){
+  start(lang:VoiceLanguage,continuous=false){
     if(this.active||this.blocked)return;
     if(!this.host.hasVoice(lang)){this.phase('error','Δεν υπάρχει τοπική φωνή για αυτή τη γλώσσα.');return;}
-    this.lang=lang;this.active=true;this.waiting=false;this.emptyTurns=0;
+    this.continuous=continuous;this.lang=lang;this.active=true;this.waiting=false;this.emptyTurns=0;
     const generation=++this.sessionGeneration;
-    this.deadline=setTimeout(()=>{if(generation===this.sessionGeneration)this.stop('Η συνεδρία φωνής ολοκληρώθηκε μετά από 5 λεπτά.');},300000);
+    if(!continuous)this.deadline=setTimeout(()=>{if(generation===this.sessionGeneration)this.stop('Η συνεδρία φωνής ολοκληρώθηκε μετά από 5 λεπτά.');},300000);
     this.listen();
   }
 
@@ -178,6 +180,7 @@ export class LocalVoiceSession {
     const capture=this.capture;this.capture=null;
     try{capture?.cancel();}catch{/* Already disconnected. */}
     this.cancelSpeech();
+    try{this.host.stop?.();}catch{/* Already detached. */}
     this.phase(error?'error':'idle',detail);
   }
 
@@ -212,7 +215,7 @@ export class LocalVoiceSession {
         this.speech=this.host.speak(reply.lang,reply.text,{
           end:()=>{
             if(generation!==this.speechGeneration||!this.active)return;
-            clearTimeout(this.speakTimer);this.speech=null;this.advance();
+            ++this.speechGeneration;clearTimeout(this.speakTimer);this.speech=null;this.advance();
           },
           error:()=>{if(generation===this.speechGeneration)this.stop('Η τοπική εκφώνηση δεν ολοκληρώθηκε.',true);}
         });
@@ -245,14 +248,14 @@ export class LocalVoiceSession {
         },
         end:()=>{
           if(generation!==this.captureGeneration||!this.active)return;
-          clearTimeout(this.closeTimer);this.capture=null;this.closing=false;
+          ++this.captureGeneration;clearTimeout(this.closeTimer);this.capture=null;this.closing=false;
           const text=this.captured;this.captured=null;
           if(text!==null){
             if(this.blocked){this.waiting=false;this.advance();return;}
             try{this.submit(text);}catch{this.stop('Η εντολή δεν υποβλήθηκε.',true);}
             return;
           }
-          if(!this.blocked&&!this.waiting&&!this.queued&&++this.emptyTurns>=3){
+          if(!this.blocked&&!this.waiting&&!this.queued&&!this.continuous&&++this.emptyTurns>=3){
             this.stop('Δεν εντοπίστηκε φωνή. Ξεκίνα νέα συνεδρία όταν είσαι έτοιμος.');return;
           }
           this.advance();
@@ -263,7 +266,7 @@ export class LocalVoiceSession {
           if(generation===this.captureGeneration&&this.active&&!this.closing)
             this.stop('Η τοπική αναγνώριση σταμάτησε. Έλεγξε την άδεια μικροφώνου και τη γλώσσα.',true);
         }
-      });
+      },this.continuous);
     }catch{this.stop('Δεν ξεκίνησε η τοπική αναγνώριση φωνής.',true);}
   }
 }

@@ -1,5 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import ZevBrain from './ZevBrain.svelte';
+  import {androidVoiceHost} from './zev-android.ts';
   import {browserVoiceHost,LocalVoiceSession,type VoiceHost,type VoiceLanguage,type VoicePack,
     type VoiceReplyKind,type VoiceState} from './zev-voice.ts';
 
@@ -7,7 +9,7 @@
   let lang=$state<VoiceLanguage>('el-GR'),pack=$state<VoicePack>('unavailable'),supported=$state(false),
       checking=$state(false),installing=$state(false),hasLocalVoice=$state(false),readAnswer=$state(false);
   let voiceState=$state<VoiceState>({active:false,phase:'idle',detail:''});
-  let host:VoiceHost|null=null,session:LocalVoiceSession|null=null;
+  let host:(VoiceHost & {dispose?:()=>void})|null=null,session:LocalVoiceSession|null=null;
   let generation=0,alive=false;
   const labels:Record<VoiceState['phase'],string>={
     idle:'Ανενεργή',listening:'Ακούω…',processing:'Επεξεργάζομαι…',
@@ -43,13 +45,18 @@
     }finally{if(alive)installing=false;}
   }
   function changeLanguage(){session?.stop();void check();}
-  function start(){if(canStart&&!document.hidden){session?.setBlocked(blocked);session?.start(lang);}}
+  function start(handsFree=false){
+    if(!canStart||document.hidden)return;
+    session?.setBlocked(blocked);
+    readAnswer=handsFree;
+    session?.start(lang,handsFree);
+  }
   export function beginTurn(){session?.beginTurn();}
   export function reply(text:string,kind:VoiceReplyKind='result'){session?.reply(text,kind,readAnswer);}
   export function stop(){session?.stop();}
   $effect(()=>{const value=blocked;session?.setBlocked(value);});
   onMount(()=>{
-    alive=true;host=browserVoiceHost(window);supported=!!host;
+    alive=true;host=androidVoiceHost(window)??browserVoiceHost(window);supported=!!host;
     if(host){
       session=new LocalVoiceSession(host,value=>voiceState=value,text=>onCommand(text));
       session.setBlocked(blocked);void check();
@@ -59,51 +66,66 @@
     const voices=()=>{if(host)hasLocalVoice=host.hasVoice(lang);};
     document.addEventListener('visibilitychange',hide);
     window.addEventListener('pagehide',leave);
-    if('speechSynthesis' in window)window.speechSynthesis.addEventListener('voiceschanged',voices);
+    window.speechSynthesis?.addEventListener('voiceschanged',voices);
     return()=>{
-      alive=false;++generation;session?.stop();session=null;host=null;
+      alive=false;++generation;session?.stop();session=null;host?.dispose?.();host=null;
       document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',leave);
-      if('speechSynthesis' in window)window.speechSynthesis.removeEventListener('voiceschanged',voices);
+      window.speechSynthesis?.removeEventListener('voiceschanged',voices);
     };
   });
 </script>
 
 <section class="voice" aria-label="Φωνητική συνομιλία ZEV" data-testid="zev-voice-panel">
-  <header>
-    <div><strong>Φωνή ZEV</strong><small>Τοπική συνομιλία · προαιρετική</small></div>
-    <span class="status" class:live={voiceState.active} role="status">{voiceState.active?labels[voiceState.phase]:'Φωνή ανενεργή'}</span>
-  </header>
-  {#if !supported}
-    <p>Η συσκευή ή ο browser δεν υποστηρίζει επιβεβαιωμένη τοπική αναγνώριση. Συνέχισε γραπτώς. Δεν χρησιμοποιείται απομακρυσμένη αναγνώριση ως εναλλακτική.</p>
-  {:else}
-    <div class="controls">
-      <label>Γλώσσα ακρόασης<select bind:value={lang} onchange={changeLanguage} disabled={voiceState.active||installing}>
-        <option value="el-GR">Ελληνικά</option><option value="en-US">English</option>
-      </select></label>
+  <div class="stage">
+    <ZevBrain phase={voiceState.phase}/>
+    <div class="prompt">
+      <strong role="status" class:live={voiceState.active}>{voiceState.active?labels[voiceState.phase]:checking?'Έλεγχος φωνής…':canStart?'Μίλησέ μου':'Μικρόφωνο κλειστό'}</strong>
       {#if voiceState.active}
         <button class="admin-secondary" type="button" onclick={()=>session?.stop('Η φωνητική συνεδρία σταμάτησε.')}>Διακοπή φωνής</button>
+      {:else if supported}
+        <button class="admin-primary" type="button" disabled={!canStart} onclick={()=>start(true)}>Συνεχής συνομιλία</button>
       {:else}
-        <button class="admin-primary" type="button" disabled={!canStart} onclick={start}>Έναρξη φωνής</button>
-        {#if pack==='downloadable'}
-          <button class="admin-secondary" type="button" disabled={checking||installing} onclick={()=>void install()}>Εγκατάσταση γλώσσας</button>
-        {/if}
-        <button class="admin-secondary" type="button" disabled={checking||installing} onclick={()=>void check()}>Έλεγχος συσκευής</button>
+        <p>Δεν υπάρχει τοπική αναγνώριση φωνής. Δοκίμασε την εφαρμογή Android ή γράψε παρακάτω.</p>
       {/if}
     </div>
-    <label class="read"><input type="checkbox" bind:checked={readAnswer} disabled={voiceState.active}/>
-      Εκφώνηση των απαντήσεων (αντί για σύντομη φωνητική ενημέρωση)</label>
-    <p>{checking?'Ελέγχω τη διαθεσιμότητα…':installing?'Εγκατάσταση πακέτου από τον browser…':packs[pack]}{hasLocalVoice?' · Τοπική φωνή διαθέσιμη':' · Δεν βρέθηκε τοπική φωνή στην επιλεγμένη γλώσσα'}</p>
-    {#if blocked&&!voiceState.active}<p>Ολοκλήρωσε πρώτα την ανοιχτή εργασία.</p>{/if}
+  </div>
+  {#if supported}
     {#if voiceState.detail}<p role="status">{voiceState.detail}</p>{/if}
-    <p>Ξεκίνα μία συνεδρία έως 5 λεπτά και μίλα χωρίς κουμπί για κάθε μήνυμα. Το μικρόφωνο κλείνει όταν ο ZEV μιλά ή περιμένει έλεγχο. Πες «σταμάτα» ή «stop» για διακοπή. Η αλλαγή καρτέλας ή η αποσύνδεση σταματά τη συνεδρία. Οι αλλαγές επιβεβαιώνονται στην οθόνη.</p>
-    <p>Η φωνή επεξεργάζεται στη συσκευή. Το αναγνωρισμένο κείμενο χρησιμοποιεί την υπάρχουσα συνομιλία και τους δικούς της κανόνες επεξεργασίας. Αν επιλέξεις πλήρη εκφώνηση, τα στοιχεία μπορεί να ακουστούν από παρευρισκόμενους.</p>
+    {#if blocked&&!voiceState.active}<p>Ολοκλήρωσε πρώτα την ανοιχτή εργασία.</p>{/if}
+    {#if !voiceState.active || readAnswer}
+      <p>Στη συνεχή συνομιλία ακούω όσο μένεις εδώ και διαβάζω τις απαντήσεις δυνατά, ακόμη και ιδιωτικά στοιχεία. Πες «σταμάτα» για διακοπή.</p>
+    {/if}
+    {#if !checking && (pack!=='available'||!hasLocalVoice)}
+      <p role="status">{packs[pack]}{hasLocalVoice?'':' · Χρειάζεται τοπική φωνή στη γλώσσα σου.'} Έλεγξε τα πακέτα γλώσσας της συσκευής.</p>
+    {/if}
+    <details>
+      <summary>Γλώσσα και επιλογές φωνής</summary>
+      <div class="controls">
+        <label>Γλώσσα ακρόασης<select bind:value={lang} onchange={changeLanguage} disabled={voiceState.active||installing}>
+          <option value="el-GR">Ελληνικά</option><option value="en-US">English</option>
+        </select></label>
+        {#if !voiceState.active}
+          {#if pack==='downloadable'}
+            <button class="admin-secondary" type="button" disabled={checking||installing} onclick={()=>void install()}>{installing?'Εγκατάσταση…':'Εγκατάσταση γλώσσας'}</button>
+          {/if}
+          <button class="admin-secondary" type="button" disabled={checking||installing} onclick={()=>void check()}>Έλεγχος συσκευής</button>
+          <button class="admin-secondary" type="button" disabled={!canStart} onclick={()=>start()}>5 λεπτά · σύντομες ειδοποιήσεις</button>
+        {/if}
+      </div>
+      <p>Ο ήχος μένει στη συσκευή. Το κείμενο στέλνεται στον βοηθό. Η ακρόαση σταματά όσο μιλάω ή περιμένω επιβεβαίωση στην οθόνη. Η σύντομη συνεδρία δεν εκφωνεί ιδιωτικά αποτελέσματα.</p>
+    </details>
   {/if}
 </section>
 <style>
-  .voice{display:grid;gap:8px;padding:12px 0;border-block-end:1px solid var(--admin-line);min-width:0}
-  header,.controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-  header div,label{display:grid;gap:4px}small,p,label{font-size:.8125rem;line-height:1.5;color:var(--admin-muted)}
-  p{margin:0}.status{font-size:.8125rem;font-weight:600;color:var(--admin-muted)}.status.live{color:var(--admin-gold)}
-  .controls{justify-content:flex-start;align-items:end}select{min-height:44px}
-  .read{display:flex;align-items:center;gap:8px;min-height:38px}.read input{width:20px;height:20px;flex:none;accent-color:var(--admin-gold)}
+  .voice,.prompt,label{display:grid;gap:6px;min-width:0}
+  .voice{padding-block:6px 10px;border-block-end:1px solid var(--admin-line);margin-bottom:6px}
+  .stage,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .stage{background:radial-gradient(ellipse at 18% 55%,var(--admin-tint),transparent 70%);padding:4px 0}
+  .prompt{flex:1 1 132px;justify-items:start}
+  strong{font:650 1rem/1.3 var(--admin-type)}
+  p,label,summary{font-size:.8125rem;line-height:1.45;color:var(--admin-muted)}
+  p{margin:0}.live,summary{color:var(--admin-gold)}
+  summary{cursor:pointer;padding:8px 0}
+  .controls{align-items:end;margin-bottom:8px}
+  select,button{min-height:44px;max-width:100%;white-space:normal}
 </style>
