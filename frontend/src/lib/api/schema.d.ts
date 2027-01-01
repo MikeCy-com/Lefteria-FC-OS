@@ -13573,6 +13573,10 @@ export interface components {
             /** Format: int64 */
             revision: number;
         };
+        ZevReleaseRequestsBoard: {
+            enabled: boolean;
+            requests: components["schemas"]["ZevReleaseRequestView"][];
+        };
         ZevReleaseRequestView: {
             action: string;
             /** Format: date-time */
@@ -13591,10 +13595,6 @@ export interface components {
             /** Format: int64 */
             revision: number | string;
             state: string;
-        };
-        ZevReleaseRequestsBoard: {
-            enabled: boolean;
-            requests: components["schemas"]["ZevReleaseRequestView"][];
         };
         ZevResearchArticle: {
             journal: null | string;
