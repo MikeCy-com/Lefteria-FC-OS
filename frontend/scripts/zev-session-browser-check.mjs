@@ -17,14 +17,15 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
 
   for(const viewport of [{name:'desktop',width:1440,height:1000},{name:'phone',width:390,height:844}]) {
     for(const scenario of ['batch-renewal','batch-identical-poll','import-renewal','import-unmount','import-hide-show','import-disabled',
-      'import-overlap','import-valid','import-wrong-binding','late-401','late-403','role-revoked']) {
+      'import-overlap','import-valid','import-wrong-binding','local-repair','late-401','late-403','role-revoked']) {
       if(onlyScenario!==null&&scenario!==onlyScenario)continue;
       const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});
       try {
         const page=await context.newPage();page.setDefaultTimeout(15000);
         if(scenario==='import-valid')await page.clock.install();
         const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
-        const voiceCalls=[],webCalls=[],lessons=[];
+        const voiceCalls=[],webCalls=[],lessons=[],repairs=[];
+        const queued={...cycle,state:'queued',revision:0,attempts:0,bundle_sha256:null};
         let creationReads=0,phase='waiting';
         page.on('pageerror',error=>errors.push(error.message));
         page.on('console',message=>{
@@ -113,7 +114,8 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             creationReads++;
             return send(200,{status:phase==='waiting'?'ready':phase==='backoff'?'partial':'running',
               failed:phase==='backoff'?['game']:[],next_run:phase==='researching'?null:'2027-01-01T10:15:00Z',
-              activity:{stage:'game',phase,profile:'focused',deployments:2,rollbacks:1,archived:57,reused:4,rounds:9},items:[
+              activity:{stage:'game',phase,profile:'focused',deployments:2,rollbacks:1,archived:57,reused:4,rounds:9,
+                writing:{corrected:4,withdrawn:1,active:['quiz']}},items:[
               {id:cycleId,kind:'code',title:'Review passage selection',created_at:'2027-01-01T10:00:00Z',
                 body:'Check retrieval.',patch:'--- a/ops/zev/local-agent/agent/brain.py\n+fixture',source_sha256:digest,sources:[]},
               {id:'44444444-2222-4333-8444-555555555555',kind:'lesson',title:'Scan before receiving',created_at:'2027-01-01T10:01:00Z',
@@ -154,6 +156,16 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           if(pathname==='/api/admin/zev/actions'){
             if(request.method()==='GET')return send(200,{total:0,receipts:[]});
             const body=request.postDataJSON();writes.push(body);return send(200,receipt(body));
+          }
+          if(scenario==='local-repair'){
+            if(pathname==='/api/admin/zev/engineering')return send(200,{enabled:true,total:0,inspections:[],source_enabled:true,
+              diagnostics_enabled:true,ai_review_enabled:false,repair_enabled:true,repair_provider:'local'});
+            const completed={...queued,state:'inconclusive',revision:2,attempts:1};
+            if(pathname==='/api/admin/zev/engineering/cycles')return send(200,{enabled:true,repair_provider:'local',cycles:[repairs.length?completed:queued]});
+            if(pathname==='/api/admin/zev/engineering/cycles/dispatch'&&request.method()==='POST'){
+              repairs.push({provider:request.headers()['x-zev-repair-provider'],body:request.postDataJSON()});
+              return send(200,{claimed:true,cycle:completed,draft:null,bundle_json:null});
+            }
           }
           if(pathname==='/api/admin/zev/engineering')return send(200,{enabled:true,total:0,inspections:[],source_enabled:false,diagnostics_enabled:false,ai_review_enabled:false,repair_enabled:false});
           if(pathname==='/api/admin/zev/engineering/cycles')return send(200,{enabled:true,cycles:[cycle]});
@@ -312,11 +324,30 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await page.getByTestId('assistant-input').fill('and previous month');await page.getByTestId('assistant-send').click();
             assert.equal(writes.length,1,'Old finance context survived renewal');
           }
+        }else if(scenario==='local-repair'){
+          const panel=page.locator('#zev-cycle-panel');
+          const job=panel.locator('.job').filter({hasText:'τοπικό μοντέλο Ollama του VPS'});
+          await job.waitFor();
+          const submit=job.getByRole('button',{name:'Εκτέλεση επόμενης εργασίας'});
+          assert.ok(await submit.isDisabled());
+          assert.equal(repairs.length,0);
+          await job.getByRole('checkbox').check();
+          assert.ok(await job.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Repair consent overflow');
+          if(process.env.LEFTERIA_UI_ARTIFACTS)
+            await job.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/repair-'+viewport.name+'.png'});
+          await submit.click();
+          await panel.getByText('Η προσπάθεια καταγράφηκε.',{exact:true}).waitFor();
+          assert.equal(repairs.length,1);
+          assert.equal(repairs[0].provider,'local');
+          assert.equal(repairs[0].body.consent,true);
+          assert.equal(repairs[0].body.id,cycleId);
+          assert.equal(repairs[0].body.auto_build,false);
         }else if(scenario.startsWith('import-')){
           if(scenario==='import-valid'){
             await page.evaluate(()=>{location.hash='zev-creations-title';});
             const panel=page.getByTestId('zev-creations');
             await panel.getByText('Scan before receiving').waitFor();
+            await panel.getByText(/Επαληθευμένες διορθώσεις 4.*Κουίζ.*Αποσύρθηκαν 1/).waitFor();
             await panel.getByRole('heading',{name:'Αναμονή για το επόμενο βήμα · Παιχνίδι'}).waitFor();
             assert.deepEqual(await panel.locator('dl dd').allTextContents(),['9','57','4','2','1']);
             assert.equal(lessons.length,0);
@@ -414,6 +445,6 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
       }finally{await context.close();}
     }
   }
-  assert.equal(results.length,onlyScenario===null?24:2,'Incomplete ZEV lifecycle coverage');
+  assert.equal(results.length,onlyScenario===null?26:2,'Incomplete ZEV lifecycle coverage');
   return results;
 }

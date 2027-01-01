@@ -191,7 +191,7 @@ public static class ZevEngineeringEndpoints
                     ZevEngineeringFollowupPolicy.Matches(active,input)&&
                     ZevEngineeringFollowupPolicy.Eligible(input,current,build,latest,DateTimeOffset.UtcNow);
             }
-            var draft=await followup.ProposeAsync(input,cycle,build,publication,LiveAsync,ct);
+            var draft=await followup.ProposeAsync(input,cycle,build,publication,LiveAsync,ct,claim.Status.RequestedAt);
             var bundle=draft?.State=="proposal"?ZevEngineeringCyclePolicy.Bundle(draft):null;
             if(bundle is not null&&System.Text.Encoding.UTF8.GetByteCount(bundle)>32768){draft=null;bundle=null;}
             var hash=bundle is null?null:ZevEngineeringCyclePolicy.Digest(bundle);
@@ -250,7 +250,7 @@ public static class ZevEngineeringEndpoints
                 return TypedResults.Ok(await FinishAsync("failed"));
             async Task<bool> Current()=>await LiveAsync()&&
                 await provider.IsRepairEvidenceCurrentAsync(target,evidence,reserved.PullNumber,ct)&&await LiveAsync();
-            var draft=await repair.ProposeCurrentAsync(target,evidence,Current,ct);
+            var draft=await repair.ProposeCurrentAsync(target,evidence,Current,ct,reserved.LeaseUntil);
             if(draft is null||!ZevEngineeringRepairPolicy.Valid(draft,target,evidence)||!await LiveAsync())
                 return TypedResults.Ok(await FinishAsync("failed"));
             if(draft.State=="inconclusive")return TypedResults.Ok(await FinishAsync("inconclusive"));

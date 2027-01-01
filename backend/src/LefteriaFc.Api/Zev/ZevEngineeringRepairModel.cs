@@ -41,6 +41,11 @@ public sealed class ZevEngineeringRepairModel(ZevBrainSettings brain,IConfigurat
     }
     public bool Available=>Provider is not null;
 
+    // Both database reservations last 90 seconds. Account for elapsed time
+    // and leave room for verification and completion.
+    public static TimeSpan LocalLeaseBudget(DateTimeOffset until,DateTimeOffset now)=>
+        TimeSpan.FromSeconds(Math.Clamp((until-now).TotalSeconds-10,0,80));
+
     public bool AcceptsProvider(IHeaderDictionary headers)
     {
         var provider=Provider;
@@ -58,17 +63,20 @@ public sealed class ZevEngineeringRepairModel(ZevBrainSettings brain,IConfigurat
     // evidence. A superseded failure neither spends a model attempt nor returns
     // a late draft for build admission. No automatic retry follows an uncertain call.
     public async Task<ZevEngineeringRepairDraft?> ProposeCurrentAsync(ZevEngineeringRepairTarget target,
-        ZevEngineeringRepairEvidence evidence,Func<Task<bool>> current,CancellationToken ct)
+        ZevEngineeringRepairEvidence evidence,Func<Task<bool>> current,CancellationToken ct,DateTimeOffset? leaseUntil=null)
     {
         if(!Available||!ZevEngineeringRepairPolicy.Valid(evidence,target)||!await current())return null;
-        var draft=await ProposeAsync(target,evidence,ct);
+        var draft=await ProposeAsync(target,evidence,ct,leaseUntil);
         return draft is not null&&await current()&&Available?draft:null;
     }
 
-    public async Task<ZevEngineeringRepairDraft?> ProposeAsync(ZevEngineeringRepairTarget target,ZevEngineeringRepairEvidence evidence,CancellationToken ct)
+    public async Task<ZevEngineeringRepairDraft?> ProposeAsync(ZevEngineeringRepairTarget target,ZevEngineeringRepairEvidence evidence,
+        CancellationToken ct,DateTimeOffset? leaseUntil=null)
     {
         if(Provider is not { } provider||!ZevEngineeringRepairPolicy.Valid(evidence,target))return null;
         var local=provider=="local";
+        var budget=local&&leaseUntil is { } until?LocalLeaseBudget(until,DateTimeOffset.UtcNow):TimeSpan.FromSeconds(local?100:12);
+        if(budget<=TimeSpan.Zero)return null;
         var key=local?bridgeToken:brain.ApiKey;
         var payload=JsonSerializer.Serialize(new{
             language=ZevEngineeringRepairPolicy.Language(target.Location.Path),
@@ -89,7 +97,7 @@ public sealed class ZevEngineeringRepairModel(ZevBrainSettings brain,IConfigurat
         try
         {
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(local?100:12));
+            timeout.CancelAfter(budget);
             using var client=clients.CreateClient(local?"zev-code":"zev-brain");
             using var request=new HttpRequestMessage(HttpMethod.Post,local?LocalRepair:Responses);
             request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key);

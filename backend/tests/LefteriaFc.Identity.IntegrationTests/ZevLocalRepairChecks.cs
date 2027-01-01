@@ -29,6 +29,12 @@ internal static class ZevLocalRepairChecks
         Check.True(!Model().Available,"Local repair bypassed opt-in.");
         config[Enabled]="true";
         var local=Model();
+        var now=DateTimeOffset.UtcNow;
+        Check.True(ZevEngineeringRepairModel.LocalLeaseBudget(now.AddSeconds(90),now)==TimeSpan.FromSeconds(80)&&
+            ZevEngineeringRepairModel.LocalLeaseBudget(now.AddSeconds(71),now)==TimeSpan.FromSeconds(61)&&
+            ZevEngineeringRepairModel.LocalLeaseBudget(now.AddSeconds(10),now)==TimeSpan.Zero&&
+            await local.ProposeCurrentAsync(target,evidence,()=>Task.FromResult(true),default,now.AddSeconds(5)) is null&&
+            fake.Clients.Count==0,"Local repairs must reserve time for completion without wasting a model attempt.");
         Check.True(local.Provider=="local"&&local.AcceptsProvider(new HeaderDictionary{[Header]="local"})&&
             !local.AcceptsProvider(new HeaderDictionary())&&!local.AcceptsProvider(new HeaderDictionary{[Header]="openai"})&&
             !local.AcceptsProvider(new HeaderDictionary{[Header]="LOCAL"})&&
