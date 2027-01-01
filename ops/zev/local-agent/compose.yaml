@@ -17,9 +17,12 @@ services:
     pids_limit: 32
     cpus: 0.6
     tmpfs: ["/tmp:size=24m,noexec,nosuid"]
+    volumes: [creations:/opt/zev/proposals]
     environment:
       ZEV_BRIDGE_TOKEN: ${PREVIEW_ZEV_WEB_BRIDGE_TOKEN:?Set the private preview bridge token}
       ZEV_LOCAL_MODEL: ${ZEV_LOCAL_MODEL:-qwen2.5-coder:7b}
+      ZEV_WEB_ENABLED: ${PREVIEW_ZEV_WEB_ENABLED:-false}
+      ZEV_PUBLIC_CYCLE: ${PREVIEW_ZEV_PUBLIC_CYCLE:-true}
     networks:
       preview:
         aliases: [zev-web]
@@ -53,3 +56,6 @@ networks:
   inference:
     internal: true
   outbound: {}
+
+volumes:
+  creations: {}

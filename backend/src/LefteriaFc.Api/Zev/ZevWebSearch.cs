@@ -8,6 +8,13 @@ namespace LefteriaFc.Api.Zev;
 public sealed class ZevWebSearch(IConfiguration config, IHttpClientFactory clients, TimeProvider clock)
 {
     private static readonly Uri Target = new("http://zev-web:8090/research");
+    private static readonly Uri CreationsTarget = new("http://zev-web:8090/creations");
+    private static readonly JsonSerializerOptions BridgeJson = new() {
+        PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower, AllowDuplicateProperties=false, MaxDepth=4,
+        UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow, RespectNullableAnnotations=true,
+        RespectRequiredConstructorParameters=true, DefaultIgnoreCondition=JsonIgnoreCondition.WhenWritingNull,
+        Converters={new UtcTimestamp()}
+    };
     private readonly string? key = config["Zev:Web:BridgeToken"];
     private readonly Lock gate = new();
     private readonly Dictionary<Guid, (Guid Actor, DateTimeOffset At)> reservations = [];
@@ -39,6 +46,31 @@ public sealed class ZevWebSearch(IConfiguration config, IHttpClientFactory clien
         }
     }
 
+    public async Task<ZevCreations> CreationsAsync(WebAdminIdentityDto user,
+        Func<Task<WebAdminSessionDto?>> current, CancellationToken ct)
+    {
+        if (!ZevMonitorPolicy.Allows(user)) throw Denied();
+        ct.ThrowIfCancellationRequested();
+        if (!Enabled) return new("off", null, [], []);
+        ZevCreations feed;
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            using var request = new HttpRequestMessage(HttpMethod.Get, CreationsTarget);
+            var bytes = await SendAsync(request, 1024 * 1024, timeout.Token);
+            feed = JsonSerializer.Deserialize<ZevCreations>(bytes, BridgeJson) ?? throw new InvalidDataException();
+            if (!ZevWebPolicy.Valid(feed)) throw new InvalidDataException();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception)
+        {
+            throw new WebAdminException(503, "zev_creations_unavailable", "ZEV creations are unavailable.");
+        }
+        await RequireCurrentAsync(user, current);
+        return feed;
+    }
+
     public async Task<ZevWebAnswer> SearchAsync(WebAdminIdentityDto user, ZevWebQuestion input,
         Func<Task<WebAdminSessionDto?>> current, CancellationToken ct)
     {
@@ -53,18 +85,12 @@ public sealed class ZevWebSearch(IConfiguration config, IHttpClientFactory clien
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(80));
-            using var client = clients.CreateClient("zev-web");
             using var request = new HttpRequestMessage(HttpMethod.Post, Target);
-            request.Headers.Authorization = new("Bearer", key);
             // No session, memory, history, executable action or arbitrary target crosses this boundary.
             request.Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(
-                new { question=input.Question, language=input.Language }));
+                new { input.Question, input.Language, input.Format }, BridgeJson));
             request.Content.Headers.ContentType = new("application/json");
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentType?.MediaType != "application/json")
-                throw new InvalidDataException();
-            await response.Content.LoadIntoBufferAsync(24 * 1024, timeout.Token);
-            answer = Parse(await response.Content.ReadAsByteArrayAsync(timeout.Token), input.RequestId, clock.GetUtcNow());
+            answer = Parse(await SendAsync(request, 24 * 1024, timeout.Token), input.RequestId, clock.GetUtcNow());
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception)
@@ -72,21 +98,48 @@ public sealed class ZevWebSearch(IConfiguration config, IHttpClientFactory clien
             throw new WebAdminException(503, "zev_web_unconfirmed", "No confirmed search with usable citations.");
         }
         finally { lock (gate) inFlight--; }
+        await RequireCurrentAsync(user, current);
+        return answer;
+    }
+
+    private async Task<byte[]> SendAsync(HttpRequestMessage request, int limit, CancellationToken ct)
+    {
+        using var client = clients.CreateClient("zev-web");
+        request.Headers.Authorization = new("Bearer", key);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentType?.MediaType != "application/json")
+            throw new InvalidDataException();
+        await response.Content.LoadIntoBufferAsync(limit, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    private static async Task RequireCurrentAsync(WebAdminIdentityDto user, Func<Task<WebAdminSessionDto?>> current)
+    {
         var session = await current();
         if (session?.User.Id != user.Id || !ZevMonitorPolicy.Allows(session.User)) throw Denied();
-        return answer;
     }
 
     private static WebAdminException Denied() => new(403, "zev_denied", "ZEV access is required.");
 
-    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    // DateTimeOffset alone interprets a missing timezone using the host's local zone.
+    private sealed class UtcTimestamp : JsonConverter<DateTimeOffset>
+    {
+        public override DateTimeOffset Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.GetString() is not { } text || !(text.EndsWith('Z') || text.EndsWith("+00:00", StringComparison.Ordinal)) ||
+                !reader.TryGetDateTimeOffset(out var value)) throw new JsonException();
+            return value;
+        }
+
+        public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value);
+    }
+
     private sealed record BridgeResult(string Answer, string[] Sources);
 
     private static ZevWebAnswer Parse(byte[] bytes, Guid id, DateTimeOffset at)
     {
-        var result = JsonSerializer.Deserialize<BridgeResult>(bytes, new JsonSerializerOptions {
-            PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower, AllowDuplicateProperties=false, MaxDepth=4
-        });
+        var result = JsonSerializer.Deserialize<BridgeResult>(bytes, BridgeJson);
         if (result?.Answer is not { Length: >= 2 and <= 900 } text || string.IsNullOrWhiteSpace(text) ||
             result.Sources is not { Length: >= 1 and <= 3 } urls || urls.Distinct().Count() != urls.Length)
             throw new InvalidDataException();

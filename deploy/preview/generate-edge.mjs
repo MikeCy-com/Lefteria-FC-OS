@@ -193,6 +193,7 @@ export const reviewedAdminEntries = [
   ['put','/api/admin/zev/brain/knowledge'],
   ['post','/api/admin/zev/brain/plans'],
   ['post','/api/admin/zev/brain/web'],
+  ['get','/api/admin/zev/brain/creations'],
   ['get','/api/admin/zev/actions'],
   ['post','/api/admin/zev/actions'],
   ['get','/api/admin/zev/actions/debtors'],

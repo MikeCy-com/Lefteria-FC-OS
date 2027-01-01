@@ -4,13 +4,14 @@ import {createApiClient} from '../api/client.ts';
 import {AccessChanged,type AssistantReply} from './assistant-knowledge.ts';
 import {brainBoard,knowledgeRow,planView,validKnowledgeCommand,type KnowledgeCommand} from './zev-brain.ts';
 import {publicSource,webResult,type WebResult} from './zev-web.ts';
+import {creationBoard,cycleStatus,type Format} from './zev-creations.ts';
 import {researchBoard,researchSearch,type ResearchTopic} from './zev-research.ts';
 import {engineeringBoard} from './zev-engineering.ts';
 import {relevantNote,type Request} from './zev-connected.ts';
 
 export type Review={el:boolean;id:string}&(
   {kind:'teach'|'assign';note:string}|{kind:'improve'}|{kind:'research';topic:ResearchTopic}|
-  {kind:'web';query:string}|{kind:'saveDraft';draft:KnowledgeCommand});
+  {kind:'web';query:string;format?:Format}|{kind:'saveDraft';draft:KnowledgeCommand});
 export type ConnectedReply=AssistantReply&{review?:Review;details?:string;patch?:ReturnType<typeof reviewPatch>;
   web?:WebResult;source?:string};
 const link=(anchor:string,name:string)=>[{id:anchor,name,href:'/admin/zev#zev-'+anchor+'-title'}];
@@ -25,6 +26,13 @@ function verified<T>(r:{data?:T;response:Response},signal:AbortSignal){
   return r.data;
 }
 function client(){return createApiClient({baseUrl:location.origin});}
+
+export async function readCreations(signal:AbortSignal){
+  const result=await client().GET('/api/admin/zev/brain/creations',options(signal));
+  const board=creationBoard(verified(result,signal));
+  if(!board)throw Error('Invalid creations');
+  return board;
+}
 
 export async function recall(question:string,el:boolean,signal:AbortSignal,explicit=false):Promise<ConnectedReply|null>{
   const r=await client().GET('/api/admin/zev/brain',{...options(signal),
@@ -45,6 +53,12 @@ export async function runConnection(request:Request,signal:AbortSignal):Promise<
   const say=(en:string,gr:string)=>el?gr:en;
   if(kind==='hello')return {text:say('Hi, I’m ZEV. What should we work on for the club?', 'Γεια σου, είμαι ο Ζεβ. Τι θέλεις να κάνουμε για τον σύλλογο;')};
   if(kind==='report')return {...await taskReport(el,signal),links:link('tasks',say('Tasks','Αναθέσεις'))};
+  if(kind==='creations'){
+    const board=await readCreations(signal);
+    const titles=board.items.slice(0,3).map(item=>item.title).join('\n');
+    return {text:cycleStatus(board,el)+(titles?'\n'+titles:''),
+      links:link('creations',say('Review creations','Δημιουργίες για έλεγχο'))};
+  }
   if(kind==='assign'&&request.note)return {
     text:say('Review what, why and when. I can record this as an open task shared with authorized administrators. It will not run automatically.',
       'Έλεγξε τι, γιατί και πότε. Θα καταγράψω την ανάθεση για τους εξουσιοδοτημένους διαχειριστές. Δεν θα εκτελεστεί αυτόματα.'),
@@ -85,18 +99,18 @@ export async function runConnection(request:Request,signal:AbortSignal):Promise<
       'Η αναζήτηση ιστού είναι κλειστή σε αυτόν τον διακομιστή. Δεν στάλθηκε ερώτηση.')};
     return {text:say('Check the public question on screen. Edit out private details before you confirm.',
       'Έλεγξε τη δημόσια ερώτηση στην οθόνη. Αφαίρεσε ιδιωτικά στοιχεία πριν επιβεβαιώσεις.'),
-      review:{kind,el,id:crypto.randomUUID(),query:request.query??''}};
+      review:{kind,el,id:crypto.randomUUID(),query:request.query??'',format:request.format}};
   }
   if(kind==='capabilities'){
     return {text:say(
       'I’m ZEV. I can check my backend, suggest code changes, check the club API, show fees and schedules, prepare training, record tasks and save confirmed facts. '+
       (report.private_voice_enabled?'I can compare options, plan steps and suggest ways to test a possible cause. ':'Private chat is off. ')+
-      (report.web_search_enabled?'Say “Search the web for” and a public question to review before sending. ':'Public web search is off. ')+
+      (report.web_search_enabled?'Try “Create a quiz about passing”, “Search the web for” a public question or “What have you created?” ':'Public web search is off. ')+
       (report.research_enabled?'I can find football studies on Europe PMC. ':'')+
       'Try “Check your backend code” or “What do you remember?” Changes need review.',
       'Είμαι ο Ζεβ. Ελέγχω τον κώδικά μου και το API, προτείνω βελτιώσεις, βρίσκω οφειλές και πρόγραμμα, ετοιμάζω προπονήσεις, καταγράφω αναθέσεις και θυμάμαι όσα επιβεβαιώνεις. '+
       (report.private_voice_enabled?'Συγκρίνω επιλογές, οργανώνω βήματα και προτείνω ελέγχους για πιθανά αίτια. ':'Η ιδιωτική συνομιλία είναι κλειστή. ')+
-      (report.web_search_enabled?'Πες «Ψάξε στο διαδίκτυο» και μια δημόσια ερώτηση για έλεγχο. ':'Η αναζήτηση ιστού είναι κλειστή. ')+
+      (report.web_search_enabled?'Πες «Φτιάξε ένα κουίζ για πάσες», «Ψάξε στο διαδίκτυο» ή «Τι έφτιαξες;» ':'Η αναζήτηση ιστού είναι κλειστή. ')+
       (report.research_enabled?'Βρίσκω και ποδοσφαιρικές μελέτες στο Europe PMC. ':'')+
       'Πες «έλεγξε τον κώδικά σου» ή «τι θυμάσαι;». Οι αλλαγές θέλουν έγκριση.'),links};
   }
@@ -119,7 +133,8 @@ export async function confirmConnection(review:Review,signal:AbortSignal):Promis
   const api=client(),opts={...options(signal),headers:{'X-Lefteria-Admin':'1'}};
   const {id,el}=review;
   if(review.kind==='web'){
-    const body={request_id:id,question:review.query,language:el?'el-GR':'en-US',confirm_public:true};
+    const body={request_id:id,question:review.query,language:el?'el-GR':'en-US',confirm_public:true,
+      ...(review.format?{format:review.format}:{})};
     const r=await api.POST('/api/admin/zev/brain/web',{...opts,body,signal:AbortSignal.any([signal,AbortSignal.timeout(85000)])});
     signal.throwIfAborted();
     if(r.response.status===422)return {text:el?'Γράψε μια δημόσια ερώτηση χωρίς στοιχεία επικοινωνίας, κωδικούς ή συνδέσμους.':

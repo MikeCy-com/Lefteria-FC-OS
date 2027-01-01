@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {connectedRequest,relevantNote} from '../src/lib/admin/zev-connected.ts';
 import {webResult,publicSource} from '../src/lib/admin/zev-web.ts';
+import {creationBoard,creationDraft} from '../src/lib/admin/zev-creations.ts';
 
 test('only explicit public questions open the editable search step',()=>{
   assert.deepEqual(connectedRequest('Zev, search the web for CI failures'),{kind:'web',el:false,query:'CI failures'});
@@ -14,6 +15,35 @@ test('only explicit public questions open the editable search step',()=>{
   assert.notEqual(connectedRequest('can you tell me more?', 'web')?.kind,'web');
 });
 const id='11111111-2222-4333-8444-555555555555';
+test('new material routes to an editable preview, separate from tasks, schedules and the existing PlayerX flow',()=>{
+  assert.deepEqual(connectedRequest('Zev, create a quiz about passing'),{kind:'web',el:false,query:'passing',format:'quiz'});
+  assert.deepEqual(connectedRequest('Φτιάξε ένα κουίζ για πάσες'),{kind:'web',el:true,query:'πάσες',format:'quiz'});
+  for(const [name,format] of [['lesson','lesson'],['drill','drill'],['game','game'],['training session','session'],
+    ['proposal','improvement'],['draft','custom']]){
+    assert.equal(connectedRequest('Build a '+name+' for switching play').format,format);
+  }
+  for(const text of ['What have you created?','Τι έφτιαξες σήμερα;','Show creations'])assert.equal(connectedRequest(text).kind,'creations');
+  for(const text of ['remember that create a game for scanning','create a training session tomorrow at 17:00',
+    'Φτιάξε μια προπόνηση αύριο','create a lesson for PlayerX','New task: make a quiz about passing'])
+    assert.notEqual(connectedRequest(text)?.kind,'web');
+});
+test('the daily feed separates downloadable proposals from cited, expiring drafts',()=>{
+  const lesson={id,kind:'lesson',title:'Passing',body:'Look for space.',sources:['https://example.org/a','https://example.org/b'],
+    created_at:'2027-01-01T10:00:00Z',patch:null,source_sha256:null};
+  const code={...lesson,id:'22222222-2222-4333-8444-555555555555',kind:'code',sources:[],source_sha256:'a'.repeat(64),
+    patch:'--- a/ops/zev/local-agent/agent/brain.py\n+fixture'};
+  const board={items:[code,lesson],status:'partial',failed:['quiz'],next_run:null};
+  assert.equal(creationBoard(board),board);
+  assert.equal(creationDraft(code),null);
+  const draft=creationDraft(lesson);
+  assert.equal(draft.id,id);assert.equal(draft.state,'draft');assert.equal(draft.expected_revision,0);
+  assert.equal(draft.expires_on,'2027-01-31');assert.equal(draft.source_url,lesson.sources[0]);assert.ok(draft.body.includes(lesson.sources[1]));
+  for(const items of [[lesson,lesson],[{...code,sources:lesson.sources}],[{...lesson,sources:['https://localhost/']}],
+    [{...lesson,kind:'__proto__'}],[{...lesson,patch:code.patch}],[{...lesson,created_at:'yesterday'}]])
+    assert.equal(creationBoard({...board,items}),null);
+  assert.equal(creationBoard({...board,status:'published'}),null);
+  assert.equal(creationBoard({...board,failed:['shell']}),null);
+});
 const answer={request_id:id,searched_at:'2027-01-01T10:00:00Z',text:'Trains 🚆 [1]',
   citations:[{url:'https://example.org/report?utm_source=search',start:10,end:13}]};
 test('public evidence becomes a dated, expiring draft and stays out of recall until reviewed',()=>{

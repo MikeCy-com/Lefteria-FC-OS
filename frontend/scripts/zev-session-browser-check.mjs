@@ -105,13 +105,26 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             checks:[{code:'voice_role_before_worker',file:'ZevPrivateVoiceEndpoints.cs',line:15,passed:true}],
             proposals:[{code:'voice_busy_retry_after',file:'ZevPrivateVoiceEndpoints.cs',line:34,suggestion:'Return Retry-After.'}],
             engineering_enabled:false,source_enabled:false,diagnostics_enabled:false,repair_enabled:false,research_enabled:true,private_voice_enabled:true,web_search_enabled:true});
+          if(pathname==='/api/admin/zev/brain/creations'){
+            assert.equal(request.method(),'GET');
+            return send(200,{status:'partial',failed:['game'],next_run:null,items:[
+              {id:cycleId,kind:'code',title:'Review passage selection',created_at:'2027-01-01T10:00:00Z',
+                body:'Check retrieval.',patch:'--- a/ops/zev/local-agent/agent/brain.py\n+fixture',source_sha256:digest,sources:[]},
+              {id:'44444444-2222-4333-8444-555555555555',kind:'lesson',title:'Scan before receiving',created_at:'2027-01-01T10:01:00Z',
+                body:'Find a free teammate.',sources:['https://example.org/scanning'],patch:null,source_sha256:null}]});
+          }
           if(scenario==='batch-identical-poll'&&pathname==='/api/admin/zev/brain/web'){
             const body=request.postDataJSON();webCalls.push(body);
             assert.equal(request.headers()['x-lefteria-admin'],'1');
+            if(body.format==='quiz'){
+              const answer='Quiz on passing\n1. Where should you look?\nAnswer key\n1. At the receiver.';
+              return send(200,{request_id:body.request_id,searched_at:'2027-01-01T10:00:00Z',text:answer+' [1]',
+                citations:[{url:'https://example.org/passing',start:answer.length+1,end:answer.length+4}]});
+            }
             return send(200,{request_id:body.request_id,searched_at:'2027-01-01T10:00:00Z',text:'Trains 🚆 [1]',
               citations:[{url:'https://example.org/report',start:10,end:13}]});
           }
-          if(scenario==='batch-identical-poll'&&pathname==='/api/admin/zev/brain/knowledge'){
+          if(['batch-identical-poll','import-valid'].includes(scenario)&&pathname==='/api/admin/zev/brain/knowledge'){
             const {expected_revision,...body}=request.postDataJSON();lessons.push(body);
             assert.equal(expected_revision,0);assert.equal(body.state,'draft');
             return send(200,{...body,revision:1,created_at:'2027-01-01T10:00:00Z',updated_at:'2027-01-01T10:00:00Z'});
@@ -241,10 +254,20 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await page.getByText(/Draft saved/).waitFor();
             assert.equal(lessons.length,2);assert.equal(lessons[1].source_url,'https://example.org/report');
             assert.equal(lessons[1].kind,'research');assert.equal(lessons[1].expires_on,'2027-01-31');
+            await ask('Create a quiz about passing');
+            assert.equal(await review.getByRole('combobox').inputValue(),'quiz');
+            assert.equal(await review.getByLabel('Public question').inputValue(),'passing');
+            assert.equal(webCalls.length,1);
+            await review.getByRole('button',{name:'Search the web'}).click();
+            await page.getByText(/Answer key/).waitFor();
+            assert.equal(webCalls[1].format,'quiz');assert.equal(lessons.length,2);
+            await ask('What have you created?');
+            assert.equal(await page.getByRole('link',{name:'Review creations'}).getAttribute('href'),'/admin/zev#zev-creations-title');
             await ask('Ψάξε στο διαδίκτυο για μεταφορές');
             await review.getByLabel('Δημόσια ερώτηση').waitFor();
+            assert.equal(await review.getByRole('combobox').inputValue(),'');
             await page.evaluate(()=>{window.__zevVisibility(true);window.__zevVisibility(false);});
-            assert.equal(await review.count(),0);assert.equal(await source.count(),0);assert.equal(webCalls.length,1);
+            assert.equal(await review.count(),0);assert.equal(await source.count(),0);assert.equal(webCalls.length,2);
             await page.getByTestId('assistant-clear').click();
           }
           await page.getByTestId('assistant-input').fill('Financial report 2026-12 and FootVers safety report');
@@ -275,6 +298,24 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             assert.equal(writes.length,1,'Old finance context survived renewal');
           }
         }else if(scenario.startsWith('import-')){
+          if(scenario==='import-valid'){
+            await page.evaluate(()=>{location.hash='zev-creations-title';});
+            const panel=page.getByTestId('zev-creations');
+            await panel.getByText('Scan before receiving').waitFor();
+            assert.equal(lessons.length,0);
+            await panel.locator('summary').click();
+            assert.equal(await panel.locator('a[download]').getAttribute('download'),'zev-'+cycleId+'.patch');
+            assert.ok(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Creations overflow');
+            if(process.env.LEFTERIA_UI_ARTIFACTS)
+              await panel.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/creations-'+viewport.name+'.png'});
+            await panel.getByRole('button',{name:'Αποθήκευση κοινού προσχεδίου'}).click();
+            await panel.getByText('Έλεγχος στη βιβλιοθήκη').waitFor();
+            assert.equal(lessons.length,1);assert.equal(lessons[0].source_url,'https://example.org/scanning');
+            await page.evaluate(()=>window.__zevVisibility(true));
+            assert.equal(await panel.locator('article').count(),0);
+            await page.evaluate(()=>window.__zevVisibility(false));
+            await panel.getByText('Scan before receiving').waitFor();
+          }
           const content=scenario==='import-wrong-binding'?envelope.replace(cycleId,'44444444-2222-4333-8444-555555555555'):envelope;
           await page.locator('#zev-cycle-panel input[type="file"]').setInputFiles({name:'synthetic-build.json',mimeType:'application/json',buffer:Buffer.from(content)});
           await page.waitForFunction(()=>window.__zevFiles.length===1);

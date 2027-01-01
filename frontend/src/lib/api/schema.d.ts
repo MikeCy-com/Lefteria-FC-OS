@@ -3138,6 +3138,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/brain/creations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadZevCreations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/brain/knowledge": {
         parameters: {
             query?: never;
@@ -13066,6 +13082,25 @@ export interface components {
             /** Format: int32 */
             start_line: number | string;
         };
+        ZevCreation: {
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            patch: null | string;
+            source_sha256: null | string;
+            sources: string[];
+            title: string;
+        };
+        ZevCreations: {
+            failed: string[];
+            items: components["schemas"]["ZevCreation"][];
+            /** Format: date-time */
+            next_run: null | string;
+            status: string;
+        };
         ZevCycleBoard: {
             cycles: components["schemas"]["ZevEngineeringCycle"][];
             enabled: boolean;
@@ -13979,6 +14014,7 @@ export interface components {
         };
         ZevWebQuestion: {
             confirm_public: boolean;
+            format?: null | string;
             language: string;
             question: string;
             /** Format: uuid */
@@ -26693,6 +26729,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZevBrainBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadZevCreations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevCreations"];
                 };
             };
             /** @description Bad Request */

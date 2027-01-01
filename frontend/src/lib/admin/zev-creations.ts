@@ -1,0 +1,61 @@
+import type {components} from '../api/schema';
+import {validKnowledgeCommand,type KnowledgeCommand} from './zev-brain.ts';
+import {publicSource} from './zev-web.ts';
+
+export const formats={
+  lesson:['Lesson','Μάθημα'],quiz:['Quiz','Κουίζ'],game:['Game','Παιχνίδι'],
+  session:['Training session','Προπόνηση'],drill:['Drill','Άσκηση'],
+  improvement:['Improvement proposal','Πρόταση βελτίωσης'],custom:['Other draft','Άλλο προσχέδιο']
+} as const;
+export type Format=keyof typeof formats;
+export const formatKeys=Object.keys(formats) as Format[];
+const kinds={code:['Code change','Αλλαγή κώδικα'],...formats};
+const states={
+  off:['Automatic research is off.','Η αυτόματη έρευνα είναι ανενεργή.'],
+  running:['Research in progress.','Η έρευνα είναι σε εξέλιξη.'],
+  ready:['Research complete.','Η έρευνα ολοκληρώθηκε.'],
+  partial:['Some drafts could not be verified.','Μερικά προσχέδια δεν επαληθεύτηκαν.'],
+  failed:['The last run failed.','Η τελευταία προσπάθεια απέτυχε.']
+} as const;
+type Creation=components['schemas']['ZevCreation'];
+export type Creations=components['schemas']['ZevCreations'];
+export const creationLabel=(kind:string,el:boolean)=>kinds[kind as keyof typeof kinds][el?1:0];
+export const cycleStatus=(board:Creations,el:boolean)=>states[board.status as keyof typeof states][el?1:0];
+
+// Scheduling and PlayerX have their own flows. Only explicit requests for new material open a preview.
+export function creationIntent(input:string){
+  const match=input.trim().match(/^(?:(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ)[ ,:]+)?(?:please )?(?:create|build|make|write|φτι[αά]ξε|δημιο[υύ]ργησε|γρ[αά]ψε) (?:a |an |[εέ]να |μ[ιί]α )?(lesson|quiz|game|training session|drill|proposal|draft|μ[αά]θημα|κου[ιί]ζ|παιχν[ιί]δι|προπ[οό]νηση|[αά]σκηση|πρ[οό]ταση|προσχ[εέ]διο)(?: (?:on|about|for|για|σχετικ[αά] με) |[: ]+)(.+)$/iu);
+  if(!match||/player\s*x|(?:tomorrow|today|weekend|α[υύ]ριο|σ[ηή]μερα)(?!\p{L})|\d{1,2}:\d\d/iu.test(input))return null;
+  const name=match[1].normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const names:Record<string,Format>={lesson:'lesson',μαθημα:'lesson',quiz:'quiz',κουιζ:'quiz',game:'game',παιχνιδι:'game',
+    'training session':'session',προπονηση:'session',drill:'drill',ασκηση:'drill',proposal:'improvement',προταση:'improvement',
+    draft:'custom',προσχεδιο:'custom'};
+  return {format:names[name],query:match[2].trim()};
+}
+
+const time=(s:unknown)=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&/(?:Z|\+00:00)$/.test(s);
+const validKind=(v:unknown)=>typeof v==='string'&&Object.hasOwn(kinds,v);
+function validCreation(c:Creation){
+  if(!c||typeof c.id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(c.id)||
+    !validKind(c.kind)||!time(c.created_at)||typeof c.title!=='string'||!c.title.trim()||c.title.length>100||
+    typeof c.body!=='string'||!c.body.trim()||c.body.length>1000||!Array.isArray(c.sources))return false;
+  if(c.kind==='code')return !c.sources.length&&typeof c.source_sha256==='string'&&/^[0-9a-f]{64}$/i.test(c.source_sha256)&&
+    typeof c.patch==='string'&&c.patch.startsWith('--- a/ops/zev/local-agent/agent/brain.py\n')&&c.patch.length<=12000;
+  return c.patch===null&&c.source_sha256===null&&c.sources.length>=1&&c.sources.length<=3&&
+    c.sources.every(s=>publicSource(s)&&s.length<=500)&&new Set(c.sources).size===c.sources.length;
+}
+
+export function creationBoard(board:Creations){
+  return board&&typeof board.status==='string'&&Object.hasOwn(states,board.status)&&(board.next_run===null||time(board.next_run))&&
+    Array.isArray(board.items)&&board.items.length<=20&&board.items.every(validCreation)&&
+    new Set(board.items.map(i=>i.id)).size===board.items.length&&Array.isArray(board.failed)&&board.failed.length<=8&&
+    board.failed.every(validKind)&&new Set(board.failed).size===board.failed.length?board:null;
+}
+
+export function creationDraft(item:Creation):KnowledgeCommand|null{
+  if(!validCreation(item)||item.kind==='code')return null;
+  const [source_url,...others]=item.sources;
+  const draft={id:item.id,expected_revision:0,scope:'general',kind:'research',state:'draft',source_url,
+    title:item.title,body:[item.body,...others].join('\n'),expires_on:new Date(Date.parse(item.created_at)+30*86400000).toISOString().slice(0,10)};
+  return validKnowledgeCommand(draft)?draft:null;
+}

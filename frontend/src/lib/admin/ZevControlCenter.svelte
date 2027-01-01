@@ -2,6 +2,7 @@
   import {onMount} from 'svelte';
   import {page} from '$app/state';
   import ZevTaskPanel from './ZevTaskPanel.svelte';
+  import ZevCreationsPanel from './ZevCreationsPanel.svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController,WebAdminSession} from './controller.ts';
   import AdminInboxPanel from './AdminInboxPanel.svelte';
@@ -13,6 +14,7 @@
   import ZevCycleHistoryPanel from './ZevCycleHistoryPanel.svelte';
   import ZevNativeEvidencePanel from "./ZevNativeEvidencePanel.svelte";
   let brainPanel=$state<{refreshKnowledge:()=>void}>();
+  let showCreations=$state(false);
   import ZevActionPanel from './ZevActionPanel.svelte';
   import ZevSchedulePanel from './ZevSchedulePanel.svelte';
   import ZevDebtorsPanel from './ZevDebtorsPanel.svelte';
@@ -156,6 +158,17 @@
   </header>
 
   <ZevTaskPanel {auth}/>
+
+  <details class="zev-group" id="zev-creations" bind:open={showCreations}>
+    <summary id="zev-creations-title">
+      <span class="icon"><PublicIcon name="academy" size={22}/></span>
+      <span><strong>Δημιουργίες ZEV</strong><small>Προτάσεις κώδικα, μαθήματα, κουίζ, παιχνίδια και προπονήσεις</small></span>
+      <span class="chevron"><PublicIcon name="chevron" size={18}/></span>
+    </summary>
+    {#if showCreations}
+      <div class="panels"><ZevCreationsPanel {auth} onImported={()=>brainPanel?.refreshKnowledge()}/></div>
+    {/if}
+  </details>
 
   <details class="zev-group" id="zev-operations">
     <summary>

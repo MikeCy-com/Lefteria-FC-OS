@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 namespace LefteriaFc.Application.WebAdmin;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ZevWebQuestion(Guid RequestId, string Question, string Language, bool ConfirmPublic)
+public sealed record ZevWebQuestion(Guid RequestId, string Question, string Language, bool ConfirmPublic,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? Format = null)
 {
     public override string ToString() => "ZEV public question (redacted)";
 }
@@ -14,6 +15,14 @@ public sealed record ZevWebAnswer(Guid RequestId, DateTimeOffset SearchedAt, str
 {
     public override string ToString() => "ZEV web answer (redacted)";
 }
+
+public sealed record ZevCreation(Guid Id, string Kind, string Title, string Body, string[] Sources,
+    DateTimeOffset CreatedAt, string? Patch, string? SourceSha256)
+{
+    public override string ToString() => "ZEV creation (redacted)";
+}
+
+public sealed record ZevCreations(string Status, DateTimeOffset? NextRun, ZevCreation[] Items, string[] Failed);
 
 public static class ZevWebPolicy
 {
@@ -25,9 +34,50 @@ public static class ZevWebPolicy
 
     public static bool Valid(ZevWebQuestion input) =>
         input.ConfirmPublic && input.RequestId != Guid.Empty && input.Language is "en-US" or "el-GR" &&
+        (input.Format is null || Deliverable(input.Format)) &&
         input.Question is { Length: >= 3 and <= 240 } q && q.Trim() == q && q.Any(char.IsLetter) &&
         !q.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format) &&
         !Private.IsMatch(q.Normalize(System.Text.NormalizationForm.FormKC));
+
+    private static bool Deliverable(string? kind) =>
+        kind is "lesson" or "quiz" or "game" or "session" or "drill" or "improvement" or "custom";
+
+    public static bool Valid(ZevCreations feed) =>
+        feed.Status is "off" or "running" or "ready" or "partial" or "failed" &&
+        (feed.NextRun is null || Utc(feed.NextRun.Value)) &&
+        feed.Items is { Length: <= 20 } && feed.Items.All(ValidCreation) &&
+        feed.Items.Select(item => item.Id).Distinct().Count() == feed.Items.Length &&
+        feed.Failed is { Length: <= 8 } && feed.Failed.All(kind => kind == "code" || Deliverable(kind)) &&
+        feed.Failed.Distinct().Count() == feed.Failed.Length;
+
+    private static bool Utc(DateTimeOffset value) => value != default && value.Offset == TimeSpan.Zero;
+
+    private static bool ValidCreation(ZevCreation? item)
+    {
+        if (item is null || item.Id == Guid.Empty || !Utc(item.CreatedAt) ||
+            string.IsNullOrWhiteSpace(item.Title) || item.Title.Length > 100 || item.Title.Any(char.IsControl) ||
+            string.IsNullOrWhiteSpace(item.Body) || item.Body.Length > 1000 ||
+            item.Body.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'))) return false;
+        if (item.Kind == "code")
+            return item.Sources is { Length: 0 } && item.SourceSha256 is { Length: 64 } digest &&
+                digest.All(char.IsAsciiHexDigit) && ReviewPatch(item.Patch);
+        return Deliverable(item.Kind) && item.Patch is null && item.SourceSha256 is null &&
+            item.Sources is { Length: >= 1 and <= 3 } && item.Sources.Distinct().Count() == item.Sources.Length &&
+            item.Sources.All(url => url is { Length: <= 500 } && PublicSource(url));
+    }
+
+    // Validate the two-file envelope only. A matching patch is still untrusted download data.
+    private static bool ReviewPatch(string? patch)
+    {
+        const string brain = "--- a/ops/zev/local-agent/agent/brain.py\n+++ b/ops/zev/local-agent/agent/brain.py\n";
+        const string test = "\n--- /dev/null\n+++ b/ops/zev/local-agent/tests/test_web_excerpt.py\n";
+        if (patch is not { Length: <= 12000 } || !patch.StartsWith(brain + "@@ ", StringComparison.Ordinal) ||
+            patch.Any(c => char.IsControl(c) && c is not ('\n' or '\t'))) return false;
+        var index = patch.IndexOf(test + "@@ ", StringComparison.Ordinal);
+        if (index < 0 || patch.Contains("\ndiff ", StringComparison.Ordinal)) return false;
+        return patch.Split('\n').Count(line => line.StartsWith("--- ", StringComparison.Ordinal) ||
+            line.StartsWith("+++ ", StringComparison.Ordinal)) == 4;
+    }
 
     // Links are rendered only on explicit click. Never fetch a citation on the server.
     public static bool PublicSource(string? value)

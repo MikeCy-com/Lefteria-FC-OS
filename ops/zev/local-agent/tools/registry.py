@@ -2,6 +2,9 @@
 import time
 
 OPERATOR_ONLY = frozenset({"research", "evolve", "review", "revoke", "due", "export"})
+# These are installation jobs only. No planner, article or API body can dispatch them.
+PUBLIC_CYCLE = ("code", "improvement", "lesson", "quiz", "game", "session", "drill")
+DRAFT_FORMATS = frozenset(PUBLIC_CYCLE[1:]) | {"custom"}
 TASK_TOOLS = {
     "metrics": "Local system metrics. No arguments.",
     "read": "Read one scratch filename in name.",

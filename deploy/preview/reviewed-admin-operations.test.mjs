@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,276);
+  assert.equal(guarded.length,277);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,259);
+  assert.equal(reviewed.size,260);
   for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
     const path='/api/admin/footvers/finance/'+suffix;
     assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
@@ -52,7 +52,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,276);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,277);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -152,9 +152,9 @@ test('ZEV private voice exposes exactly three authenticated POSTs',()=>{
   }
   assert.equal(permitted('POST',base+'/execute'),false);
 });
-test('ZEV brain ingress is limited to four exact authenticated operations',()=>{
+test('ZEV brain ingress is limited to five exact authenticated operations',()=>{
   const base='/api/admin/zev/brain';
-  for(const [method,path] of [['GET',base],['PUT',base+'/knowledge'],['POST',base+'/plans'],['POST',base+'/web']]){
+  for(const [method,path] of [['GET',base],['PUT',base+'/knowledge'],['POST',base+'/plans'],['POST',base+'/web'],['GET',base+'/creations']]){
     assert.ok(permitted(method,path));
     for(const wrong of ['GET','PUT','POST','DELETE','PATCH'].filter(verb=>verb!==method))
       assert.equal(permitted(wrong,path),false);
@@ -166,6 +166,8 @@ test('ZEV brain ingress is limited to four exact authenticated operations',()=>{
   assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
   const web=structuredClone(contract);web.paths[base+'/web'].post.security=[];
   assert.throws(()=>entryRouteGroups(web),/entry security changed/);
+  const feed=structuredClone(contract);feed.paths[base+'/creations'].get.security=[];
+  assert.throws(()=>entryRouteGroups(feed),/entry security changed/);
 });
 test('ZEV monitor ingress is limited to four WebAdmin operations and canonical job IDs',()=>{
   const base='/api/admin/zev/monitor';

@@ -18,6 +18,7 @@
   import {connectedRequest,type Connection} from './zev-connected.ts';
   import {runConnection,confirmConnection,recall,type ConnectedReply,type Review} from './zev-connected-api.ts';
   import type {WebResult} from './zev-web.ts';
+  import {formats,formatKeys,type Format} from './zev-creations.ts';
   import {researchTopics} from './zev-research.ts';
   import {privateTurn} from './zev-private-api.ts';
   import {AccessChanged,localIntent,answerAssistant,type AssistantContext} from './assistant-knowledge.ts';
@@ -46,6 +47,7 @@
   let input=$state(''),waiting=$state(false),saving=$state(false);
   let review=$state.raw<Review>();
   let publicQuestion=$state('');
+  let outputFormat=$state<Format|''>('');
   let lesson=$state('');
   let entries=$state.raw<{question:string;answer:ConnectedReply;chat?:boolean;connection?:Connection}[]>([]);
   let pending=$state.raw<{intent:AssistantScheduleIntent;prompt:string}>();
@@ -78,7 +80,7 @@
       active?.abort();active=undefined;review=undefined;publicQuestion='';lesson='';
       saving=false;onSaving(false);
     }
-    entries=entries.filter(entry=>!entry.answer.web&&entry.connection!=='web');
+    entries=entries.filter(entry=>!entry.answer.web&&entry.connection!=='web'&&entry.connection!=='creations');
   }
 
   function clear(){
@@ -112,7 +114,7 @@
   }
   async function decide(approve:boolean){
     if(!review||!zevMode||!zevAuth||saving||document.hidden)return;
-    const cmd=review.kind==='web'?{...review,query:publicQuestion.trim()}:
+    const cmd=review.kind==='web'?{...review,query:publicQuestion.trim(),format:outputFormat||undefined}:
       review.kind==='saveDraft'&&review.draft.kind==='note'?{...review,draft:{...review.draft,
         title:lesson.trim().replace(/\s+/gu,' ').slice(0,95).trim(),body:lesson.trim()}}:review;
     const session=zevAuth.captureSessionGeneration();
@@ -167,9 +169,9 @@
           const session=zevAuth?.captureSessionGeneration();
           const answer=await runConnection(request,controller.signal);
           controller.signal.throwIfAborted();
-          if(request.kind==='web'&&(document.hidden||!zevAuth?.isSessionCurrent(session??null)))return;
+          if((request.kind==='web'||request.kind==='creations')&&(document.hidden||!zevAuth?.isSessionCurrent(session??null)))return;
           review=answer.review;
-          if(review?.kind==='web')publicQuestion=review.query;
+          if(review?.kind==='web'){publicQuestion=review.query;outputFormat=review.format??'';}
           entries=[...entries.slice(-5),{question,answer,connection:request.kind}];
           voicePanel?.reply(answer.text,review?'review':'result');
           return;
@@ -330,6 +332,11 @@
       {#if review.kind==='web'}
         <label for={id+'-public'}>{review.el?'Δημόσια ερώτηση':'Public question'}</label>
         <input id={id+'-public'} type="text" autocomplete="off" disabled={saving} bind:value={publicQuestion} maxlength="240"/>
+        <label for={id+'-format'}>{review.el?'Τι να ετοιμάσω;':'What should I create?'}</label>
+        <select id={id+'-format'} disabled={saving} bind:value={outputFormat}>
+          <option value="">{review.el?'Απάντηση με πηγές':'Research answer'}</option>
+          {#each formatKeys as key}<option value={key}>{formats[key][review.el?1:0]}</option>{/each}
+        </select>
         <p>{review.el?'Η τοπική AI μένει στον διακομιστή. Η ερώτηση θα σταλεί σε δημόσιες μηχανές αναζήτησης. Αφαίρεσε ονόματα, κωδικούς και ιδιωτικά δεδομένα.':
           'The AI runs on your server. Public search engines will receive this question. Remove names, credentials and private details.'}</p>
         {#if publicQuestion.trim().length>240}<p role="alert">{review.el?'Έως 240 χαρακτήρες.':'Use at most 240 characters.'}</p>{/if}
@@ -412,7 +419,7 @@
   .examples button { position:relative; isolation:isolate; padding-inline:9px; }
   .examples button::before { content:''; position:absolute; inset:6px 0; z-index:-1; border-radius:6px; background:var(--admin-elevated); }
   .review { min-width:0;padding:10px;background:var(--admin-tint);border-radius:8px;overflow-wrap:anywhere; }
-  .review input,.review textarea { display:block;box-sizing:border-box;width:100%;margin-block:8px;min-height:44px;font-size:1rem; }
+  .review input,.review textarea,.review select { display:block;box-sizing:border-box;width:100%;margin-block:8px;min-height:44px;font-size:1rem; }
   .transcript a { max-width:100%;overflow-wrap:anywhere; }
   .transcript a.source { display:inline;min-height:0;font-weight:650;color:var(--admin-gold);text-decoration:underline;margin-inline:3px; }
   .assistant button.draft { min-height:44px;color:var(--admin-gold); }

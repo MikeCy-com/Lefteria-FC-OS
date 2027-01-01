@@ -676,6 +676,27 @@ and verify the evidence. A draft can be saved separately with its sources
 and date. Both types of lessons initially expire after 30 days. Unreviewed
 and expired drafts do not answer questions or authorize actions.
 
+“Create a quiz about passing” and “Φτιάξε ένα κουίζ για πάσες” open the
+same public preview. Choose a lesson, quiz, game, training session, drill,
+improvement proposal or another written draft. The local worker checks
+structure, a matching source phrase, distinct quiz questions and timing
+where applicable. A person still needs to check factual accuracy and suitability.
+
+On the first enabled worker start, ZEV checks the installed research reader
+before looking online. A matching reader gets a two-file patch with tests,
+run on a disposable copy. The automatic drafting path can use the packaged
+passage selector after it passes, and remembers which excerpt strategy to
+try next for each format. The worker also researches software improvements
+for an installed function and produces five types of football material daily.
+Only prewritten public topics go out automatically. The installation keeps
+up to 20 results in a private volume. No account session is needed to run it.
+
+“What have you created?” or “Τι έφτιαξες;” leads to **Δημιουργίες ZEV**
+in the existing Control Center. The owner-only `GET /api/admin/zev/brain/creations`
+reads the latest run status, failures, sources and drafts. Downloading a
+patch does not install it. Saving a draft uses the existing knowledge endpoint
+and requires a separate review before reuse.
+
 See the [local worker and maintenance guide](../../ops/zev/local-agent/README.md)
 for the VPS network boundary, limits, rollback and offline tests. The
 maintenance console cannot access app conversations or automatically install

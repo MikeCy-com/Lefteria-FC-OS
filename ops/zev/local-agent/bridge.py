@@ -7,16 +7,23 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from agent.brain import acquire, ask, summarize
+from agent.creation import create
+from agent.cycle import Cycle
+from tools.registry import DRAFT_FORMATS
 
 
 def run(body, fetch=acquire, model=ask):
     """The signed-in ZEV app alone handles sessions, consent, drafts and review."""
-    if (not isinstance(body, dict) or set(body) != {"question", "language"}
+    if (not isinstance(body, dict) or set(body) - {"format"} != {"question", "language"}
+            or ("format" in body and (not isinstance(body["format"], str) or body["format"] not in DRAFT_FORMATS))
             or body["language"] not in ("en-US", "el-GR")
             or not isinstance(body["question"], str) or not 3 <= len(body["question"]) <= 240):
         raise ValueError("Invalid public question.")
     question = body["question"]
     pages = fetch(question, compose=True)
+    if "format" in body:
+        answer = create(body["format"], question, pages, body["language"], partial(model, compose=True))
+        return {"answer": answer, "sources": [page["url"] for page in pages]}
     return summarize(question, pages, body["language"], partial(model, compose=True))
 
 
@@ -28,19 +35,38 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(8)
 
-    def do_POST(self):
-        if self.path != "/research":
-            return self.send_error(404)
+    def authorized(self, path):
+        if self.path != path:
+            self.send_error(404)
+            return False
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), self.server.authorization):
-            return self.send_error(403)
+            self.send_error(403)
+            return False
+        return True
+
+    def do_GET(self):
+        if not self.authorized("/creations"):
+            return
+        try:
+            snapshot = self.server.cycle.board()
+        except Exception:
+            return self.send_error(503)
+        self.reply(snapshot)
+
+    def do_POST(self):
+        if not self.authorized("/research"):
+            return
         try:
             size = int(self.headers["Content-Length"])
             if not 1 <= size <= 4096 or self.headers.get_content_type() != "application/json":
                 return self.send_error(400)
             result = run(json.loads(self.rfile.read(size)))
-            wire = json.dumps(result, ensure_ascii=False).encode()
         except Exception:
             return self.send_error(503)
+        self.reply(result)
+
+    def reply(self, result):
+        wire = json.dumps(result, ensure_ascii=False).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
@@ -56,4 +82,7 @@ if __name__ == "__main__":
     # Only the internal app network interface accepts traffic. No host port is published.
     with HTTPServer(("zev-web", 8090), Handler) as server:
         server.authorization = ("Bearer " + token).encode()
+        auto = os.getenv("ZEV_PUBLIC_CYCLE", "true").lower() == "true"
+        server.cycle = Cycle("/opt/zev/proposals", enabled=auto and os.getenv("ZEV_WEB_ENABLED", "").lower() == "true")
+        server.cycle.start()
         server.serve_forever()

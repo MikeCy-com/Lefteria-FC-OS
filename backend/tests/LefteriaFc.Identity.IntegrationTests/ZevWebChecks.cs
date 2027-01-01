@@ -27,6 +27,9 @@ internal static class ZevWebChecks
             throw new InvalidOperationException("Unexpected web research acceptance.");
         }
         await Denied(user, question, 503);
+        var off = await web.CreationsAsync(user, () => Task.FromResult<WebAdminSessionDto?>(current), CancellationToken.None);
+        Check.True(off is {Status:"off", NextRun:null, Items.Length:0, Failed.Length:0} && fake.Calls==0,
+            "Disabled creations must not contact the bridge.");
         config["Zev:Web:Enabled"]="true";
         config["Zev:Web:BridgeToken"]=new string('x', 40);
         web = new(config, fake, TimeProvider.System);
@@ -34,6 +37,8 @@ internal static class ZevWebChecks
         await Denied(user with {Permissions=[]}, question, 403);
         await Denied(user with {Organizations=[user.Organizations[0]]}, question, 403);
         await Denied(user, question with {ConfirmPublic=false}, 422);
+        foreach (var invalid in new[]{"","code","unknown","Lesson","drill "})
+            await Denied(user, question with {Format=invalid}, 422);
         foreach (var value in new[]{"","a@b.org","visit https://example.org", "foo.local", "password 123",
                      "call 123 456 789", "sk-abcdefgh1234", "hello\nworld", new string('a',241)})
             await Denied(user, question with {Question=value}, 422);
@@ -67,26 +72,130 @@ internal static class ZevWebChecks
         using var handler = ZevWebSearch.Handler();
         Check.True(!handler.AllowAutoRedirect && !handler.UseProxy && !handler.UseCookies &&
             handler.ActivityHeadersPropagator is null, "Web bridge privacy changed.");
+        await CheckCreationsAsync(config, user, question);
         Console.WriteLine("PASS ZEV web consent, scope, revocation, local bridge, evidence and budgets.");
+    }
+
+    private static async Task CheckCreationsAsync(IConfiguration config, WebAdminIdentityDto user, ZevWebQuestion question)
+    {
+        using var fake = new Provider();
+        var web = new ZevWebSearch(config, fake, TimeProvider.System);
+        WebAdminSessionDto? current = new(user, DateTimeOffset.UtcNow.AddMinutes(10));
+        Task<WebAdminSessionDto?> Current() => Task.FromResult(current);
+        Task<ZevCreations> Read(WebAdminIdentityDto actor) => web.CreationsAsync(actor, Current, CancellationToken.None);
+        async Task Denied(WebAdminIdentityDto actor, int status)
+        {
+            try { await Read(actor); }
+            catch (WebAdminException error) when (error.Status == status) { return; }
+            throw new InvalidOperationException("Unexpected creations acceptance.");
+        }
+
+        await Denied(user with {Role="manager"}, 403);
+        await Denied(user with {Permissions=[]}, 403);
+        await Denied(user with {Organizations=[user.Organizations[1]]}, 403);
+        Check.True(fake.Calls==0, "Access denied after dispatch.");
+
+        var at = new DateTimeOffset(2027,1,1,0,0,0,TimeSpan.Zero);
+        var item = new ZevCreation(Guid.NewGuid(),"lesson","First touches","Receive the ball.",
+            ["https://example.org/study"],at,null,null);
+        const string patch = "--- a/ops/zev/local-agent/agent/brain.py\n+++ b/ops/zev/local-agent/agent/brain.py\n" +
+            "@@ -1 +1 @@\n-old\n+new\n--- /dev/null\n+++ b/ops/zev/local-agent/tests/test_web_excerpt.py\n" +
+            "@@ -0,0 +1 @@\n+def test_excerpt(): assert True\n";
+        var code = item with {Id=Guid.NewGuid(),Kind="code",Sources=[],SourceSha256=new string('a',64),Patch=patch};
+        var feed = new ZevCreations("partial",at,[item,code],["quiz"]);
+        var wire = new JsonSerializerOptions {PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
+        string Serialize(ZevCreations value) => JsonSerializer.Serialize(value, wire);
+        fake.Feed=Serialize(feed);
+        var result=await Read(user);
+        Check.True(Serialize(result)==fake.Feed && fake.Calls==1,"Unexpected change in the creations contract.");
+        current=null;
+        await Denied(user,403);
+        current=new(user with {Id=Guid.NewGuid()},at);
+        await Denied(user,403);
+        current=new(user with {Organizations=[]},at);
+        await Denied(user,403);
+        current=new(user,DateTimeOffset.UtcNow.AddMinutes(10));
+        Check.True(fake.Calls==4,"Current permissions must be checked after each creations read.");
+        fake.Feed=Serialize(feed with {Status="running",NextRun=null,Failed=[]})
+            .Replace("2027-01-01T00:00:00+00:00","2027-01-01T00:00:00.123456+00:00");
+        var running=await Read(user);
+        Check.True(running.NextRun is null && running.Items[0].CreatedAt.Microsecond==456,
+            "The local scheduler's UTC timestamps and null next run must round-trip.");
+
+        foreach (var entry in new[] {
+            item with {Kind="shell"}, item with {Id=Guid.Empty}, item with {Title=new string('a',101)},
+            item with {Body=new string('a',999)+"🚆"}, item with {Sources=[]},
+            item with {Sources=["https://localhost/"]}, item with {Sources=["https://example.org/"+new string('x',500)]},
+            item with {Patch=patch}, item with {SourceSha256=code.SourceSha256},
+            code with {Sources=item.Sources}, code with {SourceSha256=new string('z',64)}, code with {Patch=null},
+            code with {Patch=patch.Replace("agent/brain.py","agent/other.py")},
+            code with {Patch=patch.Split("--- /dev/null")[0]}, code with {Patch=patch+new string('x',12000)},
+            code with {Patch=patch+"--- /dev/null\n+++ b/another.py\n@@ -0,0 +1 @@\n+unexpected\n"}
+        })
+        {
+            fake.Feed=Serialize(feed with {Items=[entry]});
+            await Denied(user,503);
+        }
+        foreach (var malformed in new[]{
+            Serialize(feed with {Status="approved"}), Serialize(feed with {Failed=["unknown"]}),
+            Serialize(feed with {Items=[item,item]}),
+            Serialize(feed with {Items=Enumerable.Range(0,21).Select(_ => item with {Id=Guid.NewGuid()}).ToArray()}),
+            Serialize(feed).Replace("+00:00",""), Serialize(feed).Replace("+00:00","+01:00"),
+            Serialize(feed).Replace("\"patch\":null,",""), Serialize(feed).Replace("\"patch\":null","\"patch\":null,\"execute\":true"),
+            Serialize(feed).Replace("\"patch\":null","\"patch\":null,\"patch\":null"),
+            "{", new string(' ',1024*1024)+Serialize(feed)
+        })
+        {
+            fake.Feed=malformed;
+            await Denied(user,503);
+        }
+        fake.Feed=Serialize(feed);
+        fake.Mode="failed-feed";
+        await Denied(user,503);
+
+        fake.Feed=null;
+        fake.Mode="";
+        foreach (var kind in new[]{"lesson","quiz","game","session","drill","improvement","custom"})
+        {
+            var actor=user with {Id=Guid.NewGuid()};
+            current=new(actor,DateTimeOffset.UtcNow.AddMinutes(10));
+            fake.ExpectedFormat=kind;
+            var answer=await web.SearchAsync(actor,question with {RequestId=Guid.NewGuid(),Format=kind},Current,CancellationToken.None);
+            Check.True(answer.Citations.Length==1, "Formatted research lost its source.");
+        }
+        Console.WriteLine("PASS ZEV creations bridge scope, revocation, wire bounds, patch targets and research formats.");
     }
 
     private sealed class Provider : HttpMessageHandler, IHttpClientFactory
     {
         public int Calls { get; private set; }
         public string Mode { get; set; } = "";
+        public string? Feed { get; set; }
+        public string? ExpectedFormat { get; set; }
         public HttpClient CreateClient(string name) =>
             name=="zev-web" ? new HttpClient(this,false) : throw new InvalidOperationException();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;
+            if (Feed is not null)
+            {
+                Check.True(request.Method==HttpMethod.Get && request.RequestUri?.AbsoluteUri=="http://zev-web:8090/creations" &&
+                    request.Headers.Authorization?.Scheme=="Bearer" && request.Headers.Authorization.Parameter==new string('x',40) &&
+                    request.Content is null && !request.Headers.Contains("Cookie"),"Unexpected creation read.");
+                return new HttpResponseMessage(Mode=="failed-feed"?HttpStatusCode.ServiceUnavailable:HttpStatusCode.OK) {
+                    Content=new StringContent(Feed,System.Text.Encoding.UTF8,"application/json")
+                };
+            }
             Check.True(request.Method==HttpMethod.Post && request.RequestUri?.AbsoluteUri=="http://zev-web:8090/research" &&
                 request.Headers.Authorization?.Scheme=="Bearer" && !request.Headers.Contains("Cookie"),"Unexpected web request.");
             Check.True(request.Content!.Headers.ContentLength is > 0 and <= 4096 &&
                 request.Content.Headers.ContentType?.MediaType=="application/json", "Missing bridge framing.");
             using var doc=JsonDocument.Parse(await request.Content.ReadAsStringAsync(ct));
             var body=doc.RootElement;
-            Check.True(body.EnumerateObject().Count()==2 && body.GetProperty("question").GetString()=="Compare public transport options" &&
+            Check.True(body.EnumerateObject().Count()==(ExpectedFormat is null?2:3) &&
+                (ExpectedFormat is null || body.GetProperty("format").GetString()==ExpectedFormat) &&
+                body.GetProperty("question").GetString()=="Compare public transport options" &&
                 body.GetProperty("language").GetString()=="en-US", "Unexpected bridge data.");
             const string url = "https://example.org/paper";
             var sources = Mode switch {

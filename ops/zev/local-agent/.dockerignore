@@ -6,6 +6,9 @@
 agent/*
 !agent/__init__.py
 !agent/brain.py
+!agent/creation.py
+!agent/cycle.py
+!agent/self_review.py
 !tools/
 tools/*
 !tools/__init__.py

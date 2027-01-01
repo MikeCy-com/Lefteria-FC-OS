@@ -3,8 +3,9 @@ WORKDIR /opt/zev
 ENV PYTHONDONTWRITEBYTECODE=1
 COPY requirements.txt .
 RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
-COPY agent/__init__.py agent/brain.py ./agent/
+COPY agent/__init__.py agent/brain.py agent/creation.py agent/cycle.py agent/self_review.py ./agent/
 COPY tools/__init__.py tools/registry.py tools/research.py ./tools/
 COPY bridge.py .
+RUN mkdir -m 700 proposals && chown 65534:65534 proposals
 USER 65534:65534
 CMD ["python", "bridge.py"]

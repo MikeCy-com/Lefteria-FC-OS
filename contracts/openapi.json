@@ -24188,6 +24188,89 @@
         ],
         "type": "object"
       },
+      "ZevCreation": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "patch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "body",
+          "sources",
+          "created_at",
+          "patch",
+          "source_sha256"
+        ],
+        "type": "object"
+      },
+      "ZevCreations": {
+        "properties": {
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ZevCreation"
+            },
+            "type": "array"
+          },
+          "next_run": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "next_run",
+          "items",
+          "failed"
+        ],
+        "type": "object"
+      },
       "ZevCycleBoard": {
         "properties": {
           "cycles": {
@@ -27869,6 +27952,12 @@
         "properties": {
           "confirm_public": {
             "type": "boolean"
+          },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "language": {
             "type": "string"
@@ -45324,6 +45413,91 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ZevBrainBoard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Brain"
+        ]
+      }
+    },
+    "/api/admin/zev/brain/creations": {
+      "get": {
+        "operationId": "ReadZevCreations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevCreations"
                 }
               }
             },

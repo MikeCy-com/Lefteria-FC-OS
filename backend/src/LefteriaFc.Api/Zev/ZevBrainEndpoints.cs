@@ -21,6 +21,15 @@ public static class ZevBrainEndpoints
     public static void MapZevBrain(this IEndpointRouteBuilder endpoints)
     {
         var group=endpoints.MapGroup("/api/admin/zev/brain").RequireAuthorization(WebAdminServices.Policy).WithTags("ZEV Brain");
+        Errors(group.MapGet("/creations",async (HttpContext http,IWebAdminSecrets secrets,
+            WebAdminService sessions,ZevWebSearch web,CancellationToken ct)=>{
+            Require(http,secrets,false);
+            var session=(WebAdminSessionDto)http.Items[typeof(WebAdminSessionDto)]!;
+            var feed=await web.CreationsAsync(session.User,
+                ()=>sessions.CurrentAsync(http.Request.Cookies[WebAdminServices.CookieName],ct),ct);
+            return TypedResults.Ok(feed);
+        }),"ReadZevCreations").Produces<ZevCreations>();
+
         Errors(group.MapPost("/web",async (ZevWebQuestion body,HttpContext http,IWebAdminSecrets secrets,
             WebAdminService sessions,ZevWebSearch web,CancellationToken ct)=>{
             Require(http,secrets,false);
