@@ -12,6 +12,7 @@ import uuid
 TARGET = "ops/zev/local-agent/agent/brain.py"
 TEST = "ops/zev/local-agent/tests/test_web_excerpt.py"
 BASELINE = '    excerpts = [p["text"][:1500] for p in pages]\n'
+UPDATED = '    excerpts = [_excerpt(topic, p["text"]) for p in pages]\n'
 
 
 def _excerpt(topic, text, limit=1500):
@@ -70,7 +71,9 @@ def propose_excerpt(root: Path, now: str):
     """Check for a specific unsolved issue before proposing a change or claiming a test."""
     raw = (root / "agent/brain.py").read_bytes()
     source = raw.decode("utf-8").replace("\r\n", "\n")
-    if BASELINE not in source:
+    if BASELINE not in source and source.count(UPDATED) == 1 and inspect.getsource(_excerpt) in source:
+        # An approved fix still needs to pass on each installed build. Never propose it twice.
+        _check(source, root)
         return None
     if source.count(BASELINE) != 1 or "def _excerpt(" in source:
         raise ValueError("Unrecognized reader version.")
@@ -78,7 +81,7 @@ def propose_excerpt(root: Path, now: str):
     if source.count(marker) != 1:
         raise ValueError("Unknown reader layout.")
     updated = source.replace(marker, inspect.getsource(_excerpt) + "\n\n" + marker)
-    updated = updated.replace(BASELINE, '    excerpts = [_excerpt(topic, p["text"]) for p in pages]\n')
+    updated = updated.replace(BASELINE, UPDATED)
     patch = "".join(difflib.unified_diff(source.splitlines(True), updated.splitlines(True),
                                          "a/" + TARGET, "b/" + TARGET))
     patch += "".join(difflib.unified_diff([], REGRESSION.splitlines(True), "/dev/null", "b/" + TEST))

@@ -3,8 +3,10 @@ import hmac
 import json
 import os
 import re
+import threading
 from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import ThreadingMixIn
 
 from agent.brain import acquire, ask, summarize
 from agent.creation import create
@@ -27,7 +29,33 @@ def run(body, fetch=acquire, model=ask):
     return summarize(question, pages, body["language"], partial(model, compose=True))
 
 
+class ResearchServer(ThreadingMixIn, HTTPServer):
+    """Keep the private board readable during a slow search, with bounded connections."""
+    daemon_threads = True
+
+    def __init__(self, *args, **kwargs):
+        self.slots = threading.BoundedSemaphore(4)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+
 class Handler(BaseHTTPRequestHandler):
+    interactive = threading.Lock()
+
     def log_message(self, *args):
         pass
 
@@ -56,6 +84,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorized("/research"):
             return
+        if not self.interactive.acquire(blocking=False):
+            return self.send_error(503)
         try:
             size = int(self.headers["Content-Length"])
             if not 1 <= size <= 4096 or self.headers.get_content_type() != "application/json":
@@ -63,6 +93,8 @@ class Handler(BaseHTTPRequestHandler):
             result = run(json.loads(self.rfile.read(size)))
         except Exception:
             return self.send_error(503)
+        finally:
+            self.interactive.release()
         self.reply(result)
 
     def reply(self, result):
@@ -80,7 +112,7 @@ if __name__ == "__main__":
     if not re.fullmatch(r"[a-zA-Z0-9_-]{32,128}", token):
         raise SystemExit("Set the private ZEV bridge token.")
     # Only the internal app network interface accepts traffic. No host port is published.
-    with HTTPServer(("zev-web", 8090), Handler) as server:
+    with ResearchServer(("zev-web", 8090), Handler) as server:
         server.authorization = ("Bearer " + token).encode()
         auto = os.getenv("ZEV_PUBLIC_CYCLE", "true").lower() == "true"
         server.cycle = Cycle("/opt/zev/proposals", enabled=auto and os.getenv("ZEV_WEB_ENABLED", "").lower() == "true")

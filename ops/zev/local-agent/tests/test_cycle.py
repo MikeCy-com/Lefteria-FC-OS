@@ -1,18 +1,21 @@
 """Verify daily creation, isolated proposals and the internal bridge without live services."""
 import hashlib
+import inspect
 import json
 import shutil
+import subprocess
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 
 import pytest
 
 import bridge
 import agent.cycle as cycle_module
 from agent.creation import EvidenceMiss
+from agent.self_review import BASELINE, UPDATED, _excerpt
 from agent.cycle import Cycle
 from tools.registry import PUBLIC_CYCLE
 
@@ -32,6 +35,14 @@ def test_real_isolated_proposal_does_not_edit_reader(tmp_path, monkeypatch):
     monkeypatch.setenv("PYTEST_ADDOPTS", "--unknown-option")
     monkeypatch.setenv("PYTEST_PLUGINS", "nonexistent_plugin")
 
+    # Keep testing the upgrade path even after the proposed patch is accepted upstream.
+    brain = reader / "agent/brain.py"
+    source = brain.read_text(encoding="utf-8")
+    if UPDATED in source:
+        source = source.replace(inspect.getsource(_excerpt) + "\n\n", "").replace(UPDATED, BASELINE)
+        brain.write_bytes(source.encode("utf-8"))
+    assert BASELINE in source
+
     def snapshot():
         return {p.relative_to(reader): p.read_bytes() for p in reader.rglob("*") if p.is_file()}
 
@@ -50,6 +61,17 @@ def test_real_isolated_proposal_does_not_edit_reader(tmp_path, monkeypatch):
     assert "\n--- /dev/null\n+++ b/ops/zev/local-agent/tests/test_web_excerpt.py\n@@ " in patch
     assert "+def test_" in patch and len(patch) <= 12000
     assert snapshot() == before
+
+    (reader / "tests").mkdir()
+    subprocess.run(["git", "apply", "-"], cwd=tmp_path, input=patch.encode("utf-8"), check=True)
+    assert UPDATED in brain.read_text(encoding="utf-8")
+    updated = snapshot()
+    installed = Cycle(tmp_path / "installed", enabled=True, clock=lambda: START)
+    installed.root = reader
+    assert installed.tick()
+    assert installed.board()["items"] == [] and installed.board()["failed"] == []
+    assert installed._load()["tested"] is True
+    assert snapshot() == updated
 
 
 class Fixture:
@@ -271,6 +293,38 @@ def test_creations_private_get_reads_only_existing_state(tmp_path):
                         assert b"Suggestion" not in response.read()
             assert fixture.calls == ["code"] and not fixture.topics
         finally:
+            server.shutdown()
+            thread.join(3)
+
+
+def test_board_stays_available_during_one_interactive_search(tmp_path, monkeypatch):
+    started, release = Event(), Event()
+
+    def search(body):
+        started.set()
+        assert release.wait(10)
+        return {"answer": "Test", "sources": [ARTICLE["url"]]}
+
+    monkeypatch.setattr(bridge, "run", search)
+    with bridge.ResearchServer(("127.0.0.1", 0), bridge.Handler) as server:
+        server.authorization = b"Bearer fixture"
+        server.cycle = Cycle(tmp_path)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        headers = {"Authorization": "Bearer fixture", "Content-Type": "application/json"}
+        try:
+            with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=10)) as pending:
+                pending.request("POST", "/research", "{}", headers)
+                assert started.wait(3)
+                with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as client:
+                    client.request("GET", "/creations", headers=headers)
+                    assert client.getresponse().status == 200
+                    client.request("POST", "/research", "{}", headers)
+                    assert client.getresponse().status == 503
+                release.set()
+                assert pending.getresponse().status == 200
+        finally:
+            release.set()
             server.shutdown()
             thread.join(3)
 

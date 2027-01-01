@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {connectedRequest,relevantNote} from '../src/lib/admin/zev-connected.ts';
 import {webResult,publicSource} from '../src/lib/admin/zev-web.ts';
 import {creationBoard,creationDraft} from '../src/lib/admin/zev-creations.ts';
+import {routeConversation} from '../src/lib/admin/zev-conversation-context.ts';
 
 test('only explicit public questions open the editable search step',()=>{
   assert.deepEqual(connectedRequest('Zev, search the web for CI failures'),{kind:'web',el:false,query:'CI failures'});
@@ -26,6 +27,14 @@ test('new material routes to an editable preview, separate from tasks, schedules
   for(const text of ['remember that create a game for scanning','create a training session tomorrow at 17:00',
     'Φτιάξε μια προπόνηση αύριο','create a lesson for PlayerX','New task: make a quiz about passing'])
     assert.notEqual(connectedRequest(text)?.kind,'web');
+  for(const text of ['Create a training session for U13 next Monday','Create a game on Friday',
+    'Δημιούργησε προπόνηση για τη Δευτέρα','Create a game for the first team','Create a game on 2027-01-14',
+    'Create a training session at 5pm','Φτιάξε προπόνηση για Κ12']){
+    assert.equal(connectedRequest(text),null,text);
+    assert.equal(routeConversation(text,null).kind,'schedule',text);
+  }
+  assert.equal(connectedRequest('Create a game about scanning').format,'game');
+  assert.equal(connectedRequest('Create a training session about passing').format,'session');
 });
 test('the daily feed separates downloadable proposals from cited, expiring drafts',()=>{
   const lesson={id,kind:'lesson',title:'Passing',body:'Look for space.',sources:['https://example.org/a','https://example.org/b'],

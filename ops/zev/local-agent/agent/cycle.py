@@ -85,7 +85,8 @@ class Cycle:
     def _produce(self, kind, state):
         if kind == "code":
             proposal = self.inspect(self.root, self.clock().isoformat())
-            state["tested"] = bool(proposal)
+            # A successful inspection can also mean the tested change is already installed.
+            state["tested"] = True
             return proposal
         index = state["index"]
         topic = _brief(kind, index)

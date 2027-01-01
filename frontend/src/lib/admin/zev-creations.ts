@@ -1,6 +1,8 @@
 import type {components} from '../api/schema';
 import {validKnowledgeCommand,type KnowledgeCommand} from './zev-brain.ts';
 import {publicSource} from './zev-web.ts';
+import {zevIntent,zevSchedulePrompt} from './zev-conversation.ts';
+import {scheduleHints} from './assistant-schedule.ts';
 
 export const formats={
   lesson:['Lesson','Μάθημα'],quiz:['Quiz','Κουίζ'],game:['Game','Παιχνίδι'],
@@ -25,7 +27,16 @@ export const cycleStatus=(board:Creations,el:boolean)=>states[board.status as ke
 // Scheduling and PlayerX have their own flows. Only explicit requests for new material open a preview.
 export function creationIntent(input:string){
   const match=input.trim().match(/^(?:(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ)[ ,:]+)?(?:please )?(?:create|build|make|write|φτι[αά]ξε|δημιο[υύ]ργησε|γρ[αά]ψε) (?:a |an |[εέ]να |μ[ιί]α )?(lesson|quiz|game|training session|drill|proposal|draft|μ[αά]θημα|κου[ιί]ζ|παιχν[ιί]δι|προπ[οό]νηση|[αά]σκηση|πρ[οό]ταση|προσχ[εέ]διο)(?: (?:on|about|for|για|σχετικ[αά] με) |[: ]+)(.+)$/iu);
-  if(!match||/player\s*x|(?:tomorrow|today|weekend|α[υύ]ριο|σ[ηή]μερα)(?!\p{L})|\d{1,2}:\d\d/iu.test(input))return null;
+  if(!match||/player\s*x|foot\s*vers/iu.test(input))return null;
+  const local=zevIntent(input);
+  if(local.kind==='tool'||local.kind==='clarify')return null;
+  const hints=scheduleHints(zevSchedulePrompt(input));
+  if(hints.day||hints.time||hints.away)return null;
+  if(local.kind==='schedule'){
+    const words=' '+input.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/ς/g,'σ').replace(/[^\p{L}\d]+/gu,' ')+' ';
+    if(local.owner||/ (?:weekend|next|week|home|vs|against|pitch|stadium|σπιτι|εντοσ|γηπεδ\p{L}*|αντιπαλ\p{L}*|εβδομαδ\p{L}*|επομεν\p{L}*) /u.test(words)||
+      !/ (?:about|on|for|για|σχετικα με) /.test(words))return null;
+  }
   const name=match[1].normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
   const names:Record<string,Format>={lesson:'lesson',μαθημα:'lesson',quiz:'quiz',κουιζ:'quiz',game:'game',παιχνιδι:'game',
     'training session':'session',προπονηση:'session',drill:'drill',ασκηση:'drill',proposal:'improvement',προταση:'improvement',
