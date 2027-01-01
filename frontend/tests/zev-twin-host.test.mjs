@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {checkedPair,digest,readTwinRequest,twinReport,requireTwinReport} from '../../ops/zev/twin-report.mjs';
 import {withTwin,POSTGRES,assertOwnedContainer} from '../../ops/zev/twin-docker.mjs';
 import {exerciseTwin} from '../../ops/zev/twin-cycle.mjs';
+import {scenarioScript} from '../../ops/zev/twin-scenarios.mjs';
 
 const image=c=>'sha256:'+c.repeat(64);
 const pair={previous:{source_sha:'1'.repeat(40),images:{api:image('a'),web:image('b')}},
@@ -53,8 +54,8 @@ test('cleanup refuses unrelated containers, a swapped disk or a published port',
 
 // Simulate the Docker CLI, not the policy. Inspect actual commands, SQL and cleanup.
 function daemon(fault=''){
-  const rows=new Map(),sequence=[],networkId=digest('ephemeral');
-  let net,serial=0,markers=[],stored=[],databaseId,stopped=false,restored=false;
+  const rows=new Map(),sequence=[],journeys=[],networkId=digest('ephemeral');
+  let net,serial=0,markers=[],stored=[],databaseId,stopped=false,restored=false,reference=false;
   const calls=[];
   function docker(args,opts={}){
     const [op,sub,value]=args,arg=name=>args[args.indexOf(name)+1];
@@ -108,6 +109,20 @@ function daemon(fault=''){
     }
     assert.equal(op,'exec');
     if(value==='node')return 'healthy';
+    if(sub==='-i'&&args[3]==='node'){
+      const stage=restored?'recovery':sequence.length===2?'baseline':'candidate';
+      assert.equal(rows.get(value).Image,pair.previous.images.web);
+      assert.deepEqual(args.slice(4),['--input-type=module','-e',scenarioScript]);
+      assert.equal(opts.timeout,25000);
+      assert.equal(opts.maxBuffer,1024);
+      assert.deepEqual(JSON.parse(opts.input),markers);
+      assert.equal(markers.length,stage==='baseline'?1:2);
+      journeys.push(stage);
+      if(fault===stage+'_journey')return 'club';
+      if(fault==='slow'&&stage==='candidate')return 'slow';
+      if(fault==='unknown'&&stage==='candidate')return 'untrusted response text';
+      return 'verified';
+    }
     if(sub==='-i'){
       assert.equal(value,databaseId);
       const sql=opts.input;
@@ -115,21 +130,59 @@ function daemon(fault=''){
         assert.ok(sql.includes('REVOKE ALL ON SCHEMA media')&&!sql.includes('\\ir '));return '';
       }
       if(sql.includes('INSERT INTO twin_control')){
+        assert.ok(sql.startsWith('BEGIN;')&&sql.endsWith('COMMIT;\n'));
+        assert.ok(sql.includes('INSERT INTO engagement.polls(')&&sql.includes('INSERT INTO engagement.poll_options('));
+        assert.ok(sql.includes(markers.length?"'lefteria_fc_academy'":"'lefteria_fc'"));
+        if(!markers.length)assert.ok(sql.includes("'manager',false,false,false"));
         markers.push(sql.match(/VALUES\(\d,'([0-9a-f]+)'\)/)[1]);return '';
       }
-      if(sql.includes('CREATE DATABASE')){assert.ok(stopped);assert.equal(sql,'CREATE DATABASE zev_twin_restored TEMPLATE template0;\n');return '';}
+      if(sql.includes('CREATE DATABASE')){
+        assert.equal(sql,'CREATE DATABASE zev_twin_'+(stopped?'restored':'reference')+' TEMPLATE template0;\n');
+        return '';
+      }
       if(sql.includes('MigrationId'))return '47|current|10|20|30';
+      if(sql.includes('FROM definitions;')){
+        assert.ok(reference);
+        assert.equal(arg('-d'),restored?'zev_twin_restored':'zev_twin_reference');
+        const copy=arg('-d')==='zev_twin_restored';
+        assert.equal(copy,restored);
+        for(const term of ['pg_attribute','pg_get_constraintdef','pg_get_indexdef','pg_policies',
+          'pg_get_triggerdef','pg_get_functiondef','ORDER BY item::text COLLATE "C"'])assert.ok(sql.includes(term));
+        if(fault==='invalid_catalog')return '';
+        return digest(copy&&fault==='changed_restored_schema'?'changed':'baseline');
+      }
       if(sql.includes('string_agg'))return (arg('-d')==='zev_twin_restored'?stored:markers).join(',');
+      if(sql.includes('jsonb_agg(p ORDER BY p.id)')){
+        const copy=arg('-d')==='zev_twin_restored',records=copy?stored:markers;
+        assert.ok(sql.includes('FROM engagement.polls)='+records.length));
+        assert.ok(sql.includes('FROM engagement.poll_options)='+records.length*2));
+        if(fault==='empty_poll_snapshot')return '';
+        if(fault==='changed_initial_poll'&&sequence.length===4||fault==='changed_restored_poll'&&copy||
+           fault==='changed_live_poll'&&restored&&!copy)return digest('row changed');
+        return digest(records.join(','));
+      }
     }
     assert.equal(sub,databaseId);
     if(value==='pg_isready')return 'accepting connections';
     if(value==='pg_dump'&&args.includes('--schema-only')){
+      assert.equal(arg('-d'),'zev_twin');
+      if(args.includes('-Fc')){
+        assert.equal(arg('-f'),'/tmp/reference.dump');
+        assert.ok(!stopped&&!reference);
+        return '';
+      }
       const column=stopped&&fault==='changed_schema'?'other':'id';
       return '--\n-- PostgreSQL database dump\n--\nCREATE TABLE t ('+column+' int);\n-- PostgreSQL database dump complete\n--';
     }
     if(value==='pg_dump'){stored=[...markers];return '';}
     if(value==='sha256sum')return (fault==='tamper'&&stopped?digest('tampered'):result.backup_sha256)+'  /tmp/twin.dump';
     if(value==='pg_restore'){
+      if(arg('-d')==='zev_twin_reference'){
+        assert.equal(args.at(-1),'/tmp/reference.dump');
+        assert.ok(!stopped&&!reference&&args.includes('--exit-on-error'));
+        reference=true;
+        return '';
+      }
       assert.equal(arg('-d'),'zev_twin_restored');assert.ok(stopped);restored=true;
       if(fault==='lost_write')markers.pop();
       if(fault==='bad_restore')stored=[];
@@ -137,19 +190,39 @@ function daemon(fault=''){
     }
     throw Error('unexpected Docker operation');
   }
-  return {run:(input=pair,exercise=exerciseTwin)=>withTwin(input,exercise,docker),sequence,clean:()=>!net&&rows.size===0,finished:()=>!net&&rows.size===0&&restored&&stopped};
+  return {run:(input=pair,exercise=exerciseTwin)=>withTwin(input,exercise,docker),sequence,journeys,clean:()=>!net&&rows.size===0,finished:()=>!net&&rows.size===0&&restored&&stopped};
 }
 test('real adapter issues app-only changes, restores separately and detects loss of either copy',async()=>{
   for(const fault of ['','bad_restore','lost_write']){
     const host=daemon(fault);
     if(fault)await assert.rejects(host.run(),/recovery/);
-    else assert.deepEqual(await host.run(),result);
+    else {
+      assert.deepEqual(await host.run(),result);
+      assert.deepEqual(host.journeys,['baseline','candidate','recovery']);
+    }
     assert.deepEqual(host.sequence,[image('a'),image('b'),image('c'),image('d'),image('a'),image('b')]);
     assert.ok(host.finished());
   }
 });
+test('only successful synthetic journeys at all three stages can pass the rehearsal',async()=>{
+  for(const [fault,reason] of [['baseline_journey','baseline_journey_club'],['candidate_journey','candidate_journey_club'],
+    ['recovery_journey','recovery_journey_club'],['slow','candidate_journey_slow'],['unknown','candidate_journey_unconfirmed']]){
+    const host=daemon(fault);
+    await assert.rejects(host.run(),{message:'twin_'+reason});
+    assert.ok(host.clean());
+  }
+});
+test('unchanged row counts cannot hide a modified poll or a changed restored schema',async()=>{
+  for(const [fault,reason] of [['changed_initial_poll',/initial_poll_changed/],['empty_poll_snapshot',/poll_snapshot_invalid/],
+    ['changed_live_poll',/recovery_lost_polls/],['changed_restored_poll',/recovery_restored_polls/],
+    ['changed_restored_schema',/recovery_restored_schema/],['invalid_catalog',/recovery_catalog_invalid/]]){
+    const host=daemon(fault);
+    await assert.rejects(host.run(),reason);
+    assert.ok(host.clean());
+  }
+});
 test('a failed start releases the verified disk and schema or archive drift blocks restore',async()=>{
-  for(const [fault,reason] of [['start',/twin_start_failed/],['tamper',/twin_archive_changed/],['changed_schema',/twin_recovery_unconfirmed/]]){
+  for(const [fault,reason] of [['start',/twin_start_failed/],['tamper',/twin_archive_changed/],['changed_schema',/twin_recovery_live_schema/]]){
     const host=daemon(fault);
     await assert.rejects(host.run(),reason);
     assert.ok(host.clean());

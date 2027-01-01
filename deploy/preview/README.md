@@ -458,7 +458,20 @@ exercise the rollback policy on an accelerated clock with temporary keys.
 The prior applications must recover with both writes on the same disk
 and an unchanged PostgreSQL schema digest.
 The archive must retain its checksum and restore into a different database
-with just the first write and matching migration and schema counts.
+with just the first write, matching migrations and a matching digest of
+named database definitions. PostgreSQL can rewrite equivalent casts
+during restore. An independent schema-only restore provides the reference
+definitions before upgrade. The live disk still requires its original
+schema dump digest. Both restored databases stay on the disposable volume.
+Each write also creates a synthetic poll with two options, first for the
+club and then for the academy. The rehearsal compares full row digests
+before and after recovery. The backup must contain only the club poll.
+At baseline, after upgrade and after rollback the isolated observer checks
+the public home, install script, both organizations' public poll feeds and
+the signed-out mobile and admin responses. It rejects redirects, oversized
+bodies, unexpected authentication or caching behavior and journeys taking
+6 seconds per request or 20 seconds overall. These are HTTP checks.
+Signed-in workflows still need separate browser and authorization tests.
 Cleanup checks ownership and removes only this run's disposable resources.
 After interruption or ambiguous cleanup, reconcile exact objects by their
 `cy.lefteria.zev.twin` label and IDs before another attempt. Never use a

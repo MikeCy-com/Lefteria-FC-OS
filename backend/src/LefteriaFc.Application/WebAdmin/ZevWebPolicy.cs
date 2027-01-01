@@ -26,9 +26,16 @@ public sealed record ZevCreation(Guid Id, string Kind, string Title, string Body
 public sealed record ZevWriting(int Corrected, int Withdrawn, string[] Active);
 
 [JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record ZevLab(
+    int Modules, int Pages, int Operations, int Tables, int Relationships, int Findings,
+    string Focus, int Attempts, int Verified, int AverageMs, int Slow, string Issue, string IssueStage,
+    int Examples, int Evaluations, int Baseline, int Candidate, int Trials, int Activations, int Withdrawals, bool Active);
+
+[JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record ZevActivity(string Stage, string Phase, string Profile,
     int Deployments, int Rollbacks, int Archived, int Reused, int Rounds,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ZevWriting? Writing = null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ZevWriting? Writing = null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ZevLab? Lab = null);
 
 public sealed record ZevCreations(string Status, DateTimeOffset? NextRun, ZevCreation[] Items, string[] Failed,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ZevActivity? Activity = null);
@@ -65,7 +72,20 @@ public static class ZevWebPolicy
         activity.Phase is "testing" or "researching" or "verifying" or "retrying" or "waiting" or "backoff" &&
         activity.Profile is "opening" or "focused" &&
         (activity.Writing is null || ValidWriting(activity.Writing)) &&
+        (activity.Lab is null || ValidLab(activity.Lab)) &&
         activity is { Deployments: >= 0, Rollbacks: >= 0, Archived: >= 0, Reused: >= 0, Rounds: >= 0 };
+
+    private static bool ValidLab(ZevLab lab) =>
+        lab is { Modules: > 0, Pages: > 0, Operations: > 0, Tables: > 0, Relationships: >= 0, Findings: >= 0,
+            Focus.Length: > 0 and <= 72, Attempts: >= 0 and <= 32, Verified: >= 0, AverageMs: >= 0,
+            Slow: >= 0, Examples: >= 0, Evaluations: >= 0, Baseline: >= 0, Candidate: >= 0,
+            Trials: >= 0, Activations: >= 0, Withdrawals: >= 0 } &&
+        lab.Focus.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') &&
+        lab.Issue is "none" or "research" or "conflict" or "unavailable" or "interrupted" or "slow" &&
+        lab.IssueStage is "code" or "improvement" or "lesson" or "quiz" or "game" or "session" or "drill" &&
+        lab.Verified <= lab.Attempts && lab.Slow <= lab.Attempts &&
+        lab.Baseline <= lab.Trials && lab.Candidate <= lab.Trials &&
+        (!lab.Active || lab.Activations > 0);
 
     private static bool ValidWriting(ZevWriting writing) =>
         writing is { Corrected: >= 0, Withdrawn: >= 0, Active.Length: <= 6 } &&

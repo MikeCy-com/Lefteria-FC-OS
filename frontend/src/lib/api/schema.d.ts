@@ -13054,6 +13054,7 @@ export interface components {
             archived: number;
             /** Format: int32 */
             deployments: number;
+            lab?: null | components["schemas"]["ZevLab"];
             phase: string;
             profile: string;
             /** Format: int32 */
@@ -13591,6 +13592,46 @@ export interface components {
             /** Format: int64 */
             revision: number | string;
             title: null | string;
+        };
+        ZevLab: {
+            /** Format: int32 */
+            activations: number;
+            active: boolean;
+            /** Format: int32 */
+            attempts: number;
+            /** Format: int32 */
+            average_ms: number;
+            /** Format: int32 */
+            baseline: number;
+            /** Format: int32 */
+            candidate: number;
+            /** Format: int32 */
+            evaluations: number;
+            /** Format: int32 */
+            examples: number;
+            /** Format: int32 */
+            findings: number;
+            focus: string;
+            issue: string;
+            issue_stage: string;
+            /** Format: int32 */
+            modules: number;
+            /** Format: int32 */
+            operations: number;
+            /** Format: int32 */
+            pages: number;
+            /** Format: int32 */
+            relationships: number;
+            /** Format: int32 */
+            slow: number;
+            /** Format: int32 */
+            tables: number;
+            /** Format: int32 */
+            trials: number;
+            /** Format: int32 */
+            verified: number;
+            /** Format: int32 */
+            withdrawals: number;
         };
         ZevMonitorBoard: {
             monitor: components["schemas"]["ZevMonitorSnapshot"];

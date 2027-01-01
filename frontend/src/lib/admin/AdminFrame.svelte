@@ -6,7 +6,8 @@
   import type { WebAdminSession } from './controller.ts';
   import PlayerXPanel from './PlayerXPanel.svelte';
   import AdminHealthCenter from './AdminHealthCenter.svelte';
-  import {provideAdminInbox} from './admin-inbox.svelte.ts';
+  import {provideAdminInbox,useAdminInbox} from './admin-inbox.svelte.ts';
+  import ZevMini from './ZevMini.svelte';
   import AdminInboxBell from './AdminInboxBell.svelte';
   import AdminProfilePhoto from './AdminProfilePhoto.svelte';
   import AdminToolSearch from './AdminToolSearch.svelte';
@@ -25,7 +26,7 @@
     active?:AdminWorkspaceId;
     busy?:boolean;workspaceOwner?:'lefteria_fc'|'lefteria_fc_academy'|null;playerView?:boolean;archiveView?:boolean;onLogout:()=>void;children:Snippet;
   }=$props();
-  provideAdminInbox(()=>user);
+  if(!useAdminInbox())provideAdminInbox(()=>user);
   const showHealth=$derived(['super_admin','manager'].includes(user.role)&&hasAdminPermission(user.permissions,'settings:read'));
   let navigationOpen = $state(false);
   let navigationToggle: HTMLButtonElement;
@@ -246,6 +247,7 @@
       {#if workspaceName}<span class="admin-header-scope">{workspaceName}</span>{/if}
     </div>
     <div class="admin-actions">
+      {#if zevAllowed&&active!=='zaevrox'}<ZevMini/>{/if}
       <AdminToolSearch areas={workspaceAreas} location={navigationLocation.href} contextKey={searchContext} {busy}
         onOpen={()=>{profileMenu.open=false;}}/>
       {#if showHealth}<AdminHealthCenter onOpen={()=>{profileMenu.open=false;}}/>{/if}

@@ -24,7 +24,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         const page=await context.newPage();page.setDefaultTimeout(15000);
         if(scenario==='import-valid')await page.clock.install();
         const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
-        const voiceCalls=[],webCalls=[],lessons=[],repairs=[];
+        const voiceCalls=[],webCalls=[],lessons=[],repairs=[],rosters=[],news=[];
         const queued={...cycle,state:'queued',revision:0,attempts:0,bundle_sha256:null};
         let creationReads=0,phase='waiting',webMode='enabled';
         page.on('pageerror',error=>errors.push(error.message));
@@ -82,6 +82,10 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           window.fetch=async(...args)=>{
             const request=args[0],pathname=new URL(typeof request==='string'?request:request.url,location.origin).pathname;
             const response=await fetchOriginal(...args);
+            if(window.__holdInspection&&pathname==='/api/admin/zev/self-check'){
+              window.__holdInspection=false;
+              await new Promise(resolve=>window.__finishInspection=resolve);
+            }
             const shouldHold=!held&&(scenario.startsWith('batch-')&&pathname==='/api/admin/zev/actions'&&request.method==='POST'||
               scenario==='import-valid'&&window.__holdCreation&&pathname==='/api/admin/zev/brain/creations'||
               scenario.startsWith('late-')&&pathname==='/api/admin/health');
@@ -105,6 +109,27 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         await page.route(base+'/api/**',async route=>{
           const request=route.request(),pathname=new URL(request.url()).pathname;
           const send=(status,json)=>route.fulfill({status,json});
+          if(pathname==='/api/admin/football/players/search'&&scenario==='batch-renewal'){
+            const body=request.postDataJSON();
+            assert.equal(body.search,'Carlos');
+            assert.equal(request.method(),'POST');
+            rosters.push(body.organization_id);
+            const players=body.organization_id==='lefteria_fc_academy'?
+              [{id:'synthetic-match',name:'Carlos Example',team_id:null,academy_group_ids:[]}]:[];
+            return send(200,{organization_id:body.organization_id,ready:true,offset:0,limit:3,total:players.length,players});
+          }
+          if(pathname==='/api/admin/website/news-drafts'&&scenario==='import-valid'){
+            const organization_id=new URL(request.url()).searchParams.get('organization_id');
+            assert.equal(organization_id,'lefteria_fc_academy');
+            if(request.method()==='GET')return send(200,{organization_id,drafts:news});
+            assert.equal(request.method(),'POST');
+            assert.equal(request.headers()['x-lefteria-admin'],'1');
+            const {article}=request.postDataJSON();
+            assert.equal(article.content,'Practice scanning on both sides.');
+            const draft={article,id:'draft_'+'a'.repeat(32),organization_id,status:'draft',version:1,updated_at:'2027-01-01T10:00:00Z'};
+            news.push(draft);
+            return send(200,draft);
+          }
           if(scenario==='batch-identical-poll'&&pathname.startsWith('/api/admin/zev/private-voice/')){
             const body=request.postDataJSON();
             assert.equal(request.headers()['x-lefteria-admin'],'1');
@@ -135,9 +160,16 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             return send(200,{status:phase==='waiting'?'ready':phase==='backoff'?'partial':'running',
               failed:phase==='backoff'?['game']:[],next_run:phase==='researching'?null:'2027-01-01T10:15:00Z',
               activity:{stage:'game',phase,profile:'focused',deployments:2,rollbacks:1,archived:57,reused:4,rounds:9,
+                lab:{modules:44,pages:98,operations:557,tables:500,relationships:871,findings:16,focus:'academy',
+                  attempts:12,verified:11,average_ms:2200,slow:1,issue:'slow',issue_stage:'drill',examples:10,
+                  evaluations:1,baseline:4,candidate:8,trials:8,activations:1,withdrawals:0,active:true},
                 writing:{corrected:4,withdrawn:1,active:['quiz']}},items:[
               {id:cycleId,kind:'code',title:'Review passage selection',created_at:'2027-01-01T10:00:00Z',
                 body:'Check retrieval.',patch:'--- a/ops/zev/local-agent/agent/brain.py\n+fixture',source_sha256:digest,sources:[]},
+              ...(scenario==='import-valid'?[{id:'33333333-2222-4333-8444-555555555555',kind:'improvement',
+                title:'Article · PlayerX · Player development',created_at:'2027-01-01T10:00:00Z',
+                body:'A wider view\nDraft · Practice scanning on both sides.\nReview before use · Check the coaching example.',
+                sources:['https://example.org/scanning'],patch:null,source_sha256:null}]:[]),
               {id:'44444444-2222-4333-8444-555555555555',kind:'lesson',title:'Scan before receiving',created_at:'2027-01-01T10:01:00Z',
                 body:'Find a free teammate.',sources:['https://example.org/scanning'],patch:null,source_sha256:null}]});
           }
@@ -294,8 +326,32 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await page.getByTestId('admin-dashboard-heading').waitFor();
             assert.equal(await voice.count(),0);
             assert.equal(new URL(page.url()).search,'?view=overview');
+            const toggle=page.getByTestId('zev-mini-toggle'),mini=page.getByTestId('zev-mini-panel');
+            await toggle.click();
+            await mini.getByTestId('assistant-input').fill('Can you find me Carlos?');
+            await mini.getByTestId('assistant-send').click();
+            await mini.getByText('I found one matching active player.').waitFor();
+            const match=mini.getByRole('link',{name:/Carlos Example/});
+            assert.match(await match.getAttribute('href'),/player_id=synthetic-match/);
+            assert.deepEqual(rosters.sort(),['lefteria_fc','lefteria_fc_academy']);
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+            if(process.env.LEFTERIA_UI_ARTIFACTS)
+              await page.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/mini-'+viewport.name+'.png'});
+            await mini.getByTestId('assistant-input').fill('Do you have access to my vpn and can you controll it?');
+            await mini.getByTestId('assistant-send').click();
+            await mini.getByText(/I cannot control the VPN/).waitFor();
+            await page.evaluate(()=>window.__holdInspection=true);
+            await mini.getByTestId('assistant-input').fill('Have you inspect you code, and fix it and evolve it to be better?');
+            await mini.getByTestId('assistant-send').click();
+            await page.waitForFunction(()=>!!window.__finishInspection);
+            await page.keyboard.press('Escape');
+            await mini.waitFor({state:'hidden'});
             await navigate('admin-zev-entry');
             await voice.waitFor();
+            await page.evaluate(()=>window.__finishInspection());
+            await page.getByText(/I checked 3 backend files/).waitFor();
+            assert.equal(webCalls.length,0);
+            await page.getByTestId('assistant-clear').click();
             assert.equal(await page.getByTestId('admin-dashboard-heading').count(),0);
           }
           assert.equal(await page.getByTestId('admin-assistant').count(),1);
@@ -459,12 +515,25 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await panel.getByRole('heading',{name:'Αναμονή για το επόμενο βήμα · Παιχνίδι'}).waitFor();
             assert.deepEqual(await panel.locator('dl dd').allTextContents(),['9','57','4','2','1']);
             assert.equal(lessons.length,0);
-            await panel.locator('summary').click();
+            const lab=panel.getByTestId('zev-lab');
+            await lab.locator('summary').click();
+            assert.match(await lab.innerText(),/academy[\s\S]*11\/12[\s\S]*4\/8[\s\S]*8\/8/);
+            const article=panel.getByTestId('zev-article');
+            await article.locator('summary').click();
+            assert.equal(news.length,0);
+            const copy=article.getByRole('button',{name:'Αποθήκευση ιδιωτικού άρθρου'});
+            assert.ok(await copy.isDisabled());
+            await article.getByRole('combobox').selectOption('lefteria_fc_academy');
+            await copy.click();
+            await article.getByText('Το άρθρο αποθηκεύτηκε ως ιδιωτικό πρόχειρο.').waitFor();
+            assert.equal(news.length,1);
+            await article.locator('summary').click();
+            await panel.locator('article').first().locator('summary').click();
             assert.equal(await panel.locator('a[download]').getAttribute('download'),'zev-'+cycleId+'.patch');
             assert.ok(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Creations overflow');
             if(process.env.LEFTERIA_UI_ARTIFACTS)
               await panel.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/creations-'+viewport.name+'.png'});
-            await panel.getByRole('button',{name:'Αποθήκευση κοινού προσχεδίου'}).click();
+            await panel.locator('article').filter({hasText:'Scan before receiving'}).getByRole('button',{name:'Αποθήκευση κοινού προσχεδίου'}).click();
             await panel.getByText('Έλεγχος στη βιβλιοθήκη').waitFor();
             assert.equal(lessons.length,1);assert.equal(lessons[0].source_url,'https://example.org/scanning');
             // Hold a scheduled poll after the save. Rows and the confirmed result stay visible.
@@ -472,11 +541,12 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await page.evaluate(()=>{window.__holdCreation=true;});
             await page.clock.fastForward(31000);
             await page.waitForFunction(()=>window.__zevResponses.length===1);
-            assert.equal(await panel.locator('article').count(),2);
+            assert.equal(await panel.locator('article').count(),3);
             assert.equal(await panel.getByText('Έλεγχος στη βιβλιοθήκη').count(),1);
             await page.evaluate(()=>window.__zevResponses.splice(0).forEach(resolve=>resolve()));
             await panel.getByRole('heading',{name:'Αναμονή πριν από νέα προσπάθεια · Παιχνίδι'}).waitFor();
-            assert.equal(await panel.locator('details[open]').count(),1);
+            assert.equal(await panel.locator('article details[open]').count(),1);
+            assert.equal(await lab.getAttribute('open'),'');
             phase='researching';
             await page.clock.fastForward(31000);
             await panel.getByRole('heading',{name:'Αναζήτηση δημόσιων πηγών · Παιχνίδι'}).waitFor();
@@ -545,6 +615,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           await page.getByTestId('admin-assistant').waitFor();
           assert.equal(await page.getByTestId('zev-voice-panel').count(),0);
           assert.equal(await page.getByTestId('admin-zev-entry').count(),0);
+          assert.equal(await page.getByTestId('zev-mini-toggle').count(),0);
         }
         assert.deepEqual(errors,[],'Unexpected browser exception');
         assert.deepEqual(consoleErrors,[],'Unexpected console error');

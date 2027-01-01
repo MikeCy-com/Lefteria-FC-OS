@@ -13,6 +13,10 @@ agent/*
 !agent/learning.py
 !agent/journal.py
 !agent/storage.py
+!agent/team.py
+!agent/ranker.py
+!agent/os_map.py
+!agent/os-map.json
 !tools/
 tools/*
 !tools/__init__.py

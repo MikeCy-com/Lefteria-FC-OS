@@ -3,7 +3,7 @@
   import {brainScene,paintBrain,paintSignals,type Activity} from './zev-neural.ts';
   import type {VoicePhase} from './zev-voice.ts';
 
-  let {phase,activity='idle'}:{phase:VoicePhase;activity?:Activity}=$props();
+  let {phase,activity='idle',mini=false}:{phase:VoicePhase;activity?:Activity;mini?:boolean}=$props();
   const scene=$derived(brainScene(phase,activity));
   let cortex:HTMLCanvasElement,signals:HTMLCanvasElement,stage:HTMLDivElement;
   let refresh: (state:ReturnType<typeof brainScene>)=>void=()=>{};
@@ -54,7 +54,8 @@
   });
 </script>
 
-<div class="field" bind:this={stage} data-phase={phase} data-scene={scene} data-testid="zev-brain" aria-hidden="true">
+<div class="field" class:mini bind:this={stage} data-phase={phase} data-scene={scene}
+  data-testid={mini?'zev-mini-brain':'zev-brain'} aria-hidden="true">
   <canvas bind:this={cortex}></canvas>
   <canvas bind:this={signals}></canvas>
 </div>
@@ -66,6 +67,7 @@
     pointer-events:none;
   }
   canvas { position:absolute; inset:0; width:100%; height:100%; }
+  .field.mini{width:40px;height:40px}
   @media(max-width:600px){
     .field { height:clamp(186px,min(40dvh,72vw),380px); }
   }

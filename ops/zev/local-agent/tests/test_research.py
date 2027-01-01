@@ -94,6 +94,26 @@ def test_limits_and_redirects(network, monkeypatch):
     assert pages.call_count == 5
 
 
+def test_overlap_only_the_needed_public_reads_and_preserve_rank(network, monkeypatch):
+    from threading import Barrier, Event
+    urls = [f"https://site.example/{i}" for i in range(6)]
+    monkeypatch.setattr(web, "_search", lambda *_: [{"url": url} for url in urls])
+    ready, last, seen = Barrier(3, timeout=5), Event(), []
+
+    def read(url, deadline):
+        seen.append((url, deadline))
+        ready.wait()
+        if url == urls[2]:
+            last.set()
+        else:
+            assert last.wait(2)
+        return {"url": url, "text": url[-1]}
+
+    monkeypatch.setattr(web, "_article", read)
+    assert [page["url"] for page in web.research("Training methods")] == urls[:3]
+    assert len(seen) == 3 and len({deadline for _, deadline in seen}) == 1
+
+
 def test_deduplicate_and_bound_results(network, monkeypatch):
     urls = [f"https://site.example/{i}" for i in [1, 1, 2, 3, 4, 5]]
     monkeypatch.setattr(web, "_search", lambda *_: [{"url": url} for url in urls])

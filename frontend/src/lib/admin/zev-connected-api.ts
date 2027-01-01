@@ -6,13 +6,19 @@ import {publicSource,webResult,type WebResult} from './zev-web.ts';
 import {creationBoard,cycleStatus,type Format} from './zev-creations.ts';
 import {researchBoard,researchSearch,type ResearchTopic} from './zev-research.ts';
 import {engineeringBoard} from './zev-engineering.ts';
+import type {WebAdminSession} from './controller.ts';
+import {lookupPlayers} from './zev-player-lookup.ts';
+import {requestedArticle,type ArticleSource} from './zev-news.ts';
+import {agentBoard} from './playerx-agents.ts';
+import {enabledFootVersFeatures} from './zev-access.ts';
+import {zevMonitorBoard} from './zev-monitor.ts';
 import {relevantNote,type Request} from './zev-connected.ts';
 
 export type Review={el:boolean;id:string}&(
   {kind:'teach'|'assign';note:string}|{kind:'improve'}|{kind:'research';topic:ResearchTopic}|
   {kind:'web';query:string;format?:Format}|{kind:'saveDraft';draft:KnowledgeCommand});
 export type ConnectedReply=AssistantReply&{review?:Review;details?:string;
-  web?:WebResult;source?:string;lesson?:string};
+  web?:WebResult;source?:string;lesson?:string;article?:ArticleSource};
 const link=(anchor:string,name:string)=>[{id:anchor,name,href:'/admin/zev#zev-'+anchor+'-title'}];
 function options(signal:AbortSignal){
   return {signal:AbortSignal.any([signal,AbortSignal.timeout(20000)]),cache:'no-store' as const,
@@ -64,9 +70,83 @@ export async function recall(question:string,el:boolean,signal:AbortSignal,expli
     'I found no matching reviewed note. Say “Remember that” followed by a fact. I’ll ask before saving it in the shared club library.',links};
 }
 
-export async function runConnection(request:Request,signal:AbortSignal):Promise<ConnectedReply>{
+async function optionalRead<T>(work:Promise<T>,signal:AbortSignal){
+  try{return await work;}
+  catch(error){
+    if(error instanceof AccessChanged||signal.aborted||document.hidden)throw error;
+    return null;
+  }
+}
+
+// Each measurement uses its existing authenticated read endpoint. Private
+// response bodies and user questions never go to the conversational model.
+async function inspectInstallation(kind:'platform'|'sites'|'evolution',el:boolean,signal:AbortSignal){
+  const api=client(),opts={...options(signal),signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])};
+  const say=(en:string,gr:string)=>el?gr:en;
+  const read=async<T>(result:Promise<{response:Response;data?:T}>)=>verified(await result,signal);
+  const [report,board,health,monitor,playerx,footvers]=await Promise.all([
+    optionalRead(read(api.GET('/api/admin/zev/self-check',opts)),signal),
+    optionalRead(readCreations(opts.signal),signal),
+    kind==='evolution'?null:optionalRead(read(api.GET('/api/admin/health',opts)),signal),
+    kind==='evolution'?null:optionalRead(read(api.GET('/api/admin/zev/monitor',opts)),signal),
+    kind!=='sites'?null:optionalRead(read(api.GET('/api/admin/playerx/agents',
+      {...opts,params:{query:{organization_id:'lefteria_fc_academy'}}})),signal),
+    kind!=='sites'?null:optionalRead(read(api.GET('/api/admin/footvers/settings',
+      {...opts,params:{query:{organization_id:'lefteria_fc'}}})),signal)
+  ]);
+  signal.throwIfAborted();
+  const checks=report?.checks;
+  const inspected=report&&Array.isArray(checks)&&checks.length&&checks.every(c=>typeof c?.passed==='boolean')&&
+    typeof report.file_count==='number'&&Number.isSafeInteger(report.file_count)&&report.file_count>0;
+  const state=zevMonitorBoard(monitor),m=state?.monitor;
+  const monitoring=!state?say('Monitor unavailable.','Δεν επιβεβαιώθηκε το πρόγραμμα ελέγχων.'):
+    m?.enabled&&state.worker_configured?say(`Schema checks scheduled every ${m.interval_minutes} minutes.`,
+      `Έλεγχος δομής κάθε ${m.interval_minutes} λεπτά.`):say('Scheduled schema checks are off.','Ο προγραμματισμένος έλεγχος είναι κλειστός.');
+  const ready=(value:boolean)=>value?say('verified','επιβεβαιώθηκε'):say('unconfirmed','χωρίς επιβεβαίωση');
+  const details=[board?cycleStatus(board,el):say('Research worker unavailable.','Μη διαθέσιμη υπηρεσία έρευνας.')];
+  const links=link('creations',say('Review creations','Δημιουργίες για έλεγχο'));
+  let text:string;
+  if(kind==='evolution'){
+    const passed=checks?.filter(c=>c.passed).length;
+    text=inspected?say(`I checked ${report.file_count} backend files. ${passed} of ${checks.length} checks passed. `,
+      `Έλεγξα ${report.file_count} αρχεία. Πέρασαν ${passed} από ${checks.length} ελέγχους. `):
+      say('I could not verify the installed code. ','Δεν επιβεβαιώθηκε ο έλεγχος κώδικα. ');
+    const lab=board?.activity?.lab;
+    if(lab)text+=say(`The worker verified ${lab.verified} of ${lab.attempts} recent steps. `,
+      `Επαληθεύτηκαν ${lab.verified} από ${lab.attempts} πρόσφατα βήματα. `);
+    const patch=board?.items.some(item=>item.kind==='code');
+    text+=patch?say('A tested code proposal is ready for review. ','Υπάρχει δοκιμασμένη πρόταση για έλεγχο. '):
+      say('I found no verified patch on the current board. ','Δεν βρήκα επιβεβαιωμένη αλλαγή στον πίνακα. ');
+    text+=say('Installing code requires a reviewed release.','Η εγκατάσταση κώδικα απαιτεί ελεγμένη έκδοση.');
+    links.push(...link('engineering',say('Engineering review','Τεχνικός έλεγχος')));
+  }else{
+    const os='Lefteria FC OS · '+ready(health?.status==='ready');
+    if(kind==='sites'){
+      const px=!!agentBoard(playerx,'lefteria_fc_academy'),fv=enabledFootVersFeatures(footvers)!==null;
+      text=os+' · PlayerX · '+ready(px)+' · FootVers · '+ready(fv)+'. '+monitoring;
+      details.unshift(say('Checked API readiness, the academy agent board and club feature settings.',
+        'Έλεγχος ετοιμότητας API, βοηθών Ακαδημίας και ρυθμίσεων συλλόγου.'));
+      for(const row of board?.items.filter(row=>row.kind==='improvement').slice(0,3)??[])details.push(row.title);
+    }else{
+      text=os+'. '+say('I use the club API and authorized workers on the VPS. I cannot control the VPN or run arbitrary server commands. ',
+        'Χρησιμοποιώ το API και τις εξουσιοδοτημένες υπηρεσίες του VPS. Δεν ελέγχω το VPN ούτε εκτελώ αυθαίρετες εντολές. ')+monitoring;
+    }
+    links.push(...link('monitor',say('Background jobs','Αυτόνομες εργασίες')));
+  }
+  if(inspected&&/^[a-f0-9]{40}$/.test(report.revision))details.push(say('Build ','Έκδοση ')+report.revision.slice(0,8));
+  if(board?.status==='off')details.push(say('Automatic work is disabled on this server.','Η αυτόματη εργασία είναι κλειστή στον διακομιστή.'));
+  return {text,links,details:details.join('\n')};
+}
+
+export async function runConnection(request:Request,signal:AbortSignal,user?:WebAdminSession['user'],
+    isCurrent:()=>boolean=()=>false):Promise<ConnectedReply>{
   const {kind,el}=request,api=client(),opts=options(signal);
   const say=(en:string,gr:string)=>el?gr:en;
+  if(kind==='player'){
+    if(!user||!request.lookup||!isCurrent())throw new AccessChanged();
+    return lookupPlayers(request.lookup,user,signal,isCurrent);
+  }
+  if(kind==='evolution'||kind==='platform'||kind==='sites')return inspectInstallation(kind,el,signal);
   if(kind==='hello')return {text:say('Hi, I’m ZEV. What should we work on for the club?', 'Γεια σου, είμαι ο Ζεβ. Τι θέλεις να κάνουμε για τον σύλλογο;')};
   if(kind==='report')return {...await taskReport(el,signal),links:link('tasks',say('Tasks','Αναθέσεις'))};
   if(kind==='creations'){
@@ -182,6 +262,8 @@ export async function confirmConnection(review:Review,signal:AbortSignal):Promis
     if(r.response.status===429)return {text:el?'Έφτασες το όριο αναζητήσεων. Δοκίμασε αργότερα.':'Web search limit reached. Try later.'};
     const web=webResult(verified(r,signal),id,review.query,el);
     if(!web)throw Error('Missing evidence');
+    const article=review.format==='custom'?requestedArticle(review.query,web):undefined;
+    if(article)return {web,text:web.spoken,article};
     // Retrieve only after public research returns. Keep club guidance out of requests, speech and citations.
     const note=review.format?await lookup(review.query,signal,false,true).catch(error=>{
       if(error instanceof AccessChanged||signal.aborted||document.hidden)throw error;
