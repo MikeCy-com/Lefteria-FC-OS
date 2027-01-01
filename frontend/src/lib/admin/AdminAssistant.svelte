@@ -15,7 +15,8 @@
   import {workspaceLinkReload} from './workspace-navigation.ts';
   import type {WorkspaceLink} from './workspace-directory.ts';
   import {dashboardCalendarOwners} from './dashboard-calendar.ts';
-  import {AccessChanged,answerAssistant,type AssistantReply,type AssistantContext} from './assistant-knowledge.ts';
+  import {privateTurn} from './zev-private-api.ts';
+  import {AccessChanged,localIntent,answerAssistant,type AssistantReply,type AssistantContext} from './assistant-knowledge.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
   import ContextHint from '../ui/ContextHint.svelte';
 
@@ -29,15 +30,15 @@
   const calendar=$derived(dashboardCalendarOwners(user).length>0);
   const zevMode=$derived(!!zevAuth&&canOpenZev(user));
   const prompts=$derived([
-    ...(zevMode?[['Οφειλές','Ποιοι χρωστούν αυτόν τον μήνα;'],['Οικονομικά','Οικονομική αναφορά αυτού του μήνα'],['FootVers','Έλεγξε την ασφάλεια του FootVers'],['PlayerX','Δημιούργησε μάθημα PlayerX']]:[]),
     ...(calendar?[['Σήμερα','Τι έχω σήμερα;']]:[]),
     ...(tools.includes('match')?[['Νέος αγώνας','Δημιούργησε αγώνα']]:[]),
     ...(tools.includes('training')?[['Προπόνηση','Νέα προπόνηση']]:[]),
     ...(tools.includes('cancel')?[['Ακύρωση','Ακύρωσε την προπόνηση σήμερα']]:[]),
     ...(!calendar?[['Βοήθεια','Τι μπορείς να κάνεις;']]:[])
   ]);
+  let keyboard=$state(false);
   let input=$state(''),waiting=$state(false),saving=$state(false);
-  let entries=$state.raw<{question:string;answer:AssistantReply}[]>([]);
+  let entries=$state.raw<{question:string;answer:AssistantReply;chat?:boolean}[]>([]);
   let pending=$state.raw<{intent:AssistantScheduleIntent;prompt:string}>();
   let zevPending=$state.raw<ZevConversationTool>();
   let zevBatch=$state.raw<ReportTask[]>();
@@ -85,7 +86,7 @@
     const controller=new AbortController();
     active=controller;
     waiting=true;input='';
-    const timer=setTimeout(()=>controller.abort(),15000);
+    const timer=setTimeout(()=>controller.abort(),zevMode?85000:15000);
     try{
       if(zevMode){
         const routed=routeConversation(question,finance);
@@ -112,6 +113,31 @@
           const review=!!(pending||zevPending||zevBatch);
           const automatic=routed.kind==='tool'&&(routed.tool.kind==='safety'||routed.tool.kind==='fees'&&!!routed.tool.month);
           voicePanel?.reply(entries.at(-1)?.answer.text??'',automatic?'progress':review?'review':'result');
+          return;
+        }
+        // Keep private club results, links and tool instructions out of model context.
+        // Generated replies are only displayed and spoken, never routed as commands.
+        const intent=localIntent(question);
+        if(intent==='unknown'||intent==='help'){
+          context={};
+          const last=entries.at(-1);
+          const prior=last?.chat && question.length<=180 ?
+            'Previous: '+last.question.slice(0,100)+' / '+last.answer.text.slice(0,160)+'\nNow: ':'';
+          const language=/\p{Script=Greek}/u.test(question)?'el-GR':'en-US';
+          let response:string;
+          try{
+            const reply=await privateTurn('answer',{language,text:prior+question},controller.signal);
+            if(!reply.text)throw Error('Empty answer');
+            response=reply.text;
+          }catch(error){
+            if(error instanceof AccessChanged||controller.signal.aborted)throw error;
+            const text='Η ιδιωτική συνομιλία δεν είναι διαθέσιμη. Δοκίμασε ξανά σε λίγο.';
+            entries=[...entries.slice(-5),{question,answer:{text}}];
+            voicePanel?.reply(text);
+            return;
+          }
+          entries=[...entries.slice(-5),{question,answer:{text:response},chat:true}];
+          voicePanel?.reply(response);
           return;
         }
       }
@@ -155,11 +181,19 @@
     {#if (entries.length||waiting) && !pending && !zevPending && !zevBatch}
       <button type="button" class="quiet" onclick={clear} data-testid="assistant-clear">Καθαρισμός</button>
     {/if}
+    {#if zevMode&&!pending&&!zevPending&&!zevBatch}
+      <button type="button" aria-expanded={keyboard} data-testid="zev-keyboard" aria-label="Πληκτρολόγιο"
+        onclick={()=>{keyboard=!keyboard;if(keyboard)void tick().then(()=>field?.focus());}}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+          <rect x="1" y="5" width="22" height="14" rx="3"/><path stroke-width="2" stroke-dasharray="2 2" d="M5 9h15M5 12h15"/><path d="M8 16h8"/>
+        </svg>
+      </button>
+    {/if}
     <ContextHint label="Πώς λειτουργεί ο βοηθός" context={JSON.stringify([user.role,waiting,entries.length])}
-      text="Χρησιμοποιώ τα στοιχεία που επιτρέπει ο ρόλος σου. Η συνομιλία μένει σε αυτή τη σελίδα. Για δυσνόητα αιτήματα, η προαιρετική υπηρεσία AI λαμβάνει μόνο λέξεις από προκαθορισμένο λεξιλόγιο. Μη γράφεις προσωπικά στοιχεία. Οι αλλαγές απαιτούν επιβεβαίωση."/>
+      text={zevMode?'Η ιδιωτική AI απαντά σε γενικές ερωτήσεις και μπορεί να κάνει λάθη. Θυμάται την προηγούμενη γενική ερώτηση και απάντηση για τη συνέχεια. Οι αλλαγές απαιτούν επιβεβαίωση.':"Χρησιμοποιώ τα στοιχεία που επιτρέπει ο ρόλος σου. Η συνομιλία μένει σε αυτή τη σελίδα. Για δυσνόητα αιτήματα, η προαιρετική υπηρεσία AI λαμβάνει μόνο λέξεις από προκαθορισμένο λεξιλόγιο. Μη γράφεις προσωπικά στοιχεία. Οι αλλαγές απαιτούν επιβεβαίωση."}/>
   </header>
   {#if zevMode}
-    <ZevVoicePanel bind:this={voicePanel} blocked={waiting||saving||!!pending||!!zevPending||!!zevBatch} onCommand={value=>void ask(value)}/>
+    <ZevVoicePanel bind:this={voicePanel} onDenied={onDenied} blocked={waiting||saving||!!pending||!!zevPending||!!zevBatch} onCommand={value=>void ask(value)}/>
   {/if}
   {#if entries.length}
     <div bind:this={transcript} class="transcript" role="log" aria-label="Συνομιλία" data-testid="assistant-log">
@@ -189,17 +223,19 @@
       onDone={finish} onDismiss={()=>finish('Η ενέργεια έκλεισε.',false)}
       onBusyChange={value=>{saving=value;onSaving(value);}} onDenied={()=>{voicePanel?.stop();finance=null;onDenied();}}/>
   {:else}
-    <label for={id+'-prompt'}>Μήνυμα στον βοηθό</label>
+    {#if !zevMode||keyboard}
+    <label for={id+'-prompt'}>{zevMode?'Γράψε στον ZEV':'Μήνυμα στον βοηθό'}</label>
     <form onsubmit={event=>{event.preventDefault();void ask(input);}}>
-      <input id={id+'-prompt'} type="text" aria-label="Μήνυμα στον βοηθό" bind:this={field} bind:value={input}
+      <input id={id+'-prompt'} type="text" aria-label={zevMode?'Γράψε στον ZEV':'Μήνυμα στον βοηθό'} bind:this={field} bind:value={input}
         placeholder={calendar?'Ρώτησε ή δώσε μια εντολή…':'Τι θέλεις να βρεις;'}
         maxlength="500" autocomplete="off" disabled={waiting} data-testid="assistant-input"/>
       <button type="submit" class="send" disabled={waiting||!input.trim()} aria-label="Αποστολή" data-testid="assistant-send">
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
       </button>
     </form>
+    {/if}
     {#if waiting}<p class="hint" role="status">Ελέγχω τα στοιχεία…</p>
-    {:else if !entries.length}
+    {:else if !zevMode&&!entries.length}
       <div class="examples">
         {#each prompts as choice}
           <button type="button" onclick={()=>void ask(choice[1])}>{choice[0]}</button>

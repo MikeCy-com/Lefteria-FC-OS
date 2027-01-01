@@ -1,15 +1,16 @@
-/** Local-only, bounded voice turns. No credentials, recording, audio uploads,
- * provider session or automatic write confirmation. The existing text
- * assistant remains the only command entry point. */
+/** The browser host is local-only. A separately selected private server
+ * host can use the same turn lifecycle. Neither host confirms writes. */
 export type VoiceLanguage='el-GR'|'en-US';
 export type VoicePack='available'|'downloadable'|'downloading'|'unavailable';
 export type VoicePhase='idle'|'listening'|'processing'|'speaking'|'review'|'error';
 export type VoiceReplyKind='result'|'review'|'progress'|'error';
 export type VoiceState={active:boolean;phase:VoicePhase;detail:string};
 type Handle={cancel:()=>void};
-type CaptureCallbacks={result:(text:string)=>void;end:()=>void;error:()=>void};
+type CaptureCallbacks={result:(text:string)=>void;end:()=>void;error:()=>void;processing?:()=>void};
 type SpeechCallbacks={end:()=>void;error:()=>void};
 export interface VoiceHost {
+  privateServer?:boolean;
+  interrupted?:()=>void;
   available:(lang:VoiceLanguage)=>Promise<VoicePack>;
   install:(lang:VoiceLanguage)=>Promise<boolean>;
   hasVoice:(lang:VoiceLanguage)=>boolean;
@@ -130,6 +131,7 @@ export class LocalVoiceSession {
   private readonly submit:(text:string)=>void;
   constructor(host:VoiceHost,notify:(state:VoiceState)=>void,submit:(text:string)=>void){
     this.host=host;this.notify=notify;this.submit=submit;
+    if(host.privateServer)host.interrupted=()=>this.stop('Η ιδιωτική φωνή διακόπηκε. Ξεκίνα ξανά αν θέλεις να συνεχίσεις.');
   }
 
   private phase(phase:VoicePhase,detail=''){this.notify({active:this.active,phase,detail});}
@@ -210,14 +212,15 @@ export class LocalVoiceSession {
       this.phase('speaking');
       this.speakTimer=setTimeout(()=>{
         if(generation===this.speechGeneration)this.stop('Δεν επιβεβαιώθηκε η εκφώνηση. Συνέχισε γραπτώς.',true);
-      },45000);
+      },this.host.privateServer?120000:45000);
       try{
         this.speech=this.host.speak(reply.lang,reply.text,{
           end:()=>{
             if(generation!==this.speechGeneration||!this.active)return;
             ++this.speechGeneration;clearTimeout(this.speakTimer);this.speech=null;this.advance();
           },
-          error:()=>{if(generation===this.speechGeneration)this.stop('Η τοπική εκφώνηση δεν ολοκληρώθηκε.',true);}
+          error:()=>{if(generation===this.speechGeneration)this.stop(this.host.privateServer?
+            'Η εκφώνηση δεν ολοκληρώθηκε. Έλεγξε τον ήχο και τη σύνδεση στον διακομιστή.':'Η τοπική εκφώνηση δεν ολοκληρώθηκε.',true);}
         });
       }catch{this.stop('Η τοπική εκφώνηση δεν είναι διαθέσιμη.',true);}
       return;
@@ -236,6 +239,7 @@ export class LocalVoiceSession {
     this.phase('listening');
     try{
       this.capture=this.host.listen(this.lang,{
+        processing:()=>{if(this.active&&generation===this.captureGeneration&&!this.closing)this.phase('processing');},
         result:raw=>{
           if(!this.active||generation!==this.captureGeneration||this.closing||this.captured!==null||this.blocked||this.waiting)return;
           const text=raw.trim();
@@ -264,7 +268,9 @@ export class LocalVoiceSession {
           // abort() may emit "aborted" before end. Never dispatch or restart
           // from an error; a requested close still needs the end event.
           if(generation===this.captureGeneration&&this.active&&!this.closing)
-            this.stop('Η τοπική αναγνώριση σταμάτησε. Έλεγξε την άδεια μικροφώνου και τη γλώσσα.',true);
+            this.stop(this.host.privateServer?
+              'Έλεγξε την άδεια μικροφώνου και τη σύνδεση στον διακομιστή. Μίλησε για λιγότερο από 20 δευτερόλεπτα και δοκίμασε ξανά.':
+              'Η τοπική αναγνώριση σταμάτησε. Έλεγξε την άδεια μικροφώνου και τη γλώσσα.',true);
         }
       },this.continuous);
     }catch{this.stop('Δεν ξεκίνησε η τοπική αναγνώριση φωνής.',true);}

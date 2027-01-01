@@ -179,6 +179,7 @@ LefteriaFc.Api.FootVersWorld.FootVersWorldEndpoints.AddFootVersWorld(builder.Ser
 LefteriaFc.Api.FootVersAlerts.FootVersAlertEndpoints.AddFootVersAlerts(builder.Services);
 builder.Services.AddAdminAssistant();
 builder.Services.AddZevBrain();
+builder.Services.AddZevPrivateVoice();
 builder.Services.AddZevResearch();
 builder.Services.AddZevEngineering();
 builder.Services.AddSingleton<ZevMonitorSettings>();
@@ -289,6 +290,7 @@ app.MapZevReleaseRequests();
 app.MapZevCycleHistory();
 app.MapZevNativeEvidence();
 app.MapZevBrain();
+app.MapZevPrivateVoice();
 app.MapZevActions();
 app.MapZevResearch();
 app.MapZevEngineering();

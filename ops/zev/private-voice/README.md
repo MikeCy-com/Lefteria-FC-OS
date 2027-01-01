@@ -1,0 +1,20 @@
+# ZEV private conversation for testing
+
+The authorized admin can press **Μίλησε στον ZEV** on the visible overview. This sends individual audio turns over TLS to the club VPS. Stop or leave the page to end recording. The keyboard button offers a text fallback. Device mode still requires offline speech packs. The welcome screen and Android permission prompt require user action.
+
+The API verifies the admin session, role, organizations, origin, request bounds and rate limits. The worker on the internal preview app network has no public port. It trusts that network, which must contain only approved preview services. The language model has a separate internal network shared only with the worker. Neither service receives API keys, cookies or database access. No audio files, conversation database, cloud fallback or tool execution. The page can include one previous general exchange in a short follow-up. Voice output can contain private club results, so use headphones. Model output can be inaccurate and cannot trigger a club action, deploy code or access the web.
+
+## Operator steps
+
+Use a dedicated root-owned directory outside the checkout on the preview VPS. Copy this folder there, keeping weights outside Git. Verify that lefteria-os-preview_app is internal and enough memory and CPU remain for production. The two containers are CPU limited and run at low CPU priority. Review model sources and licenses in download.sh before installation. Only provisioning needs network access.
+
+```sh
+bash download.sh
+docker build -t lf-private-voice:v1 build
+docker compose up -d
+docker compose exec -T zev-private python - < smoke.py
+```
+
+Wait for both services to start before the smoke test. Verify the synthetic Greek transcript and spoken response. Set PREVIEW_ZEV_PRIVATE_VOICE_ENABLED=true only in the testing environment and recreate the preview API through the reviewed release procedure. Verify denied anonymous requests and authenticated desktop and phone turns. Test stop, background, denied microphone and interrupted service. For rollback disable the flag, recreate the preview API and run `docker compose down` in this directory. No migration is required.
+
+The model is Qwen3.5 2B Q4_K_M served by llama.cpp. Speech uses faster-whisper small and Piper with Greek Rapunzelina and English LJSpeech. The configuration targets one conversational user. Longer inputs, model cold starts and concurrent load may cause timeouts. Avoid treating the generated answer as an authoritative source.

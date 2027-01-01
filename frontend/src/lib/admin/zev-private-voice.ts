@@ -1,0 +1,188 @@
+import type {VoiceHost,VoiceLanguage} from './zev-voice.ts';
+
+type VoiceCall=(operation:'transcribe'|'speak',payload:{language:VoiceLanguage;text?:string;audio?:string},
+  signal:AbortSignal)=>Promise<{text?:string|null;audio?:string|null}>;
+type PrivateBridge={postMessage:(data:string)=>void;onmessage:((event:MessageEvent)=>void)|null};
+const rate=16000;
+
+// Average each source interval into one 16 kHz sample. The hardware clock
+// is often 44.1 or 48 kHz, including when a mono mic was requested.
+function pcm(input:Float32Array,sampleRate:number){
+  const count=Math.floor(input.length*rate/sampleRate);
+  const bytes=new Uint8Array(count*2),view=new DataView(bytes.buffer);
+  let start=0;
+  for(let i=0;i<count;i++){
+    const end=Math.floor((i+1)*sampleRate/rate);
+    let sum=0;
+    for(let j=start;j<end;j++)sum+=input[j];
+    view.setInt16(i*2,Math.max(-32768,Math.min(32767,Math.round(sum*32768/(end-start)))),true);
+    start=end;
+  }
+  let binary='';
+  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(binary);
+}
+
+/** Select explicitly before starting a session. Only the injected, authenticated
+ * club API receives a spoken turn. No audio is stored between turns. */
+export function privateVoiceHost(w:Window,call:VoiceCall):VoiceHost|null{
+  const Audio=(w as Window & typeof globalThis).AudioContext;
+  const media=w.navigator.mediaDevices;
+  if(!w.isSecureContext||!media?.getUserMedia||!Audio||w.top!==w)return null;
+  const native=w as Window & {LefteriaZev?:unknown;LefteriaZevPrivate?:PrivateBridge};
+  const bridge=native.LefteriaZevPrivate;
+  if(native.LefteriaZev&&!bridge)return null; // Earlier preview APK cannot grant WebView capture.
+  let permission:Promise<void>|null=null;
+  let deny:(()=>void)|undefined;
+  function authorize(channel:PrivateBridge){
+    if(permission)return permission;
+    const id=w.crypto.randomUUID();
+    permission=new Promise<void>((resolve,reject)=>{
+      deny=()=>reject(Error('Private microphone denied'));
+      channel.onmessage=event=>{
+        if(event.data===id){deny=undefined;resolve();}
+        if(event.data==='stop:'+id)interrupt();
+      };
+      channel.postMessage(id);
+    });
+    return permission;
+  }
+  let context:AudioContext|null=null;
+  let cancelCurrent:(()=>void)|undefined;
+  function stop(){
+    cancelCurrent?.();
+    if(bridge&&permission){
+      deny?.();deny=undefined;permission=null;bridge.onmessage=null;
+      try{bridge.postMessage('stop');}catch{/* WebView detached. */}
+    }
+    const previous=context;context=null;
+    if(previous)void previous.close().catch(()=>{});
+    w.document.removeEventListener('visibilitychange',hide);
+    w.removeEventListener('pagehide',interrupt);
+  }
+  function interrupt(){if(host.interrupted)host.interrupted();else stop();}
+  function hide(){if(w.document.hidden)interrupt();}
+  function open(){
+    if(w.document.hidden||cancelCurrent)throw Error('Voice unavailable');
+    if(!context){
+      context=new Audio();
+      w.document.addEventListener('visibilitychange',hide);
+      w.addEventListener('pagehide',interrupt);
+    }
+    return context;
+  }
+  const host:VoiceHost={
+    privateServer:true,stop,
+    available:async()=>'available',hasVoice:()=>true,install:async()=>false,
+    listen(language,callbacks){
+      const ctx=open(),controller=new AbortController(),signal=controller.signal;
+      let stream:MediaStream|null=null,source:MediaStreamAudioSourceNode|null=null;
+      let processor:ScriptProcessorNode|null=null;
+      let timer=setTimeout(fail,30000);
+      function disconnect(){
+        clearTimeout(timer);
+        if(processor){processor.onaudioprocess=null;processor.disconnect();processor=null;}
+        source?.disconnect();source=null;
+        stream?.getTracks().forEach(track=>{track.onended=null;track.stop();});stream=null;
+      }
+      function finish(error=false){
+        if(signal.aborted)return;
+        controller.abort();disconnect();cancelCurrent=undefined;
+        if(error)callbacks.error();else callbacks.end();
+      }
+      function fail(){finish(true);}
+      const cancel=()=>finish();
+      cancelCurrent=cancel;
+      async function record(){
+        // Unlock playback during the same user gesture as the microphone.
+        if(bridge){
+          await Promise.all([authorize(bridge),ctx.resume()]);
+          if(signal.aborted||w.document.hidden)return fail();
+        }
+        const resumed=ctx.resume();
+        const mic=media.getUserMedia({video:false,audio:{channelCount:1,echoCancellation:true,
+          noiseSuppression:true,autoGainControl:true}}).then(value=>{
+          if(signal.aborted)value.getTracks().forEach(track=>track.stop());
+          else stream=value;
+          return value;
+        });
+        const [device]=await Promise.all([mic,resumed]);
+        if(signal.aborted)return;
+        const hz=ctx.sampleRate;
+        if(w.document.hidden||hz<rate||hz>192000||!device.getAudioTracks().length)return fail();
+        device.getAudioTracks().forEach(track=>track.onended=fail);
+        const data=new Float32Array(hz*20);
+        let length=0,start=-1,voiced=0,silence=0;
+        // A zero-output monitor avoids relaying the microphone to speakers.
+        // ScriptProcessor keeps capture in this bundle without blob worklets.
+        source=ctx.createMediaStreamSource(device);
+        processor=ctx.createScriptProcessor(2048,1,1);
+        async function transcribe(){
+          disconnect();
+          callbacks.processing?.();
+          if(signal.aborted||w.document.hidden)return fail();
+          timer=setTimeout(fail,60000);
+          const audio=pcm(data.subarray(start,length),hz);
+          const {text}=await call('transcribe',{language,audio},signal);
+          if(signal.aborted)return;
+          if(w.document.hidden||typeof text!=='string')return fail();
+          if(text.trim())callbacks.result(text.replace(/\s+/gu,' ').trim());
+          finish();
+        }
+        processor.onaudioprocess=event=>{
+          if(signal.aborted||!processor)return;
+          if(w.document.hidden)return fail();
+          const block=event.inputBuffer.getChannelData(0);
+          if(length+block.length>data.length)return finish(start>=0);
+          data.set(block,length);length+=block.length;
+          let power=0;
+          for(const sample of block)power+=sample*sample;
+          if(power/block.length>0.012**2){
+            voiced+=block.length;silence=0;
+            if(start<0&&voiced>=hz*0.08)start=Math.max(0,length-voiced-Math.round(hz*0.3));
+          }else{
+            voiced=0;silence+=block.length;
+            if(start>=0&&silence>=hz*0.85)void transcribe().catch(fail);
+          }
+        };
+        source.connect(processor);processor.connect(ctx.destination);
+        clearTimeout(timer);
+        // Never submit an incomplete command cut off at the capture limit.
+        timer=setTimeout(()=>finish(start>=0),20000);
+      }
+      void record().catch(fail);
+      return {cancel};
+    },
+    speak(language,text,callbacks){
+      const ctx=open(),controller=new AbortController(),signal=controller.signal;
+      let source:AudioBufferSourceNode|null=null;
+      function cancel(){
+        if(signal.aborted)return;
+        controller.abort();cancelCurrent=undefined;
+        if(source){
+          source.onended=null;
+          try{source.stop();}catch{/* Playback did not start. */}
+          source.disconnect();source=null;
+        }
+      }
+      cancelCurrent=cancel;
+      async function play(){
+        const {audio}=await call('speak',{language,text},signal);
+        if(signal.aborted)return;
+        if(!audio||audio.length>4*Math.ceil(4000000/3))throw Error('Invalid speech');
+        const binary=atob(audio);
+        if(!binary.startsWith('RIFF')||binary.slice(8,12)!=='WAVE')throw Error('Invalid WAV');
+        const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
+        const buffer=await ctx.decodeAudioData(bytes.buffer);
+        if(signal.aborted)return;
+        if(w.document.hidden||buffer.duration>100)throw Error('Playback unavailable');
+        source=ctx.createBufferSource();source.buffer=buffer;
+        source.onended=()=>{if(!signal.aborted){cancel();callbacks.end();}};
+        source.connect(ctx.destination);source.start();
+      }
+      void play().catch(()=>{if(!signal.aborted){cancel();callbacks.error();}});
+      return {cancel};
+    }
+  };
+  return host;
+}
