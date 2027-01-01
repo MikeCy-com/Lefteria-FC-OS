@@ -3,7 +3,7 @@ using LefteriaFc.Application.WebAdmin;
 namespace LefteriaFc.Api.Zev;
 
 /// <summary>One owner-approved, evidence-bound model proposal. Uses only the
-/// existing read-only provider and economy drafting model; no tools or writes.</summary>
+/// existing read-only provider and configured repair model. No tools or writes.</summary>
 public sealed class ZevEngineeringFollowupService(IConfiguration config,ZevEngineeringSettings settings,
     ZevEngineeringRepairModel model,ZevEngineeringBuildVerifier verifier,IHttpClientFactory clients)
 {
@@ -12,7 +12,8 @@ public sealed class ZevEngineeringFollowupService(IConfiguration config,ZevEngin
     public bool Trusts(ZevCycleBuildResult build)=>verifier.Trusts(build.SignerSha256);
 
     public async Task<ZevEngineeringRepairDraft?> ProposeAsync(ZevFollowupCommand command,ZevEngineeringCycle cycle,
-        ZevCycleBuildResult build,ZevCyclePublicationResult publication,Func<Task<bool>> live,CancellationToken ct)
+        ZevCycleBuildResult build,ZevCyclePublicationResult publication,Func<Task<bool>> live,CancellationToken ct,
+        DateTimeOffset reservedAt)
     {
         if(!Available||settings.Token is not { } token||!Trusts(build)||
             !ZevEngineeringFollowupPolicy.Eligible(command,cycle,build,publication,DateTimeOffset.UtcNow))return null;
@@ -22,7 +23,11 @@ public sealed class ZevEngineeringFollowupService(IConfiguration config,ZevEngin
         try
         {
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            var budget=model.Provider=="local"
+                ?ZevEngineeringRepairModel.LocalLeaseBudget(reservedAt.AddSeconds(90),DateTimeOffset.UtcNow)
+                :TimeSpan.FromSeconds(45);
+            if(budget<=TimeSpan.Zero)return null;
+            timeout.CancelAfter(budget);
             using var client=clients.CreateClient("zev-engineering");
             if(!await live())return null;
             var pin=await ZevEngineeringFailureEvidence.PinAsync(client,token,repairTarget.HeadSha,repairTarget.CheckId,publication.DraftPullNumber,timeout.Token);

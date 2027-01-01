@@ -16,6 +16,7 @@ const configuration = { title: 'Διαχείριση & ρυθμίσεις', icon
 
 export const ADMIN_AREAS = {
   account: overview,
+  zaevrox: { title: 'Zaevrox', icon: 'zap' },
   zev: { title: 'ZÆVROX', icon: 'shield' },
   footvers: { title: 'Οικονομικά FootVers', icon: 'scale' },
   profile: { title: 'Λογαριασμός', icon: 'users' },

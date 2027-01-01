@@ -14,6 +14,12 @@ const pull={number:1078,title:'Synthetic PR',head_sha:sha,draft:true,created_at:
   checks:{total:1,observed:1,success:0,failure:1,pending:0,other:0,failure_details:[failure]}};
 const receipt={id:inspection,state:'completed',requested_at:at,finished_at:at,main_sha:sha,pulls:[pull]};
 
+test('repair consent identifies a supported destination for the selected cycle',()=>{
+  const base={enabled:true,cycles:[]};
+  for(const repair_provider of ['local','openai'])assert.equal(engineeringCycleBoard({...base,repair_provider}).repair_provider,repair_provider);
+  for(const repair_provider of ['public','',null,false])assert.equal(engineeringCycleBoard({...base,repair_provider}),null);
+});
+
 test('queue metadata accepts only observed repair scope, valid revisions and explicit state evidence',()=>{
   assert.ok(engineeringCycle(job()));
   assert.deepEqual(cycleSelection(receipt,pull,failure,0,id),{request_id:id,inspection_id:inspection,pull_number:1078,check_id:'2',

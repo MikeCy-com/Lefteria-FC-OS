@@ -6,7 +6,8 @@ export type EngineeringFailure={check_id:string;name:string|null;conclusion:'fai
 export type EngineeringChecks={total:number;observed:number;success:number;failure:number;pending:number;other:number;failure_details?:EngineeringFailure[]|null};
 export type EngineeringPull=Omit<S['ZevEngineeringPull'],'number'|'checks'>&{number:number;checks:EngineeringChecks|null};
 export type EngineeringInspection=Omit<S['ZevEngineeringInspection'],'pulls'>&{pulls:EngineeringPull[]};
-export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[];source_enabled:boolean;diagnostics_enabled:boolean;ai_review_enabled:boolean;repair_enabled:boolean};
+export type RepairProvider='local'|'openai';
+export type EngineeringBoard={enabled:boolean;total:number;inspections:EngineeringInspection[];source_enabled:boolean;diagnostics_enabled:boolean;ai_review_enabled:boolean;repair_enabled:boolean;repair_provider?:RepairProvider};
 export type EngineeringSourceCommand={inspection_id:string;pull_number:number;check_id:string;location_index:number};
 export type EngineeringSourceExcerpt={head_sha:string;path:string;start_line:number;lines:string[]};
 export type EngineeringRepairCommand=EngineeringSourceCommand&{consent:true};
@@ -222,8 +223,12 @@ export function engineeringInspection(v:unknown):EngineeringInspection|null{
   }
   return v as unknown as EngineeringInspection;
 }
+export function repairBoard(v:unknown,keys:string[]):v is Record<string,unknown>{
+  return rec(v,keys)||(rec(v,[...keys,'repair_provider'])&&(v.repair_provider==='local'||v.repair_provider==='openai'));
+}
 export function engineeringBoard(v:unknown):EngineeringBoard|null{
-  if(!rec(v,['enabled','total','inspections','source_enabled','diagnostics_enabled','ai_review_enabled','repair_enabled'])||typeof v.enabled!=='boolean'||typeof v.source_enabled!=='boolean'||
+  if(!repairBoard(v,['enabled','total','inspections','source_enabled','diagnostics_enabled','ai_review_enabled','repair_enabled'])||typeof v.enabled!=='boolean'||typeof v.source_enabled!=='boolean'||
+    (v.repair_provider!==undefined&&!v.repair_enabled)||
     typeof v.diagnostics_enabled!=='boolean'||typeof v.ai_review_enabled!=='boolean'||typeof v.repair_enabled!=='boolean'||
     ((v.source_enabled||v.diagnostics_enabled)&&!v.enabled)||(v.ai_review_enabled&&!v.diagnostics_enabled)||(v.repair_enabled&&!v.source_enabled)||!number(v.total,0,1000)||
     !Array.isArray(v.inspections)||v.inspections.length!==Math.min(v.total,20))return null;

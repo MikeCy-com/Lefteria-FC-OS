@@ -4,12 +4,13 @@ export type VoiceLanguage='el-GR'|'en-US';
 export type VoicePack='available'|'downloadable'|'downloading'|'unavailable';
 export type VoicePhase='idle'|'listening'|'processing'|'speaking'|'review'|'error';
 export type VoiceReplyKind='result'|'review'|'progress'|'error';
-export type VoiceState={active:boolean;phase:VoicePhase;detail:string};
+export type VoiceState={active:boolean;phase:VoicePhase;detail:string;followUps?:boolean;following?:boolean};
 type Handle={cancel:()=>void};
 type CaptureCallbacks={result:(text:string)=>void;end:()=>void;error:()=>void;processing?:()=>void};
 type SpeechCallbacks={end:()=>void;error:()=>void};
 export interface VoiceHost {
   privateServer?:boolean;
+  localWake?:boolean;
   interrupted?:()=>void;
   available:(lang:VoiceLanguage)=>Promise<VoicePack>;
   install:(lang:VoiceLanguage)=>Promise<boolean>;
@@ -119,14 +120,19 @@ export class LocalVoiceSession {
   private speech:Handle|null=null;
   private closing=false;
   private captured:string|null=null;
-  private queued:{lang:VoiceLanguage;text:string}|null=null;
+  private queued:{lang:VoiceLanguage;text:string;spokenAnswer?:boolean}|null=null;
   private captureGeneration=0;
   private speechGeneration=0;
   private sessionGeneration=0;
   private emptyTurns=0;
   private continuous=false;
   private greeting='';
-  private wake:'armed'|'greeting'|'command'|'off'='off';
+  private wake:'armed'|'greeting'|'command'|'follow-up'|'off'='off';
+  private last:VoiceState={active:false,phase:'idle',detail:''};
+  private dispatchingVoice=false;
+  private spokenTurn=false;
+  private followUntil=0;
+  private followUps:ReturnType<typeof setTimeout>|undefined;
   private commandTimer:ReturnType<typeof setTimeout>|undefined;
   private restartTimer:ReturnType<typeof setTimeout>|undefined;
   private deadline:ReturnType<typeof setTimeout>|undefined;
@@ -142,7 +148,30 @@ export class LocalVoiceSession {
     if(host.privateServer)host.interrupted=()=>this.stop('Η ιδιωτική φωνή διακόπηκε. Ξεκίνα ξανά αν θέλεις να συνεχίσεις.');
   }
 
-  private phase(phase:VoicePhase,detail=''){this.notify({active:this.active,phase,detail});}
+  private phase(phase:VoicePhase,detail=''){
+    this.last={active:this.active,phase,detail,followUps:this.followUps!==undefined,
+      following:phase==='listening'&&this.wake==='follow-up'};
+    this.notify(this.last);
+  }
+
+  // Temporary permission applies only to a foreground session with a local wake detector.
+  // Ending it also cancels a follow-up that has not finished transcribing.
+  setFollowUps(enabled:boolean){
+    if(!this.active||!this.host.localWake||this.wake==='off')return;
+    if(enabled){
+      if(this.followUps!==undefined)return;
+      this.followUntil=Date.now()+300000;
+      this.followUps=setTimeout(()=>this.setFollowUps(false),300000);
+    }else{
+      clearTimeout(this.followUps);this.followUps=undefined;
+      if(this.wake==='follow-up'){
+        this.rearm();this.closeCapture();
+        this.phase('listening','Πες μόνο «Zev» και περίμενε τον χαιρετισμό.');
+        return;
+      }
+    }
+    this.phase(this.last.phase,this.last.detail);
+  }
 
   start(lang:VoiceLanguage,continuous=false,wake?:{greetingName:string}){
     if(this.active||this.blocked)return;
@@ -177,6 +206,8 @@ export class LocalVoiceSession {
 
   beginTurn(){
     if(!this.active)return;
+    // The assistant calls beginTurn synchronously for both typed and spoken input.
+    this.spokenTurn=this.dispatchingVoice;
     this.rearm();
     this.waiting=true;this.captured=null;this.queued=null;
     clearTimeout(this.restartTimer);
@@ -192,12 +223,15 @@ export class LocalVoiceSession {
     if(kind==='review')this.blocked=true;
     this.captured=null;clearTimeout(this.restartTimer);
     this.cancelSpeech();
-    this.queued=spokenResponse(text,kind,this.lang,readAnswer,this.host);
+    this.queued={...spokenResponse(text,kind,this.lang,readAnswer,this.host),
+      spokenAnswer:this.spokenTurn&&readAnswer&&kind==='result'&&!!text.trim()};
+    this.spokenTurn=false;
     this.closeCapture();this.advance();
   }
 
   stop(detail='',error=false){
     this.rearm();
+    clearTimeout(this.followUps);this.followUps=undefined;this.spokenTurn=false;
     this.active=false;this.waiting=false;this.captured=null;this.queued=null;this.closing=false;
     ++this.sessionGeneration;++this.captureGeneration;
     clearTimeout(this.deadline);clearTimeout(this.restartTimer);clearTimeout(this.closeTimer);
@@ -241,6 +275,7 @@ export class LocalVoiceSession {
             if(generation!==this.speechGeneration||!this.active)return;
             ++this.speechGeneration;clearTimeout(this.speakTimer);this.speech=null;
             if(this.wake==='greeting')this.wake='command';
+            else if(reply.spokenAnswer&&this.followUps!==undefined&&!this.blocked)this.wake='follow-up';
             this.advance();
           },
           error:()=>{if(generation===this.speechGeneration)this.stop(this.host.privateServer?
@@ -258,11 +293,16 @@ export class LocalVoiceSession {
 
   private listen(){
     if(!this.active||this.blocked||this.waiting||this.capture||this.speech||this.queued)return;
+    if(this.followUps!==undefined&&Date.now()>=this.followUntil)this.setFollowUps(false);
     const generation=++this.captureGeneration;
+    const replyBy=this.wake==='follow-up'?Math.min(this.followUntil,Date.now()+10000):0;
     let transcribing=false;
     this.closing=false;this.captured=null;
     this.phase('listening',this.wake==='armed'?'Πες μόνο «Zev» και περίμενε τον χαιρετισμό.':
       this.wake==='command'?'Πες μου τι χρειάζεσαι.':'');
+    if(this.wake==='follow-up'){
+      this.commandTimer=setTimeout(()=>this.setFollowUps(false),10000);
+    }
     if(this.wake==='command'&&this.commandTimer===undefined){
       this.commandTimer=setTimeout(()=>{this.rearm();this.closeCapture();},20000);
     }
@@ -270,6 +310,8 @@ export class LocalVoiceSession {
       this.capture=this.host.listen(this.lang,{
         processing:()=>{
           if(!this.active||generation!==this.captureGeneration||this.closing)return;
+          // A suspended tab or busy main thread can deliver audio before its overdue timeout.
+          if(replyBy&&Date.now()>=replyBy){this.setFollowUps(false);return;}
           // A complete clip met the deadline. Allow private transcription to finish.
           transcribing=true;
           clearTimeout(this.commandTimer);
@@ -279,7 +321,7 @@ export class LocalVoiceSession {
           if(!this.active||generation!==this.captureGeneration||this.closing||this.captured!==null||this.blocked||this.waiting)return;
           const text=raw.trim();
           if(stopVoicePhrase(text)){this.stop('Η φωνητική συνεδρία σταμάτησε.');this.onVoiceStop?.();return;}
-          if(this.wake==='armed'||(this.wake==='command'&&isWakeWord(text))){
+          if(this.wake==='armed'||((this.wake==='command'||this.wake==='follow-up')&&isWakeWord(text))){
             if(isWakeWord(text)){
               this.rearm();this.wake='greeting';this.emptyTurns=0;
               this.queued={lang:'en-US',text:this.greeting};
@@ -297,10 +339,13 @@ export class LocalVoiceSession {
           if(generation!==this.captureGeneration||!this.active)return;
           ++this.captureGeneration;clearTimeout(this.closeTimer);this.capture=null;this.closing=false;
           if(transcribing&&this.wake==='command')this.rearm();
+          if(this.wake==='follow-up')this.setFollowUps(false);
           const text=this.captured;this.captured=null;
           if(text!==null){
             if(this.blocked){this.waiting=false;this.advance();return;}
+            this.spokenTurn=true;this.dispatchingVoice=true;
             try{this.submit(text);}catch{this.stop('Η εντολή δεν υποβλήθηκε.',true);}
+            finally{this.dispatchingVoice=false;}
             return;
           }
           if(!this.blocked&&!this.waiting&&!this.queued&&!this.continuous&&++this.emptyTurns>=3){

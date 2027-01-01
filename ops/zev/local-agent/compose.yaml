@@ -1,0 +1,86 @@
+name: lf-zev-research-local
+# Optional Lefteria OS preview workers. No host ports, Docker socket or workspace mounts.
+x-private: &private
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: none
+
+services:
+  zev-reader:
+    <<: *private
+    image: lf-zev-reader:v1
+    pull_policy: never
+    read_only: true
+    mem_limit: 512m
+    pids_limit: 32
+    cpus: 0.6
+    tmpfs: ["/tmp:size=24m,noexec,nosuid"]
+    volumes: [creations:/opt/zev/proposals]
+    environment:
+      ZEV_BRIDGE_TOKEN: ${PREVIEW_ZEV_WEB_BRIDGE_TOKEN:?Set the private preview bridge token}
+      ZEV_LOCAL_MODEL: ${ZEV_LOCAL_MODEL:-qwen2.5-coder:7b}
+      ZEV_WEB_ENABLED: ${PREVIEW_ZEV_WEB_ENABLED:-false}
+      ZEV_PUBLIC_CYCLE: ${PREVIEW_ZEV_PUBLIC_CYCLE:-true}
+      ZEV_RESEARCH_INTERVAL_SECONDS: ${PREVIEW_ZEV_RESEARCH_INTERVAL_SECONDS:-60}
+      ZEV_RESEARCH_STORAGE: ${PREVIEW_ZEV_RESEARCH_STORAGE:-compact}
+    networks:
+      reader:
+        aliases: [zev-web]
+      inference: {}
+      outbound: {}
+
+  # A separate process for private compiler excerpts. Neither the search
+  # network nor the reader's token or journal are available in this service.
+  zev-code:
+    <<: *private
+    profiles: [repair]
+    image: lf-zev-reader:v1
+    pull_policy: never
+    command: ["python", "repair_bridge.py"]
+    read_only: true
+    mem_limit: 192m
+    pids_limit: 16
+    cpus: 0.4
+    environment:
+      ZEV_REPAIR_BRIDGE_TOKEN: ${PREVIEW_ZEV_REPAIR_BRIDGE_TOKEN:-}
+      ZEV_LOCAL_MODEL: ${ZEV_LOCAL_MODEL:-qwen2.5-coder:7b}
+    networks:
+      repair:
+        aliases: [zev-repair]
+      inference: {}
+
+  zev-ollama:
+    <<: *private
+    image: ${ZEV_OLLAMA_IMAGE:?Set a reviewed local Ollama image digest}
+    pull_policy: never
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ${ZEV_OLLAMA_MODELS:?Use a pre-provisioned Ollama models directory}:/root/.ollama/models:ro
+    networks: [inference]
+
+  zev-search:
+    <<: *private
+    image: ${ZEV_SEARXNG_IMAGE:?Set a reviewed local SearXNG image digest}
+    pull_policy: never
+    volumes:
+      - ${ZEV_SEARXNG_CONFIG:?Use a private SearXNG configuration directory}:/etc/searxng:ro
+    networks: [outbound]
+
+networks:
+  reader:
+    external: true
+    name: lefteria-os-preview_zev_reader
+  repair:
+    external: true
+    name: lefteria-os-preview_zev_repair
+  inference:
+    internal: true
+  outbound: {}
+
+volumes:
+  creations: {}

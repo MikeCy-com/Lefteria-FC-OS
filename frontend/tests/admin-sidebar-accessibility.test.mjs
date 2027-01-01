@@ -25,7 +25,8 @@ test('native one-level category disclosures expose keyboard focus and selected-p
   assert.match(css,/\.admin-sidebar a\[aria-current='page'\][^{]*\{[^}]*box-shadow:\s*inset 3px 0 var\(--admin-gold\);[^}]*color:\s*var\(--admin-gold\)/);
   assert.match(read('admin.css'),/@media \(prefers-contrast: more\)/);
   assert.match(frame,/aria-label="Διαχείριση συλλόγου"/);
-  assert.match(frame,/href="#admin-main"/);
+  assert.match(frame,/class="admin-skip" href=\{zevAllowed&&active==='account'\?overviewHref\+'#admin-main':'#admin-main'\}/);
+  assert.match(frame,/<main [^>]*id="admin-main" tabindex="-1"/);
   assert.match(frame,/aria-current=\{active==='account'/);
 });
 

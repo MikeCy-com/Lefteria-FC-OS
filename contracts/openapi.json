@@ -24057,6 +24057,60 @@
         ],
         "type": "object"
       },
+      "ZevActivity": {
+        "properties": {
+          "archived": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deployments": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "reused": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rollbacks": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rounds": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "writing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevWriting"
+              }
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "phase",
+          "profile",
+          "deployments",
+          "rollbacks",
+          "archived",
+          "reused",
+          "rounds"
+        ],
+        "type": "object"
+      },
       "ZevBrainBoard": {
         "properties": {
           "advanced_available": {
@@ -24188,6 +24242,99 @@
         ],
         "type": "object"
       },
+      "ZevCreation": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "patch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "body",
+          "sources",
+          "created_at",
+          "patch",
+          "source_sha256"
+        ],
+        "type": "object"
+      },
+      "ZevCreations": {
+        "properties": {
+          "activity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevActivity"
+              }
+            ]
+          },
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ZevCreation"
+            },
+            "type": "array"
+          },
+          "next_run": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "next_run",
+          "items",
+          "failed"
+        ],
+        "type": "object"
+      },
       "ZevCycleBoard": {
         "properties": {
           "cycles": {
@@ -24198,6 +24345,12 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "repair_provider": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "required": [
@@ -25091,6 +25244,12 @@
           },
           "repair_enabled": {
             "type": "boolean"
+          },
+          "repair_provider": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "source_enabled": {
             "type": "boolean"
@@ -27660,6 +27819,9 @@
           },
           "source_enabled": {
             "type": "boolean"
+          },
+          "web_search_enabled": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -27673,7 +27835,8 @@
           "diagnostics_enabled",
           "repair_enabled",
           "research_enabled",
-          "private_voice_enabled"
+          "private_voice_enabled",
+          "web_search_enabled"
         ],
         "type": "object"
       },
@@ -27800,6 +27963,118 @@
           "paid_cents",
           "open_cents",
           "review_cents"
+        ],
+        "type": "object"
+      },
+      "ZevWebAnswer": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ZevWebCitation"
+            },
+            "type": "array"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "searched_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "searched_at",
+          "text",
+          "citations"
+        ],
+        "type": "object"
+      },
+      "ZevWebCitation": {
+        "properties": {
+          "end": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "start": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "url"
+        ],
+        "type": "object"
+      },
+      "ZevWebQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_public": {
+            "type": "boolean"
+          },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "language": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "question",
+          "language",
+          "confirm_public"
+        ],
+        "type": "object"
+      },
+      "ZevWriting": {
+        "properties": {
+          "active": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "corrected": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "withdrawn": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "corrected",
+          "withdrawn",
+          "active"
         ],
         "type": "object"
       }
@@ -45314,6 +45589,91 @@
         ]
       }
     },
+    "/api/admin/zev/brain/creations": {
+      "get": {
+        "operationId": "ReadZevCreations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevCreations"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Brain"
+        ]
+      }
+    },
     "/api/admin/zev/brain/knowledge": {
       "put": {
         "operationId": "PutZevKnowledge",
@@ -45482,6 +45842,111 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Brain"
+        ]
+      }
+    },
+    "/api/admin/zev/brain/web": {
+      "post": {
+        "operationId": "SearchZevWeb",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZevWebQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevWebAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
           },
           "503": {
             "content": {

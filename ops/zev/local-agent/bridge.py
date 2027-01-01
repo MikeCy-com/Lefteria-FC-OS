@@ -1,0 +1,131 @@
+"""Private Lefteria FC OS research worker. No task, shell, knowledge or training endpoint."""
+import hmac
+import json
+import os
+import re
+import threading
+from functools import partial
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import ThreadingMixIn
+
+from agent.brain import acquire, ask, summarize
+from agent.creation import create
+from agent.cycle import Cycle
+from tools.registry import DRAFT_FORMATS
+
+
+def run(body, fetch=acquire, model=ask, *, select=None, guidance=None):
+    """The signed-in ZEV app alone handles sessions, consent, drafts and review."""
+    if (not isinstance(body, dict) or set(body) - {"format"} != {"question", "language"}
+            or ("format" in body and (not isinstance(body["format"], str) or body["format"] not in DRAFT_FORMATS))
+            or body["language"] not in ("en-US", "el-GR")
+            or not isinstance(body["question"], str) or not 3 <= len(body["question"]) <= 240):
+        raise ValueError("Invalid public question.")
+    question = body["question"]
+    pages = fetch(question, compose=True)
+    if select:
+        pages = select(question, pages, 1100 if "format" in body else 1500)
+    if "format" in body:
+        hint = guidance(body["format"]) if guidance else ""
+
+        def writer(instruction, payload, output):
+            return model(instruction + (" " + hint if hint else ""), payload, output, compose=True)
+
+        answer = create(body["format"], question, pages, body["language"], writer)
+        return {"answer": answer, "sources": [page["url"] for page in pages]}
+    return summarize(question, pages, body["language"], partial(model, compose=True))
+
+
+class ResearchServer(ThreadingMixIn, HTTPServer):
+    """Keep the private board readable during a slow search, with bounded connections."""
+    daemon_threads = True
+
+    def __init__(self, *args, **kwargs):
+        self.slots = threading.BoundedSemaphore(4)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+
+class Handler(BaseHTTPRequestHandler):
+    interactive = threading.Lock()
+
+    def log_message(self, *args):
+        pass
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(8)
+
+    def authorized(self, path):
+        if self.path != path:
+            self.send_error(404)
+            return False
+        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), self.server.authorization):
+            self.send_error(403)
+            return False
+        return True
+
+    def do_GET(self):
+        if not self.authorized("/creations"):
+            return
+        try:
+            snapshot = self.server.cycle.board()
+        except Exception:
+            return self.send_error(503)
+        self.reply(snapshot)
+
+    def do_POST(self):
+        if not self.authorized("/research"):
+            return
+        if not self.interactive.acquire(blocking=False):
+            return self.send_error(503)
+        try:
+            size = int(self.headers["Content-Length"])
+            if not 1 <= size <= 4096 or self.headers.get_content_type() != "application/json":
+                return self.send_error(400)
+            body = json.loads(self.rfile.read(size))
+            cycle = getattr(self.server, "cycle", None)
+            result = run(body, select=cycle.select, guidance=cycle.guidance) if cycle and cycle.enabled else run(body)
+        except Exception:
+            return self.send_error(503)
+        finally:
+            self.interactive.release()
+        self.reply(result)
+
+    def reply(self, result):
+        wire = json.dumps(result, ensure_ascii=False).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(wire)))
+        self.end_headers()
+        self.wfile.write(wire)
+
+
+if __name__ == "__main__":
+    token = os.environ.pop("ZEV_BRIDGE_TOKEN", "")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{32,128}", token):
+        raise SystemExit("Set the private ZEV bridge token.")
+    # Only the internal app network interface accepts traffic. No host port is published.
+    with ResearchServer(("zev-web", 8090), Handler) as server:
+        server.authorization = ("Bearer " + token).encode()
+        auto = os.getenv("ZEV_PUBLIC_CYCLE", "true").lower() == "true"
+        server.cycle = Cycle("/opt/zev/proposals", enabled=auto and os.getenv("ZEV_WEB_ENABLED", "").lower() == "true",
+                             storage=os.getenv("ZEV_RESEARCH_STORAGE", "compact"),
+                             interval=int(os.getenv("ZEV_RESEARCH_INTERVAL_SECONDS", "60")))
+        server.cycle.start()
+        server.serve_forever()

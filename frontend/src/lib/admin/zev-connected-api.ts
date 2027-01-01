@@ -1,15 +1,18 @@
 import {saveTask,taskReport} from './zev-tasks.ts';
-import {reviewPatch} from './zev-proposal.ts';
 import {createApiClient} from '../api/client.ts';
 import {AccessChanged,type AssistantReply} from './assistant-knowledge.ts';
-import {brainBoard,knowledgeRow,planView,validKnowledgeCommand} from './zev-brain.ts';
+import {brainBoard,knowledgeRow,planView,validKnowledgeCommand,type KnowledgeCommand} from './zev-brain.ts';
+import {publicSource,webResult,type WebResult} from './zev-web.ts';
+import {creationBoard,cycleStatus,type Format} from './zev-creations.ts';
 import {researchBoard,researchSearch,type ResearchTopic} from './zev-research.ts';
 import {engineeringBoard} from './zev-engineering.ts';
 import {relevantNote,type Request} from './zev-connected.ts';
 
 export type Review={el:boolean;id:string}&(
-  {kind:'teach'|'assign';note:string}|{kind:'improve'}|{kind:'research';topic:ResearchTopic});
-export type ConnectedReply=AssistantReply&{review?:Review;details?:string;patch?:ReturnType<typeof reviewPatch>};
+  {kind:'teach'|'assign';note:string}|{kind:'improve'}|{kind:'research';topic:ResearchTopic}|
+  {kind:'web';query:string;format?:Format}|{kind:'saveDraft';draft:KnowledgeCommand});
+export type ConnectedReply=AssistantReply&{review?:Review;details?:string;
+  web?:WebResult;source?:string;lesson?:string};
 const link=(anchor:string,name:string)=>[{id:anchor,name,href:'/admin/zev#zev-'+anchor+'-title'}];
 function options(signal:AbortSignal){
   return {signal:AbortSignal.any([signal,AbortSignal.timeout(20000)]),cache:'no-store' as const,
@@ -23,14 +26,39 @@ function verified<T>(r:{data?:T;response:Response},signal:AbortSignal){
 }
 function client(){return createApiClient({baseUrl:location.origin});}
 
+export async function readCreations(signal:AbortSignal){
+  const result=await client().GET('/api/admin/zev/brain/creations',options(signal));
+  const board=creationBoard(verified(result,signal));
+  if(!board)throw Error('Invalid creations');
+  return board;
+}
+
+async function lookup(question:string,signal:AbortSignal,explicit=false,draft=false){
+  const search=async(query:{scope?:string;search?:string})=>{
+    const r=await client().GET('/api/admin/zev/brain',{...options(signal),params:{query}});
+    const board=brainBoard(verified(r,signal));
+    if(!board)throw Error('Invalid memory');
+    return board;
+  };
+  const today=new Date().toISOString().slice(0,10);
+  const board=await search(explicit&&question?{search:question}:{});
+  const match=(rows:typeof board.knowledge)=>{
+    if(!draft)return relevantNote(rows,question,today,explicit);
+    const lessons=rows.filter(n=>n.scope==='general'||n.scope==='football');
+    const exact=lessons.filter(n=>n.title.toLowerCase()===question.toLowerCase());
+    return relevantNote(exact,question,today,true)??relevantNote(lessons,question,today);
+  };
+  const note=match(board.knowledge);
+  if(note||explicit||board.knowledge_total===board.knowledge.length)return note;
+  // An influx of tasks can bury older lessons. Never put private chat terms into automatic GET URLs.
+  return match((await search({scope:'general'})).knowledge);
+}
+
 export async function recall(question:string,el:boolean,signal:AbortSignal,explicit=false):Promise<ConnectedReply|null>{
-  const r=await client().GET('/api/admin/zev/brain',{...options(signal),
-    params:{query:explicit&&question?{search:question}:{}}});
-  const board=brainBoard(verified(r,signal));
-  if(!board)throw Error('Invalid memory');
-  const note=relevantNote(board.knowledge,question,new Date().toISOString().slice(0,10),explicit);
+  const note=await lookup(question,signal,explicit);
   const links=link('brain',el?'Βιβλιοθήκη γνώσεων':'Knowledge library');
-  if(note)return {text:(el?'Από την ελεγμένη βιβλιοθήκη του συλλόγου. ':'From the reviewed club library. ')+note.body,links};
+  if(note)return {text:(el?'Από την ελεγμένη βιβλιοθήκη του συλλόγου. ':'From the reviewed club library. ')+note.body,
+    links,source:publicSource(note.source_url)?.href};
   if(!explicit)return null;
   return {text:el?'Δεν βρήκα σχετική ελεγμένη σημείωση. Πες «Να θυμάσαι» και μετά τη σημείωσή σου. Θα ζητήσω επιβεβαίωση.':
     'I found no matching reviewed note. Say “Remember that” followed by a fact. I’ll ask before saving it in the shared club library.',links};
@@ -41,6 +69,12 @@ export async function runConnection(request:Request,signal:AbortSignal):Promise<
   const say=(en:string,gr:string)=>el?gr:en;
   if(kind==='hello')return {text:say('Hi, I’m ZEV. What should we work on for the club?', 'Γεια σου, είμαι ο Ζεβ. Τι θέλεις να κάνουμε για τον σύλλογο;')};
   if(kind==='report')return {...await taskReport(el,signal),links:link('tasks',say('Tasks','Αναθέσεις'))};
+  if(kind==='creations'){
+    const board=await readCreations(signal);
+    const titles=board.items.slice(0,3).map(item=>item.title).join('\n');
+    return {text:cycleStatus(board,el)+(titles?'\n'+titles:''),
+      links:link('creations',say('Review creations','Δημιουργίες για έλεγχο'))};
+  }
   if(kind==='assign'&&request.note)return {
     text:say('Review what, why and when. I can record this as an open task shared with authorized administrators. It will not run automatically.',
       'Έλεγξε τι, γιατί και πότε. Θα καταγράψω την ανάθεση για τους εξουσιοδοτημένους διαχειριστές. Δεν θα εκτελεστεί αυτόματα.'),
@@ -59,7 +93,7 @@ export async function runConnection(request:Request,signal:AbortSignal):Promise<
     const board=researchBoard(verified(await api.GET('/api/admin/zev/research',opts),signal));
     if(!board)throw Error('Invalid research');
     const links=link('research',say('Review sources','Αξιολόγηση πηγών'));
-    if(!board.enabled)return {text:say('Online research is disabled on this server.','Η έρευνα στο διαδίκτυο είναι απενεργοποιημένη.'),links};
+    if(!board.enabled)return {text:say('Europe PMC research is disabled on this server.','Η έρευνα Europe PMC είναι απενεργοποιημένη.'),links};
     if(!request.topic)return {text:say('I can search Europe PMC for youth training, decision making, injury prevention, motivation or goalkeeping. Which topic should I research?',
       'Μπορώ να αναζητήσω πηγές στο Europe PMC για προπόνηση νέων, λήψη αποφάσεων, πρόληψη τραυματισμών, κίνητρα ή τερματοφύλακες. Ποιο θέμα θέλεις;'),links};
     return {text:say('Confirm the fixed public topic on screen. Only that search is sent to Europe PMC.','Επιβεβαίωσε το θέμα στην οθόνη. Μόνο η προκαθορισμένη αναζήτηση θα σταλεί στο Europe PMC.'),
@@ -76,26 +110,57 @@ export async function runConnection(request:Request,signal:AbortSignal):Promise<
   if(!report.checks?.length||!report.file_count||!report.line_count||!Array.isArray(report.proposals)||
     typeof report.research_enabled!=='boolean'||typeof report.repair_enabled!=='boolean'||
     report.checks.some(c=>typeof c.passed!=='boolean'||!c.file||!c.code))throw Error('Incomplete inspection');
+  if(kind==='web'||kind==='internet'){
+    const build=/^[0-9a-f]{40}$/.test(report.revision)?' · '+report.revision.slice(0,8):'';
+    const settings=say('The VPS needs the web reader, local model and search service. Both the API and reader need matching settings.',
+      'Ο διακομιστής χρειάζεται αναγνώστη ιστού, τοπικό μοντέλο και μηχανή αναζήτησης. Το API και ο αναγνώστης χρειάζονται κοινές ρυθμίσεις.')+build;
+    if(typeof report.web_search_enabled!=='boolean')return {text:say(
+      'This build does not report public web access. No search was sent.',
+      'Η έκδοση δεν αναφέρει αν υπάρχει πρόσβαση στον ιστό. Δεν στάλθηκε αναζήτηση.'),details:settings};
+    if(!report.web_search_enabled)return {text:say(
+      'Public web search is off or missing its configuration on this server. No question was sent.',
+      'Η αναζήτηση ιστού είναι κλειστή ή δεν έχει ρυθμιστεί στον διακομιστή. Δεν στάλθηκε ερώτηση.'),details:settings};
+    if(kind==='internet'){
+      const board=await readCreations(signal).catch(error=>{
+        if(error instanceof AccessChanged||signal.aborted||document.hidden)throw error;
+        return null;
+      });
+      if(!board)return {text:say('Web search is configured, but I could not reach and verify the research worker. No public question was sent.',
+        'Η αναζήτηση ιστού έχει ρυθμιστεί, αλλά δεν επιβεβαιώθηκε σύνδεση με την υπηρεσία έρευνας. Δεν στάλθηκε δημόσια ερώτηση.'),details:settings};
+      const cited=board.items.filter(item=>item.sources.length).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0];
+      const date=cited&&new Date(cited.created_at).toISOString().slice(0,10);
+      return {text:say('The web research service responded. ','Η υπηρεσία έρευνας ιστού απάντησε. ')+cycleStatus(board,el)+' '+
+        (date?say('Most recent cited result shown here · ','Τελευταίο διαθέσιμο αποτέλεσμα με πηγές · ')+date+'. ':'')+
+        say('To check internet access now, open Web search and confirm a public question.',
+          'Για έλεγχο πρόσβασης τώρα, άνοιξε την «Αναζήτηση ιστού» και επιβεβαίωσε μια δημόσια ερώτηση.'),
+        details:settings,links:link('creations',say('View results and code proposals','Αποτελέσματα και προτάσεις κώδικα'))};
+    }
+    return {text:say('Check the public question on screen. Edit out private details before you confirm.',
+      'Έλεγξε τη δημόσια ερώτηση στην οθόνη. Αφαίρεσε ιδιωτικά στοιχεία πριν επιβεβαιώσεις.'),
+      review:{kind,el,id:crypto.randomUUID(),query:request.query??'',format:request.format}};
+  }
   if(kind==='capabilities'){
     return {text:say(
       'I’m ZEV. I can check my backend, suggest code changes, check the club API, show fees and schedules, prepare training, record tasks and save confirmed facts. '+
-      (report.research_enabled?'I can find football studies on Europe PMC. ':'Online research is off. ')+
+      (report.private_voice_enabled?'I can compare options, plan steps and suggest ways to test a possible cause. ':'Private chat is off. ')+
+      (report.web_search_enabled?'Try “Create a quiz about passing”, “Search the web for” a public question or “What have you created?” ':'Public web search is off. ')+
+      (report.research_enabled?'I can find football studies on Europe PMC. ':'')+
       'Try “Check your backend code” or “What do you remember?” Changes need review.',
       'Είμαι ο Ζεβ. Ελέγχω τον κώδικά μου και το API, προτείνω βελτιώσεις, βρίσκω οφειλές και πρόγραμμα, ετοιμάζω προπονήσεις, καταγράφω αναθέσεις και θυμάμαι όσα επιβεβαιώνεις. '+
-      (report.research_enabled?'Βρίσκω και ποδοσφαιρικές μελέτες στο Europe PMC. ':'Η διαδικτυακή έρευνα είναι κλειστή. ')+
+      (report.private_voice_enabled?'Συγκρίνω επιλογές, οργανώνω βήματα και προτείνω ελέγχους για πιθανά αίτια. ':'Η ιδιωτική συνομιλία είναι κλειστή. ')+
+      (report.web_search_enabled?'Πες «Φτιάξε ένα κουίζ για πάσες», «Ψάξε στο διαδίκτυο» ή «Τι έφτιαξες;» ':'Η αναζήτηση ιστού είναι κλειστή. ')+
+      (report.research_enabled?'Βρίσκω και ποδοσφαιρικές μελέτες στο Europe PMC. ':'')+
       'Πες «έλεγξε τον κώδικά σου» ή «τι θυμάσαι;». Οι αλλαγές θέλουν έγκριση.'),links};
   }
   const rev=/^[0-9a-f]{40}$/.test(report.revision)?report.revision.slice(0,8):say('unidentified build','άγνωστη έκδοση');
   const passed=report.checks.filter(c=>c.passed).length,n=report.checks.length;
   const details=[...report.checks.map(c=>`${c.passed?'✓':'?'} ${c.code} · ${c.file}:${c.line}`),
-    ...report.proposals.map(p=>`${p.file}:${p.line}\n${p.suggestion}`)].join('\n');
+    ...report.proposals.filter(p=>p.code!=='voice_busy_retry_after').map(p=>`${p.file}:${p.line}\n${p.suggestion}`)].join('\n');
   const summary=say(`I checked ${report.file_count} ZEV backend source files from build ${rev}. ${passed} of ${n} static checks passed. `,
     `Έλεγξα ${report.file_count} αρχεία του κώδικα ZEV στην έκδοση ${rev}. Πέρασαν ${passed} από ${n} στατικούς ελέγχους. `);
-  const patch=reviewPatch(report.revision,report.proposals);
-  const proposal=report.proposals.some(p=>p.code==='voice_busy_retry_after')?
-    say('When voice requests hit the limit, I suggest returning a retry time. ','Προτείνω να επιστρέφω χρόνο αναμονής όταν φτάνω το όριο φωνητικών αιτημάτων. '):'';
+  if(report.web_search_enabled===true)links.push(...link('creations',say('View results and code proposals','Αποτελέσματα και προτάσεις κώδικα')));
   const review=kind==='improve'?{kind,el,id:crypto.randomUUID()} as const:undefined;
-  return {patch,text:summary+proposal+(patch?say('I prepared a downloadable patch for review. ','Ετοίμασα αρχείο αλλαγών για έλεγχο. '):'')+say(review?'Confirm to save an engineering review plan. No code has been changed.':
+  return {text:summary+say(review?'Confirm to save an engineering review plan. No code has been changed.':
     'Ask me to prepare an improvement plan. I have not edited any code.',
     review?'Επιβεβαίωσε για αποθήκευση σχεδίου τεχνικού ελέγχου. Δεν άλλαξα κώδικα.':'Ζήτησε σχέδιο βελτίωσης. Δεν άλλαξα κώδικα.'),links,details,review};
 }
@@ -103,6 +168,40 @@ export async function runConnection(request:Request,signal:AbortSignal):Promise<
 export async function confirmConnection(review:Review,signal:AbortSignal):Promise<ConnectedReply>{
   const api=client(),opts={...options(signal),headers:{'X-Lefteria-Admin':'1'}};
   const {id,el}=review;
+  if(review.kind==='web'){
+    const body={request_id:id,question:review.query,language:el?'el-GR':'en-US',confirm_public:true,
+      ...(review.format?{format:review.format}:{})};
+    const r=await api.POST('/api/admin/zev/brain/web',{...opts,body,signal:AbortSignal.any([signal,AbortSignal.timeout(85000)])});
+    signal.throwIfAborted();
+    if(r.response.status===503)return {text:r.error?.code==='zev_web_disabled'?
+      (el?'Η αναζήτηση ιστού είναι κλειστή στον διακομιστή.':'Public web search is off on this server.'):
+      (el?'Δεν επιβεβαιώθηκαν πηγές από την υπηρεσία έρευνας. Έλεγξε τη σύνδεση και τις δημιουργίες του ZEV.':
+        'The research service could not verify sources. Check the connection and ZEV activity.')};
+    if(r.response.status===422)return {text:el?'Γράψε μια δημόσια ερώτηση χωρίς στοιχεία επικοινωνίας, κωδικούς ή συνδέσμους.':
+      'Use a public question without contact details, credentials or URLs.'};
+    if(r.response.status===429)return {text:el?'Έφτασες το όριο αναζητήσεων. Δοκίμασε αργότερα.':'Web search limit reached. Try later.'};
+    const web=webResult(verified(r,signal),id,review.query,el);
+    if(!web)throw Error('Missing evidence');
+    // Retrieve only after public research returns. Keep club guidance out of requests, speech and citations.
+    const note=review.format?await lookup(review.query,signal,false,true).catch(error=>{
+      if(error instanceof AccessChanged||signal.aborted||document.hidden)throw error;
+      return null;
+    }):null;
+    return {web,text:web.spoken,lesson:note?.body,
+      links:note?link('brain',el?'Βιβλιοθήκη γνώσεων':'Knowledge library'):undefined};
+  }
+  if(review.kind==='saveDraft'){
+    const body=review.draft;
+    if(!validKnowledgeCommand(body)||body.state!=='draft'||body.scope!=='general'||body.expected_revision!==0||
+      !body.expires_on||body.id!==id||(body.kind==='research'?!publicSource(body.source_url):body.source_url!==null))
+      throw Error('Invalid draft');
+    const saved=knowledgeRow(verified(await api.PUT('/api/admin/zev/brain/knowledge',{...opts,body}),signal));
+    if(!saved||saved.id!==id||saved.revision!==1||saved.state!=='draft'||saved.kind!==body.kind||saved.scope!==body.scope||
+      saved.title!==body.title||saved.body!==body.body||saved.source_url!==body.source_url||saved.expires_on!==body.expires_on)
+      throw Error('Unconfirmed draft');
+    return {text:el?'Αποθηκεύτηκε προσχέδιο. Έλεγξέ το στη βιβλιοθήκη πριν το χρησιμοποιήσω.':
+      'Draft saved. Review it in the knowledge library before I can reuse it.',links:link('brain',el?'Βιβλιοθήκη':'Knowledge library')};
+  }
   if(review.kind==='assign'){
     await saveTask(id,review.note,signal);
     return {text:el?'Η ανάθεση είναι ανοιχτή. Πες «Αναφορά εργασιών» για ενημέρωση.':'Task recorded for review. Ask for a task report to check it.',

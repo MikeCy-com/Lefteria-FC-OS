@@ -73,15 +73,19 @@ The ZEV-only conversation retains only the month and view type of its last verif
 
 Two distinct, individually resolved aggregate reports can be composed in one Greek/English instruction, for example a monthly Academy summary followed by FootVers safety totals. An inline review requires the operator to start the two reports. Each is a separate typed action and durable receipt; they run sequentially, stop after the first uncertain or denied result, and retry only the same unconfirmed request ID. Already verified receipts are not dispatched again. Partial completion is shown explicitly. A combined result establishes finance context only if it includes one monthly finance report. Named reports, draft creation, scheduling and other changes cannot be batched. There are no additional external model calls, new APIs or durable chat storage.
 
-## Overview voice and wake word
+## Zaevrox home and wake word
 
-The visible Overview supports one-session listening and an explicit automatic option for the signed-in account on this device. When enabling automatic listening, say “Zev” once in a quiet room. The device saves a derived acoustic pattern under `zev.wake.v1.<userId>` and immediately greets the user after enrollment. The enrollment audio and subsequent waiting audio stay on the device. Only the pattern and language preference are retained in browser storage. A matching sound can trigger a false wake, so the pattern cannot authenticate the speaker or approve an action.
+For accounts with ZEV access, the default `/admin` landing page opens Zaevrox. The left menu opens Overview separately at `/admin?view=overview`. Existing calendar, action and metrics bookmarks still open the dashboard. The gear opens `/admin/zev` for management. Other accounts retain their existing landing page. Keeping the microphone on `/admin` preserves the Android bridge restriction.
+
+The blue brain stays fixed on the black and gold page. Voice waves indicate listening and speaking. Travelling lights indicate a submitted web search, and square pulses indicate task activity. A connection check or an editable search draft does not display a web search. The status text and conversation remain available with reduced motion. The sliders beside the status open voice preferences.
+
+Zaevrox supports one-session listening and an explicit automatic option for the signed-in account on this device. When enabling automatic listening, say “Zev” once in a quiet room. The device saves a derived acoustic pattern under `zev.wake.v1.<userId>` and immediately greets the user after enrollment. The enrollment audio and subsequent waiting audio stay on the device. Only the pattern and language preference are retained in browser storage. A matching sound can trigger a false wake, so the pattern cannot authenticate the speaker or approve an action.
 
 Say “Zev” alone and wait for the English greeting using the signed-in first name when available. Finish one request within 20 seconds after playback. The authenticated club server processes that request and produces the spoken reply. Each new spoken request requires another wake word. Review still requires the screen. To stop and delete the pattern, uncheck automatic listening, use the Stop button, or say “Zev” and then “stop” or “σταμάτα” after the greeting.
 
-Automatic listening resumes only with an existing valid pattern, saved language, current access and microphone permission. If the pattern is missing or invalid, disable automatic listening and enable it again to enroll. It never switches to server wake detection on failure. Hiding or leaving Overview, session expiry and loss of permission stop the microphone and cancel pending audio.
+Automatic listening resumes only with an existing valid pattern, saved language, current access and microphone permission. If the pattern is missing or invalid, disable automatic listening and enable it again to enroll. It never switches to server wake detection on failure. Hiding or leaving Zaevrox, session expiry and loss of permission stop the microphone and cancel pending audio.
 
-With automatic listening off, the manual “Μίλησε στον ZEV” button uses the private server to transcribe short clips, including possible nearby speech before activation. It accepts a standalone “Zev” or “Ζεβ” transcript. The separate device speech option performs transcription locally and requires local recognition and a local English greeting voice in addition to the selected language. Recognition errors can cause missed or false wakes in all modes.
+With automatic listening off, “Μόνο για αυτή τη συνεδρία” in voice settings uses the private server to transcribe short clips, including possible nearby speech before activation. It accepts a standalone “Zev” or “Ζεβ” transcript. The separate device speech option performs transcription locally and requires local recognition and a local English greeting voice in addition to the selected language. Recognition errors can cause missed or false wakes in all modes.
 
 ## Increment 9: opt-in, local-only voice turns
 
@@ -133,11 +137,13 @@ The economy adapter has a seven-second timeout, 128 maximum output tokens, six r
 
 ## Increment 17: explicitly consented AI repair drafts
 
-The disabled-by-default `Zev__Engineering__RepairEnabled=true` setting requires the existing economy Brain model, enabled read-only source preview and the existing explicit Actions diagnostics capability. A separate exact authenticated POST accepts only an inspection ID, PR number, failed check ID, recorded annotation index and affirmative consent. The server resolves the caller's authorized history, verifies the exact completed failing GitHub Actions check and matching file/range/failure annotation, and accepts only known C# or TypeScript codes relevant to that file. It reads the source at the recorded immutable commit using the same regular-file metadata and byte limits. The selected range is at most five lines in one file. This is a conservative application/test source allowlist, excluding sensitive-named, authorization, security, payment, migration, generated, schema and ZEV files. The heuristic text filter rejects common credential forms and control characters but is not comprehensive secret detection.
+The disabled-by-default `Zev__Engineering__RepairEnabled=true` setting requires a configured repair model, enabled read-only source preview and the existing explicit Actions diagnostics capability. A separate exact authenticated POST accepts only an inspection ID, PR number, failed check ID, recorded annotation index and affirmative consent. The server resolves the caller's authorized history, verifies the exact completed failing GitHub Actions check and matching file/range/failure annotation, and accepts only known C# or TypeScript codes relevant to that file. It reads the source at the recorded immutable commit using the same regular-file metadata and byte limits. The selected range is at most five lines in one file. This is a conservative application/test source allowlist, excluding sensitive-named, authorization, security, payment, migration, generated, schema and ZEV files. The heuristic text filter rejects common credential forms and control characters but is not comprehensive secret detection.
 
-The UI explicitly explains that up to 31 lines of private source (at most 8,000 characters), recognized codes, language and relative edit indices will be sent to the configured OpenAI model. The user must check consent and submit; the server rejects missing or false consent. Paths, repository identifiers, full files, raw logs, annotation prose, credentials and execution tools are not included in the prompt. Source is untrusted data, not instruction. The structured response may replace only the selected lines with at most ten bounded lines or return inconclusive. The server supplies the original lines from verified evidence and validates the response, target and live authorization again. The UI shows original and proposed text separately and labels it untested; no change is applied. No source or draft is persisted by this application. The preview clears on close, refresh, visibility loss, exit and denial. Provider retention is subject to configured service terms; store=false does not promise zero retention.
+The UI explicitly explains that up to 31 lines of private source (at most 8,000 characters), recognized codes, language and relative edit indices will be sent to the selected model, local Ollama or legacy OpenAI. The user must check consent and submit. The server rejects missing or false consent. Paths, repository identifiers, full files, raw logs, annotation prose, credentials and execution tools are not included in the prompt. Source is untrusted data. The structured response may replace only the selected lines with at most ten bounded lines or return inconclusive. The server supplies the original lines from verified evidence and validates the response, target and live authorization again. The UI shows original and proposed text separately and labels it untested. No change is applied. No source or draft is persisted by this application. The preview clears on close, refresh, visibility loss, exit and denial. On the legacy OpenAI path, store=false does not promise zero retention.
 
-GitHub evidence retrieval uses the shared preview budget, at most four fixed GETs and ten seconds. The model uses a separate per-process four-attempt UTC daily limit, one in-flight request, a twelve-second timeout and 1,500 maximum output tokens. A digest reserves identical payloads once per process/day, including failed attempts. No durable quota across replicas/restarts and no patch, branch, sandbox, autonomous execution, merge or deployment authority is introduced. Human review and isolated testing are required even when shape checks pass. Integration, frontend and exact ingress tests cover evidence binding, path restrictions, consent payload, sensitive text, malformed replacements, limits and failure.
+The private preview configuration pins `Zev__Engineering__RepairProvider=local` and uses an independent `Zev__Engineering__RepairBridgeToken` with the internal `zev-code` service. Local repairs never fall back to another provider. The board and cycle list disclose `repair_provider` when available. Repair, dispatch and follow-up bind the operator's consent through `X-ZEV-Repair-Provider`. Missing provider headers are accepted only for legacy OpenAI requests. A direct local draft and its fresh review share a 100-second deadline. Queued local repairs and follow-ups get at most 80 seconds, reduced by time already used on their 90-second reservation. This leaves ten seconds for final checks and completion. Review can reject a draft but cannot approve a build, merge or deployment. See [local setup and constraints](../../ops/zev/local-agent/README.md#local-repairs-for-the-os-engineering-queue).
+
+GitHub evidence retrieval uses the shared preview budget, at most four fixed GETs and ten seconds. The model uses a separate per-process four-attempt UTC daily limit and one in-flight request. Legacy OpenAI requests retain their twelve-second timeout and 1,500 maximum output tokens. A digest reserves identical payloads once per process/day, including failed attempts. No durable quota across replicas/restarts and no patch, branch, sandbox, autonomous execution, merge or deployment authority is introduced. Human review and isolated testing are required even when shape checks pass. Integration, frontend and exact ingress tests cover evidence binding, path restrictions, consent payload, sensitive text, malformed replacements, limits and failure.
 
 ## Increment 18: offline patch staging and byte verification
 
@@ -265,7 +271,7 @@ When `Zev__Engineering__CiFailureIntakeEnabled=true` and the existing CI worker 
 
 ## Increment 30: owner-approved second repair proposal
 
-The new default-off `Zev__Engineering__FollowupEnabled=true` flag enables one explicitly requested follow-up draft on a current, independently verified publication with a supported CI failure target observed in the previous 24 hours. It requires the existing source, publication evidence, trusted signing-key verifier and economy repair-model configuration. PostgreSQL reserves at most one follow-up per publication revision and one globally per UTC day (90-second reservation), checks the active owner session and scope, and records only request metadata, outcome and the exact proposed bundle SHA-256. A consumed attempt cannot be repeated. The bounded read-only adapter rechecks the exact source/draft PR and current GitHub Actions failure, reads only the previously selected same-file compiler evidence, and rechecks authorization, source/draft refs and the latest failure before returning the model proposal. The existing model budget and protected-file policy still apply. The model has no tools or write credentials. The admin board displays status and permits export of a validated bundle for the existing offline `ops/zev/run-candidate.mjs --execute` flow on the exact draft head. The proposal is returned once and never stored as plaintext, so save the exported bundle before leaving or refreshing. A cancelled, expired or changed target cannot accept a late proposal. This increment does not automatically queue the follow-up build or publish a nested PR; subsequent independent review and isolated execution are required. No merge/deployment permission is added. Reapply the reviewed admin grants and validate the new migration, API and host end to end before enabling.
+The new default-off `Zev__Engineering__FollowupEnabled=true` flag enables one explicitly requested follow-up draft on a current, independently verified publication with a supported CI failure target observed in the previous 24 hours. It requires the existing source, publication evidence, trusted signing-key verifier and configured repair model. PostgreSQL reserves at most one follow-up per publication revision and one globally per UTC day (90-second reservation), checks the active owner session and scope, and records only request metadata, outcome and the exact proposed bundle SHA-256. A consumed attempt cannot be repeated. The bounded read-only adapter rechecks the exact source/draft PR and current GitHub Actions failure, reads only the previously selected same-file compiler evidence, and rechecks authorization, source/draft refs and the latest failure before returning the model proposal. The existing model budget and protected-file policy still apply. The model has no tools or write credentials. The admin board displays status and permits export of a validated bundle for the existing offline `ops/zev/run-candidate.mjs --execute` flow on the exact draft head. The proposal is returned once and never stored as plaintext, so save the exported bundle before leaving or refreshing. A cancelled, expired or changed target cannot accept a late proposal. This increment does not automatically queue the follow-up build or publish a nested PR; subsequent independent review and isolated execution are required. No merge/deployment permission is added. Reapply the reviewed admin grants and validate the new migration, API and host end to end before enabling.
 
 ## Increment 31: automatic isolated follow-up retest
 
@@ -656,6 +662,108 @@ while source/Z3 verification, archive compilation, SQL and authentication are
 real. Installed Docker-host execution remains unverified and default-off.
 Independent published-head review and final CI must not be inferred from local
 results. This increment performs no production action.
+
+## Local reasoning, web research and reviewed lessons
+
+The ZEV assistant in the existing dashboard accepts English and Greek speech
+and text. The private model selects a comparison, diagnosis, planning or
+analysis response style and may check a complex draft once within the same
+time budget. The arithmetic path still runs first. To keep a lesson, edit
+the answer and explicitly save a shared draft for review in the existing
+ZEV Brain. No transcript is attached.
+
+On the phone browser or installed web app, open Zaevrox, tap the microphone
+and choose **Ενεργοποίηση με «Zev»**. Grant microphone access and say
+“Zev” once in a quiet space. Wait for the greeting and ask a question.
+The device keeps a local sound pattern for that account. On a later visit
+ZEV rechecks the session and microphone grant before resuming on Zaevrox.
+An open review defers resumption until the review closes. A denied or
+unverifiable permission leaves the microphone off. Some browsers require
+a fresh user gesture. Stop removes the saved preference and pattern.
+
+The separate **Συνέχεια χωρίς «Zev»** option is temporary. For at most
+five minutes, each successful spoken answer opens a ten-second window
+for one more private question without the wake word. Nearby speech may
+be picked up. Silence returns to local wake detection. Hiding the page
+or ending the session clears the temporary option. Reviews still require
+on-screen action. A voice 429 carries the remaining minute budget wait,
+rounded up, or a one-second advisory when both worker slots are busy.
+ZEV displays the wait and never replays recorded audio. The code check
+now checks for this response header and retires the fixed 60-second diff.
+
+**Έλεγχος σύνδεσης** or “Connect to the internet and improve yourself”
+checks the current OS configuration and private research worker. ZEV
+distinguishes an older build, disabled search, an unverified worker and a
+responding worker. It shows the date of the latest cited result in the
+feed when available. This read does not contact a public search engine,
+change server settings or send the conversation anywhere. Use **Αναζήτηση
+ιστού** and confirm an editable public question to test a new search.
+
+An explicit “Search the web for …” or “Ψάξε στο διαδίκτυο για …” opens a
+separate editable public question. Only confirmation invokes
+`POST /api/admin/zev/brain/web`. Server configuration defaults off and
+the endpoint checks the same current owner and both organization grants
+before and after research. The public question goes through local SearXNG.
+A local model summarizes fetched public sources. Open links deliberately
+and verify the evidence. A draft can be saved separately with its sources
+and date. Both types of lessons initially expire after 30 days. Unreviewed
+and expired drafts do not answer questions or authorize actions.
+
+“Create a quiz about passing” and “Φτιάξε ένα κουίζ για πάσες” open the
+same public preview. Choose a lesson, quiz, game, training session, drill,
+improvement proposal or another written draft. The local worker checks
+structure, a matching source phrase, distinct quiz questions and timing
+where applicable. A person still needs to check factual accuracy and suitability.
+
+On startup the enabled worker checks the installed reader in a disposable
+copy. It repeats the research loop with a configurable pause between steps
+(default 60 seconds). A second local model call checks the evidence before
+saving. An unresolved claim triggers one differently worded search, then
+the worker continues to the next task. Recent source observations inform
+new drafts and must be checked against fresh articles. Reviewed private
+club guidance appears beside relevant interactive drafts in the OS. It
+never becomes an automatic public search term.
+
+After testing, the worker can activate a preinstalled passage selector
+and revert it after a verified loss of evidence. Two verified structural
+corrections on distinct topics can also activate a writing method for a
+specific format. A structural regression withdraws it. The optional
+`activity.writing` reports verified corrections, active formats and
+withdrawals. Interactive requests can use these methods without training them.
+
+Every second round also tests the local task planner's response to a
+rejected answer. ZEV can propose a bounded corrective pass and test that
+the original action runs once. Source changes still require reviewed
+merges. [One-shot preview promotion](../../deploy/preview/README.md#one-shot-preview-promotion)
+is a separate operator-authorized handoff to the signed application-only
+release controller. The research worker cannot issue promotion tickets.
+
+The [disposable OS twin](../../deploy/preview/README.md#disposable-os-twin)
+builds and tests the previous and candidate applications for affected PRs.
+It exercises an API outage, automatic rollback with writes made on both
+revisions, and a separate backup restore. CI uses synthetic records. A
+matching fresh report from the protected host runner is required for
+one-shot preview promotion. The [private worker links](../../deploy/preview/README.md#zev-private-worker-networks)
+let pinned research, repair, voice and TLS relay services stay connected
+during an application release. The API can read repository evidence through
+the dedicated GitHub relay. Public web requests stay with the reader.
+
+“What have you created?” or “Τι έφτιαξες;” leads to **Δημιουργίες ZEV**.
+The owner-only `GET /api/admin/zev/brain/creations` includes the active
+stage and reader setting, next run, counts, failures and up to 20 recent results.
+The [compact storage default](../../ops/zev/local-agent/README.md#research-storage)
+keeps checked observations in RAM. Reuse after restart requires a fresh match
+to the source and quote fingerprint. The journal preserves the schedule,
+tested methods, recent board and earlier archive. One verified preflight
+checkpoint replaces repeated build copies in compact mode. Full archiving
+of new results remains available. Saving and reviewing a shared draft still
+use the existing ZEV Brain permissions.
+
+See the [local worker and maintenance guide](../../ops/zev/local-agent/README.md)
+for the VPS network boundary, limits, rollback and offline tests. The
+maintenance console cannot access app conversations or automatically install
+new tools. The public research worker cannot run console tasks. No new
+database schema, automatic model retraining or live activation is included.
 
 ## Next increment: durable, bounded server core expansion
 

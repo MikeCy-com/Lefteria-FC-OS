@@ -31,7 +31,7 @@ function pcm(input:Float32Array,sampleRate:number){
 /** Select explicitly before starting a session. Only the injected, authenticated
  * club API receives a spoken turn. No audio is stored between turns. */
 export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
-    detector?:((samples:Float32Array,hz:number)=>boolean)|null):VoiceHost|null{
+    detector?:((samples:Float32Array,hz:number)=>boolean)|null,canListen:()=>boolean=()=>true):VoiceHost|null{
   const Audio=(w as Window & typeof globalThis).AudioContext;
   const media=w.navigator.mediaDevices;
   if(!w.isSecureContext||!media?.getUserMedia||!Audio||w.top!==w)return null;
@@ -78,9 +78,11 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
     return context;
   }
   const host:VoiceHost={
-    privateServer:true,stop,
+    privateServer:true,localWake:!!detector,stop,
     available:async()=>'available',hasVoice:()=>true,install:async()=>false,
     listen(language,callbacks,_continuous,wakeOnly=false){
+      const allowed=()=>!w.document.hidden&&canListen();
+      if(!allowed())throw Error('Voice unavailable');
       const ctx=open(),controller=new AbortController(),signal=controller.signal;
       let stream:MediaStream|null=null,source:MediaStreamAudioSourceNode|null=null;
       let processor:ScriptProcessorNode|null=null;
@@ -106,7 +108,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
         const resumed=ctx.resume().catch(()=>{fail();});
         if(bridge){
           await authorize(bridge);
-          if(signal.aborted||w.document.hidden)return fail();
+          if(signal.aborted||!allowed())return fail();
         }
         const mic=media.getUserMedia({video:false,audio:{channelCount:1,echoCancellation:true,
           noiseSuppression:true,autoGainControl:true}}).then(value=>{
@@ -122,7 +124,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
         await resumed;
         if(signal.aborted)return;
         const hz=ctx.sampleRate;
-        if(w.document.hidden||hz<rate||hz>192000||!device.getAudioTracks().length)return fail();
+        if(!allowed()||hz<rate||hz>192000||!device.getAudioTracks().length)return fail();
         device.getAudioTracks().forEach(track=>track.onended=fail);
         const data=new Float32Array(hz*20);
         let length=0,start=-1,voiced=0,silence=0;
@@ -133,29 +135,29 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
         async function transcribe(){
           disconnect();
           if(wakeOnly&&detector){
-            if(signal.aborted||w.document.hidden)return fail();
+            if(signal.aborted||!allowed())return fail();
             const match=detector(data.subarray(start,length),hz);
             data.fill(0);
             if(match){
               // A new preference is only valid once a usable pattern exists.
               if(auto&&!auto.restoring)auto.ready();
-              if(!signal.aborted&&!w.document.hidden)callbacks.result('Zev');
+              if(!signal.aborted&&allowed())callbacks.result('Zev');
             }
             return finish();
           }
           callbacks.processing?.();
-          if(signal.aborted||w.document.hidden)return fail();
+          if(signal.aborted||!allowed())return fail();
           timer=setTimeout(fail,60000);
           const audio=pcm(data.subarray(start,length),hz);
           const {text}=await call('transcribe',{language,audio},signal);
           if(signal.aborted)return;
-          if(w.document.hidden||typeof text!=='string')return fail();
+          if(!allowed()||typeof text!=='string')return fail();
           if(text.trim())callbacks.result(text.replace(/\s+/gu,' ').trim());
           finish();
         }
         processor.onaudioprocess=event=>{
           if(signal.aborted||!processor)return;
-          if(w.document.hidden)return fail();
+          if(!allowed())return fail();
           const block=event.inputBuffer.getChannelData(0);
           if(length+block.length>data.length)return finish(!wakeOnly&&start>=0);
           data.set(block,length);length+=block.length;

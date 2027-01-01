@@ -296,3 +296,113 @@ test('a canceled first sample cannot arm automatic resumption',async t=>{
   assert.equal(granted,0);
   assert.equal(f.calls.length,0);
 });
+
+async function localWakeTurn(t,followUps=true){
+  const f=fixture();
+  let wake=true;
+  const host=privateVoiceHost(f.w,f.call,undefined,()=>wake);
+  const session=new LocalVoiceSession(host,state=>f.states.push(state),text=>{
+    session.beginTurn();session.setBlocked(true);
+    f.commands.push(text);
+  });
+  t.after(()=>session.stop());
+  const say=async()=>{f.feed(.25,7);f.feed(0,20);await flush();};
+  const resume=async()=>{t.mock.timers.tick(300);await flush();};
+  const answer=async(kind='result')=>{
+    session.reply('Απάντηση',kind,true);session.setBlocked(false);await flush();
+    assert.equal(f.processor.onaudioprocess,null);
+    assert.equal(f.states.at(-1).following,false);
+    f.player.onended();await resume();
+  };
+  session.start('el-GR',true,{greetingName:'Malin'});await flush();
+  assert.equal(f.states.at(-1).followUps,false);
+  if(followUps)session.setFollowUps(true);
+  await say();wake=false;
+  assert.deepEqual(f.calls.map(c=>c.op),['speak']);
+  f.player.onended();await resume();
+  assert.equal(f.states.at(-1).following,false);
+  await say();
+  assert.deepEqual(f.commands,['Γεια σου']);
+  return {...f,session,say,resume,answer};
+}
+
+test('a successful spoken answer opens one opt-in follow-up at a time, silence returns to local wake',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=await localWakeTurn(t);
+  await f.answer();
+  assert.equal(f.states.at(-1).following,true);
+  await f.say();
+  assert.deepEqual(f.commands,['Γεια σου','Γεια σου']);
+  await f.answer();
+  assert.equal(f.states.at(-1).following,true);
+  t.mock.timers.tick(10000);await f.resume();
+  assert.equal(f.states.at(-1).followUps,false);
+  assert.equal(f.states.at(-1).following,false);
+  assert.equal(f.states.at(-1).phase,'listening');
+  await f.say();
+  assert.deepEqual(f.calls.map(c=>c.op),['speak','transcribe','speak','transcribe','speak']);
+});
+
+test('saved wake alone, typed results, reviews and errors never open a private follow-up',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const kind of ['default','typed','error','review']){
+    const f=await localWakeTurn(t,kind!=='default');
+    if(kind==='typed')f.session.beginTurn();
+    await f.answer(kind==='default'||kind==='typed'?'result':kind);
+    assert.equal(f.states.at(-1).following,false);
+    await f.say();
+    assert.deepEqual(f.calls.map(c=>c.op),['speak','transcribe','speak']);
+    f.session.stop();
+  }
+});
+
+test('revocation, hiding, timeout or Stop discards incomplete follow-up speech without replay',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const action of ['revoke','hide','timeout','stop']){
+    const f=await localWakeTurn(t);
+    await f.answer();
+    f.feed(.25,7);
+    if(action==='revoke')f.session.setFollowUps(false);
+    if(action==='hide'){f.w.document.hidden=true;f.w.document.dispatchEvent(new Event('visibilitychange'));}
+    if(action==='timeout')t.mock.timers.tick(10000);
+    if(action==='stop')f.session.stop();
+    f.feed(0,20);await f.resume();
+    assert.equal(f.states.at(-1).followUps,false);
+    assert.equal(f.states.at(-1).active,action==='revoke'||action==='timeout');
+    assert.deepEqual(f.calls.map(c=>c.op),['speak','transcribe','speak']);
+    f.session.stop();
+  }
+});
+
+test('the five-minute follow-up grant expires even while waiting for an answer',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=await localWakeTurn(t);
+  t.mock.timers.tick(300000);
+  assert.equal(f.states.at(-1).followUps,false);
+  await f.answer();await f.say();
+  assert.deepEqual(f.calls.map(c=>c.op),['speak','transcribe','speak']);
+});
+
+test('a delayed audio callback cannot submit after the reply deadline even before the timer runs',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const f=await localWakeTurn(t);
+  await f.answer();
+  t.mock.timers.setTime(Date.now()+10001);
+  await f.say();
+  assert.equal(f.states.at(-1).followUps,false);
+  assert.deepEqual(f.calls.map(c=>c.op),['speak','transcribe','speak']);
+});
+
+test('loss of eligibility while recording closes the microphone before a private upload',async t=>{
+  const f=fixture();
+  let allowed=true;
+  const host=privateVoiceHost(f.w,f.call,undefined,undefined,()=>allowed);
+  const session=new LocalVoiceSession(host,state=>f.states.push(state),()=>assert.fail('stale command'));
+  t.after(()=>session.stop());
+  session.start('en-US',true);await flush();
+  f.feed(.25,7);allowed=false;f.feed(0,20);await flush();
+  assert.equal(f.track.stopped,true);
+  assert.equal(f.states.at(-1).active,false);
+  assert.deepEqual(f.calls,[]);
+  assert.throws(()=>host.listen('en-US',{}));
+});

@@ -79,18 +79,24 @@ internal static class ZevEngineeringFreshnessChecks
             Check.True((when=="current")== (draft is not null)&&fake.ModelCalls==(when is "current" or "during_model" or "pull_during_model"?1:0)&&fake.Writes==0,
                 "Actual repair-model admission/return did not fence the current run: "+when);
         }
-        foreach(var when in new[]{"new_pending","during_model","live_revoked","current"})
+        foreach(var when in new[]{"new_pending","during_model","live_revoked","current","local","short_lease"})
         {
             using var fake=new Fake();var config=Config();
             var fixture=Followup(fake,config);
+            if(when is "local" or "short_lease")
+            {
+                config["Zev:Engineering:RepairProvider"]="local";
+                config["Zev:Engineering:RepairBridgeToken"]=new string('x',32);
+            }
             var model=new ZevEngineeringRepairModel(new(config),config,fake);
             var service=new ZevEngineeringFollowupService(config,new(config),model,new(config),fake);
             if(when=="new_pending")fake.Scenario=when;
             if(when=="during_model")fake.OnModel=()=>fake.Scenario="new_green";
             var draft=await service.ProposeAsync(fixture.Command,fixture.Cycle,fixture.Build,fixture.Publication,
-                ()=>Task.FromResult(when!="live_revoked"),default);
-            Check.True(service.Available&&(when=="current")== (draft is not null)&&
-                fake.ModelCalls==(when is "current" or "during_model"?1:0)&&fake.Writes==0&&fake.Requests.Count<=22,
+                ()=>Task.FromResult(when!="live_revoked"),default,DateTimeOffset.UtcNow.AddSeconds(when=="short_lease"?-81:0));
+            Check.True(service.Available&&(when is "current" or "local")== (draft is not null)&&
+                fake.ModelCalls==(when is "current" or "during_model" or "local"?1:0)&&fake.Writes==0&&fake.Requests.Count<=22&&
+                (when!="short_lease"||fake.Requests.Count==0),
                 "Actual follow-up service used superseded evidence or exceeded its bounded reads: "+when);
         }
         foreach(var scenario in new[]{"current","new_pending","missing_actions","during_annotations"})
@@ -108,7 +114,7 @@ internal static class ZevEngineeringFreshnessChecks
                 "CI observation promoted historical evidence to an actionable target: "+scenario);
         }
         Console.WriteLine("PASS ZEV Actions freshness: 26 rejected provider cases, 4 compatible cases, capability/identity and 8 actual model-boundary cases.");
-        Console.WriteLine("PASS ZEV Actions freshness: 4 actual follow-up service and 4 actual CI observer boundary cases; synthetic HTTP only.");
+        Console.WriteLine("PASS ZEV Actions freshness: 6 actual follow-up service and 4 actual CI observer boundary cases; synthetic HTTP only.");
     }
 
     private sealed record FollowupFixture(ZevFollowupCommand Command,ZevEngineeringCycle Cycle,ZevCycleBuildResult Build,ZevCyclePublicationResult Publication);
@@ -143,6 +149,13 @@ internal static class ZevEngineeringFreshnessChecks
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
         {
             var uri=request.RequestUri!;
+            if(uri.AbsoluteUri=="http://zev-code:8091/repair")
+            {
+                Check.True(request.Method==HttpMethod.Post&&request.Headers.Authorization?.Parameter==new string('x',32),
+                    "Unexpected local follow-up request.");
+                ModelCalls++;
+                return Reply(new{state="proposal",reason="Use the correct type.",replacement_lines=new[]{"corrected line"}});
+            }
             if(uri.AbsoluteUri=="https://api.openai.com/v1/responses")
             {
                 Check.True(request.Method==HttpMethod.Post&&request.Headers.Authorization?.Parameter=="synthetic_repair_fixture_only","Unexpected fake model request.");

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
-import {currentWorkspaceDestination,normalizeWorkspaceSearch,searchWorkspaceDirectory,workspaceLinkCurrent,workspaceLinkReload} from '../src/lib/admin/workspace-navigation.ts';
+import {adminLanding,currentWorkspaceDestination,normalizeWorkspaceSearch,searchWorkspaceDirectory,workspaceLinkCurrent,workspaceLinkReload} from '../src/lib/admin/workspace-navigation.ts';
 
 const user=(role='super_admin',permissions=['*:*'],organizations=['lefteria_fc','lefteria_fc_academy'])=>({
   id:'synthetic-admin',username:'synthetic',name:'Synthetic',role,permissions,
@@ -9,6 +9,22 @@ const user=(role='super_admin',permissions=['*:*'],organizations=['lefteria_fc',
 });
 const areas=workspaceDirectoryFor(user());
 const results=(catalog,query)=>searchWorkspaceDirectory(catalog,query).flatMap(area=>area.links);
+
+test('Zaevrox is the authorized admin home while explicit overview and staff links stay out of voice',()=>{
+  const destination=(path,actor=user())=>adminLanding(actor,new URL(path,'https://workspace.invalid'));
+  for(const path of ['/admin','/admin/','/admin#overview-assistant','/admin#admin-main'])
+    assert.equal(destination(path),'zaevrox',path);
+  for(const path of ['/admin?view=overview','/admin?view=overview#admin-main','/admin#overview-actions',
+    '/admin#overview-metrics','/admin#overview-calendar','/admin#tab=staff','/admin/zev','/admin?view=other'])
+    assert.equal(destination(path),'account',path);
+  assert.deepEqual(results(areas,'Zaevrox').map(link=>link.href),['/admin/zev']);
+  for(const actor of [user('manager'),user('school_manager'),user('footvers_manager'),user('super_admin',[]),
+    user('super_admin',['*:*'],['lefteria_fc']),user('super_admin',['*:*'],['lefteria_fc_academy'])]){
+    assert.equal(destination('/admin',actor),'account');
+    assert.equal(destination('/admin#overview-assistant',actor),'account');
+    assert.equal(results(workspaceDirectoryFor(actor),'Zaevrox').length,0);
+  }
+});
 
 test('tool search matches Greek accents, case, final sigma and words without changing its source',()=>{
   const before=JSON.stringify(areas);

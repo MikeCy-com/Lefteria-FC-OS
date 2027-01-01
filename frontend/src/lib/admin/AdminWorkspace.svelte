@@ -1,6 +1,6 @@
 <script lang="ts">
   import type {AdminAuthController,WebAdminSession} from './controller.ts';
-  import {onMount} from 'svelte';
+  import {page} from '$app/state';
   import {academyCoachWeek} from './academy-schedule.ts';
   import AdminDashboardCalendar from './AdminDashboardCalendar.svelte';
   import {dashboardCalendarOwners} from './dashboard-calendar.ts';
@@ -13,6 +13,7 @@
   import AdminRoleWorkboard from './AdminRoleWorkboard.svelte';
   import {adminOrganizationsFor} from './admin-organization.ts';
   import {workspaceDirectoryFor} from './workspace-directory.ts';
+  import {adminLanding} from './workspace-navigation.ts';
   import {canOpenZev} from './zev-access.ts';
 
   let {auth,session,busy=false,onLogout,onRefresh}:{
@@ -20,6 +21,8 @@
     session:WebAdminSession;busy?:boolean;onLogout:()=>void;onRefresh:()=>void;
   }=$props();
   const user=$derived(session.user);
+  const landing=$derived(adminLanding(user,page.url));
+  const zevAllowed=$derived(canOpenZev(user));
   let revision=$state(0);
   const showCalendar=$derived(dashboardCalendarOwners(user).length>0);
   const weekday=new Intl.DateTimeFormat('el-GR',{weekday:'long',timeZone:'UTC'});
@@ -28,7 +31,8 @@
   let today=$state(academyCoachWeek().start);
   let currentTime=$state('');
   let saving=$state(false);
-  onMount(()=>{
+  $effect(()=>{
+    if(landing==='zaevrox')return;
     const update=()=>{
       const now=new Date();
       today=academyCoachWeek(now).start;
@@ -44,16 +48,25 @@
   const organizations=$derived(adminOrganizationsFor(user).filter(owner=>overviewAccess(user,owner).visible));
 </script>
 
-<AdminFrame {user} {busy} {onLogout}>
+{#snippet assistant()}
+  <AdminAssistant {user} zevAuth={zevAllowed?auth:undefined} onChange={()=>revision++} onDenied={onRefresh} onSaving={value=>saving=value}/>
+{/snippet}
+
+<AdminFrame {user} active={landing} {busy} {onLogout}>
+  {#if landing==='zaevrox'}
+    <div id="overview-assistant" data-testid="admin-zev-home">
+      {@render assistant()}
+    </div>
+  {:else}
   <div class="admin-dashboard-body">
     <nav class="admin-section-links" aria-label="Ενότητες επισκόπησης">
       {#if showCalendar}<a href="#overview-calendar">Ημερολόγιο</a>{/if}
       <a href="#overview-actions">Ενέργειες</a>
-      {#if canOpenZev(user)}<a href="/admin/zev" data-testid="admin-zev-entry">Ρυθμίσεις ZEV</a>{/if}
+      {#if zevAllowed}<a href="/admin/zev">Ρυθμίσεις ZEV</a>{/if}
       {#if organizations.length}<a href="#overview-metrics">Στοιχεία</a>{/if}
     </nav>
     <div class="summary" class:paired={showCalendar}>
-      <div class="today-panel" id="overview-assistant">
+      <div class="today-panel" id={zevAllowed?undefined:'overview-assistant'}>
         <header class="admin-dashboard-top" data-testid="admin-dashboard-heading">
           <svg class="pitch" viewBox="0 0 480 160" fill="none" stroke="currentColor" aria-hidden="true">
             <g transform="translate(222 78) rotate(-17)">
@@ -69,14 +82,14 @@
               {date.format(new Date(today))}
             </time>
           </h1>
-          <button type="button" class="admin-secondary" disabled={busy||saving} aria-label="Ανανέωση" title="Ανανέωση"
+          <button type="button" class="admin-secondary" disabled={busy||(!zevAllowed&&saving)} aria-label="Ανανέωση" title="Ανανέωση"
             onclick={()=>{revision++;onRefresh();}} data-testid="admin-dashboard-refresh">
             <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/>
             </svg>
           </button>
         </header>
-        <AdminAssistant {user} zevAuth={canOpenZev(user)?auth:undefined} onChange={()=>revision++} onDenied={onRefresh} onSaving={value=>saving=value}/>
+        {#if !zevAllowed}{@render assistant()}{/if}
       </div>
       {#if showCalendar}
         <div class="agenda admin-section-target" id="overview-calendar" tabindex="-1" role="group" aria-label="Ημερολόγιο">
@@ -96,6 +109,7 @@
       </section>
     {/if}
   </div>
+  {/if}
 </AdminFrame>
 
 <style>

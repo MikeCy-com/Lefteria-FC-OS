@@ -9,6 +9,8 @@ public static class ZevBrainEndpoints
     public static IServiceCollection AddZevBrain(this IServiceCollection services)
     {
         services.AddSingleton<ZevBrainSettings>();
+        services.AddSingleton<ZevWebSearch>();
+        services.AddHttpClient("zev-web").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(ZevWebSearch.Handler);
         services.AddSingleton<IZevBrainModel,ZevBrainModel>();
         services.AddHttpClient("zev-brain").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
             AllowAutoRedirect=false,UseCookies=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=2,
@@ -19,6 +21,24 @@ public static class ZevBrainEndpoints
     public static void MapZevBrain(this IEndpointRouteBuilder endpoints)
     {
         var group=endpoints.MapGroup("/api/admin/zev/brain").RequireAuthorization(WebAdminServices.Policy).WithTags("ZEV Brain");
+        Errors(group.MapGet("/creations",async (HttpContext http,IWebAdminSecrets secrets,
+            WebAdminService sessions,ZevWebSearch web,CancellationToken ct)=>{
+            Require(http,secrets,false);
+            var session=(WebAdminSessionDto)http.Items[typeof(WebAdminSessionDto)]!;
+            var feed=await web.CreationsAsync(session.User,
+                ()=>sessions.CurrentAsync(http.Request.Cookies[WebAdminServices.CookieName],ct),ct);
+            return TypedResults.Ok(feed);
+        }),"ReadZevCreations").Produces<ZevCreations>();
+
+        Errors(group.MapPost("/web",async (ZevWebQuestion body,HttpContext http,IWebAdminSecrets secrets,
+            WebAdminService sessions,ZevWebSearch web,CancellationToken ct)=>{
+            Require(http,secrets,false);
+            var session=(WebAdminSessionDto)http.Items[typeof(WebAdminSessionDto)]!;
+            var answer=await web.SearchAsync(session.User,body,
+                ()=>sessions.CurrentAsync(http.Request.Cookies[WebAdminServices.CookieName],ct),ct);
+            return TypedResults.Ok(answer);
+        }),"SearchZevWeb").Produces<ZevWebAnswer>().Produces<WebAdminError>(429);
+
         Errors(group.MapGet("",async (string? scope,string? search,HttpContext http,WebAdminConnections db,
             IWebAdminSecrets secrets,ZevBrainSettings settings,CancellationToken ct)=>{
             var digest=Require(http,secrets,true);

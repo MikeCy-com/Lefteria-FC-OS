@@ -1,0 +1,131 @@
+"""Discover pages with local SearXNG. Only fetched article text counts as evidence."""
+import ipaddress
+import json
+import re
+import socket
+import ssl
+import time
+import unicodedata
+from urllib.parse import quote, urlencode, urlsplit
+
+import trafilatura
+import urllib3
+
+
+_PRIVATE = re.compile(
+    r"@|://|www\.|[\w-]+\.[^\W\d_]{2,}\b|(?:\d[ ().+-]*){7}|[a-z0-9_-]{32}|sk-[a-z0-9_-]{8}|"
+    r"\b(?:password|passcode|secret|bearer|api[ _-]?key|token|otp|iban|cookie|κωδικός πρόσβασης|συνθηματικό)\b",
+    re.I,
+)
+_DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+_LOCAL = {"localhost", "internal", "local", "test", "invalid", "home", "lan", "arpa", "onion"}
+_NETWORK_ERRORS = (ValueError, OSError, urllib3.exceptions.HTTPError)
+
+
+def _read(response, allowed_types, limit, deadline):
+    """Bound the wire body and reject compression, redirects and non-document responses."""
+    media = response.headers.get("Content-Type", "").partition(";")[0].strip().lower()
+    if (response.status != 200 or media not in allowed_types
+            or response.headers.get("Content-Encoding", "identity").lower() != "identity"
+            or int(response.headers.get("Content-Length", 0)) > limit):
+        raise ValueError("Unusable document")
+    data = bytearray()
+    while time.monotonic() < deadline:
+        chunk = response.read1(min(65536, limit + 1 - len(data)), decode_content=False)
+        if not chunk:
+            return bytes(data)
+        data.extend(chunk)
+        if len(data) > limit:
+            raise ValueError("Document too large")
+    raise TimeoutError("Research deadline exceeded")
+
+
+def _search(topic, compose, deadline):
+    # Direct connection pools ignore HTTP_PROXY, credential files and cookies.
+    host, port = ("zev-search", 8080) if compose else ("localhost", 8888)
+    with urllib3.HTTPConnectionPool(host, port) as pool:
+        with pool.urlopen("POST", "/search", body=urlencode({"q": topic, "format": "json"}),
+                          headers={"Content-Type": "application/x-www-form-urlencoded", "Accept-Encoding": "identity"},
+                          timeout=urllib3.Timeout(connect=2, read=6), retries=False, redirect=False,
+                          preload_content=False, decode_content=False) as response:
+            payload = json.loads(_read(response, {"application/json"}, 256_000, deadline))
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        raise ValueError("Malformed results")
+    return payload["results"][:6]
+
+
+def _public_ip(host):
+    """Reject the entire DNS set if any answer is private, special-purpose or a tunnel."""
+    addresses = [ipaddress.ip_address(info[4][0])
+                 for info in socket.getaddrinfo(host + ".", 443, type=socket.SOCK_STREAM)]
+    if not addresses:
+        raise ValueError("No address")
+    for ip in addresses:
+        if not ip.is_global or ip.is_multicast or ip.is_reserved or ip.is_loopback or ip.is_link_local:
+            raise ValueError("Non-public address")
+        if ip.version == 6 and (ip not in ipaddress.ip_network("2000::/3")
+                                or ip in ipaddress.ip_network("2001::/23")
+                                or ip in ipaddress.ip_network("2002::/16")
+                                or ip in ipaddress.ip_network("3fff::/20")):
+            raise ValueError("Special IPv6 destination")
+        if ip.version == 4 and (ip in ipaddress.ip_network("192.0.0.0/24") or str(ip) == "168.63.129.16"):
+            raise ValueError("Special IPv4 destination")
+    return str(addresses[0])
+
+
+def _article(url, deadline):
+    if (not isinstance(url, str) or not 12 <= len(url) <= 500 or not url.startswith("https://")
+            or any(c in "@\\" or c.isspace() or not c.isprintable() for c in url)):
+        raise ValueError("Invalid source")
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if (len(host) > 253 or not _DOMAIN.fullmatch(host) or host.rsplit(".", 1)[-1] in _LOCAL
+            or parts.netloc.lower() not in {host, host + ":443"} or parts.path.startswith("//")):
+        raise ValueError("Invalid destination")
+    # Keep a canonical, shareable citation. Don't silently discard semantic query parameters.
+    if parts.query and not all(item.lower().startswith("utm_") for item in parts.query.split("&")):
+        raise ValueError("Not a durable source")
+    path = quote(parts.path or "/", safe="/%:!$&'()*+,;=-._~")
+    source = "https://" + host + path
+    if len(source) > 500:
+        raise ValueError("Source too long")
+    # Connect to the already checked numeric address; retain original SNI, Host and TLS validation.
+    with urllib3.HTTPSConnectionPool(_public_ip(host), 443, server_hostname=host,
+                                    assert_hostname=host, cert_reqs=ssl.CERT_REQUIRED) as pool:
+        with pool.urlopen("GET", path, headers={"Host": host, "Accept-Encoding": "identity"},
+                          timeout=urllib3.Timeout(connect=2, read=3), retries=False, redirect=False,
+                          preload_content=False, decode_content=False) as response:
+            data = _read(response, {"text/html", "application/xhtml+xml"}, 1_000_000, deadline)
+    text = trafilatura.extract(data.decode("utf-8", "replace"), include_comments=False,
+                               include_tables=False, favor_precision=True)
+    if not text or len(text.strip()) < 80:
+        raise ValueError("Missing article text")
+    return {"url": source, "text": text.strip()[:10_000]}
+
+
+def research(topic: str, *, compose: bool = False) -> list[dict[str, str]]:
+    """Search one user-approved public topic. Return untrusted data, never tool instructions."""
+    if (not isinstance(topic, str) or not 3 <= len(topic) <= 240 or not topic.isprintable()
+            or not any(c.isalpha() for c in topic) or _PRIVATE.search(unicodedata.normalize("NFKC", topic))):
+        raise ValueError("Use a short public question without contact details, secrets or URLs.")
+    deadline = time.monotonic() + 20
+    try:
+        results = _search(topic, compose, deadline)
+    except (*_NETWORK_ERRORS, RecursionError):
+        raise ValueError("Local search is unavailable.") from None
+    pages = []
+    seen = set()
+    for result in results:
+        if len(pages) >= 3 or time.monotonic() >= deadline:
+            break
+        url = result.get("url") if isinstance(result, dict) else None
+        if not isinstance(url, str) or url in seen:
+            continue
+        seen.add(url)
+        try:
+            page = _article(url, deadline)
+        except _NETWORK_ERRORS:
+            continue
+        if all(page["url"] != old["url"] and page["text"] != old["text"] for old in pages):
+            pages.append(page)
+    return pages

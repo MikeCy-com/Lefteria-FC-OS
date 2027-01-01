@@ -18,7 +18,8 @@ public sealed record ZevCycleControl([property:JsonRequired] Guid Id,[property:J
 public sealed record ZevEngineeringCycle(Guid Id,Guid InspectionId,int PullNumber,string HeadSha,string CheckId,int LocationIndex,
     ZevEngineeringLocation Location,int Priority,string State,int Revision,int Attempts,DateTimeOffset CreatedAt,DateTimeOffset UpdatedAt,
     DateTimeOffset? LeaseUntil,string? BundleSha256);
-public sealed record ZevCycleBoard(bool Enabled,IReadOnlyList<ZevEngineeringCycle> Cycles);
+public sealed record ZevCycleBoard(bool Enabled,IReadOnlyList<ZevEngineeringCycle> Cycles,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? RepairProvider=null);
 public sealed record ZevCycleClaim(bool Claimed,ZevEngineeringCycle? Cycle);
 public sealed record ZevCycleDispatch(bool Claimed,ZevEngineeringCycle? Cycle,ZevEngineeringRepairDraft? Draft,string? BundleJson);
 

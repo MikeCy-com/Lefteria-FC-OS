@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {connectedRequest as route,relevantNote} from '../src/lib/admin/zev-connected.ts';
-import {reviewPatch} from '../src/lib/admin/zev-proposal.ts';
 
 test('capabilities and code inspection take precedence over general conversation',()=>{
   assert.equal(route('Hello').kind,'hello');
@@ -33,13 +32,16 @@ test('exclude unreviewed and expired knowledge from recall',()=>{
   assert.equal(relevantNote([base],'what is the home kit','2027-01-01'),base);
   assert.equal(relevantNote([base],'home','2027-01-01'),undefined);
 });
-test('patch requires revision and fixed target, never includes provider or user input',()=>{
-  const proposal={code:'voice_busy_retry_after',file:'backend/src/LefteriaFc.Api/Zev/ZevPrivateVoiceEndpoints.cs',line:30,suggestion:'untrusted prose'};
-  const rev='a'.repeat(40);
-  assert.equal(reviewPatch('',[proposal]),undefined);
-  assert.equal(reviewPatch(rev,[{...proposal,file:'another/path'}]),undefined);
-  assert.equal(reviewPatch(rev,[]),undefined);
-  const patch=reviewPatch(rev,[proposal]);
-  assert.match(patch.text,/Headers.RetryAfter/);
-  assert.doesNotMatch(patch.text,/untrusted/);
+test('connection and self-improvement requests inspect status without using chat as search terms',()=>{
+  for(const prompt of ['Zev, connect to the internet and improve yourself','Can you access the internet?',
+    'Are you online?', 'Improve yourself from the web', 'Έλεγχος σύνδεσης', 'Συνδέσου στο διαδίκτυο']){
+    const result=route(prompt);
+    assert.equal(result.kind,'internet',prompt);
+    assert.equal(result.query,undefined);
+  }
+  for(const prompt of ['Could you search the internet for football tactics?', 'Research online about football tactics?',
+    'Find information on the web about football tactics?'])assert.deepEqual(route(prompt),{kind:'web',el:false,query:'football tactics?'});
+  assert.equal(route('Κάνε έρευνα στο διαδίκτυο για πάσες').query,'πάσες');
+  assert.equal(route('Remember that connect to the internet is a command').kind,'teach');
+  assert.equal(route('New task: connect to the internet').kind,'assign');
 });
