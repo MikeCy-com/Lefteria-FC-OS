@@ -3,7 +3,7 @@
   import {AccessChanged} from './assistant-knowledge.ts';
   import type {AdminAuthController} from './controller.ts';
   import type {KnowledgeCommand} from './zev-brain.ts';
-  import {creationDraft,creationLabel,cycleHeadline,nextStep,readingMethod,writingStatus,type Creations} from './zev-creations.ts';
+  import {creationDraft,creationLabel,cycleHeadline,nextStep,readingMethod,recentCreations,writingStatus,type Creations} from './zev-creations.ts';
   import {readCreations,confirmConnection} from './zev-connected-api.ts';
 
   let {auth,onImported}:{auth:AdminAuthController;onImported:()=>void}=$props();
@@ -81,7 +81,7 @@
       <p>Ανάγνωση πηγών · <strong>{readingMethod(a.profile,true)}</strong></p>
       <dl aria-label="Δραστηριότητα έρευνας">
         <div><dt>Κύκλοι έρευνας</dt><dd>{a.rounds}</dd></div>
-        <div><dt>Αποθηκευμένα αποτελέσματα</dt><dd>{a.archived}</dd></div>
+        <div><dt>Αρχειοθετημένα αποτελέσματα</dt><dd>{a.archived}</dd></div>
         <div><dt>Χρήσεις προηγούμενης έρευνας</dt><dd>{a.reused}</dd></div>
         <div><dt>Ενεργοποιήσεις δοκιμασμένων ρυθμίσεων</dt><dd>{a.deployments}</dd></div>
         <div><dt>Επαναφορές ρυθμίσεων</dt><dd>{a.rollbacks}</dd></div>
@@ -96,7 +96,7 @@
       {#if !board.items.length}
         <p>Δεν υπάρχουν ακόμη δημιουργίες για έλεγχο.</p>
       {:else}
-        <p>Έλεγξε το υλικό πριν το χρησιμοποιήσεις. Τίποτα δεν δημοσιεύεται αυτόματα.</p>
+        <p>{recentCreations(board.items,true)} Έλεγξε το υλικό πριν το χρησιμοποιήσεις. Τίποτα δεν δημοσιεύεται αυτόματα.</p>
       {/if}
     {/if}
     {#each board.items as item (item.id)}

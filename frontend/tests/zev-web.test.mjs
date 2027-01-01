@@ -36,11 +36,11 @@ test('new material routes to an editable preview, separate from tasks, schedules
   assert.equal(connectedRequest('Create a game about scanning').format,'game');
   assert.equal(connectedRequest('Create a training session about passing').format,'session');
 });
+const lesson={id,kind:'lesson',title:'Passing',body:'Look for space.',sources:['https://example.org/a','https://example.org/b'],
+  created_at:'2027-01-01T10:00:00Z',patch:null,source_sha256:null};
+const code={...lesson,id:'22222222-2222-4333-8444-555555555555',kind:'code',sources:[],source_sha256:'a'.repeat(64),
+  patch:'--- a/ops/zev/local-agent/agent/brain.py\n+fixture'};
 test('the creation feed separates downloadable proposals from cited, expiring drafts',()=>{
-  const lesson={id,kind:'lesson',title:'Passing',body:'Look for space.',sources:['https://example.org/a','https://example.org/b'],
-    created_at:'2027-01-01T10:00:00Z',patch:null,source_sha256:null};
-  const code={...lesson,id:'22222222-2222-4333-8444-555555555555',kind:'code',sources:[],source_sha256:'a'.repeat(64),
-    patch:'--- a/ops/zev/local-agent/agent/brain.py\n+fixture'};
   const board={items:[code,lesson],status:'partial',failed:['quiz'],next_run:null};
   assert.equal(creationBoard(board),board);
   assert.equal(creationDraft(code),null);
@@ -63,7 +63,29 @@ test('legacy and disabled creation feeds do not invent activity, counts or activ
   }
   assert.equal(cycleStatus({...legacy,status:'off',activity},false),'Automatic research is off.');
 });
-test('activity shows current work, saved research, reuse and reader changes in Greek and English',()=>{
+test('the recent board can rotate independently of archive size and describes only available actions',()=>{
+  const items=Array.from({length:21},(_,i)=>({...lesson,id:id.slice(0,-2)+String(i).padStart(2,'0')}));
+  assert.ok(creationBoard({...legacy,activity,items:items.slice(0,20)}));
+  assert.equal(creationBoard({...legacy,activity,items}),null);
+  for(const archived of [0,57]){
+    const board={...legacy,activity:{...activity,archived},items:[lesson,code]};
+    assert.equal(creationBoard(board),board);
+    const en=cycleStatus(board,false),el=cycleStatus(board,true);
+    assert.ok(en.includes('archived results '+archived));
+    assert.ok(el.includes('αρχειοθετημένα αποτελέσματα '+archived));
+    assert.match(en,/up to 20 recent creations.*replace older ones.*shared draft.*Download code proposals.*\.patch/);
+    assert.match(el,/έως 20 πρόσφατες δημιουργίες.*αντικαθιστούν τις παλιότερες.*Αποθήκευση κοινού προσχεδίου.*Κατέβασε.*\.patch/);
+    assert.doesNotMatch(cycleStatus({...board,items:[code]},false),/shared draft/);
+    assert.doesNotMatch(cycleStatus({...board,items:[lesson]},true),/\.patch/);
+  }
+  const oversized={...lesson,body:'a'.repeat(1000),sources:[...lesson.sources,'https://example.org/'+'b'.repeat(220)]};
+  const board={...legacy,activity,items:[oversized]};
+  assert.equal(creationBoard(board),board);
+  assert.equal(creationDraft(oversized),null);
+  assert.doesNotMatch(cycleStatus(board,false),/shared draft|\.patch/);
+  assert.doesNotMatch(cycleStatus({...board,items:[]},true),/πρόσφατες δημιουργίες/);
+});
+test('activity shows current work, archived research, reuse and reader changes in Greek and English',()=>{
   const board={...legacy,activity};
   assert.equal(creationBoard(board),board);
   assert.equal(cycleHeadline(board,true),'Αναζήτηση δημόσιων πηγών · Μάθημα');

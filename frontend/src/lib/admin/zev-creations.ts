@@ -31,6 +31,7 @@ const profiles={
 } as const;
 type Creation=components['schemas']['ZevCreation'];
 export type Creations=components['schemas']['ZevCreations'];
+const recentLimit=20;
 export const creationLabel=(kind:string,el:boolean)=>kinds[kind as keyof typeof kinds][el?1:0];
 export const readingMethod=(profile:string,el:boolean)=>profiles[profile as keyof typeof profiles][el?1:0];
 
@@ -53,15 +54,29 @@ export function writingStatus(w:Writing,el:boolean){
     `Verified corrections ${w.corrected}. Active writing methods · ${active}. Methods withdrawn ${w.withdrawn}.`;
 }
 
+// The feed reports the archive count independently of the rotating board.
+export function recentCreations(items:Creation[],el:boolean){
+  if(!items.length)return '';
+  const lines=[el?`Η λίστα δείχνει έως ${recentLimit} πρόσφατες δημιουργίες. Οι νέες αντικαθιστούν τις παλιότερες.`:
+    `The board shows up to ${recentLimit} recent creations. New items replace older ones.`];
+  if(items.some(item=>creationDraft(item)))lines.push(el?
+    'Για υλικό που θέλεις να κρατήσεις, επίλεξε «Αποθήκευση κοινού προσχεδίου».':
+    'Save material you want to keep as a shared draft in the knowledge library.');
+  if(items.some(item=>item.kind==='code'))lines.push(el?
+    'Κατέβασε τις προτάσεις κώδικα ως αρχεία .patch για έλεγχο.':
+    'Download code proposals as .patch files for review.');
+  return lines.join(' ');
+}
+
 export function cycleStatus(board:Creations,el:boolean){
   const heading=cycleHeadline(board,el),a=board.activity;
   if(!a||board.status==='off')return heading;
   const method=readingMethod(a.profile,el);
   const incomplete=board.failed.length?(el?' Εκκρεμότητες · ':' Incomplete · ')+board.failed.map(kind=>creationLabel(kind,el)).join(', ')+'.':'';
   return heading+'. '+(el?
-    `Ανάγνωση πηγών · ${method}. Κύκλοι έρευνας ${a.rounds}, αποθηκευμένα αποτελέσματα ${a.archived}, χρήσεις προηγούμενης έρευνας ${a.reused}. Ενεργοποιήσεις δοκιμασμένων ρυθμίσεων ${a.deployments}, επαναφορές ${a.rollbacks}.`:
-    `Source reading · ${method}. Research rounds ${a.rounds}, saved results ${a.archived}, uses of prior research ${a.reused}. Activations of tested reader settings ${a.deployments}, rollbacks ${a.rollbacks}.`)+
-    (a.writing?' '+writingStatus(a.writing,el):'')+incomplete;
+    `Ανάγνωση πηγών · ${method}. Κύκλοι έρευνας ${a.rounds}, αρχειοθετημένα αποτελέσματα ${a.archived}, χρήσεις προηγούμενης έρευνας ${a.reused}. Ενεργοποιήσεις δοκιμασμένων ρυθμίσεων ${a.deployments}, επαναφορές ${a.rollbacks}.`:
+    `Source reading · ${method}. Research rounds ${a.rounds}, archived results ${a.archived}, uses of prior research ${a.reused}. Activations of tested reader settings ${a.deployments}, rollbacks ${a.rollbacks}.`)+
+    (a.writing?' '+writingStatus(a.writing,el):'')+incomplete+(board.items.length?' '+recentCreations(board.items,el):'');
 }
 
 // Scheduling and PlayerX have their own flows. Only explicit requests for new material open a preview.
@@ -111,7 +126,7 @@ function validCreation(c:Creation){
 
 export function creationBoard(board:Creations){
   return board&&typeof board.status==='string'&&Object.hasOwn(states,board.status)&&(board.next_run===null||time(board.next_run))&&
-    validActivity(board.activity)&&Array.isArray(board.items)&&board.items.length<=20&&board.items.every(validCreation)&&
+    validActivity(board.activity)&&Array.isArray(board.items)&&board.items.length<=recentLimit&&board.items.every(validCreation)&&
     new Set(board.items.map(i=>i.id)).size===board.items.length&&Array.isArray(board.failed)&&board.failed.length<=8&&
     board.failed.every(validKind)&&new Set(board.failed).size===board.failed.length?board:null;
 }

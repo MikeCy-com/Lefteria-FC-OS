@@ -24,6 +24,7 @@ services:
       ZEV_WEB_ENABLED: ${PREVIEW_ZEV_WEB_ENABLED:-false}
       ZEV_PUBLIC_CYCLE: ${PREVIEW_ZEV_PUBLIC_CYCLE:-true}
       ZEV_RESEARCH_INTERVAL_SECONDS: ${PREVIEW_ZEV_RESEARCH_INTERVAL_SECONDS:-60}
+      ZEV_RESEARCH_STORAGE: ${PREVIEW_ZEV_RESEARCH_STORAGE:-compact}
     networks:
       reader:
         aliases: [zev-web]

@@ -9,7 +9,7 @@ from pathlib import Path
 from agent import learning
 from agent.brain import NoEvidence, acquire, ask, summarize
 from agent.creation import DraftDefect, EvidenceMiss, create
-from agent.journal import Journal
+from agent.journal import Journal, recent_items
 from agent.self_review import propose_answer, propose_excerpt
 from tools.registry import PUBLIC_CYCLE as KINDS
 
@@ -46,9 +46,13 @@ class Cycle:
     """One bounded step at a time. Persist the reservation, then commit the result and next step."""
 
     def __init__(self, folder, *, enabled=False, clock=_utc, fetch=acquire, author=create,
-                 inspect=None, reviewer=learning.review, interval=60):
+                 inspect=None, reviewer=learning.review, interval=60, storage="compact"):
         if not 15 <= interval <= 3600:
             raise ValueError("Invalid research interval.")
+        if storage not in ("compact", "archive"):
+            raise ValueError("Invalid research storage mode.")
+        self.storage = storage
+        self.observations = {}
         self.journal = Journal(folder)
         self.root = Path(__file__).resolve().parents[1]
         self.enabled, self.clock, self.interval = enabled, clock, interval
@@ -130,7 +134,7 @@ class Cycle:
 
     def _produce(self, kind, state):
         if kind == "code":
-            return self._code(state)
+            return self._code(state), None
         # A failed task retains its original question and code target across rounds.
         index = state.get("unresolved", {}).get(kind, state["index"])
         topic = _brief(kind, index)
@@ -146,7 +150,7 @@ class Cycle:
         ranked = learning.select(pages, topic, profile, 1100)
         # Recheck uncertain results with a different search and the original passage method.
         material = learning.select(pages, topic, "opening", 1100) if state.get("gap") else ranked
-        previous = learning.recall(state, topic, self.clock())
+        previous = learning.recall(state, topic, self.clock(), material, self.observations)
         method = learning.writing_method(state, kind)
 
         def draft(guidance):
@@ -177,10 +181,10 @@ class Cycle:
             learning.activate(state, "opening", state["blocked"])
         if previous:
             state["reused"] = state.get("reused", 0) + 1
-        state.setdefault("lessons", {})[topic] = {**verified, "at": now.isoformat()}
+        observation = learning.remember(state, topic, verified, now)
         return {"id": identity, "kind": kind, "title": LABELS[kind] + " · " + topic,
                 "body": body, "sources": [p["url"] for p in pages], "created_at": now.isoformat(),
-                "patch": None, "source_sha256": None}
+                "patch": None, "source_sha256": None}, observation
 
     def _finish(self, state, kind, item, failure):
         state["inflight"] = False
@@ -197,7 +201,7 @@ class Cycle:
             if item and all(prev["id"] != item["id"] for prev in state["items"]):
                 state["items"].insert(0, item)
                 state["items"].sort(key=lambda i: i["kind"] != "code")
-                state["items"] = state["items"][:20]
+                state["items"] = recent_items(state["items"])
         else:
             if kind not in state["failed"]:
                 state["failed"].append(kind)
@@ -240,6 +244,10 @@ class Cycle:
         try:
             now = self.clock()
             state = self._load()
+            state["storage"] = self.storage
+            # Only the fixed public topic list reaches this cache. Expire old
+            # quotes even when the next scheduled stage is for another topic.
+            self.observations = learning.live_observations(state, self.observations, now)
             # Retire the old daily wait once. Preserve uncompleted work and any active lease.
             if not state.get("continuous"):
                 pending = state["remaining"] if state["status"] == "running" else []
@@ -262,7 +270,10 @@ class Cycle:
                 self._finish(state, kind, None, "interrupted")
                 return True
             if changed:
-                self.journal.checkpoint(revision)
+                if self.storage == "compact":
+                    self.journal.compact_checkpoint(state["_revision"])
+                else:
+                    self.journal.checkpoint(revision)
                 state.pop("methods", None)
                 state["checkpoint"] = revision
                 if kind != "code":
@@ -276,15 +287,19 @@ class Cycle:
                          phase="testing" if kind == "code" else "researching",
                          next_run=(now + timedelta(minutes=5)).isoformat())
             self.journal.save(state)
-            item, failure = None, None
+            item, observation, failure = None, None, None
             try:
-                item = self._produce(kind, state)
+                item, observation = self._produce(kind, state)
             except (EvidenceMiss, NoEvidence) as gap:
                 failure = getattr(gap, "reason", "research")
             except Exception:
                 # Exceptions may contain page text or private configuration. Persist only the outcome.
                 failure = "unavailable"
             self._finish(state, kind, item, failure)
+            if observation:
+                # Never learn from a failed transaction or a stale writer.
+                topic, digest, quote = observation
+                self.observations[topic] = (digest, quote)
             return True
         finally:
             self.verifying = False

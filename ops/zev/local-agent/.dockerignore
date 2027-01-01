@@ -12,6 +12,7 @@ agent/*
 !agent/self_review.py
 !agent/learning.py
 !agent/journal.py
+!agent/storage.py
 !tools/
 tools/*
 !tools/__init__.py

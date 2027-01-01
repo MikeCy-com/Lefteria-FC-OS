@@ -125,6 +125,7 @@ if __name__ == "__main__":
         server.authorization = ("Bearer " + token).encode()
         auto = os.getenv("ZEV_PUBLIC_CYCLE", "true").lower() == "true"
         server.cycle = Cycle("/opt/zev/proposals", enabled=auto and os.getenv("ZEV_WEB_ENABLED", "").lower() == "true",
+                             storage=os.getenv("ZEV_RESEARCH_STORAGE", "compact"),
                              interval=int(os.getenv("ZEV_RESEARCH_INTERVAL_SECONDS", "60")))
         server.cycle.start()
         server.serve_forever()

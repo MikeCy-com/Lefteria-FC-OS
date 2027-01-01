@@ -85,7 +85,8 @@ class Fixture:
         self.failures = set()
 
     def worker(self, **overrides):
-        settings = dict(enabled=True, clock=lambda: self.now, fetch=self.fetch, author=self.author,
+        # These historical recovery tests explicitly exercise the full archive option.
+        settings = dict(enabled=True, storage="archive", clock=lambda: self.now, fetch=self.fetch, author=self.author,
                         inspect=self.inspect, reviewer=lambda *_: {"source": ARTICLE["url"], "evidence": PHRASE})
         return Cycle(self.path, **{**settings, **overrides})
 
@@ -118,6 +119,97 @@ class Fixture:
             assert not worker.tick(), "Repeated tick dispatched a second job before its deadline"
         return worker.board()
 
+
+
+def test_default_compact_learns_in_ram_and_recognizes_fresh_evidence_after_restart(tmp_path, monkeypatch):
+    fixture = Fixture(tmp_path)
+    observations = []
+
+    def local(instruction, payload, schema, *, compose):
+        assert compose
+        observations.append(payload.get("past_observation"))
+
+    def author(kind, topic, pages, language, model):
+        model("Write", {}, {})
+        return "Supported " + kind
+
+    monkeypatch.setattr(cycle_module, "ask", local)
+    worker = Cycle(tmp_path, enabled=True, clock=lambda: fixture.now, inspect=fixture.inspect,
+                   fetch=fixture.fetch, author=author,
+                   reviewer=lambda *_: {"source": ARTICLE["url"], "evidence": PHRASE})
+    first = fixture.advance(worker, 4)
+    assert first["activity"]["archived"] == 0 and observations == [None, None, PHRASE]
+    assert first["activity"]["reused"] == 1
+    topic = cycle_module._brief("lesson", 0)
+    state = worker._load()
+    assert state["storage"] == "compact" and "lessons" not in state
+    assert worker.observations[topic][1] == PHRASE and PHRASE not in json.dumps(state)
+    assert PHRASE.encode() not in worker.journal.path.read_bytes()
+    again = fixture.worker(storage="compact", author=author)
+    assert again.board() == first and not again.observations
+    recall = cycle_module.learning.recall
+    assert not recall(state, topic, fixture.now)
+    assert not recall(state, topic, fixture.now, [{**ARTICLE, "url": "https://example.org/other"}])
+    assert not recall(state, topic, fixture.now, [{**ARTICLE, "text": "Other ideas. " * 20}])
+    assert not recall(state, topic, fixture.now + timedelta(days=30), [ARTICLE], worker.observations)
+    assert not recall(state, topic, START - timedelta(days=1), [ARTICLE])
+    assert recall(state, topic, fixture.now, [{**ARTICLE, "text": "Intro. " + ARTICLE["text"]}]) == PHRASE
+    second = fixture.advance(again, 1)
+    assert second["activity"]["reused"] == 2 and observations[-1] == PHRASE
+    assert all(PHRASE not in query for query in fixture.topics)
+    fixture.now += timedelta(days=31)
+    again.author = fixture.author
+    fixture.failures.add("session")
+    assert again.tick() and not again.observations
+
+
+def test_compact_cache_and_receipts_follow_only_shipped_topics(tmp_path):
+    fixture = Fixture(tmp_path)
+    worker = fixture.worker(storage="compact")
+    board = fixture.advance(worker, len(PUBLIC_CYCLE) * 13)
+    assert not board["failed"] and board["activity"]["archived"] == 0
+    assert len(board["items"]) == 20
+    assert len(worker.observations) == len(cycle_module.THEMES) + len(cycle_module.ENGINEERING)
+    assert worker._load()["receipts"].keys() == worker.observations.keys()
+    assert list(worker.journal.export()) == []
+
+
+def test_failed_compact_finish_cannot_teach_or_replay_a_lesson(tmp_path, monkeypatch):
+    fixture = Fixture(tmp_path)
+    worker = fixture.worker(storage="compact")
+    fixture.advance(worker, 1)
+    save = worker.journal.save
+
+    def full(state, item=None):
+        if item:
+            raise OSError("Full volume")
+        save(state)
+
+    monkeypatch.setattr(worker.journal, "save", full)
+    with pytest.raises(OSError):
+        fixture.advance(worker, 1)
+    assert worker.observations == {} and "receipts" not in worker._load()
+    assert worker._load()["inflight"] and len(fixture.topics) == 1
+    after = fixture.advance(fixture.worker(storage="compact"), 1)
+    assert after["activity"]["phase"] == "backoff" and len(fixture.topics) == 1
+
+
+def test_mode_switch_never_erases_an_archive_or_backfills_the_recent_board(tmp_path):
+    fixture = Fixture(tmp_path)
+    old = fixture.worker(storage="archive")
+    fixture.advance(old, 3)
+    archive = list(old.journal.export())
+    lessons = old._load()["lessons"]
+    compact = fixture.worker(storage="compact")
+    compact_board = fixture.advance(compact, 2)
+    assert compact_board["activity"]["reused"] == 2
+    assert list(compact.journal.export()) == archive and compact._load()["lessons"] == lessons
+    restored = fixture.worker(storage="archive")
+    board = fixture.advance(restored, 1)
+    saved = next(i for i in board["items"] if i["kind"] == "session")
+    assert list(restored.journal.export()) == [*archive, saved]
+    with pytest.raises(ValueError, match="storage"):
+        fixture.worker(storage="unknown")
 
 
 def test_code_first_then_continuous_rounds_with_durable_history(tmp_path):
@@ -412,7 +504,8 @@ def test_second_round_reproduces_and_corrects_answer_without_replaying_tools(tmp
     assert cycle_module.propose_answer(copy, START.isoformat()) is None
 
 
-def test_learn_per_format_after_two_checked_topics_then_withdraw_and_keep_history(tmp_path, monkeypatch):
+@pytest.mark.parametrize("storage", ["compact", "archive"])
+def test_learn_per_format_after_two_checked_topics_then_withdraw_and_keep_history(tmp_path, monkeypatch, storage):
     fixture = Fixture(tmp_path)
     quiz_attempts = []
     coaching = cycle_module.learning.COACHING["repeat"]
@@ -433,7 +526,7 @@ def test_learn_per_format_after_two_checked_topics_then_withdraw_and_keep_histor
         return cycle_module.create(kind, *args) if kind == "quiz" else fixture.author(kind, *args)
 
     def restart():
-        return fixture.worker(author=author, reviewer=cycle_module.learning.review)
+        return fixture.worker(author=author, reviewer=cycle_module.learning.review, storage=storage)
 
     monkeypatch.setattr(cycle_module, "ask", local)
     first = fixture.advance(restart(), len(PUBLIC_CYCLE))
@@ -462,7 +555,11 @@ def test_learn_per_format_after_two_checked_topics_then_withdraw_and_keep_histor
     assert restart().guidance("quiz") == ""
     assert len(fixture.topics) == 18 and all(coaching not in q for q in fixture.topics)
     archived = list(restart().journal.export())
-    assert "Rejected" not in str(archived) and all(item in archived for item in first["items"])
+    assert "Rejected" not in str(archived)
+    if storage == "archive":
+        assert all(item in archived for item in first["items"])
+    else:
+        assert archived == []
 
 
 @pytest.mark.parametrize("kind,fault", [("drill","time"), ("session","time"), ("lesson","length")])

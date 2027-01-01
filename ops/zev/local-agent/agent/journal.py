@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sqlite3
 import stat
 import tempfile
@@ -27,6 +28,19 @@ def _object(pairs):
 
 def _encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def recent_items(items):
+    """Keep the current patch and newest complete drafts, never partial JSON or truncated sources."""
+    remaining = 128 * 1024 - 2
+    kept = []
+    for item in items[:20]:
+        size = len(_encode(item).encode()) + bool(kept)
+        if size > remaining:
+            break
+        kept.append(item)
+        remaining -= size
+    return kept
 
 
 def _utc(value):
@@ -58,6 +72,7 @@ def _validate_state(state):
     if (not isinstance(state, dict) or "_revision" in state
             or not {"status", "items", "index", "failed", "remaining", "retry", "next_run"} <= state.keys()
             or state["status"] not in ("off", "running", "partial", "ready", "failed")
+            or state.get("storage", "archive") not in ("compact", "archive")
             or type(state["index"]) is not int or state["index"] < -1 or type(state["retry"]) is not bool
             or (state["next_run"] is not None and not _utc(state["next_run"]))
             or not isinstance(state["items"], list) or len(state["items"]) > 20):
@@ -70,6 +85,15 @@ def _validate_state(state):
         _validate_item(item)
     if len({item["id"] for item in state["items"]}) != len(state["items"]):
         raise ValueError("Duplicate creation in scheduler state.")
+    receipts = state.get("receipts", {})
+    if not isinstance(receipts, dict):
+        raise ValueError("Invalid research receipts.")
+    for receipt in receipts.values():
+        if (not isinstance(receipt, dict) or set(receipt) != {"at", "length", "digest"}
+                or not _utc(receipt["at"]) or type(receipt["length"]) is not int
+                or not 20 <= receipt["length"] <= 100 or not isinstance(receipt["digest"], str)
+                or not re.fullmatch(r"[a-f0-9]{64}", receipt["digest"])):
+            raise ValueError("Invalid research receipt.")
 
 
 def _archive(db, items):
@@ -198,14 +222,47 @@ class Journal:
                                     WHERE singleton=1 AND revision=?""", (_encode(data), revision))
             if updated.rowcount != 1:
                 raise Conflict("Scheduler state changed. Reload before continuing.")
-            _archive(db, data["items"])
-            if item is not None:
+            # Legacy callers supply a whole snapshot. The continuous reader
+            # never backfills its rotating board when an operator changes modes.
+            if "storage" not in data:
+                _archive(db, data["items"])
+            if item is not None and data.get("storage", "archive") == "archive":
                 _archive(db, [item])
         state["_revision"] = revision + 1
 
     def count(self):
         with self._open() as db:
             return db.execute("SELECT count(*) FROM archive").fetchone()[0]
+
+    def compact_checkpoint(self, revision):
+        """One rolling preflight backup. Keep all existing per-build snapshots intact."""
+        path = self.folder / "before-compact.sqlite3"
+        # Budget for a full copy while the last verified snapshot is still present.
+        if shutil.disk_usage(self.folder).free <= self.path.lstat().st_size:
+            raise OSError("Insufficient space for a verified checkpoint.")
+        with tempfile.TemporaryDirectory(dir=self.folder, prefix=".backup-") as temp:
+            candidate = Path(temp) / path.name
+            candidate.touch(mode=0o600)
+            with self._open() as source, closing(sqlite3.connect(candidate)) as target:
+                source.backup(target)
+            if self._verify_checkpoint(candidate) != revision:
+                raise Conflict("Journal changed during backup.")
+            # A second reader may have finished its reservation during the copy.
+            # Never replace its checkpoint with a stale snapshot.
+            with self._open(write=True) as db:
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("SELECT revision FROM scheduler WHERE singleton=1").fetchone() != (revision,):
+                    raise Conflict("Journal changed during backup.")
+                if os.path.lexists(path) and self._verify_checkpoint(path) > revision:
+                    raise Conflict("Newer checkpoint exists. Verify recovery state.")
+                os.replace(candidate, path)
+                if os.name == "posix":
+                    fd = os.open(self.folder, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+        return path
 
     def checkpoint(self, version):
         """One verified, private preflight copy per installed reader build. Never auto-restore."""
@@ -219,6 +276,11 @@ class Journal:
                 with self._open() as source, closing(sqlite3.connect(candidate)) as target:
                     source.backup(target)
                 _publish(candidate, path)
+        self._verify_checkpoint(path)
+        return path
+
+    @staticmethod
+    def _verify_checkpoint(path):
         if not stat.S_ISREG(path.lstat().st_mode):
             raise ValueError("Missing or damaged checkpoint.")
         with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as db:
@@ -228,7 +290,9 @@ class Journal:
                     or db.execute("SELECT count(*) FROM scheduler").fetchone() != (1,)):
                 raise ValueError("Invalid checkpoint.")
             db.execute("SELECT count(*) FROM archive").fetchone()
-        return path
+            revision, payload = db.execute("SELECT revision, payload FROM scheduler WHERE singleton=1").fetchone()
+            _validate_state(json.loads(payload, object_pairs_hook=_object))
+            return revision
 
     def export(self):
         """Stream a single read-only snapshot, including items outside the current board."""

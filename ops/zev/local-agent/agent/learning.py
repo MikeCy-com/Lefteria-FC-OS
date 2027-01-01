@@ -40,13 +40,56 @@ def review(topic, body, pages, model):
     raise ResearchGap("research")
 
 
-def recall(state, topic, now):
-    """Recent public evidence is a lead to check, never authority or an outbound search term."""
-    lesson = state.get("lessons", {}).get(topic)
-    if not lesson:
+def _recent(lesson, now):
+    return timedelta() <= now - datetime.fromisoformat(lesson["at"]) < timedelta(days=30)
+
+
+def _fingerprint(source, quote):
+    return hashlib.sha256((source + "\n" + quote).encode()).hexdigest()
+
+
+def live_observations(state, cache, now):
+    """Drop expired leads and entries no longer matched by the committed journal."""
+    receipts = state.get("receipts", {})
+    return {topic: pair for topic, pair in cache.items()
+            if topic in receipts and receipts[topic]["digest"] == pair[0] and _recent(receipts[topic], now)}
+
+
+def remember(state, topic, verified, now):
+    """Prepare a receipt in the same transaction as the draft. No article text in compact receipts."""
+    if state["storage"] == "archive":
+        state.get("receipts", {}).pop(topic, None)
+        state.setdefault("lessons", {})[topic] = {**verified, "at": now.isoformat()}
         return None
-    age = now - datetime.fromisoformat(lesson["at"])
-    if timedelta() <= age < timedelta(days=30):
+    quote = verified["evidence"]
+    digest = _fingerprint(verified["source"], quote)
+    state.setdefault("receipts", {})[topic] = {
+        "digest": digest, "length": len(quote), "at": now.isoformat()}
+    return topic, digest, quote
+
+
+def recall(state, topic, now, pages=(), cache=None):
+    """Recent public evidence is a lead to check, never authority or an outbound search term."""
+    receipt = state.get("receipts", {}).get(topic)
+    if receipt is not None:
+        if not _recent(receipt, now):
+            return None
+        # A local copy is usable only with the matching committed receipt. After a
+        # restart find the exact quote again in fresh material from the same URL.
+        cached = cache.get(topic) if cache else None
+        if cached and cached[0] == receipt["digest"]:
+            return cached[1]
+        length = receipt["length"]
+        if type(length) is not int or not 20 <= length <= 100 or not pages:
+            return None
+        for page, text in zip(pages, _excerpts(pages), strict=True):
+            for start in range(len(text) - length + 1):
+                quote = text[start:start + length]
+                if _fingerprint(page["url"], quote) == receipt["digest"]:
+                    return quote
+        return None
+    lesson = state.get("lessons", {}).get(topic)
+    if lesson and _recent(lesson, now):
         return lesson["evidence"]
     return None
 
@@ -54,7 +97,7 @@ def recall(state, topic, now):
 def version(root):
     digest = hashlib.sha256()
     digest.update(os.getenv("ZEV_LOCAL_MODEL", "qwen2.5-coder:7b").encode())
-    for name in ("brain.py", "self_review.py", "learning.py", "creation.py", "cycle.py"):
+    for name in ("brain.py", "self_review.py", "learning.py", "creation.py", "cycle.py", "journal.py"):
         digest.update((root / "agent" / name).read_bytes())
     return digest.hexdigest()
 

@@ -13,7 +13,7 @@ from uuid import UUID
 
 import pytest
 
-from agent.journal import Conflict, Journal
+from agent.journal import Conflict, Journal, recent_items
 
 
 def draft(number=1):
@@ -29,6 +29,72 @@ def legacy():
             "items": [code, *[draft(i) for i in range(1, 20)]], "index": 4, "failed": ["drill"],
             "retry": True, "remaining": ["game"], "tested": True,
             "passages": {"lesson": "focused"}, "more": {"counters": [1, 2, 3]}}
+
+
+def test_compact_growth_levels_off_while_archive_retains_every_distinct_draft(tmp_path):
+    results = {}
+    for mode in ("compact", "archive"):
+        journal = Journal(tmp_path / mode)
+        state = journal.load()
+        state["storage"] = mode
+        sizes = {}
+        for number in range(1, 181):
+            item = {**draft(number), "body": f"Draft {number} " + "ζ" * (450 + number * 31 % 175)}
+            journal.save(state)
+            state["items"] = recent_items([item, *state["items"]])
+            journal.save(state, item)
+            if number in (40, 90, 180):
+                sizes[number] = journal.path.stat().st_size
+        assert state["_revision"] == 360 and journal.load()["items"] == state["items"]
+        assert len(state["items"]) == 20 and state["items"][0] == item
+        assert journal.count() == (0 if mode == "compact" else 180)
+        results[mode] = sizes
+    assert results["compact"][180] <= results["compact"][40] + 16384
+    assert results["compact"][180] < results["archive"][180] / 2
+
+
+def test_recent_byte_limit_keeps_whole_newest_records_and_patch():
+    patch = legacy()["items"][0]
+    items = [patch, *[{**draft(n), "body": "ά" * 8000} for n in range(20)]]
+    kept = recent_items(items)
+    assert 1 < len(kept) < 20 and kept == items[:len(kept)]
+    assert len(json.dumps(kept, ensure_ascii=False).encode()) <= 128 * 1024
+
+
+def test_rolling_checkpoint_is_restorable_and_never_replaces_legacy_backups(tmp_path, monkeypatch):
+    journal = Journal(tmp_path)
+    state = journal.load()
+    journal.save(state, draft(1))
+    legacy_copy = journal.checkpoint("a" * 64)
+    legacy_bytes = legacy_copy.read_bytes()
+    first = journal.compact_checkpoint(state["_revision"])
+    state.update(storage="compact", items=[draft(2)])
+    journal.save(state, draft(2))
+    old_bytes = first.read_bytes()
+    with pytest.raises(Conflict):
+        journal.compact_checkpoint(state["_revision"] - 1)
+    with monkeypatch.context() as mod:
+        mod.setattr(shutil, "disk_usage", lambda _: type("Usage", (), {"free": 1}))
+        with pytest.raises(OSError, match="space"):
+            journal.compact_checkpoint(state["_revision"])
+    with monkeypatch.context() as mod:
+        def fail(*_):
+            raise OSError("Interrupted publish")
+        mod.setattr(os, "replace", fail)
+        with pytest.raises(OSError, match="Interrupted"):
+            journal.compact_checkpoint(state["_revision"])
+    assert first.read_bytes() == old_bytes
+    assert journal.compact_checkpoint(state["_revision"]) == first
+    assert set(tmp_path.glob("before-*.sqlite3")) == {first, legacy_copy}
+    assert legacy_copy.read_bytes() == legacy_bytes
+    restored = Journal(tmp_path / "restored")
+    restored.folder.mkdir()
+    shutil.copyfile(first, restored.path)
+    assert restored.load() == state and list(restored.export()) == [draft(1)]
+    first.write_bytes(b"damaged")
+    with pytest.raises(sqlite3.DatabaseError):
+        journal.compact_checkpoint(state["_revision"])
+    assert first.read_bytes() == b"damaged" and journal.load() == state
 
 
 def test_initialize_on_load_and_preserve_every_distinct_item(tmp_path):

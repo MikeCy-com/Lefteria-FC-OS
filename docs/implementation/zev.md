@@ -750,11 +750,14 @@ the dedicated GitHub relay. Public web requests stay with the reader.
 
 “What have you created?” or “Τι έφτιαξες;” leads to **Δημιουργίες ZEV**.
 The owner-only `GET /api/admin/zev/brain/creations` includes the active
-stage and reader setting, next run, counts, failures and 20 recent results.
-The private SQLite journal imports retained `cycle.json` data, checkpoints
-each new build and keeps an append-only archive of unique outputs on the
-existing volume. Saving a shared draft and reviewing it still use the
-existing ZEV Brain permissions.
+stage and reader setting, next run, counts, failures and up to 20 recent results.
+The [compact storage default](../../ops/zev/local-agent/README.md#research-storage)
+keeps checked observations in RAM. Reuse after restart requires a fresh match
+to the source and quote fingerprint. The journal preserves the schedule,
+tested methods, recent board and earlier archive. One verified preflight
+checkpoint replaces repeated build copies in compact mode. Full archiving
+of new results remains available. Saving and reviewing a shared draft still
+use the existing ZEV Brain permissions.
 
 See the [local worker and maintenance guide](../../ops/zev/local-agent/README.md)
 for the VPS network boundary, limits, rollback and offline tests. The

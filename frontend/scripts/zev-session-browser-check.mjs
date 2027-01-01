@@ -395,7 +395,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await page.getByText('Private club cue for the receiver.',{exact:true}).waitFor();
             assert.ok(!JSON.stringify(webCalls).includes('Private club cue'));
             await ask('What have you created?');
-            await page.getByTestId('assistant-log').getByText(/Waiting for the next step · Game.*saved results 57/).waitFor();
+            await page.getByTestId('assistant-log').getByText(/Waiting for the next step · Game.*archived results 57/).waitFor();
             assert.equal(await page.getByRole('link',{name:'Review creations'}).getAttribute('href'),'/admin/zev#zev-creations-title');
             await ask('Ψάξε στο διαδίκτυο για μεταφορές');
             await review.getByLabel('Δημόσια ερώτηση').waitFor();
