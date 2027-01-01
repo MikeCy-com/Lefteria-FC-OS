@@ -454,6 +454,61 @@ authenticated actor. It never asserts present availability or grants
 deployment/production authority. Keep all existing approvals and isolated
 host gates unchanged.
 
+### Signed native source/archive observations (optional, default off)
+
+The owner panel can display a separately signed host observation of an approved
+source-contract packet, the actual retained Go package archive and the current
+ordinary-repair dossier. This adds an authenticated read and append-only
+evidence ledger, with no release request, browser publication or candidate
+execution. See the complete
+[native observation operator guide](../../ops/zev/native-engine/NATIVE_OBSERVATION.md)
+for the exact file inventory, trust assumptions, status meanings and acceptance
+record.
+
+After independent review, apply migration
+`20270101140000_ZevNativeEvidenceObservations`, reapply reviewed admin-auth
+grants and run the restricted-role permission checker. Reuse the separately
+provisioned `lefteria_os_preview_zev_cycle_lineage` reader. Provision a distinct
+`NOINHERIT LOGIN` publisher, `lefteria_os_preview_zev_native_evidence`, without
+ownership, membership, direct data, CREATE/TEMP or other privileged functions;
+apply `ops/postgres/zev-native-evidence-grants.sql` as the authorized owner with
+`zev_native_evidence_role=lefteria_os_preview_zev_native_evidence`.
+
+In root-only `/srv/lefteria-os-preview/release-control`, keep the publisher
+password in `native-evidence-db-password`, a distinct P-256 private key in
+`native-evidence-key.pem`, and canonical `native-evidence-host.json` containing
+exactly `schema_version: 1` and `observation_sha256` (the approved public SPKI
+DER digest). Keep the existing reader password in `cycle-lineage-db-password`.
+Place the approved input files in
+`native-evidence/CYCLE_UUID/rREVISION/` beneath that control directory and the
+immutable candidate clone at `/srv/lefteria-os-preview/native-evidence/source`.
+Do not substitute candidate-supplied contexts or pins. Use protected root-owned
+directories/files as specified in the guide.
+
+Only after isolated acceptance, the control file `native-evidence-enabled`
+containing `enabled` plus newline permits both
+`node ops/zev/run-native-evidence-observation.mjs --inspect CYCLE_UUID REVISION`
+and `--publish CYCLE_UUID REVISION` from reviewed installed tooling; revision
+is `2` or `5`. Inspect signs only its in-process result without an append.
+Publish repeats the inspection and rechecks the current dossier, authority and
+deadline before inserting. No timer is provided. Reconcile an uncertain append
+before retrying.
+
+Configure the API through `PREVIEW_ZEV_NATIVE_EVIDENCE_ENABLED=true`,
+`PREVIEW_ZEV_NATIVE_EVIDENCE_PUBLIC_KEY` (base64 public SPKI DER) and
+`PREVIEW_ZEV_NATIVE_EVIDENCE_SIGNER_SHA256`. Never install the private key in the
+API or browser. Refreshing the panel only rereads owner-scoped history. Its
+fresh status means a current database binding within the signed evidence
+window, capped by the original build's 24 hours and the observation's two
+minutes; it does not establish current GitHub, CI, runtime or release status.
+
+To contain an issue, remove the host opt-in and disable the API verifier as
+needed while preserving records. History is capped at 10,000 reports and
+12 per cycle per hour, with 50 rows per owner read. There is no delete/reset
+operation. Migration `Down` succeeds only for an empty ledger; any populated
+ledger requires reviewed forward recovery. These settings do not grant
+production authority or replace installed-host acceptance.
+
 ## Training Hub acceptance (isolated preview only)
 
 The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by

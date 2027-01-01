@@ -164,9 +164,12 @@ its freshly compiled test binary; operational trust still requires independently
 reviewed tooling and signer configuration.
 
 The v1 Node/.NET build payload, repair allowlist and release gates are unchanged.
-No API or database automatically consumes this sidecar as approval. A later
-integration with the release workflow still requires current remote state,
-action leases and independent authorization.
+No API or database consumes this sidecar as approval. The separate
+[native observation adapter](NATIVE_OBSERVATION.md) can authenticate it together
+with the retained archive and current repair dossier, then publish a signed
+historical observation for an owner-scoped API read. Integration with an action
+or release workflow still requires current remote state, action leases and
+independent authorization.
 
 The additive [native build profile](NATIVE_BUILD_EVIDENCE.md) now authenticates
 this sidecar, compiles its exact Go source, retains a native package archive,
@@ -175,5 +178,7 @@ and supplies a separate signed provenance consumer. It uses
 defensive copies of the verified source and contract bytes. The existing
 `verifySourceEvidence` API, v1 payload, signature domain and source-only flags
 retain their original meaning. Neither sidecar establishes compiler correctness
-or grants release authorization. Reverting the additive tools and CI steps is
-sufficient recovery; no migration is introduced.
+or grants release authorization. The standalone source/build tools introduce
+no migration and can be reverted independently. If the optional observation
+ledger has been installed, its separate migration and populated-history
+forward-recovery rules also apply; removing a CLI does not remove those records.

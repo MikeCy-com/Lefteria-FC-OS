@@ -89,6 +89,12 @@ checks pass. This does not change the source packet's existing
 automatic publication, production linking/execution, database update or release
 operation in this adapter.
 
+The separate [native observation adapter](NATIVE_OBSERVATION.md) now reuses this
+consumer to inspect the actual retained archive against a current repair
+dossier. It can append a distinct signed observation to an owner-scoped ledger
+and read panel. That integration leaves this packet's schema, claims and
+signature domain unchanged.
+
 ## Independently supplied native context
 
 The trusted caller supplies the original source-evidence context and a separate
@@ -212,10 +218,14 @@ node --test ops/zev/tests/source-evidence.test.mjs
 node --test ops/zev/tests/native-build-evidence.test.mjs
 ```
 
-Recovery is a revert of this additive profile, CLI, helper and CI wiring. The
-existing v1 protocol, repair permissions, production configuration and database
-are unchanged. Next integration requires reviewed orchestration and release
-authorization, with any compiler semantic-equivalence claim handled separately.
+Recovery of this standalone build profile is a revert of its additive CLI,
+helper and CI wiring. The profile does not change the existing v1 protocol,
+repair permissions or database. The optional observation integration has its
+own migration and narrow grants: populated observation history must be
+preserved through forward recovery, as documented in
+[NATIVE_OBSERVATION.md](NATIVE_OBSERVATION.md). Further action/release integration
+still requires independent authorization and current action controls; compiler
+semantic equivalence remains a separate unimplemented proof obligation.
 
 Compiler/archive reference: [Go compiler](https://pkg.go.dev/cmd/compile).
 Linking reference: [Go linker](https://pkg.go.dev/cmd/link).

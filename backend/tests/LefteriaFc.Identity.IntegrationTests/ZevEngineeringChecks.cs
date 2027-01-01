@@ -502,6 +502,7 @@ internal static class ZevEngineeringChecks
                 Check.True(await Run(lineageSql,("id",normal),("revision",5)) is null or DBNull,
                     "A different cycle revision was treated as lineage evidence.");
                 const string historyRead="SELECT zev.admin_read_cycle_history(@digest)::text";
+                await ZevNativeEvidenceChecks.RunAsync(connection,transaction,normal,owner.Digest,other.Digest,manager.Digest,narrow.Digest);
                 const string historyPublish="SELECT zev.publish_cycle_history(@payload,@signature)";
                 using(var historyKey=ECDsa.Create(ECCurve.NamedCurves.nistP256))
                 {
