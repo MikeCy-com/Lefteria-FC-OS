@@ -301,6 +301,10 @@
           {@const web=entry.answer.web}
           <p class="hint">{web.el?'Αναζήτηση ιστού · Έλεγξε τις πηγές':'Web search · Check the sources'} · {web.date}</p>
           <p class="answer">{#each web.parts as part}{#if part.url}<a class="source" href={part.url} target="_blank" rel="noopener noreferrer">{part.text}</a>{:else}{part.text}{/if}{/each}</p>
+          {#if entry.answer.lesson}
+            <p class="hint">{web.el?'Ελεγμένη οδηγία συλλόγου · ιδιωτική':'Reviewed club guidance · private'}</p>
+            <p class="answer">{entry.answer.lesson}</p>
+          {/if}
           {#if entries.at(-1)===entry&&!review&&!waiting&&zevMode}
             {#if web.draft}
               <button type="button" class="draft" onclick={()=>prepareDraft(web)}>{web.el?'Ετοιμασία προσχεδίου γνώσης':'Prepare knowledge draft'}</button>

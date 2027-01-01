@@ -24057,6 +24057,50 @@
         ],
         "type": "object"
       },
+      "ZevActivity": {
+        "properties": {
+          "archived": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deployments": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "reused": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rollbacks": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rounds": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "stage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "phase",
+          "profile",
+          "deployments",
+          "rollbacks",
+          "archived",
+          "reused",
+          "rounds"
+        ],
+        "type": "object"
+      },
       "ZevBrainBoard": {
         "properties": {
           "advanced_available": {
@@ -24240,6 +24284,16 @@
       },
       "ZevCreations": {
         "properties": {
+          "activity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevActivity"
+              }
+            ]
+          },
           "failed": {
             "items": {
               "type": "string"

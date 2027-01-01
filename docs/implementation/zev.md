@@ -682,20 +682,28 @@ improvement proposal or another written draft. The local worker checks
 structure, a matching source phrase, distinct quiz questions and timing
 where applicable. A person still needs to check factual accuracy and suitability.
 
-On the first enabled worker start, ZEV checks the installed research reader
-before looking online. A matching reader gets a two-file patch with tests,
-run on a disposable copy. The automatic drafting path can use the packaged
-passage selector after it passes, and remembers which excerpt strategy to
-try next for each format. The worker also researches software improvements
-for an installed function and produces five types of football material daily.
-Only prewritten public topics go out automatically. The installation keeps
-up to 20 results in a private volume. No account session is needed to run it.
+On startup the enabled worker checks the installed reader in a disposable
+copy. It repeats the research loop with a configurable pause between steps
+(default 60 seconds). A second local model call checks the evidence before
+saving. An unresolved claim triggers one differently worded search, then
+the worker continues to the next task. Recent source observations inform
+new drafts and must be checked against fresh articles. Reviewed private
+club guidance appears beside relevant interactive drafts in the OS. It
+never becomes an automatic public search term.
 
-“What have you created?” or “Τι έφτιαξες;” leads to **Δημιουργίες ZEV**
-in the existing Control Center. The owner-only `GET /api/admin/zev/brain/creations`
-reads the latest run status, failures, sources and drafts. Downloading a
-patch does not install it. Saving a draft uses the existing knowledge endpoint
-and requires a separate review before reuse.
+The only automatic deployment is a tested, preinstalled passage-selection
+setting shared by the reader and the automatic worker. The worker can
+revert that setting after a verified loss of evidence. A proposed source
+diff still needs a reviewed merge. Existing release controller, backup,
+schema, rollback and publishing authorizations are unchanged.
+
+“What have you created?” or “Τι έφτιαξες;” leads to **Δημιουργίες ZEV**.
+The owner-only `GET /api/admin/zev/brain/creations` includes the active
+stage and reader setting, next run, counts, failures and 20 recent results.
+The private SQLite journal imports retained `cycle.json` data, checkpoints
+each new build and keeps an append-only archive of unique outputs on the
+existing volume. Saving a shared draft and reviewing it still use the
+existing ZEV Brain permissions.
 
 See the [local worker and maintenance guide](../../ops/zev/local-agent/README.md)
 for the VPS network boundary, limits, rollback and offline tests. The

@@ -9,6 +9,8 @@ agent/*
 !agent/creation.py
 !agent/cycle.py
 !agent/self_review.py
+!agent/learning.py
+!agent/journal.py
 !tools/
 tools/*
 !tools/__init__.py

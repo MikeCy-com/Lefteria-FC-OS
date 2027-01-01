@@ -23,6 +23,7 @@ services:
       ZEV_LOCAL_MODEL: ${ZEV_LOCAL_MODEL:-qwen2.5-coder:7b}
       ZEV_WEB_ENABLED: ${PREVIEW_ZEV_WEB_ENABLED:-false}
       ZEV_PUBLIC_CYCLE: ${PREVIEW_ZEV_PUBLIC_CYCLE:-true}
+      ZEV_RESEARCH_INTERVAL_SECONDS: ${PREVIEW_ZEV_RESEARCH_INTERVAL_SECONDS:-60}
     networks:
       preview:
         aliases: [zev-web]

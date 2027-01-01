@@ -13,7 +13,7 @@ export type Review={el:boolean;id:string}&(
   {kind:'teach'|'assign';note:string}|{kind:'improve'}|{kind:'research';topic:ResearchTopic}|
   {kind:'web';query:string;format?:Format}|{kind:'saveDraft';draft:KnowledgeCommand});
 export type ConnectedReply=AssistantReply&{review?:Review;details?:string;patch?:ReturnType<typeof reviewPatch>;
-  web?:WebResult;source?:string};
+  web?:WebResult;source?:string;lesson?:string};
 const link=(anchor:string,name:string)=>[{id:anchor,name,href:'/admin/zev#zev-'+anchor+'-title'}];
 function options(signal:AbortSignal){
   return {signal:AbortSignal.any([signal,AbortSignal.timeout(20000)]),cache:'no-store' as const,
@@ -34,12 +34,29 @@ export async function readCreations(signal:AbortSignal){
   return board;
 }
 
+async function lookup(question:string,signal:AbortSignal,explicit=false,draft=false){
+  const search=async(query:{scope?:string;search?:string})=>{
+    const r=await client().GET('/api/admin/zev/brain',{...options(signal),params:{query}});
+    const board=brainBoard(verified(r,signal));
+    if(!board)throw Error('Invalid memory');
+    return board;
+  };
+  const today=new Date().toISOString().slice(0,10);
+  const board=await search(explicit&&question?{search:question}:{});
+  const match=(rows:typeof board.knowledge)=>{
+    if(!draft)return relevantNote(rows,question,today,explicit);
+    const lessons=rows.filter(n=>n.scope==='general'||n.scope==='football');
+    const exact=lessons.filter(n=>n.title.toLowerCase()===question.toLowerCase());
+    return relevantNote(exact,question,today,true)??relevantNote(lessons,question,today);
+  };
+  const note=match(board.knowledge);
+  if(note||explicit||board.knowledge_total===board.knowledge.length)return note;
+  // An influx of tasks can bury older lessons. Never put private chat terms into automatic GET URLs.
+  return match((await search({scope:'general'})).knowledge);
+}
+
 export async function recall(question:string,el:boolean,signal:AbortSignal,explicit=false):Promise<ConnectedReply|null>{
-  const r=await client().GET('/api/admin/zev/brain',{...options(signal),
-    params:{query:explicit&&question?{search:question}:{}}});
-  const board=brainBoard(verified(r,signal));
-  if(!board)throw Error('Invalid memory');
-  const note=relevantNote(board.knowledge,question,new Date().toISOString().slice(0,10),explicit);
+  const note=await lookup(question,signal,explicit);
   const links=link('brain',el?'Βιβλιοθήκη γνώσεων':'Knowledge library');
   if(note)return {text:(el?'Από την ελεγμένη βιβλιοθήκη του συλλόγου. ':'From the reviewed club library. ')+note.body,
     links,source:publicSource(note.source_url)?.href};
@@ -142,7 +159,13 @@ export async function confirmConnection(review:Review,signal:AbortSignal):Promis
     if(r.response.status===429)return {text:el?'Έφτασες το όριο αναζητήσεων. Δοκίμασε αργότερα.':'Web search limit reached. Try later.'};
     const web=webResult(verified(r,signal),id,review.query,el);
     if(!web)throw Error('Missing evidence');
-    return {web,text:web.spoken};
+    // Retrieve only after public research returns. Keep club guidance out of requests, speech and citations.
+    const note=review.format?await lookup(review.query,signal,false,true).catch(error=>{
+      if(error instanceof AccessChanged||signal.aborted||document.hidden)throw error;
+      return null;
+    }):null;
+    return {web,text:web.spoken,lesson:note?.body,
+      links:note?link('brain',el?'Βιβλιοθήκη γνώσεων':'Knowledge library'):undefined};
   }
   if(review.kind==='saveDraft'){
     const body=review.draft;

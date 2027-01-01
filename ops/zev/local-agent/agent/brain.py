@@ -57,6 +57,10 @@ def _fetch(pipe, topic, compose):
         pipe.close()
 
 
+class NoEvidence(ValueError):
+    """Search completed but there was no readable article for this wording."""
+
+
 def acquire(topic, compose=False):
     """Bound even DNS resolution and extraction in a short-lived child process."""
     context = multiprocessing.get_context("spawn")
@@ -66,6 +70,8 @@ def acquire(topic, compose=False):
     writer.close()
     try:
         pages = reader.recv() if reader.poll(25) else None
+        if pages == []:
+            raise NoEvidence("No readable articles.")
         if not pages:
             raise ValueError("No readable public sources. Check the topic and local search.")
         return pages

@@ -11,7 +11,7 @@ export const formats={
 } as const;
 export type Format=keyof typeof formats;
 export const formatKeys=Object.keys(formats) as Format[];
-const kinds={code:['Code change','Αλλαγή κώδικα'],...formats};
+const kinds={code:['Code proposal','Πρόταση κώδικα'],...formats};
 const states={
   off:['Automatic research is off.','Η αυτόματη έρευνα είναι ανενεργή.'],
   running:['Research in progress.','Η έρευνα είναι σε εξέλιξη.'],
@@ -19,10 +19,41 @@ const states={
   partial:['Some drafts could not be verified.','Μερικά προσχέδια δεν επαληθεύτηκαν.'],
   failed:['The last run failed.','Η τελευταία προσπάθεια απέτυχε.']
 } as const;
+const phases={
+  testing:['Testing','Δοκιμές'],researching:['Searching public sources','Αναζήτηση δημόσιων πηγών'],
+  verifying:['Checking evidence','Έλεγχος στοιχείων'],retrying:['Follow-up search scheduled','Προγραμματισμένη νέα αναζήτηση'],
+  waiting:['Waiting for the next step','Αναμονή για το επόμενο βήμα'],
+  backoff:['Waiting before retry','Αναμονή πριν από νέα προσπάθεια']
+} as const;
+const profiles={
+  opening:['Opening paragraphs','Αρχικές παράγραφοι'],
+  focused:['Passages relevant to the question','Αποσπάσματα σχετικά με την ερώτηση']
+} as const;
 type Creation=components['schemas']['ZevCreation'];
 export type Creations=components['schemas']['ZevCreations'];
 export const creationLabel=(kind:string,el:boolean)=>kinds[kind as keyof typeof kinds][el?1:0];
-export const cycleStatus=(board:Creations,el:boolean)=>states[board.status as keyof typeof states][el?1:0];
+export const readingMethod=(profile:string,el:boolean)=>profiles[profile as keyof typeof profiles][el?1:0];
+
+// While a stage is in progress, next_run is a recovery deadline, not the next scheduled step.
+export function nextStep(board:Creations){
+  return board.activity&&!['waiting','backoff','retrying'].includes(board.activity.phase)?null:board.next_run;
+}
+
+export function cycleHeadline(board:Creations,el:boolean){
+  const a=board.activity;
+  if(!a||board.status==='off')return states[board.status as keyof typeof states][el?1:0];
+  return phases[a.phase as keyof typeof phases][el?1:0]+' · '+creationLabel(a.stage,el);
+}
+
+export function cycleStatus(board:Creations,el:boolean){
+  const heading=cycleHeadline(board,el),a=board.activity;
+  if(!a||board.status==='off')return heading;
+  const method=readingMethod(a.profile,el);
+  const incomplete=board.failed.length?(el?' Εκκρεμότητες · ':' Incomplete · ')+board.failed.map(kind=>creationLabel(kind,el)).join(', ')+'.':'';
+  return heading+'. '+(el?
+    `Ανάγνωση πηγών · ${method}. Κύκλοι έρευνας ${a.rounds}, αποθηκευμένα αποτελέσματα ${a.archived}, χρήσεις προηγούμενης έρευνας ${a.reused}. Ενεργοποιήσεις δοκιμασμένων ρυθμίσεων ${a.deployments}, επαναφορές ${a.rollbacks}.`:
+    `Source reading · ${method}. Research rounds ${a.rounds}, saved results ${a.archived}, uses of prior research ${a.reused}. Activations of tested reader settings ${a.deployments}, rollbacks ${a.rollbacks}.`)+incomplete;
+}
 
 // Scheduling and PlayerX have their own flows. Only explicit requests for new material open a preview.
 export function creationIntent(input:string){
@@ -46,6 +77,13 @@ export function creationIntent(input:string){
 
 const time=(s:unknown)=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&/(?:Z|\+00:00)$/.test(s);
 const validKind=(v:unknown)=>typeof v==='string'&&Object.hasOwn(kinds,v);
+function validActivity(a:Creations['activity']){
+  return a==null||typeof a==='object'&&!Array.isArray(a)&&Object.keys(a).length===8&&
+    validKind(a.stage)&&a.stage!=='custom'&&typeof a.phase==='string'&&Object.hasOwn(phases,a.phase)&&
+    typeof a.profile==='string'&&Object.hasOwn(profiles,a.profile)&&
+    [a.deployments,a.rollbacks,a.archived,a.reused,a.rounds].every(n=>
+      typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=2147483647);
+}
 function validCreation(c:Creation){
   if(!c||typeof c.id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(c.id)||
     !validKind(c.kind)||!time(c.created_at)||typeof c.title!=='string'||!c.title.trim()||c.title.length>100||
@@ -58,7 +96,7 @@ function validCreation(c:Creation){
 
 export function creationBoard(board:Creations){
   return board&&typeof board.status==='string'&&Object.hasOwn(states,board.status)&&(board.next_run===null||time(board.next_run))&&
-    Array.isArray(board.items)&&board.items.length<=20&&board.items.every(validCreation)&&
+    validActivity(board.activity)&&Array.isArray(board.items)&&board.items.length<=20&&board.items.every(validCreation)&&
     new Set(board.items.map(i=>i.id)).size===board.items.length&&Array.isArray(board.failed)&&board.failed.length<=8&&
     board.failed.every(validKind)&&new Set(board.failed).size===board.failed.length?board:null;
 }

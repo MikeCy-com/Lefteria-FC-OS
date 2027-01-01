@@ -22,7 +22,12 @@ public sealed record ZevCreation(Guid Id, string Kind, string Title, string Body
     public override string ToString() => "ZEV creation (redacted)";
 }
 
-public sealed record ZevCreations(string Status, DateTimeOffset? NextRun, ZevCreation[] Items, string[] Failed);
+[JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record ZevActivity(string Stage, string Phase, string Profile,
+    int Deployments, int Rollbacks, int Archived, int Reused, int Rounds);
+
+public sealed record ZevCreations(string Status, DateTimeOffset? NextRun, ZevCreation[] Items, string[] Failed,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ZevActivity? Activity = null);
 
 public static class ZevWebPolicy
 {
@@ -44,11 +49,18 @@ public static class ZevWebPolicy
 
     public static bool Valid(ZevCreations feed) =>
         feed.Status is "off" or "running" or "ready" or "partial" or "failed" &&
+        (feed.Activity is null || ValidActivity(feed.Activity)) &&
         (feed.NextRun is null || Utc(feed.NextRun.Value)) &&
         feed.Items is { Length: <= 20 } && feed.Items.All(ValidCreation) &&
         feed.Items.Select(item => item.Id).Distinct().Count() == feed.Items.Length &&
         feed.Failed is { Length: <= 8 } && feed.Failed.All(kind => kind == "code" || Deliverable(kind)) &&
         feed.Failed.Distinct().Count() == feed.Failed.Length;
+
+    private static bool ValidActivity(ZevActivity activity) =>
+        activity.Stage is "code" or "improvement" or "lesson" or "quiz" or "game" or "session" or "drill" &&
+        activity.Phase is "testing" or "researching" or "verifying" or "retrying" or "waiting" or "backoff" &&
+        activity.Profile is "opening" or "focused" &&
+        activity is { Deployments: >= 0, Rollbacks: >= 0, Archived: >= 0, Reused: >= 0, Rounds: >= 0 };
 
     private static bool Utc(DateTimeOffset value) => value != default && value.Offset == TimeSpan.Zero;
 

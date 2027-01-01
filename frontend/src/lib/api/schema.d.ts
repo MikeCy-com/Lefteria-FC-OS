@@ -13049,6 +13049,21 @@ export interface components {
             plan_id: null | string;
             safety: null | components["schemas"]["ZevSafetyResult"];
         };
+        ZevActivity: {
+            /** Format: int32 */
+            archived: number;
+            /** Format: int32 */
+            deployments: number;
+            phase: string;
+            profile: string;
+            /** Format: int32 */
+            reused: number;
+            /** Format: int32 */
+            rollbacks: number;
+            /** Format: int32 */
+            rounds: number;
+            stage: string;
+        };
         ZevBrainBoard: {
             advanced_available: boolean;
             economy_available: boolean;
@@ -13095,6 +13110,7 @@ export interface components {
             title: string;
         };
         ZevCreations: {
+            activity?: null | components["schemas"]["ZevActivity"];
             failed: string[];
             items: components["schemas"]["ZevCreation"][];
             /** Format: date-time */

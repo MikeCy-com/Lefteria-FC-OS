@@ -28,7 +28,7 @@ internal static class ZevWebChecks
         }
         await Denied(user, question, 503);
         var off = await web.CreationsAsync(user, () => Task.FromResult<WebAdminSessionDto?>(current), CancellationToken.None);
-        Check.True(off is {Status:"off", NextRun:null, Items.Length:0, Failed.Length:0} && fake.Calls==0,
+        Check.True(off is {Status:"off", NextRun:null, Items.Length:0, Failed.Length:0, Activity:null} && fake.Calls==0,
             "Disabled creations must not contact the bridge.");
         config["Zev:Web:Enabled"]="true";
         config["Zev:Web:BridgeToken"]=new string('x', 40);
@@ -102,12 +102,14 @@ internal static class ZevWebChecks
             "@@ -1 +1 @@\n-old\n+new\n--- /dev/null\n+++ b/ops/zev/local-agent/tests/test_web_excerpt.py\n" +
             "@@ -0,0 +1 @@\n+def test_excerpt(): assert True\n";
         var code = item with {Id=Guid.NewGuid(),Kind="code",Sources=[],SourceSha256=new string('a',64),Patch=patch};
-        var feed = new ZevCreations("partial",at,[item,code],["quiz"]);
+        var activity = new ZevActivity("quiz","retrying","focused",3,1,7,5,4);
+        var feed = new ZevCreations("partial",at,[item,code],["quiz"],activity);
         var wire = new JsonSerializerOptions {PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
         string Serialize(ZevCreations value) => JsonSerializer.Serialize(value, wire);
         fake.Feed=Serialize(feed);
         var result=await Read(user);
-        Check.True(Serialize(result)==fake.Feed && fake.Calls==1,"Unexpected change in the creations contract.");
+        Check.True(Serialize(result)==fake.Feed && result.Activity==activity && fake.Calls==1,
+            "Unexpected change in the creations contract.");
         current=null;
         await Denied(user,403);
         current=new(user with {Id=Guid.NewGuid()},at);
@@ -116,11 +118,27 @@ internal static class ZevWebChecks
         await Denied(user,403);
         current=new(user,DateTimeOffset.UtcNow.AddMinutes(10));
         Check.True(fake.Calls==4,"Current permissions must be checked after each creations read.");
-        fake.Feed=Serialize(feed with {Status="running",NextRun=null,Failed=[]})
+        fake.Feed=Serialize(feed with {Activity=null});
+        Check.True(!fake.Feed.Contains("\"activity\"") && (await Read(user)).Activity is null,
+            "Legacy feeds must keep the original wire shape.");
+        fake.Feed="""{"status":"off","items":[],"next_run":null,"failed":[],"activity":null}""";
+        Check.True((await Read(user)).Activity is null,"Disabled worker returned activity.");
+        var opening=new ZevActivity("code","testing","opening",0,0,0,0,0);
+        fake.Feed=Serialize(feed with {Status="running",NextRun=null,Failed=[],Activity=opening})
             .Replace("2027-01-01T00:00:00+00:00","2027-01-01T00:00:00.123456+00:00");
         var running=await Read(user);
-        Check.True(running.NextRun is null && running.Items[0].CreatedAt.Microsecond==456,
-            "The local scheduler's UTC timestamps and null next run must round-trip.");
+        Check.True(running.NextRun is null && running.Items[0].CreatedAt.Microsecond==456 && running.Activity==opening,
+            "The local scheduler's UTC timestamps, activity and null next run must round-trip.");
+
+        foreach (var invalid in new[] {
+            activity with {Stage="custom"}, activity with {Stage="shell"}, activity with {Phase="approved"},
+            activity with {Profile="unknown"}, activity with {Deployments=-1}, activity with {Rollbacks=-1},
+            activity with {Archived=-1}, activity with {Reused=-1}, activity with {Rounds=-1}
+        })
+        {
+            fake.Feed=Serialize(feed with {Activity=invalid});
+            await Denied(user,503);
+        }
 
         foreach (var entry in new[] {
             item with {Kind="shell"}, item with {Id=Guid.Empty}, item with {Title=new string('a',101)},
@@ -137,6 +155,13 @@ internal static class ZevWebChecks
             await Denied(user,503);
         }
         foreach (var malformed in new[]{
+            Serialize(feed).Replace("\"rounds\":4","\"rounds\":\"4\""),
+            Serialize(feed).Replace("\"rounds\":4","\"rounds\":4.5"),
+            Serialize(feed).Replace("\"rounds\":4","\"rounds\":2147483648"),
+            Serialize(feed).Replace(",\"rounds\":4",""),
+            Serialize(feed).Replace("\"rounds\":4","\"rounds\":4,\"rounds\":5"),
+            Serialize(feed).Replace("\"rounds\":4","\"rounds\":4,\"command\":\"run\""),
+            Serialize(feed).Replace("\"stage\":\"quiz\"","\"stage\":null"),
             Serialize(feed with {Status="approved"}), Serialize(feed with {Failed=["unknown"]}),
             Serialize(feed with {Items=[item,item]}),
             Serialize(feed with {Items=Enumerable.Range(0,21).Select(_ => item with {Id=Guid.NewGuid()}).ToArray()}),
@@ -163,7 +188,7 @@ internal static class ZevWebChecks
             var answer=await web.SearchAsync(actor,question with {RequestId=Guid.NewGuid(),Format=kind},Current,CancellationToken.None);
             Check.True(answer.Citations.Length==1, "Formatted research lost its source.");
         }
-        Console.WriteLine("PASS ZEV creations bridge scope, revocation, wire bounds, patch targets and research formats.");
+        Console.WriteLine("PASS ZEV creations bridge scope, revocation, legacy and current activity, wire bounds, patch targets and research formats.");
     }
 
     private sealed class Provider : HttpMessageHandler, IHttpClientFactory

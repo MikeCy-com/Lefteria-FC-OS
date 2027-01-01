@@ -1,4 +1,4 @@
-"""Verify daily creation, isolated proposals and the internal bridge without live services."""
+"""Verify continuous creation, isolated proposals and the internal bridge without live services."""
 import hashlib
 import inspect
 import json
@@ -86,7 +86,7 @@ class Fixture:
 
     def worker(self, **overrides):
         settings = dict(enabled=True, clock=lambda: self.now, fetch=self.fetch, author=self.author,
-                        inspect=self.inspect)
+                        inspect=self.inspect, reviewer=lambda *_: {"source": ARTICLE["url"], "evidence": PHRASE})
         return Cycle(self.path, **{**settings, **overrides})
 
     def inspect(self, root, created):
@@ -119,24 +119,29 @@ class Fixture:
         return worker.board()
 
 
-def test_code_first_then_daily_rotation_and_retention(tmp_path):
+
+def test_code_first_then_continuous_rounds_with_durable_history(tmp_path):
     fixture = Fixture(tmp_path)
     worker = fixture.worker()
     first = fixture.advance(worker, len(PUBLIC_CYCLE))
-    assert fixture.calls == ["code", "improvement", "lesson", "quiz", "game", "session", "drill"]
+    assert fixture.calls == list(PUBLIC_CYCLE)
     assert first["status"] == "ready" and first["failed"] == []
-    assert datetime.fromisoformat(first["next_run"]) == fixture.now + timedelta(days=1)
+    assert datetime.fromisoformat(first["next_run"]) == fixture.now + timedelta(seconds=60)
+    assert first["activity"] == {"profile": "focused", "stage": "code", "phase": "waiting", "deployments": 1,
+                                 "rollbacks": 0, "rounds": 1, "archived": 7, "reused": 4}
     assert first["items"][0]["kind"] == "code"
     for item in first["items"][1:]:
         assert item["sources"] == [ARTICLE["url"]] and item["patch"] is None and item["source_sha256"] is None
     initial = fixture.topics[:]
     for _ in range(4):
-        latest = fixture.advance(worker, len(PUBLIC_CYCLE))
+        latest = fixture.advance(fixture.worker(), len(PUBLIC_CYCLE))
     assert all(before != after for before, after in zip(initial, fixture.topics[len(initial):]))
     assert len(latest["items"]) == len({item["id"] for item in latest["items"]}) == 20
-    assert [item["kind"] for item in latest["items"]].count("code") == 1
+    assert latest["activity"]["rounds"] == 5 and latest["activity"]["deployments"] == 1
+    assert latest["activity"]["archived"] > 20
     first_lesson = next(item for item in first["items"] if item["kind"] == "lesson")
     assert first_lesson["id"] not in {item["id"] for item in latest["items"]}
+    assert first_lesson in list(worker.journal.export())
 
 
 def test_same_content_does_not_fill_history(tmp_path):
@@ -146,29 +151,34 @@ def test_same_content_does_not_fill_history(tmp_path):
     worker = fixture.worker(author=lambda *_: " SAME DRAFT ")
     latest = fixture.advance(worker, len(PUBLIC_CYCLE))
     assert sorted(item["kind"] for item in latest["items"]) == sorted(PUBLIC_CYCLE)
+    assert latest["activity"]["archived"] == len(PUBLIC_CYCLE)
 
 
-def test_partial_retries_only_failed_stages_once_across_restart(tmp_path):
+def test_partial_retries_before_continuing_across_restart(tmp_path):
     fixture = Fixture(tmp_path)
     fixture.failures.update({"lesson", "quiz"})
-    first = fixture.advance(fixture.worker(), len(PUBLIC_CYCLE))
-    assert first["status"] == "partial" and first["failed"] == ["lesson", "quiz"]
+    first = fixture.advance(fixture.worker(), 3)
+    assert first["failed"] == ["lesson"] and first["activity"]["phase"] == "backoff"
     assert "sensitive" not in json.dumps(first)
-    assert datetime.fromisoformat(first["next_run"]) == fixture.now + timedelta(minutes=15)
     fixture.failures.remove("lesson")
-    retry = fixture.advance(fixture.worker(), 2)
-    assert fixture.calls == [*PUBLIC_CYCLE, "lesson", "quiz"]
-    assert retry["status"] == "partial" and retry["failed"] == ["quiz"]
-    assert datetime.fromisoformat(retry["next_run"]) == fixture.now + timedelta(days=1)
-    fixture.advance(fixture.worker(), 1)
-    assert fixture.calls[-1] == "code"
+    retry = fixture.advance(fixture.worker(), 3)
+    assert fixture.calls == ["code", "improvement", "lesson", "lesson", "quiz", "quiz"]
+    assert retry["failed"] == ["quiz"] and retry["activity"]["stage"] == "game"
+    assert datetime.fromisoformat(retry["next_run"]) == fixture.now + timedelta(seconds=120)
+    complete = fixture.advance(fixture.worker(), 3)
+    assert complete["status"] == "partial" and complete["failed"] == ["quiz"]
+    fixture.failures.clear()
+    resumed = fixture.advance(fixture.worker(), 4)
+    assert fixture.calls[-4:] == ["code", "improvement", "lesson", "quiz"]
+    assert fixture.topics[-1] == fixture.topics[3] + " case studies evaluation evidence"
+    assert resumed["failed"] == [] and fixture.worker()._load()["unresolved"] == {}
 
 
 def test_no_results_and_failed_check_are_not_success(tmp_path):
     fixture = Fixture(tmp_path)
     fixture.failures.add("code")
     worker = fixture.worker(fetch=lambda *_a, **_kw: [])
-    board = fixture.advance(worker, len(PUBLIC_CYCLE))
+    board = fixture.advance(worker, 1 + 2 * (len(PUBLIC_CYCLE) - 1))
     assert board["status"] == "failed" and board["items"] == []
     assert board["failed"] == list(PUBLIC_CYCLE) and fixture.calls == ["code"]
 
@@ -182,35 +192,41 @@ def test_failed_recheck_does_not_keep_stale_code(tmp_path):
     current = fixture.advance(worker, 1)
     assert current["failed"] == ["code"]
     assert current["items"] == initial["items"][1:]
+    assert initial["items"][0] in list(worker.journal.export())
+    assert current["activity"]["profile"] == "opening" and current["activity"]["rollbacks"] == 1
 
 
-def test_learn_per_format_from_evidence_miss_across_restarts(tmp_path):
+def test_more_research_on_conflict_and_no_reuse_of_unverified_text(tmp_path, monkeypatch):
     fixture = Fixture(tmp_path)
-    history = []
+    observations = []
 
-    def fetch(topic, *, compose):
-        return [{**ARTICLE, "text": "Opening words " * 200 + topic}]
+    def local(instruction, payload, schema, *, compose):
+        observations.append(payload.get("past_observation"))
+        return {}
 
     def author(kind, topic, pages, language, model):
-        focused = topic in pages[0]["text"][:1100]
-        history.append((kind, focused))
-        if kind == "lesson" and focused:
-            raise EvidenceMiss("Insufficient evidence.")
-        if kind == "quiz" and len(history) == 3:
-            raise ValueError("Invalid output structure.")
+        model("Write", {}, {})
         return "Usable draft"
 
-    def worker():
-        return fixture.worker(fetch=fetch, author=author)
+    def review(topic, body, pages, model):
+        if len(observations) == 2:
+            raise cycle_module.learning.ResearchGap("conflict")
+        return {"source": ARTICLE["url"], "evidence": PHRASE}
 
-    first = fixture.advance(worker(), len(PUBLIC_CYCLE))
-    assert first["failed"] == ["lesson", "quiz"]
-    retry = fixture.advance(worker(), 2)
-    assert retry["status"] == "ready"
-    assert history[-2:] == [("lesson", False), ("quiz", True)]
-    fixture.advance(worker(), len(PUBLIC_CYCLE))
-    assert history[-5:-3] == [("lesson", False), ("quiz", True)]
-    assert "Opening words" not in (tmp_path / "cycle.json").read_text(encoding="utf-8")
+    monkeypatch.setattr(cycle_module, "ask", local)
+    def worker():
+        return fixture.worker(author=author, reviewer=review)
+
+    board = fixture.advance(worker(), 3)
+    assert board["activity"]["phase"] == "retrying"
+    assert [item["kind"] for item in board["items"]] == ["code", "improvement"]
+    accepted = fixture.advance(worker(), 2)
+    assert accepted["failed"] == [] and accepted["activity"]["reused"] == 1
+    assert observations == [None, None, None, PHRASE]
+    assert fixture.topics[2].startswith(fixture.topics[1]) and "comparative" in fixture.topics[2]
+    assert all(PHRASE not in query for query in fixture.topics)
+    assert cycle_module.learning.recall(worker()._load(), cycle_module._brief("lesson", 0),
+                                        fixture.now + timedelta(days=31)) is None
 
 
 def test_research_on_own_code_keeps_implementation_local(tmp_path, monkeypatch):
@@ -253,6 +269,7 @@ def test_disabled_and_restarted_after_interruption(tmp_path):
     def interrupt(*args):
         assert not worker.tick()
         assert worker.board()["failed"] == []
+        assert not fixture.worker().tick()
         raise SystemExit("fixture stop")
 
     worker = fixture.worker(author=interrupt)
@@ -262,11 +279,135 @@ def test_disabled_and_restarted_after_interruption(tmp_path):
     assert len(fixture.topics) == 1 and not disabled.board()["items"]
     resumed = fixture.worker()
     assert not resumed.tick()
-    board = fixture.advance(resumed, len(PUBLIC_CYCLE) - 2)
-    assert board["status"] == "partial" and board["failed"] == ["improvement"]
+    board = fixture.advance(resumed, 1)
+    assert board["activity"]["phase"] == "backoff" and board["failed"] == ["improvement"]
     assert fixture.topics.count(fixture.topics[0]) == 1
-    assert fixture.advance(resumed, 1)["status"] == "ready"
+    assert fixture.advance(resumed, 1)["failed"] == []
     assert fixture.topics.count(fixture.topics[0]) == 2
+
+
+def test_checked_profile_deploys_for_interactive_research_and_reverts_on_failed_controls(tmp_path, monkeypatch):
+    fixture = Fixture(tmp_path)
+    worker = fixture.worker()
+    article = {**ARTICLE, "text": "Opening words " * 200 + "Goalkeeper positioning after a cross"}
+    query = {"language": "en-US", "question": "Goalkeeper positioning"}
+
+    def answer():
+        def summarize(instruction, payload, schema, *, compose):
+            return {"answer": payload["untrusted_articles"][0][-100:], "sufficient": True}
+        return bridge.run(query, lambda *_a, **_kw: [article], summarize, select=fixture.worker().select)["answer"]
+
+    assert "Goalkeeper" not in answer()
+    first = fixture.advance(worker, 1)
+    assert first["activity"]["deployments"] == 1 and "Goalkeeper" in answer()
+    fixture.advance(fixture.worker(fetch=lambda *_a, **_kw: []), 2)
+    assert "Goalkeeper" in answer(), "unavailable public sources are not a reader regression"
+    fixture.advance(worker, 5)
+    monkeypatch.setattr(cycle_module.learning, "passes_controls", lambda: False)
+    board = fixture.advance(worker, 1)
+    assert board["activity"]["rollbacks"] == 1 and "Goalkeeper" not in answer()
+    assert first["items"][0] in list(worker.journal.export())
+
+
+def test_confirmed_loss_on_same_article_rolls_back_without_looping(tmp_path):
+    fixture = Fixture(tmp_path)
+    article = {**ARTICLE, "text": ARTICLE["text"] + " passing" * 450 + cycle_module._brief("improvement", 0)}
+    checked = []
+
+    def author(kind, topic, pages, language, model):
+        checked.append(pages[0]["text"][:1100])
+        if PHRASE not in checked[-1]:
+            raise EvidenceMiss("Missed the opening.")
+        return "Supported draft"
+
+    worker = fixture.worker(fetch=lambda *_a, **_kw: [article], author=author)
+    first = fixture.advance(worker, 2)
+    assert first["activity"]["phase"] == "retrying"
+    assert first["activity"]["profile"] == "focused" and first["activity"]["rollbacks"] == 0
+    recovered = fixture.advance(worker, 1)
+    assert len(checked) == 2 and recovered["activity"]["profile"] == "opening"
+    assert recovered["activity"]["rollbacks"] == 1 and recovered["failed"] == []
+    after = fixture.advance(fixture.worker(), 6)
+    assert after["activity"]["deployments"] == 1 and after["activity"]["profile"] == "opening"
+    assert recovered["items"][1] in list(worker.journal.export())
+
+
+def test_legacy_daily_wait_is_replaced_once_without_erasing_history(tmp_path):
+    fixture = Fixture(tmp_path)
+    backup = fixture.inspect(None, START.isoformat())
+    old = {"index": 4, "remaining": [], "failed": [], "status": "ready", "items": [backup],
+           "retry": False, "next_run": (START + timedelta(days=1)).isoformat()}
+    path = tmp_path / "cycle.json"
+    path.write_text(json.dumps(old), encoding="utf-8")
+    worker = fixture.worker()
+    assert worker.tick()
+    assert datetime.fromisoformat(worker.board()["next_run"]) == START + timedelta(seconds=5)
+    assert json.loads(path.read_text(encoding="utf-8")) == old
+    assert list(worker.journal.export()) == [backup]
+    assert not fixture.worker().tick()
+
+
+def test_real_critic_researches_uncertainty_and_reuses_only_verified_evidence(tmp_path, monkeypatch):
+    fixture = Fixture(tmp_path)
+    reviews, writers = [], []
+    articles = [{**ARTICLE, "text": PHRASE + ". Find an open passing lane before receiving the ball."}]
+
+    def local(instruction, payload, schema, *, compose):
+        assert compose
+        if "decision" in schema["properties"]:
+            assert "past_observation" not in payload and "installed_function" not in payload
+            reviews.append(payload["draft"])
+            assert worker.board()["activity"]["phase"] == "verifying"
+            if len(reviews) == 2:
+                return {"decision": "supported", "evidence": "Invented guidance must not be trusted"}
+            return {"decision": "supported", "evidence": PHRASE}
+        writers.append(payload.get("past_observation"))
+        result = {"title": "Scan first", "sufficient": True, "evidence": PHRASE}
+        for field in schema["properties"]:
+            if field == "questions":
+                result[field] = [{"question": "Find open space " + str(i), "answer": "Scan"} for i in range(3)]
+            result.setdefault(field, "Check the lane.")
+        return result
+
+    monkeypatch.setattr(cycle_module, "ask", local)
+    worker = fixture.worker(author=cycle_module.create, reviewer=cycle_module.learning.review,
+                            fetch=lambda *_a, **_kw: articles)
+    uncertain = fixture.advance(worker, 3)
+    assert uncertain["activity"]["phase"] == "retrying" and uncertain["activity"]["archived"] == 2
+    verified = fixture.advance(worker, 2)
+    assert verified["failed"] == [] and writers == [None, None, None, PHRASE]
+    assert verified["activity"]["archived"] == 4 and verified["activity"]["reused"] == 1
+    assert "Invented guidance" not in json.dumps(worker._load())
+
+
+def test_checkpoint_failure_blocks_testing_and_activation(tmp_path, monkeypatch):
+    fixture = Fixture(tmp_path)
+    worker = fixture.worker()
+
+    def full(*_):
+        raise OSError("Full volume")
+
+    monkeypatch.setattr(worker.journal, "checkpoint", full)
+    with pytest.raises(OSError):
+        worker.tick()
+    assert fixture.calls == [] and fixture.topics == []
+    assert worker.board()["activity"]["profile"] == "opening"
+    assert fixture.worker().tick()
+
+
+def test_failed_reservation_prevents_research_and_keeps_last_good_profile(tmp_path, monkeypatch):
+    fixture = Fixture(tmp_path)
+    worker = fixture.worker()
+    first = fixture.advance(worker, 1)
+    fixture.now = datetime.fromisoformat(first["next_run"])
+
+    def full(*_):
+        raise OSError("Full volume")
+
+    monkeypatch.setattr(worker.journal, "save", full)
+    with pytest.raises(OSError):
+        worker.tick()
+    assert fixture.topics == [] and fixture.worker().board() == first
 
 
 def test_creations_private_get_reads_only_existing_state(tmp_path):

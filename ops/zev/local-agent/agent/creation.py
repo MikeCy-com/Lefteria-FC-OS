@@ -84,6 +84,11 @@ def _format(kind):
     return schema(sufficient={"type": "boolean"}, evidence=_text(100), title=_text(55), **fields)
 
 
+def _unsafe_text(value):
+    return (not value.isprintable() or not value.strip() or not any(c.isalnum() for c in value)
+            or bool(_UNSAFE.search(unicodedata.normalize("NFKC", value))))
+
+
 def _validate(value, spec):
     """Recheck the limited schema locally, even when the model claims success."""
     match spec["type"]:
@@ -104,9 +109,7 @@ def _validate(value, spec):
             if value is not True:
                 raise EvidenceMiss("Insufficient evidence.")
         case "string":
-            if (not isinstance(value, str) or not value.isprintable() or not value.strip()
-                    or len(value) > spec["maxLength"] or not any(c.isalnum() for c in value)
-                    or _UNSAFE.search(unicodedata.normalize("NFKC", value))):
+            if not isinstance(value, str) or len(value) > spec["maxLength"] or _unsafe_text(value):
                 raise ValueError("Expected bounded plain text.")
 
 

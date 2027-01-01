@@ -14,7 +14,7 @@ from agent.cycle import Cycle
 from tools.registry import DRAFT_FORMATS
 
 
-def run(body, fetch=acquire, model=ask):
+def run(body, fetch=acquire, model=ask, *, select=None):
     """The signed-in ZEV app alone handles sessions, consent, drafts and review."""
     if (not isinstance(body, dict) or set(body) - {"format"} != {"question", "language"}
             or ("format" in body and (not isinstance(body["format"], str) or body["format"] not in DRAFT_FORMATS))
@@ -23,6 +23,8 @@ def run(body, fetch=acquire, model=ask):
         raise ValueError("Invalid public question.")
     question = body["question"]
     pages = fetch(question, compose=True)
+    if select:
+        pages = select(question, pages, 1100 if "format" in body else 1500)
     if "format" in body:
         answer = create(body["format"], question, pages, body["language"], partial(model, compose=True))
         return {"answer": answer, "sources": [page["url"] for page in pages]}
@@ -90,7 +92,9 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers["Content-Length"])
             if not 1 <= size <= 4096 or self.headers.get_content_type() != "application/json":
                 return self.send_error(400)
-            result = run(json.loads(self.rfile.read(size)))
+            body = json.loads(self.rfile.read(size))
+            cycle = getattr(self.server, "cycle", None)
+            result = run(body, select=cycle.select) if cycle and cycle.enabled else run(body)
         except Exception:
             return self.send_error(503)
         finally:
@@ -115,6 +119,7 @@ if __name__ == "__main__":
     with ResearchServer(("zev-web", 8090), Handler) as server:
         server.authorization = ("Bearer " + token).encode()
         auto = os.getenv("ZEV_PUBLIC_CYCLE", "true").lower() == "true"
-        server.cycle = Cycle("/opt/zev/proposals", enabled=auto and os.getenv("ZEV_WEB_ENABLED", "").lower() == "true")
+        server.cycle = Cycle("/opt/zev/proposals", enabled=auto and os.getenv("ZEV_WEB_ENABLED", "").lower() == "true",
+                             interval=int(os.getenv("ZEV_RESEARCH_INTERVAL_SECONDS", "60")))
         server.cycle.start()
         server.serve_forever()

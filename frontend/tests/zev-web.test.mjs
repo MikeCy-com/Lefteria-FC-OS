@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {connectedRequest,relevantNote} from '../src/lib/admin/zev-connected.ts';
 import {webResult,publicSource} from '../src/lib/admin/zev-web.ts';
-import {creationBoard,creationDraft} from '../src/lib/admin/zev-creations.ts';
+import {creationBoard,creationDraft,cycleHeadline,cycleStatus,nextStep} from '../src/lib/admin/zev-creations.ts';
 import {routeConversation} from '../src/lib/admin/zev-conversation-context.ts';
 
 test('only explicit public questions open the editable search step',()=>{
@@ -36,7 +36,7 @@ test('new material routes to an editable preview, separate from tasks, schedules
   assert.equal(connectedRequest('Create a game about scanning').format,'game');
   assert.equal(connectedRequest('Create a training session about passing').format,'session');
 });
-test('the daily feed separates downloadable proposals from cited, expiring drafts',()=>{
+test('the creation feed separates downloadable proposals from cited, expiring drafts',()=>{
   const lesson={id,kind:'lesson',title:'Passing',body:'Look for space.',sources:['https://example.org/a','https://example.org/b'],
     created_at:'2027-01-01T10:00:00Z',patch:null,source_sha256:null};
   const code={...lesson,id:'22222222-2222-4333-8444-555555555555',kind:'code',sources:[],source_sha256:'a'.repeat(64),
@@ -52,6 +52,50 @@ test('the daily feed separates downloadable proposals from cited, expiring draft
     assert.equal(creationBoard({...board,items}),null);
   assert.equal(creationBoard({...board,status:'published'}),null);
   assert.equal(creationBoard({...board,failed:['shell']}),null);
+});
+const legacy={items:[],status:'running',failed:[],next_run:null};
+const activity={stage:'lesson',phase:'researching',profile:'focused',deployments:2,rollbacks:1,archived:57,reused:4,rounds:9};
+test('legacy and disabled creation feeds do not invent activity, counts or active settings',()=>{
+  for(const board of [legacy,{...legacy,activity:null}]){
+    assert.equal(creationBoard(board),board);
+    assert.equal(cycleStatus(board,false),'Research in progress.');
+    assert.equal(cycleStatus(board,true),'Η έρευνα είναι σε εξέλιξη.');
+  }
+  assert.equal(cycleStatus({...legacy,status:'off',activity},false),'Automatic research is off.');
+});
+test('activity shows current work, saved research, reuse and reader changes in Greek and English',()=>{
+  const board={...legacy,activity};
+  assert.equal(creationBoard(board),board);
+  assert.equal(cycleHeadline(board,true),'Αναζήτηση δημόσιων πηγών · Μάθημα');
+  assert.equal(cycleHeadline(board,false),'Searching public sources · Lesson');
+  assert.match(cycleStatus(board,true),/Αποσπάσματα σχετικά.*9.*57.*4.*ρυθμίσεων 2.*επαναφορές 1/);
+  assert.match(cycleStatus(board,false),/Passages relevant.*9.*57.*4.*reader settings.*2.*rollbacks 1/);
+  for(const [stage,phase] of [['code','testing'],['quiz','verifying'],['session','waiting'],
+    ['drill','retrying'],['improvement','backoff'],['game','researching']]){
+    const updated={...legacy,activity:{...activity,stage,phase,profile:'opening',rollbacks:0}};
+    assert.equal(creationBoard(updated),updated);
+    assert.match(cycleStatus(updated,false),/Opening paragraphs/);
+    assert.match(cycleStatus(updated,true),/Αρχικές παράγραφοι/);
+  }
+});
+test('rejects malformed or unknown activity even when the visible rows are valid',()=>{
+  for(const invalid of [false,'',[],{},...[
+    {stage:'custom'},{stage:'__proto__'},{phase:'constructor'},{phase:'published'},{profile:'model'},
+    {profile:['focused']},{stage:null},{rounds:undefined},{unexpected:true}
+  ].map(patch=>({...activity,...patch}))])assert.equal(creationBoard({...legacy,activity:invalid}),null);
+  for(const key of ['deployments','rollbacks','archived','reused','rounds']){
+    for(const value of [-1,0.5,2147483648,NaN,null,'0',true])
+      assert.equal(creationBoard({...legacy,activity:{...activity,[key]:value}}),null);
+  }
+});
+test('active recovery deadlines are never shown as the next scheduled research step',()=>{
+  const board={...legacy,next_run:'2027-01-01T10:00:00Z',failed:['drill']};
+  assert.equal(nextStep(board),board.next_run);
+  for(const phase of ['testing','researching','verifying'])
+    assert.equal(nextStep({...board,activity:{...activity,phase}}),null);
+  for(const phase of ['waiting','backoff','retrying'])
+    assert.equal(nextStep({...board,activity:{...activity,phase}}),board.next_run);
+  assert.match(cycleStatus({...board,activity},false),/Incomplete · Drill/);
 });
 const answer={request_id:id,searched_at:'2027-01-01T10:00:00Z',text:'Trains 🚆 [1]',
   citations:[{url:'https://example.org/report?utm_source=search',start:10,end:13}]};

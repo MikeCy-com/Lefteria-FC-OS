@@ -1,8 +1,9 @@
-"""Explicit capabilities. Only the operator can select research, review or evolution."""
+"""Separate operator tools, installation research and model-selectable task tools."""
 import time
 
 OPERATOR_ONLY = frozenset({"research", "evolve", "review", "revoke", "due", "export"})
-# These are installation jobs only. No planner, article or API body can dispatch them.
+# Only the enabled installation cycle can verify and activate a shipped passage profile.
+# No planner, article or API body can dispatch these jobs.
 PUBLIC_CYCLE = ("code", "improvement", "lesson", "quiz", "game", "session", "drill")
 DRAFT_FORMATS = frozenset(PUBLIC_CYCLE[1:]) | {"custom"}
 TASK_TOOLS = {
