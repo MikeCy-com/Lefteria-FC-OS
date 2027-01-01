@@ -93,6 +93,9 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         if(scenario.startsWith('batch-')){
           await page.goto(base+'/admin');
           await page.getByTestId('zev-voice-panel').locator('svg[data-phase="idle"]').waitFor();
+          const voice=page.getByTestId('zev-voice-panel');
+          await voice.getByRole('button',{name:'Έλεγχος φωνής',exact:true}).click();
+          await voice.getByText(/Δεν υπάρχει τοπική αναγνώριση/).waitFor();
           assert.equal(await page.getByTestId('admin-assistant').count(),1);
           assert.equal(await page.getByTestId('zev-control-center').count(),0);
         }else{

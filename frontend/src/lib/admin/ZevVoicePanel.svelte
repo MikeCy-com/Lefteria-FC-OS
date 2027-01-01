@@ -11,6 +11,29 @@
   let voiceState=$state<VoiceState>({active:false,phase:'idle',detail:''});
   let host:(VoiceHost & {dispose?:()=>void})|null=null,session:LocalVoiceSession|null=null;
   let generation=0,alive=false;
+  let initialized=$state(false);
+  let synthesis:SpeechSynthesis|undefined;
+  function voices(){if(host)hasLocalVoice=host.hasVoice(lang);}
+  function connect(device:typeof host){
+    initialized=true;
+    host=device;
+    supported=!!host;
+    if(!host)return;
+    session=new LocalVoiceSession(host,value=>voiceState=value,text=>onCommand(text));
+    session.setBlocked(blocked);
+    void check();
+  }
+  function enableBrowser(){
+    // Some browsers expose speech APIs without a working OS speech service.
+    // Never initialize browser recognition on an ordinary dashboard visit.
+    if(!alive||initialized||document.hidden)return;
+    const browser=browserVoiceHost(window);
+    if(browser){
+      synthesis=window.speechSynthesis;
+      synthesis.addEventListener('voiceschanged',voices);
+    }
+    connect(browser);
+  }
   const labels:Record<VoiceState['phase'],string>={
     idle:'Ανενεργή',listening:'Ακούω…',processing:'Επεξεργάζομαι…',
     speaking:'Μιλάω…',review:'Αναμονή ελέγχου στην οθόνη',error:'Η συνεδρία σταμάτησε'
@@ -56,21 +79,17 @@
   export function stop(){session?.stop();}
   $effect(()=>{const value=blocked;session?.setBlocked(value);});
   onMount(()=>{
-    alive=true;host=androidVoiceHost(window)??browserVoiceHost(window);supported=!!host;
-    if(host){
-      session=new LocalVoiceSession(host,value=>voiceState=value,text=>onCommand(text));
-      session.setBlocked(blocked);void check();
-    }
+    alive=true;
+    const native=androidVoiceHost(window);
+    if(native)connect(native);
     const hide=()=>{if(document.hidden)session?.stop('Η φωνή σταμάτησε επειδή άλλαξες καρτέλα.');};
     const leave=()=>session?.stop();
-    const voices=()=>{if(host)hasLocalVoice=host.hasVoice(lang);};
     document.addEventListener('visibilitychange',hide);
     window.addEventListener('pagehide',leave);
-    window.speechSynthesis?.addEventListener('voiceschanged',voices);
     return()=>{
       alive=false;++generation;session?.stop();session=null;host?.dispose?.();host=null;
       document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',leave);
-      window.speechSynthesis?.removeEventListener('voiceschanged',voices);
+      synthesis?.removeEventListener('voiceschanged',voices);
     };
   });
 </script>
@@ -80,7 +99,9 @@
     <ZevBrain phase={voiceState.phase}/>
     <div class="prompt">
       <strong role="status" class:live={voiceState.active}>{voiceState.active?labels[voiceState.phase]:checking?'Έλεγχος φωνής…':canStart?'Μίλησέ μου':'Μικρόφωνο κλειστό'}</strong>
-      {#if voiceState.active}
+      {#if !initialized}
+        <button class="admin-primary" type="button" onclick={enableBrowser}>Έλεγχος φωνής</button>
+      {:else if voiceState.active}
         <button class="admin-secondary" type="button" onclick={()=>session?.stop('Η φωνητική συνεδρία σταμάτησε.')}>Διακοπή φωνής</button>
       {:else if supported}
         <button class="admin-primary" type="button" disabled={!canStart} onclick={()=>start(true)}>Συνεχής συνομιλία</button>
