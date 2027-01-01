@@ -7,7 +7,7 @@ public sealed record ZevPublicationApprovalCommand([property:JsonRequired] Guid 
     [property:JsonRequired] string AttestationSha256,[property:JsonRequired] bool Consent);
 public sealed record ZevPublicationDispatchStatus(Guid CycleId,int Revision,string BundleSha256,string KeySha256,string State,
     DateTimeOffset QueuedAt,DateTimeOffset UpdatedAt,DateTimeOffset? ClaimedAt,DateTimeOffset? LeaseUntil,
-    string? ApprovedAttestationSha256,int? DraftPullNumber,string? DraftHeadSha);
+    string? ApprovedAttestationSha256,int? DraftPullNumber,string? DraftHeadSha,ZevPublicationReconciliation? Reconciliation);
 
 public static class ZevEngineeringPublicationDispatchPolicy
 {
@@ -22,6 +22,7 @@ public static class ZevEngineeringPublicationDispatchPolicy
         (x.State=="reported"?x.ClaimedAt is not null&&x.DraftPullNumber is >0&&ZevEngineeringPolicy.Sha(x.DraftHeadSha):
             x.DraftPullNumber is null&&x.DraftHeadSha is null)&&
         (x.State!="unconfirmed"||x.ClaimedAt is not null)&&
+        (x.Reconciliation is null||x.State=="reported"&&ZevEngineeringPublicationReconciliationPolicy.Valid(x.Reconciliation)&&x.Reconciliation.CheckedAt>=x.UpdatedAt)&&
         x.State is "staged" or "approved" or "leased" or "reported" or "unconfirmed" or "expired" or "cancelled";
     public static bool Valid(IReadOnlyList<ZevPublicationDispatchStatus> rows)=>rows is {Count:<=50}&&rows.All(Valid)&&
         rows.Select(x=>x.CycleId).Distinct().Count()==rows.Count;

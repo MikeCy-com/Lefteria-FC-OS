@@ -126,30 +126,36 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
             using var client=clients.CreateClient("zev-engineering");
-            var sourcePath="/pulls/"+target.Cycle.PullNumber.ToString(CultureInfo.InvariantCulture);
-            var draftPath="/pulls/"+target.DraftPullNumber.ToString(CultureInfo.InvariantCulture);
-            using var source=await ReadAsync(client,token,sourcePath,timeout.Token);
-            if(source is null||!CurrentSource(source.RootElement,target,out var sourceBranch))return null;
-            using var draft=await ReadAsync(client,token,draftPath,timeout.Token);
-            if(draft is null||!CurrentDraft(draft.RootElement,target,sourceBranch,out var candidate))return null;
-            using var commit=await ReadAsync(client,token,"/git/commits/"+candidate.DraftHeadSha,timeout.Token);
-            if(commit is null||Field(commit.RootElement,"sha")!=candidate.DraftHeadSha||
-                !commit.RootElement.TryGetProperty("parents",out var parents)||parents.ValueKind!=JsonValueKind.Array||
-                parents.GetArrayLength()!=1||Field(parents[0],"sha")!=target.Cycle.HeadSha)return null;
-            using var files=await ReadAsync(client,token,draftPath+"/files?per_page=2&page=1",timeout.Token);
-            if(files is null||files.RootElement.ValueKind!=JsonValueKind.Array||files.RootElement.GetArrayLength()!=1)return null;
-            var file=files.RootElement[0];
-            if(Field(file,"filename")!=target.Cycle.Location.Path||Field(file,"status")!="modified"||
-                Field(file,"sha")!=target.Build.CandidateBlobSha)return null;
-            using var finalSource=await ReadAsync(client,token,sourcePath,timeout.Token);
-            using var finalDraft=await ReadAsync(client,token,draftPath,timeout.Token);
-            return finalSource is not null&&CurrentSource(finalSource.RootElement,target,out var currentBranch)&&
-                currentBranch==sourceBranch&&finalDraft is not null&&CurrentDraft(finalDraft.RootElement,target,sourceBranch,out var current)&&
-                current==candidate?candidate:null;
+            return await VerifyPublicationCoreAsync(client,token,target,timeout.Token);
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
         catch(Exception){return null;}
         finally{Interlocked.Decrement(ref inFlight);}
+    }
+
+    internal static async Task<ZevVerifiedPublication?> VerifyPublicationCoreAsync(HttpClient client,string token,ZevPublicationTarget target,CancellationToken ct)
+    {
+        if(!ZevEngineeringPublicationPolicy.Valid(target))return null;
+        var sourcePath="/pulls/"+target.Cycle.PullNumber.ToString(CultureInfo.InvariantCulture);
+        var draftPath="/pulls/"+target.DraftPullNumber.ToString(CultureInfo.InvariantCulture);
+        using var source=await ReadAsync(client,token,sourcePath,ct);
+        if(source is null||!CurrentSource(source.RootElement,target,out var sourceBranch))return null;
+        using var draft=await ReadAsync(client,token,draftPath,ct);
+        if(draft is null||!CurrentDraft(draft.RootElement,target,sourceBranch,out var candidate))return null;
+        using var commit=await ReadAsync(client,token,"/git/commits/"+candidate.DraftHeadSha,ct);
+        if(commit is null||Field(commit.RootElement,"sha")!=candidate.DraftHeadSha||
+            !commit.RootElement.TryGetProperty("parents",out var parents)||parents.ValueKind!=JsonValueKind.Array||
+            parents.GetArrayLength()!=1||Field(parents[0],"sha")!=target.Cycle.HeadSha)return null;
+        using var files=await ReadAsync(client,token,draftPath+"/files?per_page=2&page=1",ct);
+        if(files is null||files.RootElement.ValueKind!=JsonValueKind.Array||files.RootElement.GetArrayLength()!=1)return null;
+        var file=files.RootElement[0];
+        if(Field(file,"filename")!=target.Cycle.Location.Path||Field(file,"status")!="modified"||
+            Field(file,"sha")!=target.Build.CandidateBlobSha)return null;
+        using var finalSource=await ReadAsync(client,token,sourcePath,ct);
+        using var finalDraft=await ReadAsync(client,token,draftPath,ct);
+        return finalSource is not null&&CurrentSource(finalSource.RootElement,target,out var currentBranch)&&
+            currentBranch==sourceBranch&&finalDraft is not null&&CurrentDraft(finalDraft.RootElement,target,sourceBranch,out var current)&&
+            current==candidate?candidate:null;
     }
 
     private static bool PublicationRepoRef(JsonElement pull,string name,out string branch,out string sha)

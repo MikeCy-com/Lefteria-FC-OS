@@ -13369,11 +13369,19 @@ export interface components {
             lease_until: null | string;
             /** Format: date-time */
             queued_at: string;
+            reconciliation: null | components["schemas"]["ZevPublicationReconciliation"];
             /** Format: int32 */
             revision: number | string;
             state: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        ZevPublicationReconciliation: {
+            /** Format: int32 */
+            attempt: number | string;
+            /** Format: date-time */
+            checked_at: string;
+            state: string;
         };
         ZevResearchArticle: {
             journal: null | string;

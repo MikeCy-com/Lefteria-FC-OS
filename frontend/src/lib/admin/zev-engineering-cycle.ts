@@ -171,10 +171,18 @@ export type CyclePublicationCommand={cycle_id:string;revision:number;draft_pull_
 export type CyclePublicationResult={cycle_id:string;revision:number;bundle_sha256:string;source_pull_number:number;source_head_sha:string;
   draft_pull_number:number;draft_head_sha:string;base_branch:string;branch:string;candidate_blob_sha:string;attestation_sha256:string;recorded_at:string;ci_observation:CycleCiObservation|null};
 export type PublicationApprovalCommand={cycle_id:string;revision:number;attestation_sha256:string;consent:true};
+export type PublicationReconciliation={attempt:number;state:'reserved'|'verified'|'unconfirmed'|'cancelled';checked_at:string};
+export function engineeringPublicationReconciliation(v:unknown):PublicationReconciliation|null{
+  if(!rec(v,['attempt','state','checked_at'])||!number(v.attempt,1,4)||typeof v.state!=='string'||
+    !['reserved','verified','unconfirmed','cancelled'].includes(v.state)||!date(v.checked_at))return null;
+  return v as unknown as PublicationReconciliation;
+}
+export const reconciliationStates={reserved:'Αυτόματη επαλήθευση σε εξέλιξη',verified:'Ανεξάρτητη παρατήρηση καταγράφηκε',
+  unconfirmed:'Αυτόματη επαλήθευση μη επιβεβαιωμένη',cancelled:'Η παρατήρηση ακυρώθηκε'} as const;
 export type PublicationDispatchStatus={cycle_id:string;revision:number;bundle_sha256:string;key_sha256:string;
   state:'staged'|'approved'|'leased'|'reported'|'unconfirmed'|'expired'|'cancelled';
   queued_at:string;updated_at:string;claimed_at:string|null;lease_until:string|null;approved_attestation_sha256:string|null;
-  draft_pull_number:number|null;draft_head_sha:string|null};
+  draft_pull_number:number|null;draft_head_sha:string|null;reconciliation:PublicationReconciliation|null};
 export type CyclePublicationBoard={enabled:boolean;publications:CyclePublicationResult[];dispatch_enabled:boolean;dispatches:PublicationDispatchStatus[]};
 export const publicationDispatchStates={staged:'Κρυπτογραφημένο πακέτο διαθέσιμο',approved:'Έγκριση καταγράφηκε — αναμονή publisher',
   leased:'Παραλήφθηκε από τον publisher',reported:'Ο publisher ανέφερε draft PR — απαιτείται επαλήθευση',
@@ -182,7 +190,7 @@ export const publicationDispatchStates={staged:'Κρυπτογραφημένο �
   expired:'Έληξε η προθεσμία αποστολής',cancelled:'Η αποστολή ακυρώθηκε'} as const;
 export function engineeringPublicationDispatch(v:unknown):PublicationDispatchStatus|null{
   if(!rec(v,['cycle_id','revision','bundle_sha256','key_sha256','state','queued_at','updated_at','claimed_at','lease_until',
-    'approved_attestation_sha256','draft_pull_number','draft_head_sha'])||!guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||
+    'approved_attestation_sha256','draft_pull_number','draft_head_sha','reconciliation'])||!guid(v.cycle_id)||(v.revision!==2&&v.revision!==5)||
     !hex(v.bundle_sha256,64)||!hex(v.key_sha256,64)||typeof v.state!=='string'||!Object.hasOwn(publicationDispatchStates,v.state)||
     !date(v.queued_at)||!date(v.updated_at)||Date.parse(v.updated_at)<Date.parse(v.queued_at))return null;
   if(v.claimed_at!==null&&(!date(v.claimed_at)||Date.parse(v.claimed_at)<Date.parse(v.queued_at)||
@@ -192,6 +200,10 @@ export function engineeringPublicationDispatch(v:unknown):PublicationDispatchSta
   if(v.state==='reported'?(!number(v.draft_pull_number,1,2147483647)||!hex(v.draft_head_sha,40)||v.claimed_at===null):
     (v.draft_pull_number!==null||v.draft_head_sha!==null))return null;
   if(v.state==='unconfirmed'&&v.claimed_at===null)return null;
+  if(v.reconciliation!==null){
+    const observation=engineeringPublicationReconciliation(v.reconciliation);
+    if(v.state!=='reported'||!observation||Date.parse(observation.checked_at)<Date.parse(v.updated_at))return null;
+  }
   return v as unknown as PublicationDispatchStatus;
 }
 export function matchingPublicationDispatch(board:CyclePublicationBoard|null,row:EngineeringCycle):PublicationDispatchStatus|null{

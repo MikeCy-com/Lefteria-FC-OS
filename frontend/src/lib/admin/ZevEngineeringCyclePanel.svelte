@@ -5,7 +5,7 @@
   import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleStates,cycleNext,cycleCanCancel,cycleCanRetry,
     engineeringBuildBoard,engineeringBuildResult,matchingBuild,buildImport,cycleBuildHandoff,buildStates,matchingBuildDispatch,dispatchStates,
     engineeringPublicationBoard,engineeringPublicationResult,matchingPublication,ciObservationLabel,
-    engineeringPublicationDispatch,matchingPublicationDispatch,publicationDispatchStates,publicationApproval,
+    engineeringPublicationDispatch,matchingPublicationDispatch,publicationDispatchStates,publicationApproval,reconciliationStates,
     type PublicationApprovalCommand,type CyclePublicationBoard,type CyclePublicationCommand,type CycleBuildResult,type PublicationDispatchStatus,
     type CycleBuildBoard,type CycleBuildCommand,type EngineeringCycle,type CycleBoard,type CycleSelection,type CycleControl,type CycleDispatchCommand,type CycleDispatch,type CycleEnqueue} from './zev-engineering-cycle.ts';
 
@@ -250,11 +250,15 @@
           <p>Η αναφορά συνδέεται με το τρέχον patch. Απαιτούνται ανεξάρτητος έλεγχος και πλήρες CI πριν από release.</p>
         {/if}
         {#if delivery}
-          <strong>{publicationDispatchStates[delivery.state]}</strong>
+          <strong>{published?'Draft PR ανεξάρτητα επαληθευμένο':publicationDispatchStates[delivery.state]}</strong>
           <small>Publisher · {dates.format(new Date(delivery.updated_at))} · κλειδί {delivery.key_sha256.slice(0,12)}</small>
+          {#if delivery.reconciliation}
+            <small>{reconciliationStates[delivery.reconciliation.state]} · προσπάθεια {delivery.reconciliation.attempt}/4 · {dates.format(new Date(delivery.reconciliation.checked_at))}</small>
+          {/if}
           {#if delivery.claimed_at&&!published}<p>Έγινε παραλαβή πακέτου. Πριν από νέα προσπάθεια πρέπει να συμφωνηθεί η κατάσταση στο GitHub.</p>{/if}
           {#if delivery.state==='reported'&&delivery.draft_pull_number&&!published}
             <small>Αναφέρθηκε <a href={"https://github.com/MikeCy-com/Lefteria-FC-OS/pull/"+delivery.draft_pull_number} target="_blank" rel="noopener noreferrer">draft PR #{delivery.draft_pull_number}</a> — μη ανεξάρτητα επαληθευμένο.</small>
+            <small>Ο αυτόματος reconciler μπορεί να το επαληθεύσει όταν είναι ενεργός στον host. Η χειροκίνητη επαλήθευση παραμένει διαθέσιμη.</small>
             {#if publications?.enabled&&row.state==='awaiting_build'}
               <button type="button" class="admin-secondary" disabled={busy} onclick={()=>void perform({kind:'publication',body:{cycle_id:row.id,revision:row.revision,draft_pull_number:delivery.draft_pull_number!}})}>Επαλήθευση αναφερθέντος draft στο GitHub</button>
             {/if}

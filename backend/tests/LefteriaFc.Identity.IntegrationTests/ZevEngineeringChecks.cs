@@ -270,6 +270,47 @@ internal static class ZevEngineeringChecks
                     reportedPublication.DraftPullNumber==1079&&
                     (await Read<ZevCyclePublicationResult[]>("SELECT zev.admin_read_cycle_publications(@digest)::text",("digest",owner.Digest))).Length==0,
                     "Publisher report was incorrectly treated as independent evidence.");
+                const string reconcileClaim="SELECT zev.publication_reconcile_claim()::text";
+                const string reconcileFinish="SELECT zev.publication_reconcile_finish(@id,@lease,@head,@base,@branch)";
+                var reconcileJob=await Read<ZevPublicationReconcileLease>(reconcileClaim);
+                Check.True(ZevEngineeringPublicationReconciliationPolicy.Valid(reconcileJob)&&reconcileJob.Cycle.Id==normal&&
+                    reconcileJob.DraftPullNumber==1079&&reconcileJob.DraftHeadSha==reportedPublication.DraftHeadSha&&
+                    reconcileJob.Build.AttestationSha256==autoEvidence.AttestationSha256,"Reconciler did not bind the exact approved report.");
+                Check.True((await Run(reconcileClaim)) is null or DBNull,"Reconciler claimed a duplicate live lease.");
+                var baseName="feat/example";
+                var repairName=ZevEngineeringPublicationPolicy.RepairBranch(1078,autoDraft.HeadSha,autoEvidence.CandidateBlobSha);
+                var remoteCandidate=new ZevVerifiedPublication(1079,reconcileJob.DraftHeadSha,baseName,repairName);
+                Check.True(ZevEngineeringPublicationReconciliationPolicy.Matches(reconcileJob,remoteCandidate)&&
+                    !ZevEngineeringPublicationReconciliationPolicy.Matches(reconcileJob,remoteCandidate with{DraftHeadSha=new string('f',40)}),
+                    "Reconciler accepted a different reported commit.");
+                var reconcileArgs=new (string Name,object Value)[]{("id",reconcileJob.Id),("lease",reconcileJob.Lease),
+                    ("head",remoteCandidate.DraftHeadSha),("base",baseName),("branch",repairName)};
+                Check.True(await Run(reconcileFinish,reconcileArgs.Select(a=>a.Name=="lease"?("lease",(object)Guid.NewGuid()):a).ToArray()) is false,
+                    "Reconciler accepted a foreign lease.");
+                await transaction.SaveAsync("reconcile_wrong_head");
+                Check.True(await Run(reconcileFinish,reconcileArgs.Select(a=>a.Name=="head"?("head",(object)new string('f',40)):a).ToArray()) is true&&
+                    (await Read<ZevPublicationDispatchStatus[]>(publishRead,("digest",owner.Digest))).Single().Reconciliation?.State=="unconfirmed"&&
+                    (await Read<ZevCyclePublicationResult[]>("SELECT zev.admin_read_cycle_publications(@digest)::text",("digest",owner.Digest))).Length==0&&
+                    (await Run(reconcileClaim)) is null or DBNull,"A changed head became evidence or retried immediately.");
+                await transaction.RollbackAsync("reconcile_wrong_head");
+                await transaction.ReleaseAsync("reconcile_wrong_head");
+                await transaction.SaveAsync("reconcile_cancel_fixture");
+                var reconcileStopped=await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","cancel"));
+                Check.True(reconcileStopped.State=="cancelled"&&await Run(reconcileFinish,reconcileArgs) is false&&
+                    (await Read<ZevCyclePublicationResult[]>("SELECT zev.admin_read_cycle_publications(@digest)::text",("digest",owner.Digest))).Length==0,
+                    "Cancelled reconciliation produced trusted evidence.");
+                await transaction.RollbackAsync("reconcile_cancel_fixture");
+                await transaction.ReleaseAsync("reconcile_cancel_fixture");
+                Check.True(await Run(reconcileFinish,reconcileArgs) is true&&await Run(reconcileFinish,reconcileArgs) is false,
+                    "Reconciliation was not single-use.");
+                var reconciled=(await Read<ZevCyclePublicationResult[]>("SELECT zev.admin_read_cycle_publications(@digest)::text",("digest",owner.Digest))).Single();
+                Check.True(ZevEngineeringPublicationPolicy.Matches(reconciled,reconcileJob.Target(),remoteCandidate)&&
+                    (await Read<ZevPublicationDispatchStatus[]>(publishRead,("digest",owner.Digest))).Single().Reconciliation is {State:"verified",Attempt:1}&&
+                    (await Run(reconcileClaim)) is null or DBNull,"Verified draft was not independently recorded.");
+                const string autoCiClaim="SELECT zev.engineering_ci_claim()::text";
+                var autoCi=await Read<ZevCiLease>(autoCiClaim);
+                Check.True(autoCi.DraftHeadSha==reconciled.DraftHeadSha&&autoCi.DraftPullNumber==reconciled.DraftPullNumber,
+                    "Verified publication did not unlock the exact-head CI observer.");
                 await Refuse("55000",controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","retry"));
             }
             await transaction.RollbackAsync("build_dispatch_fixture");
@@ -418,6 +459,8 @@ internal static class ZevEngineeringChecks
                   NOT has_table_privilege(@role,'zev.engineering_ci_attempts','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_build_dispatches','SELECT') AND
                   NOT has_table_privilege(@role,'zev.engineering_publication_dispatches','SELECT') AND
+                  NOT has_table_privilege(@role,'zev.engineering_publication_reconciliations','SELECT') AND
+                  NOT has_function_privilege(@role,'zev.publication_reconcile_claim()','EXECUTE') AND
                   NOT has_function_privilege(@role,'zev.publication_dispatch_claim(text)','EXECUTE') AND
                   NOT has_function_privilege(@role,'zev.build_dispatch_claim(text)','EXECUTE') AND
                   NOT has_function_privilege(@role,'zev.build_verify_next()','EXECUTE') AND

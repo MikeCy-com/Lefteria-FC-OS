@@ -26130,6 +26130,16 @@
             "format": "date-time",
             "type": "string"
           },
+          "reconciliation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevPublicationReconciliation"
+              }
+            ]
+          },
           "revision": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -26158,7 +26168,33 @@
           "lease_until",
           "approved_attestation_sha256",
           "draft_pull_number",
-          "draft_head_sha"
+          "draft_head_sha",
+          "reconciliation"
+        ],
+        "type": "object"
+      },
+      "ZevPublicationReconciliation": {
+        "properties": {
+          "attempt": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attempt",
+          "state",
+          "checked_at"
         ],
         "type": "object"
       },

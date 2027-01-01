@@ -14,6 +14,11 @@ public static class ZevEngineeringEndpoints
         services.AddSingleton<ZevEngineeringRepairModel>();
         services.AddSingleton<ZevEngineeringBuildVerifier>();
         services.AddSingleton<ZevEngineeringPublicationDispatchSettings>();
+        services.AddSingleton<ZevEngineeringReconcileSettings>();
+        services.AddHostedService<ZevEngineeringPublicationReconciler>();
+        services.AddHttpClient("zev-engineering-reconcile").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
+            AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=1,
+            PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
         services.AddSingleton<ZevEngineeringBuildEncryptor>();
         services.AddSingleton<ZevEngineeringBuildIntakeSettings>();
         services.AddHostedService<ZevEngineeringBuildIntakeWorker>();

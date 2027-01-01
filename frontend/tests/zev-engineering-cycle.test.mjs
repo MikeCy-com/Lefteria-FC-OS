@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleSelection,cycleNext,cycleCanCancel,cycleCanRetry,engineeringBuildBoard,engineeringBuildResult,matchingBuild,engineeringBuildDispatch,matchingBuildDispatch,buildImport,cycleBuildHandoff} from '../src/lib/admin/zev-engineering-cycle.ts';
-import {engineeringPublicationResult,engineeringPublicationBoard,matchingPublication,engineeringCiObservation,ciObservationLabel,engineeringPublicationDispatch,matchingPublicationDispatch,publicationApproval} from '../src/lib/admin/zev-engineering-cycle.ts';
+import {engineeringPublicationResult,engineeringPublicationBoard,matchingPublication,engineeringCiObservation,ciObservationLabel,engineeringPublicationDispatch,matchingPublicationDispatch,publicationApproval,engineeringPublicationReconciliation} from '../src/lib/admin/zev-engineering-cycle.ts';
 
 const id='11111111-2222-4333-8444-555555555555',other='22222222-2222-4333-8444-555555555555',
   inspection='33333333-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
@@ -123,7 +123,7 @@ test('publication approval binds the exact verified build and a staged package',
   const row=job({state:'awaiting_build',revision:2,attempts:1,bundle_sha256:bundle});
   const evidence={cycle_id:id,revision:2,bundle_sha256:bundle,state:'profile_passed',attestation_sha256:attestation};
   const delivery={cycle_id:id,revision:2,bundle_sha256:bundle,key_sha256:'e'.repeat(64),state:'staged',
-    queued_at:at,updated_at:at,claimed_at:null,lease_until:null,approved_attestation_sha256:null,draft_pull_number:null,draft_head_sha:null};
+    queued_at:at,updated_at:at,claimed_at:null,lease_until:null,approved_attestation_sha256:null,draft_pull_number:null,draft_head_sha:null,reconciliation:null};
   assert.deepEqual(engineeringPublicationDispatch(delivery),delivery);
   const board=engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery]});
   assert.deepEqual(matchingPublicationDispatch(board,row),delivery);
@@ -135,4 +135,17 @@ test('publication approval binds the exact verified build and a staged package',
   assert.equal(engineeringPublicationDispatch({...delivery,state:'reported',approved_attestation_sha256:attestation}),null);
   assert.equal(engineeringPublicationDispatch({...delivery,ciphertext:'private'}),null);
   assert.equal(engineeringPublicationBoard({enabled:true,publications:[],dispatch_enabled:true,dispatches:[delivery,delivery]}),null);
+});
+
+test('reconciliation status is bounded metadata, never a publisher claim or release decision',()=>{
+  const observation={attempt:1,state:'verified',checked_at:at};
+  assert.deepEqual(engineeringPublicationReconciliation(observation),observation);
+  for(const bad of [{...observation,attempt:5},{...observation,state:'merged'},{...observation,release_authorized:true},
+    {...observation,checked_at:'wrong'}])assert.equal(engineeringPublicationReconciliation(bad),null);
+  const delivery={cycle_id:id,revision:2,bundle_sha256:'d'.repeat(64),key_sha256:'e'.repeat(64),state:'reported',
+    queued_at:at,updated_at:at,claimed_at:at,lease_until:null,approved_attestation_sha256:'a'.repeat(64),
+    draft_pull_number:1079,draft_head_sha:'b'.repeat(40),reconciliation:observation};
+  assert.ok(engineeringPublicationDispatch(delivery));
+  assert.equal(engineeringPublicationDispatch({...delivery,reconciliation:{...observation,checked_at:'2026-12-30T00:00:00Z'}}),null);
+  assert.equal(engineeringPublicationDispatch({...delivery,state:'approved',draft_pull_number:null,draft_head_sha:null}),null);
 });
