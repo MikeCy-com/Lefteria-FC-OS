@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,untrack} from 'svelte';
   import ZevBrain from './ZevBrain.svelte';
   import {androidVoiceHost} from './zev-android.ts';
   import {browserVoiceHost,LocalVoiceSession,type VoiceHost,type VoiceLanguage,type VoicePack,
@@ -9,7 +9,7 @@
   import {canResumeVoice,preferenceKey,rememberedLanguage,rememberVoice,validVoiceSession} from './zev-auto-voice.ts';
   import {forgetNativeVoice,privateVoiceHost} from './zev-private-voice.ts';
   import {createWakeDetector,forgetWake} from './zev-wake.ts';
-  import {privateTurn} from './zev-private-api.ts';
+  import {privateTurn,VoiceBusy} from './zev-private-api.ts';
   import {AccessChanged} from './assistant-knowledge.ts';
 
   let {blocked,onCommand,onDenied,userId,expiresAt,greetingName=''}:{userId:string;expiresAt?:string;greetingName?:string;blocked:boolean;onDenied:()=>void;onCommand:(text:string)=>void}=$props();
@@ -22,9 +22,9 @@
   let privateError=$state(''),wakeHint=$state('');
   function current(){return usingServer?serverSession:session;}
   let automatic=$state(false),restoring=$state(false);
-  let restore:AbortController|undefined;
+  let restore:AbortController|undefined,pendingResume=false;
   function live(){return alive&&!document.hidden&&!!userId&&Date.parse(expiresAt??'')>Date.now();}
-  function cancelRestore(){restore?.abort();restore=undefined;restoring=false;}
+  function cancelRestore(){restore?.abort();restore=undefined;restoring=false;pendingResume=false;}
   function forget(){
     cancelRestore();
     automatic=false;
@@ -41,24 +41,36 @@
     startPrivate(false,true);
   }
   async function resume(){
-    if(!live()||blocked||voiceState.active||restore)return;
+    if(!live()||voiceState.active||restore)return;
     const saved=rememberedLanguage(window,userId);
     automatic=!!saved;
     if(!saved)return;
     lang=saved;
+    privateError='';
+    if(blocked){pendingResume=true;return;}
     const controller=new AbortController();
     restore=controller;restoring=true;
     try{
-      const {data}=await createApiClient({baseUrl:location.origin}).GET('/api/admin/auth/me',{
+      const {data,response}=await createApiClient({baseUrl:location.origin}).GET('/api/admin/auth/me',{
         credentials:'same-origin',cache:'no-store',redirect:'error',
         signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
-      if(controller.signal.aborted)return;
-      if(!validVoiceSession(userId,data))throw Error('Session changed');
-      if(!await canResumeVoice(window))throw Error('No current microphone grant');
-      if(!controller.signal.aborted&&live()&&automatic&&saved===rememberedLanguage(window,userId))startPrivate(true);
+      if(controller.signal.aborted||!live())return;
+      if(!validVoiceSession(userId,data)){
+        privateError='Δεν επιβεβαιώθηκε η πρόσβαση του λογαριασμού σου. Έλεγξε τη σύνδεσή σου.';
+        if(data||response.status===401||response.status===403)onDenied();
+        return;
+      }
+      const granted=await canResumeVoice(window);
+      if(controller.signal.aborted||!live()||!automatic||saved!==rememberedLanguage(window,userId))return;
+      if(!granted){
+        privateError='Δεν επιβεβαιώθηκε η άδεια μικροφώνου. Έλεγξε την άδεια ή πάτησε «Μίλησε στον ZEV».';
+        return;
+      }
+      if(blocked){pendingResume=true;return;}
+      startPrivate(true);
     }catch{
-      if(!controller.signal.aborted)privateError='Δεν ξεκίνησε η αυτόματη ακρόαση. Έλεγξε τη σύνδεση και την άδεια μικροφώνου ή πάτησε «Μίλησε στον ZEV».';
-    }finally{if(restore===controller)cancelRestore();}
+      if(!controller.signal.aborted&&live())privateError='Δεν ολοκληρώθηκε ο έλεγχος πρόσβασης. Έλεγξε τη σύνδεση στον διακομιστή.';
+    }finally{if(restore===controller){restore=undefined;restoring=false;}}
   }
   function startPrivate(returning=false,enroll=false){
     if(!live()||blocked||voiceState.active)return;
@@ -81,12 +93,20 @@
       }
     }}:undefined;
     const device=privateVoiceHost(window,async(op,body,signal)=>{
+      if(!live())throw Error('Voice session ended');
       try{return await privateTurn(op,body,signal);}
       catch(error){
-        if(error instanceof AccessChanged){stop();onDenied();}
+        if(!signal.aborted&&live()){
+          if(error instanceof AccessChanged){stop();onDenied();}
+          if(error instanceof VoiceBusy){
+            stop();
+            const delay=error.retryAfter?`σε ${error.retryAfter} δευτ.`:'σε λίγο';
+            privateError=`Η φωνή είναι απασχολημένη. Πάτησε «Μίλησε στον ZEV» ${delay}`;
+          }
+        }
         throw error;
       }
-    },auto,detector);
+    },auto,detector,()=>live()&&!blocked);
     if(!device){
       wakeHint='';
       automatic=!!rememberedLanguage(window,userId);
@@ -187,7 +207,16 @@
   export function beginTurn(){current()?.beginTurn();}
   export function reply(text:string,kind:VoiceReplyKind='result'){current()?.reply(text,kind,readAnswer);}
   export function stop(){cancelRestore();current()?.stop();wakeHint='';}
-  $effect(()=>{const value=blocked;current()?.setBlocked(value);});
+  $effect(()=>{
+    const value=blocked;
+    untrack(()=>{
+      current()?.setBlocked(value);
+      // Only a deferred return may resume here. A denial, Stop or failure
+      // must never start another capture when an unrelated task completes.
+      if(value&&restore){cancelRestore();pendingResume=true;}
+      if(!value&&pendingResume){pendingResume=false;void resume();}
+    });
+  });
   $effect(()=>{
     const expiry=Date.parse(expiresAt??'');
     let timer:ReturnType<typeof setTimeout>;
@@ -231,7 +260,7 @@
   <div class="stage">
     <ZevBrain phase={voiceState.phase}/>
     <div class="prompt">
-      <strong role="status" class:live={voiceState.active}>{voiceState.active?labels[voiceState.phase]:checking?'Έλεγχος φωνής…':canStart?'Μίλησέ μου':'Μικρόφωνο κλειστό'}</strong>
+      <strong role="status" data-testid="zev-voice-status" class:live={voiceState.active}>{voiceState.active?labels[voiceState.phase]:restoring?'Έλεγχος πρόσβασης…':automatic?'Αυτόματη ακρόαση σε παύση':checking?'Έλεγχος φωνής…':canStart?'Μίλησέ μου':'Μικρόφωνο κλειστό'}</strong>
       {#if voiceState.active}
         <button class="admin-secondary" type="button" onclick={stopAndForget}>Διακοπή φωνής</button>
       {:else}
@@ -242,12 +271,21 @@
   {#if wakeHint}
     <strong class="live" role="status" data-testid="zev-wake-hint">{wakeHint}</strong>
   {/if}
+  {#if voiceState.following}
+    <strong class="live" role="status" data-testid="zev-follow-up-active">Μίλησε τώρα χωρίς «Zev» · 10″</strong>
+  {/if}
   <label class="auto"><input type="checkbox" data-testid="zev-auto-voice" checked={automatic} aria-describedby="zev-wake-privacy"
     disabled={!automatic&&(blocked||voiceState.active)} onchange={event=>toggleAuto(event.currentTarget.checked)}/>
-    Αυτόματη ακρόαση κάθε φορά που ανοίγω την Επισκόπηση σε αυτή τη συσκευή</label>
-  <p id="zev-wake-privacy">Για αυτόματη ακρόαση πες «Zev» μία φορά σε ήσυχο χώρο. Η συσκευή αποθηκεύει μόνο το ηχητικό μοτίβο για τον λογαριασμό σου και αναγνωρίζει το «Zev» τοπικά.</p>
+    Αυτόματη ακρόαση με «Zev» κάθε φορά που ανοίγω την Επισκόπηση</label>
+  <p id="zev-wake-privacy">Ενεργοποίησέ την εδώ και πες «Zev» μία φορά σε ήσυχο χώρο. Η συσκευή αποθηκεύει μόνο το ηχητικό μοτίβο για τον λογαριασμό σου και αναγνωρίζει το «Zev» τοπικά.</p>
   {#if automatic}
     <p>Μετά τον χαιρετισμό έχεις 20″ για μία ερώτηση. Για διαγραφή του μοτίβου κλείσε την αυτόματη ακρόαση ή πες «Zev» και μετά τον χαιρετισμό «σταμάτα».</p>
+    {#if usingServer&&voiceState.active}
+      <label class="auto"><input type="checkbox" data-testid="zev-follow-ups" checked={!!voiceState.followUps}
+        aria-describedby="zev-follow-privacy" onchange={event=>current()?.setFollowUps(event.currentTarget.checked)}/>
+        Συνέχεια χωρίς «Zev» για έως 5 λεπτά</label>
+      <p id="zev-follow-privacy">Μετά από κάθε φωνητική απάντηση έχεις 10″ για να συνεχίσεις. Ο ιδιωτικός διακομιστής μπορεί να λάβει και κοντινή ομιλία. Μετά από σιωπή ή αλλαγή καρτέλας χρειάζεται ξανά το «Zev».</p>
+    {/if}
   {:else}
     <p>Με το «Μίλησε στον ZEV» ο ιδιωτικός διακομιστής λαμβάνει και σύντομα αποσπάσματα ήχου για αναγνώριση του «Zev». Περίμενε τον χαιρετισμό και κάνε μία ερώτηση μέσα σε 20″.</p>
   {/if}
@@ -281,7 +319,8 @@
 </section>
 <style>
   .voice,.prompt,label{display:grid;gap:6px;min-width:0}
-  .auto{display:flex;align-items:center;min-height:44px;cursor:pointer}
+  .auto{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 10px;cursor:pointer;
+    border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-tint);color:inherit;font-weight:600}
   .auto input{flex:none;height:20px;width:20px;accent-color:var(--admin-gold)}
   .voice{padding-block:6px 10px;border-block-end:1px solid var(--admin-line);margin-bottom:6px}
   .stage,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}

@@ -668,6 +668,33 @@ time budget. The arithmetic path still runs first. To keep a lesson, edit
 the answer and explicitly save a shared draft for review in the existing
 ZEV Brain. No transcript is attached.
 
+On the phone browser or installed web app, choose **Αυτόματη ακρόαση με
+«Zev»** in Overview, grant microphone access and say “Zev” once in a
+quiet space. There is no need to press Talk first. The device keeps a
+local sound pattern for that account. On a later visit ZEV rechecks the
+session and microphone grant before resuming on the visible Overview.
+An open review defers resumption until the review closes. A denied or
+unverifiable permission leaves the microphone off. Some browsers require
+a fresh user gesture. Stop removes the saved preference and pattern.
+
+The separate **Συνέχεια χωρίς «Zev»** option is temporary. For at most
+five minutes, each successful spoken answer opens a ten-second window
+for one more private question without the wake word. Nearby speech may
+be picked up. Silence returns to local wake detection. Hiding the page
+or ending the session clears the temporary option. Reviews still require
+on-screen action. A voice 429 carries the remaining minute budget wait,
+rounded up, or a one-second advisory when both worker slots are busy.
+ZEV displays the wait and never replays recorded audio. The code check
+now checks for this response header and retires the fixed 60-second diff.
+
+**Έλεγχος σύνδεσης** or “Connect to the internet and improve yourself”
+checks the current OS configuration and private research worker. ZEV
+distinguishes an older build, disabled search, an unverified worker and a
+responding worker. It shows the date of the latest cited result in the
+feed when available. This read does not contact a public search engine,
+change server settings or send the conversation anywhere. Use **Αναζήτηση
+ιστού** and confirm an editable public question to test a new search.
+
 An explicit “Search the web for …” or “Ψάξε στο διαδίκτυο για …” opens a
 separate editable public question. Only confirmation invokes
 `POST /api/admin/zev/brain/web`. Server configuration defaults off and

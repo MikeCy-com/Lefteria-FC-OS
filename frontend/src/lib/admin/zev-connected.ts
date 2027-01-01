@@ -3,7 +3,7 @@ import type {ResearchTopic} from './zev-research.ts';
 import {webIntent} from './zev-web.ts';
 import {creationIntent,type Format} from './zev-creations.ts';
 
-export type Connection='capabilities'|'check'|'improve'|'engineering'|'research'|'web'|'creations'|'memory'|'teach'|'health'|'assign'|'report'|'hello';
+export type Connection='capabilities'|'check'|'improve'|'engineering'|'research'|'web'|'internet'|'creations'|'memory'|'teach'|'health'|'assign'|'report'|'hello';
 export type Request={kind:Connection;el:boolean;note?:string;topic?:ResearchTopic;query?:string;format?:Format};
 const clean=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/ς/g,'σ')
   .replace(/[^\p{L}\d]+/gu,' ').trim();
@@ -18,9 +18,15 @@ const topicOf=(q:string):ResearchTopic|undefined=>{
 // Routes describe intent only. No generated answer or stored note ever enters this function.
 export function connectedRequest(input:string,last?:Connection):Request|null{
   const el=/\p{Script=Greek}/u.test(input);
+  const q=clean(input).replace(/^(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ) /,'');
+  // Connectivity and self-improvement requests inspect the OS. They must
+  // never turn private instructions into a prefilled public query.
+  if(/^(?:(?:please|can you|could you) )?(?:(?:connect(?: yourself)? to|access|check|enable|use|turn on|do you have access to|are you connected to) (?:the )?(?:internet|web)|are you online|(?:internet|web) (?:access|connection|status)|(?:start|check) (?:your )?(?:continuous|automatic) research)(?: |$)/.test(q)||
+     /^(?:(?:please|can you) )?(?:improve|evolve|upgrade|teach) (?:yourself|your self).*(?:internet|online|web)/.test(q)||
+     /^(?:συνδεσου στο|εισαι συνδεδεμενοσ στο|εχεισ προσβαση στο|ενεργοποιησε το|ελεγξε το) (?:διαδικτυο|ιντερνετ)(?: |$)/.test(q)||
+     /^(?:ελεγχοσ συνδεσησ|κατασταση ερευνασ|εισαι online)$/.test(q))return {kind:'internet',el};
   const query=webIntent(input);
   if(query!==null)return {kind:'web',el,query};
-  const q=clean(input).replace(/^(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ) /,'');
   if(/^(?:what (?:have you|did you) (?:create|build|make|produce|created|built|made|produced)(?: today)?|show (?:me )?(?:your )?creations|τι (?:εφτιαξεσ|δημιουργησεσ)(?: σημερα)?|δειξε (?:μου )?τισ δημιουργιεσ σου)$/.test(q))return {kind:'creations',el};
   const creation=creationIntent(input);
   if(creation)return {kind:'web',el,...creation};

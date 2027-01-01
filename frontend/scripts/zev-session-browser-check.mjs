@@ -26,7 +26,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
         const voiceCalls=[],webCalls=[],lessons=[],repairs=[];
         const queued={...cycle,state:'queued',revision:0,attempts:0,bundle_sha256:null};
-        let creationReads=0,phase='waiting';
+        let creationReads=0,phase='waiting',webMode='enabled';
         page.on('pageerror',error=>errors.push(error.message));
         page.on('console',message=>{
           if(message.type()!=='error')return;
@@ -39,7 +39,8 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:undefined});
           Object.defineProperty(window,'webkitSpeechRecognition',{configurable:true,value:undefined});
           if(scenario==='batch-identical-poll'){
-            Object.defineProperty(navigator,'permissions',{configurable:true,value:{query:async()=>({state:'granted'})}});
+            window.__micGrant='granted';
+            Object.defineProperty(navigator,'permissions',{configurable:true,value:{query:async()=>({state:window.__micGrant})}});
             window.__testMic=0;window.__played=0;
             const track={stop(){}};
             Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
@@ -61,7 +62,9 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
               }};}
               async decodeAudioData(){return {duration:1};}
               createBufferSource(){return {connect(){},disconnect(){},stop(){},start(){
-                window.__played++;queueMicrotask(()=>this.onended?.());
+                window.__played++;
+                if(window.__played===1)window.__releaseGreeting=()=>this.onended?.();
+                else queueMicrotask(()=>this.onended?.());
               }};}
             };
           }
@@ -98,7 +101,14 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             const body=request.postDataJSON();
             assert.equal(request.headers()['x-lefteria-admin'],'1');
             voiceCalls.push(pathname.split('/').pop());
-            if(pathname.endsWith('/transcribe')&&body.audio)return send(200,{text:'Πώς λειτουργεί το ουράνιο τόξο;'});
+            if(pathname.endsWith('/answer')&&body.text==='Why is it raining?')
+              return route.fulfill({status:429,headers:{'Retry-After':'18'},json:{code:'zev_voice_busy',detail:'Busy'}});
+            if(pathname.endsWith('/transcribe')&&body.audio)return send(200,{text:
+              voiceCalls.filter(c=>c==='transcribe').length===1?'Πώς λειτουργεί το ουράνιο τόξο;':'Και τα χρώματα;'});
+            if(pathname.endsWith('/answer')&&body.text.endsWith('\nNow: Και τα χρώματα;'))
+              return send(200,{text:'Το φως διαχωρίζεται σε χρώματα.'});
+            if(pathname.endsWith('/speak')&&body.text==='Το φως διαχωρίζεται σε χρώματα.')
+              return send(200,{audio:btoa('RIFF0000WAVE')});
             if(pathname.endsWith('/speak')&&body.language==='en-US'&&body.text==='Hey Δοκιμαστική, tell me what you need?')
               return send(200,{audio:btoa('RIFF0000WAVE')});
             if(pathname.endsWith('/answer')&&body.text==='Πώς λειτουργεί το ουράνιο τόξο;')return send(200,{text:'Το φως διαθλάται στις σταγόνες.'});
@@ -107,11 +117,13 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           if(pathname==='/api/admin/zev/self-check')return send(200,{
             revision:'a'.repeat(40),file_count:3,line_count:402,
             checks:[{code:'voice_role_before_worker',file:'ZevPrivateVoiceEndpoints.cs',line:15,passed:true}],
-            proposals:[{code:'voice_busy_retry_after',file:'ZevPrivateVoiceEndpoints.cs',line:34,suggestion:'Return Retry-After.'}],
-            engineering_enabled:false,source_enabled:false,diagnostics_enabled:false,repair_enabled:false,research_enabled:true,private_voice_enabled:true,web_search_enabled:true});
+            proposals:[],
+            engineering_enabled:false,source_enabled:false,diagnostics_enabled:false,repair_enabled:false,research_enabled:true,private_voice_enabled:true,
+            web_search_enabled:webMode==='legacy'?undefined:webMode!=='disabled'});
           if(pathname==='/api/admin/zev/brain/creations'){
             assert.equal(request.method(),'GET');
             creationReads++;
+            if(webMode==='unreachable')return send(503,{code:'zev_creations_unavailable',detail:'Unavailable'});
             return send(200,{status:phase==='waiting'?'ready':phase==='backoff'?'partial':'running',
               failed:phase==='backoff'?['game']:[],next_run:phase==='researching'?null:'2027-01-01T10:15:00Z',
               activity:{stage:'game',phase,profile:'focused',deployments:2,rollbacks:1,archived:57,reused:4,rounds:9,
@@ -192,15 +204,27 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             const auto=voice.getByTestId('zev-auto-voice');
             assert.equal(await auto.isChecked(),false);
             await auto.check();
+            await page.waitForFunction(()=>window.__played===1);
+            const follow=voice.getByTestId('zev-follow-ups');
+            assert.equal(await follow.isChecked(),false);
+            await follow.check();
+            await page.evaluate(()=>window.__releaseGreeting());
             await page.getByText('Το φως διαθλάται στις σταγόνες.',{exact:true}).waitFor();
-            await page.waitForFunction(()=>window.__played===2&&window.__testMic===4);
-            assert.deepEqual(voiceCalls,['speak','transcribe','answer','speak']);
+            await page.getByText('Το φως διαχωρίζεται σε χρώματα.',{exact:true}).waitFor();
+            await page.waitForFunction(()=>window.__played===3&&window.__testMic===4);
+            await voice.getByTestId('zev-follow-up-active').waitFor();
+            assert.deepEqual(voiceCalls,['speak','transcribe','answer','speak','transcribe','answer','speak']);
             const enrolled=()=>page.evaluate(()=>!!localStorage.getItem('zev.wake.v1.99999999-2222-4333-8444-555555555555'));
             assert.equal(await enrolled(),true);
             await page.evaluate(()=>window.__zevVisibility(true));
             await voice.locator('svg[data-phase="idle"]').waitFor();
+            await page.evaluate(()=>{window.__micGrant='prompt';window.__zevVisibility(false);});
+            await voice.getByText(/Δεν επιβεβαιώθηκε η άδεια μικροφώνου/).waitFor();
+            assert.equal(await page.evaluate(()=>window.__testMic),4);
+            await page.evaluate(()=>{window.__zevVisibility(true);window.__micGrant='granted';});
             await page.evaluate(()=>window.__zevVisibility(false));
             await page.waitForFunction(()=>window.__testMic===5);
+            assert.equal(await follow.isChecked(),false);
             assert.equal(await enrolled(),true);
             await voice.getByRole('button',{name:'Διακοπή φωνής'}).click();
             assert.equal(await auto.isChecked(),false);
@@ -242,6 +266,32 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
               await page.getByTestId('assistant-input').fill(question);
               await page.getByTestId('assistant-send').click();
             };
+            const log=page.getByTestId('assistant-log');
+            await ask('Why is it raining?');
+            await log.getByText('Voice is busy. Try again in 18 s.').waitFor();
+            assert.deepEqual(voiceCalls,['speak','transcribe','answer','speak','transcribe','answer','speak','answer']);
+            await page.getByTestId('assistant-clear').click();
+            const status=page.getByTestId('zev-internet'),search=page.getByTestId('zev-web-search');
+            const reads=creationReads;
+            webMode='legacy';
+            await status.click();
+            await log.getByText(/Η έκδοση δεν αναφέρει/).waitFor();
+            webMode='disabled';
+            await search.click();
+            await log.getByText(/Η αναζήτηση ιστού είναι κλειστή/).waitFor();
+            assert.equal(creationReads,reads);
+            webMode='unreachable';
+            await ask('Connect to the internet and improve yourself');
+            await log.getByText(/could not reach and verify/).waitFor();
+            webMode='enabled';
+            await status.click();
+            await log.getByText(/Τελευταίο διαθέσιμο αποτέλεσμα με πηγές · 2027-01-01/).waitFor();
+            await search.click();
+            const publicReview=page.getByTestId('zev-reviewed-command');
+            assert.equal(await publicReview.getByLabel('Δημόσια ερώτηση').inputValue(),'');
+            await publicReview.getByRole('button',{name:'Ακύρωση'}).click();
+            assert.equal(webCalls.length,0);
+            await page.getByTestId('assistant-clear').click();
             await ask('Tell me what you can do here!');
             await page.getByTestId('assistant-log').getByText(/I’m ZEV/).waitFor();
             await ask('Can you check your own backend code?');

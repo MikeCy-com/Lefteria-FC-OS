@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using LefteriaFc.Api.WebAdmin;
 using LefteriaFc.Application.WebAdmin;
@@ -11,7 +12,7 @@ public static class ZevPrivateVoiceEndpoints
         services.AddSingleton<ZevPrivateVoice>();
         services.AddHttpClient("zev-private").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
             AllowAutoRedirect=false,UseProxy=false,UseCookies=false,ActivityHeadersPropagator=null,
-            MaxConnectionsPerServer=2,ConnectTimeout=TimeSpan.FromSeconds(4),PooledConnectionLifetime=TimeSpan.FromMinutes(2)});
+            MaxConnectionsPerServer=ZevPrivateVoice.ConcurrentLimit,ConnectTimeout=TimeSpan.FromSeconds(4),PooledConnectionLifetime=TimeSpan.FromMinutes(2)});
         return services;
     }
 
@@ -27,7 +28,8 @@ public static class ZevPrivateVoiceEndpoints
                 if(http.Items[typeof(WebAdminSessionDto)] is not WebAdminSessionDto session)
                     throw new WebAdminException(401,"not_authenticated","Sign in again.");
                 if(http.Request.Query.Count!=0)throw new WebAdminException(400,"zev_invalid","Unexpected ZEV query.");
-                return TypedResults.Ok(await voice.RunAsync(session.User,operation,body,ct));
+                return TypedResults.Ok(await voice.RunAsync(session.User,operation,body,ct,
+                    seconds=>http.Response.Headers.RetryAfter=seconds.ToString(CultureInfo.InvariantCulture)));
             }).WithName("ZevPrivateVoice"+char.ToUpperInvariant(operation[0])+operation[1..])
                 .Produces<ZevPrivateVoiceReply>().Produces<WebAdminError>(400).Produces<WebAdminError>(401)
                 .Produces<WebAdminError>(403).Produces<WebAdminError>(413).Produces<WebAdminError>(415)
@@ -39,6 +41,9 @@ public static class ZevPrivateVoiceEndpoints
 /// <summary>One isolated worker. Never forward cookies, user IDs, history, tools or authentication headers.</summary>
 public sealed class ZevPrivateVoice(IConfiguration configuration,IHttpClientFactory clients,TimeProvider clock)
 {
+    internal const int ConcurrentLimit=2;
+    private const int ActorLimit=45,TotalLimit=90;
+    private static readonly TimeSpan Window=TimeSpan.FromMinutes(1);
     private static readonly JsonSerializerOptions Wire=new(JsonSerializerDefaults.Web)
         {AllowDuplicateProperties=false,MaxDepth=4,PropertyNameCaseInsensitive=false,
             Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping};
@@ -49,33 +54,44 @@ public sealed class ZevPrivateVoice(IConfiguration configuration,IHttpClientFact
     private long started=clock.GetTimestamp();
     private int total,inFlight;
 
-    private void Reserve(Guid actor)
+    // Zero reserves a slot. Positive delays are computed under the same lock as the budget.
+    private int Reserve(Guid actor)
     {
         lock(gate)
         {
-            if(clock.GetElapsedTime(started)>=TimeSpan.FromMinutes(1))
+            var now=clock.GetTimestamp();
+            var elapsed=clock.GetElapsedTime(started,now);
+            if(elapsed>=Window)
             {
-                started=clock.GetTimestamp();
+                started=now;
                 calls.Clear();
                 total=0;
             }
             var count=calls.GetValueOrDefault(actor);
-            if(count>=45||total>=90||inFlight>=2)
-                throw new WebAdminException(429,"zev_voice_busy","Please try again later.");
+            if(count>=ActorLimit||total>=TotalLimit)
+                return (int)Math.Ceiling((Window-elapsed).TotalSeconds);
+            // In-flight requests can complete at any time. Advise a short pause, not a window reset.
+            if(inFlight>=ConcurrentLimit)return 1;
             calls[actor]=count+1;
             total++;
             inFlight++;
+            return 0;
         }
     }
 
     public async Task<ZevPrivateVoiceReply> RunAsync(WebAdminIdentityDto user,string operation,
-        ZevPrivateVoiceRequest body,CancellationToken ct)
+        ZevPrivateVoiceRequest body,CancellationToken ct,Action<int>? reportRetryAfter=null)
     {
         if(!ZevMonitorPolicy.Allows(user))throw new WebAdminException(403,"zev_denied","ZEV access is required.");
         if(!ZevPrivateVoicePolicy.Valid(operation,body))
             throw new WebAdminException(422,"zev_invalid","Check the ZEV voice request.");
         if(!enabled)throw Unavailable();
-        Reserve(user.Id);
+        var retryAfter=Reserve(user.Id);
+        if(retryAfter>0)
+        {
+            reportRetryAfter?.Invoke(retryAfter);
+            throw new WebAdminException(429,"zev_voice_busy","Please try again later.");
+        }
         try
         {
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);

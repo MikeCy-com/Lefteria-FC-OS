@@ -7,7 +7,7 @@ export type WebResult={parts:Part[];spoken:string;date:string;draft?:KnowledgeCo
 
 // Only a direct request opens a public preview. Never infer consent from chat history.
 export function webIntent(input:string){
-  const match=input.trim().match(/^(?:(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ)[ ,:]+)?(?:please )?(?:search (?:online|(?:the )?(?:web|internet))|web search|look (?:it )?up online|learn (?:online|from (?:the )?(?:internet|web))|ψ[αά]ξε στο (?:διαδ[ιί]κτυο|[ιί]ντερνετ)|μ[αά]θε απ[οό] το (?:διαδ[ιί]κτυο|[ιί]ντερνετ))(?:[ ,:]+(?:(?:for|about|για) )?(.*))?$/iu);
+  const match=input.trim().match(/^(?:(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ)[ ,:]+)?(?:(?:can|could|will) you )?(?:please )?(?:search (?:online|(?:the )?(?:web|internet))|(?:research|look up) (?:online|on (?:the )?(?:web|internet))|find (?:information|sources) (?:online|on (?:the )?(?:web|internet))|web search|look it up online|learn (?:online|from (?:the )?(?:internet|web))|(?:ψ[αά]ξε|κ[αά]νε [εέ]ρευνα) (?:online|στο (?:διαδ[ιί]κτυο|[ιί]ντερνετ))|μ[αά]θε απ[οό] το (?:διαδ[ιί]κτυο|[ιί]ντερνετ))(?:[ ,:]+(?:(?:for|about|για) )?(.*))?$/iu);
   return match?(match[1]??'').trim():null;
 }
 

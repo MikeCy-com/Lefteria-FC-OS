@@ -6,6 +6,14 @@ The API verifies the admin session, role, organizations, origin, request bounds 
 
 ## Operator steps
 
+On a phone, use **Αυτόματη ακρόαση με «Zev»** on the visible Overview
+to enroll a local wake pattern after microphone consent. Returning to
+Overview can restore it only with a current account and a verified grant.
+**Συνέχεια χωρίς «Zev»** is a separate temporary opt-in for short replies.
+See [voice and internet controls](../../../docs/implementation/zev.md#local-reasoning-web-research-and-reviewed-lessons)
+for time limits, Stop and recovery. Confirm permission-denied and hidden
+states on the intended device before release.
+
 Install `reasoning.py` alongside `worker.py` and `arithmetic.py` using the
 read-only mounts in this folder. The same local model handles a bounded
 second review of complex answers when time remains. Run
