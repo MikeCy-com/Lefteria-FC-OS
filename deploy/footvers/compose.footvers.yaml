@@ -16,6 +16,8 @@ services:
   footvers-web:
     build:
       context: ./frontend
+      additional_contexts:
+        runtime-tools: ./deploy/production/images/runtime
     restart: unless-stopped
     init: true
     user: node

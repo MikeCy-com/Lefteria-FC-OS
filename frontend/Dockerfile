@@ -1,17 +1,21 @@
-FROM node:24-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS build
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run check && npm run build && npm prune --omit=dev --no-audit --no-fund
 
-# Alpine 3.24 ships Node 24 linked to the system OpenSSL libraries.
-FROM node:24-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS packages
+# Use a signed Node 24 runtime linked against the vendor's shared OpenSSL.
+FROM registry.access.redhat.com/hi/core-runtime:latest-builder@sha256:8f5dac7be11c036cec13a1c02ed1ac9e2f885e50b69060f1dec8329558b0f66e AS packages
+USER 0:0
 COPY --from=runtime-tools /assemble.sh /assemble.sh
-RUN sh /assemble.sh web
+RUN bash /assemble.sh web \
+    && ! grep -Eq '^(node:|[^:]*:[^:]*:1000:)' /runtime/etc/passwd /runtime/etc/group \
+    && echo 'node:x:1000:1000:Node:/app:/bin/bash' >> /runtime/etc/passwd \
+    && echo 'node:x:1000:' >> /runtime/etc/group
 
 FROM scratch AS runtime
-COPY --from=packages /rootfs/ /
+COPY --from=packages /runtime/ /
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 COPY --from=build --chown=1000:1000 /app/package.json ./package.json
