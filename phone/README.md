@@ -15,6 +15,8 @@ The native bridge accepts messages only from the preview origin's top-level dash
 
 The optional private server mode requires a configured preview service and a separate native consent prompt even if Android already allows microphone access. In this mode the app sends each spoken turn and the reply text to the club server for recognition and speech playback. The capture limit is 20 seconds per turn. Both modes are foreground only.
 
+On the updated overview, choose a language and select **Αυτόματη ακρόαση** once. Confirm the native disclosure and grant microphone access. The private mode remembers the account and selected language on this device. Return to the visible overview as the same authorized user and verify that capture resumes without another prompt. Locking, switching apps or leaving the overview must end recording. If playback is blocked, tap **Μίλησε στον ZEV** to unlock it. Say “stop listening” or “σταμάτα”, or press **Διακοπή φωνής**, and verify that another visit stays silent. Try a different user, revoked microphone permission and expired login. None may silently reactivate the previous user's choice.
+
 Verify private mode separately. Cancel the private prompt and confirm no capture starts. Start again, accept, grant microphone access, then test a short spoken question and playback. Stop, background, or leave the overview and confirm the microphone indicator disappears. Reopening requires fresh consent. The WebView must deny other origins, non-dashboard pages, cameras and mixed camera/microphone requests.
 
 ## Build

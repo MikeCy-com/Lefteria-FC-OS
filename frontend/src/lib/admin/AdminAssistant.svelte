@@ -15,8 +15,11 @@
   import {workspaceLinkReload} from './workspace-navigation.ts';
   import type {WorkspaceLink} from './workspace-directory.ts';
   import {dashboardCalendarOwners} from './dashboard-calendar.ts';
+  import {connectedRequest,type Connection} from './zev-connected.ts';
+  import {runConnection,confirmConnection,recall,type ConnectedReply,type Review} from './zev-connected-api.ts';
+  import {researchTopics} from './zev-research.ts';
   import {privateTurn} from './zev-private-api.ts';
-  import {AccessChanged,localIntent,answerAssistant,type AssistantReply,type AssistantContext} from './assistant-knowledge.ts';
+  import {AccessChanged,localIntent,answerAssistant,type AssistantContext} from './assistant-knowledge.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
   import ContextHint from '../ui/ContextHint.svelte';
 
@@ -38,7 +41,8 @@
   ]);
   let keyboard=$state(false);
   let input=$state(''),waiting=$state(false),saving=$state(false);
-  let entries=$state.raw<{question:string;answer:AssistantReply;chat?:boolean}[]>([]);
+  let review=$state.raw<Review>();
+  let entries=$state.raw<{question:string;answer:ConnectedReply;chat?:boolean;connection?:Connection}[]>([]);
   let pending=$state.raw<{intent:AssistantScheduleIntent;prompt:string}>();
   let zevPending=$state.raw<ZevConversationTool>();
   let zevBatch=$state.raw<ReportTask[]>();
@@ -51,7 +55,7 @@
   onDestroy(()=>active?.abort());
 
   function clear(){
-    if(saving||pending||zevPending||zevBatch)return;
+    if(saving||review||pending||zevPending||zevBatch)return;
     active?.abort();
     active=undefined;
     voicePanel?.stop();
@@ -79,9 +83,36 @@
     const snapshot=get(inbox);
     return snapshot.status==='ready'&&snapshot.key===identity&&identity===inbox.identity()?snapshot.groups:null;
   }
+  async function decide(approve:boolean){
+    if(!review||!zevMode||!zevAuth||saving||document.hidden)return;
+    const cmd=review,session=zevAuth.captureSessionGeneration();
+    if(!zevAuth.isSessionCurrent(session))return;
+    if(!approve){
+      review=undefined;
+      finish(cmd.el?'Ακύρωση. Δεν έγινε καμία αλλαγή.':'Cancelled. Nothing was changed.',false);
+      return;
+    }
+    const controller=new AbortController();
+    active=controller;saving=true;onSaving(true);
+    try{
+      const answer=await confirmConnection(cmd,controller.signal);
+      if(controller.signal.aborted||!zevAuth.isSessionCurrent(session))return;
+      entries=[...entries.slice(0,-1),{question:entries.at(-1)?.question??'',answer,connection:cmd.kind}];
+      voicePanel?.reply(answer.text);
+    }catch(error){
+      if(controller.signal.aborted)return;
+      if(error instanceof AccessChanged){voicePanel?.stop();entries=[];onDenied();return;}
+      const text=cmd.el?'Δεν επιβεβαιώθηκε το αποτέλεσμα. Έλεγξε το ιστορικό του ZEV πριν προσπαθήσεις ξανά.':
+        'I could not confirm the result. Check ZEV history before trying again.';
+      entries=[...entries.slice(-5),{question:'',answer:{text}}];
+      voicePanel?.reply(text);
+    }finally{
+      if(active===controller){review=undefined;active=undefined;saving=false;onSaving(false);void scroll();}
+    }
+  }
   async function ask(value:string){
     const question=value.trim();
-    if(!question||waiting||pending||zevPending||zevBatch||saving)return;
+    if(!question||waiting||review||pending||zevPending||zevBatch||saving)return;
     voicePanel?.beginTurn();
     const controller=new AbortController();
     active=controller;
@@ -89,6 +120,16 @@
     const timer=setTimeout(()=>controller.abort(),zevMode?85000:15000);
     try{
       if(zevMode){
+        const request=connectedRequest(question,entries.at(-1)?.connection);
+        if(request){
+          finance=null;context={};
+          const answer=await runConnection(request,controller.signal);
+          controller.signal.throwIfAborted();
+          review=answer.review;
+          entries=[...entries.slice(-5),{question,answer,connection:request.kind}];
+          voicePanel?.reply(answer.text,review?'review':'result');
+          return;
+        }
         const routed=routeConversation(question,finance);
         // A new task has no inherited authority. Only its verified result can
         // establish the next finance context; unrelated turns clear it.
@@ -120,6 +161,16 @@
         const intent=localIntent(question);
         if(intent==='unknown'||intent==='help'){
           context={};
+          const remembered=await recall(question,/\p{Script=Greek}/u.test(question),controller.signal).catch(error=>{
+            if(error instanceof AccessChanged||controller.signal.aborted)throw error;
+            return null;
+          });
+          controller.signal.throwIfAborted();
+          if(remembered){
+            entries=[...entries.slice(-5),{question,answer:remembered}];
+            voicePanel?.reply(remembered.text);
+            return;
+          }
           const last=entries.at(-1);
           const prior=last?.chat && question.length<=180 ?
             'Previous: '+last.question.slice(0,100)+' / '+last.answer.text.slice(0,160)+'\nNow: ':'';
@@ -178,10 +229,10 @@
       </svg>
       {zevMode?'ZÆVROX · ZEV':'Βοηθός συλλόγου'}
     </h2>
-    {#if (entries.length||waiting) && !pending && !zevPending && !zevBatch}
+    {#if (entries.length||waiting) && !review && !pending && !zevPending && !zevBatch}
       <button type="button" class="quiet" onclick={clear} data-testid="assistant-clear">Καθαρισμός</button>
     {/if}
-    {#if zevMode&&!pending&&!zevPending&&!zevBatch}
+    {#if zevMode&&!review&&!pending&&!zevPending&&!zevBatch}
       <button type="button" aria-expanded={keyboard} data-testid="zev-keyboard" aria-label="Πληκτρολόγιο"
         onclick={()=>{keyboard=!keyboard;if(keyboard)void tick().then(()=>field?.focus());}}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -193,20 +244,37 @@
       text={zevMode?'Η ιδιωτική AI απαντά σε γενικές ερωτήσεις και μπορεί να κάνει λάθη. Θυμάται την προηγούμενη γενική ερώτηση και απάντηση για τη συνέχεια. Οι αλλαγές απαιτούν επιβεβαίωση.':"Χρησιμοποιώ τα στοιχεία που επιτρέπει ο ρόλος σου. Η συνομιλία μένει σε αυτή τη σελίδα. Για δυσνόητα αιτήματα, η προαιρετική υπηρεσία AI λαμβάνει μόνο λέξεις από προκαθορισμένο λεξιλόγιο. Μη γράφεις προσωπικά στοιχεία. Οι αλλαγές απαιτούν επιβεβαίωση."}/>
   </header>
   {#if zevMode}
-    <ZevVoicePanel bind:this={voicePanel} onDenied={onDenied} blocked={waiting||saving||!!pending||!!zevPending||!!zevBatch} onCommand={value=>void ask(value)}/>
+    <ZevVoicePanel userId={user.id} expiresAt={zevAuth?.getState().session?.expires_at} bind:this={voicePanel} onDenied={onDenied} blocked={!!review||waiting||saving||!!pending||!!zevPending||!!zevBatch} onCommand={value=>void ask(value)}/>
   {/if}
   {#if entries.length}
     <div bind:this={transcript} class="transcript" role="log" aria-label="Συνομιλία" data-testid="assistant-log">
       {#each entries as entry}
         <p class="question">{entry.question}</p>
         <p class="answer">{entry.answer.text}</p>
+        {#if entry.answer.patch}
+          <a download={entry.answer.patch.name} href={'data:text/plain;charset=utf-8,'+encodeURIComponent(entry.answer.patch.text)}>Λήψη πρότασης κώδικα · .patch</a>
+        {/if}
+        {#if entry.answer.details}
+          <details class="evidence"><summary>Στοιχεία ελέγχου · Details</summary><p>{entry.answer.details}</p></details>
+        {/if}
         {#each entry.answer.links??[] as link}
           <a href={link.href} data-sveltekit-reload={workspaceLinkReload(link.href)||undefined}>{link.name} <PublicIcon name="arrow" size={14}/></a>
         {/each}
       {/each}
     </div>
   {/if}
-  {#if zevBatch && zevAuth && zevMode}
+  {#if review && zevAuth && zevMode}
+    <section class="review" aria-label="Έλεγχος ZEV" data-testid="zev-reviewed-command">
+      {#if review.kind==='teach'||review.kind==='assign'}<p>{review.note}</p>
+      {:else if review.kind==='research'}<p>Europe PMC · {researchTopics[review.topic]}</p>
+      {:else}<p>{review.el?'Σχέδιο ελέγχου κώδικα':'Engineering review plan'}</p>{/if}
+      <button type="button" disabled={saving} onclick={()=>void decide(true)}>
+        {saving?'…':review.kind==='assign'?(review.el?'Καταγραφή ανάθεσης':'Record shared task'):review.kind==='teach'?(review.el?'Επιβεβαίωση και κοινοποίηση':'Confirm and share note'):
+          review.kind==='research'?(review.el?'Αναζήτηση':'Search Europe PMC'):(review.el?'Αποθήκευση σχεδίου':'Save plan')}
+      </button>
+      <button type="button" disabled={saving} onclick={()=>void decide(false)}>{review.el?'Ακύρωση':'Cancel'}</button>
+    </section>
+  {:else if zevBatch && zevAuth && zevMode}
     <ZevConversationBatch auth={zevAuth} tasks={zevBatch} onDone={finish}
       onDismiss={()=>finish('Η συνδυασμένη εργασία έκλεισε.',false)}
       onFinanceObserved={value=>finance=value}
@@ -260,6 +328,9 @@
   .examples { flex-wrap:wrap; gap:0 5px; margin:4px 0 -6px; }
   .examples button { position:relative; isolation:isolate; padding-inline:9px; }
   .examples button::before { content:''; position:absolute; inset:6px 0; z-index:-1; border-radius:6px; background:var(--admin-elevated); }
+  .review { padding:10px;background:var(--admin-tint);border-radius:8px; }
+  .assistant .review button,.evidence summary { min-height:44px;cursor:pointer;color:var(--admin-gold); }
+  .evidence { font-size:.875rem;overflow-wrap:anywhere; }
   .transcript { overflow:auto; max-height:min(38dvh,18rem); min-width:0; margin-bottom:10px; scrollbar-width:thin; overscroll-behavior:contain; }
   .assistant p { margin:0; font:450 .9rem/1.5 var(--admin-type); overflow-wrap:anywhere; white-space:pre-line; }
   .assistant .question { color:var(--admin-gold); background:var(--admin-tint); padding:6px 10px; border-radius:9px 9px 1px 9px; margin:8px 0 8px auto; width:fit-content; max-width:90%; }

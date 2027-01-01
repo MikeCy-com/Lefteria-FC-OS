@@ -43,6 +43,7 @@ public sealed class ZevPrivateVoice(IConfiguration configuration,IHttpClientFact
         {AllowDuplicateProperties=false,MaxDepth=4,PropertyNameCaseInsensitive=false,
             Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping};
     private readonly bool enabled=string.Equals(configuration["Zev:PrivateVoice:Enabled"],"true",StringComparison.OrdinalIgnoreCase);
+    internal bool Enabled=>enabled;
     private readonly Lock gate=new();
     private readonly Dictionary<Guid,int> calls=[];
     private long started=clock.GetTimestamp();

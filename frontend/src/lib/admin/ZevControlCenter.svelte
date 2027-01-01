@@ -1,5 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import {page} from '$app/state';
+  import ZevTaskPanel from './ZevTaskPanel.svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController,WebAdminSession} from './controller.ts';
   import AdminInboxPanel from './AdminInboxPanel.svelte';
@@ -103,13 +105,32 @@
       }
     }
   }
+  // Keep the panels mounted so collapsing a group never drops an in-flight
+  // review. Some anchors (e.g. the cycle panel) appear only after a board read.
+  function reveal(id:string){
+    if(!id.startsWith('zev-'))return;
+    const target=document.getElementById(id) ??
+      (id==='zev-cycle-panel'?document.getElementById('zev-engineering-title'):null);
+    if(!target?.closest('[data-testid="zev-control-center"]'))return;
+    const group=target.closest<HTMLDetailsElement>('details.zev-group');
+    if(group)group.open=true;
+    target.scrollIntoView({block:'start'});
+  }
+  const followHash=()=>reveal(location.hash.slice(1));
+  $effect(()=>{void page.url.hash;followHash();});
+  function execute(next:ActionSelection){
+    if(next.goal==='club_match')scheduleSelection=next;
+    else actionSelection=next;
+    reveal(next.goal==='club_match'?'zev-schedule-title':'zev-actions-title');
+  }
   onMount(()=>{
+    window.addEventListener('hashchange',followHash);
     sessionGeneration=auth.captureSessionGeneration();mounted=true;
     const unsubscribe=auth.subscribe(()=>{if(!auth.isSessionCurrent(sessionGeneration))stop();});
     const visibility=()=>{if(document.hidden)stop();else void check();};
     document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',stop);
     void check();
-    return()=>{mounted=false;unsubscribe();document.removeEventListener('visibilitychange',visibility);
+    return()=>{window.removeEventListener('hashchange',followHash);mounted=false;unsubscribe();document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',stop);stop();};
   });
 </script>
@@ -117,7 +138,7 @@
 <section class="zev" aria-labelledby="zev-title" data-testid="zev-control-center">
   <header class="hero">
     <div class="identity">
-      <svg viewBox="0 0 96 96" width="82" height="82" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 96 96" width="48" height="48" fill="none" aria-hidden="true">
         <circle cx="48" cy="48" r="44" stroke="currentColor" opacity=".3"/>
         <circle cx="48" cy="48" r="35" stroke="currentColor" stroke-width="1.5" stroke-dasharray="27 7 62 8"/>
         <circle cx="48" cy="48" r="27" stroke="currentColor" opacity=".24"/>
@@ -125,98 +146,114 @@
         <path d="M48 1v6M48 89v6M1 48h6M89 48h6" stroke="currentColor" stroke-width="2"/>
       </svg>
       <div>
-        <p class="eyebrow">ΛΕΥΤΕΡΙΑ FC TECHNOLOGY</p>
-        <h1 id="zev-title">ZÆVROX</h1>
-        <p>Κεντρικό σύστημα νοημοσύνης</p>
+        <h1 id="zev-title">ZÆVROX · ZEV</h1>
+        <p>Εργασίες και ρυθμίσεις</p>
       </div>
     </div>
-    <div class="stage"><span>Πρώτη έκδοση · Ελεγχόμενες ενέργειες</span><small>Πρόσβαση Super Admin</small></div>
+    <a class="admin-secondary" id="zev-conversation" href="/admin#overview-assistant">
+      Συνομιλία στην Επισκόπηση <PublicIcon name="arrow" size={18}/>
+    </a>
   </header>
 
-  <div class="control-grid">
-    <section class="admin-panel conversation" aria-labelledby="zev-conversation">
-      <h2 id="zev-conversation">Φωνή και συνομιλία</h2>
-      <p>Μίλησε με τον ZEV στην Επισκόπηση. Εδώ διαχειρίζεσαι τις ρυθμίσεις και τις εργασίες του συλλόγου.</p>
-      <a class="admin-secondary" href="/admin#overview-assistant">Συνομιλία στην Επισκόπηση</a>
-    </section>
-    <section class="admin-panel activity" aria-labelledby="zev-activity">
-      <div class="panel-heading"><div><h2 id="zev-activity">Εκκρεμότητες συλλόγου</h2>
-        <p>Επιβεβαιωμένες εγγραφές από το υπάρχον κέντρο εργασιών.</p></div></div>
-      <AdminInboxPanel {revision}/>
-    </section>
-  </div>
+  <ZevTaskPanel {auth}/>
 
-  <section class="admin-panel" aria-labelledby="zev-projects" aria-busy={checking}>
-    <div class="panel-heading">
-      <div><h2 id="zev-projects">Τα τρία projects</h2>
-        <p role="status">{checking?'Ελέγχονται οι υπηρεσίες…':checked?'Τελευταίος έλεγχος: '+checked+' (Κύπρος)':'Δεν υπάρχει επιβεβαιωμένος έλεγχος.'}</p></div>
-      <button class="admin-secondary" type="button" disabled={checking} onclick={()=>void check()}>Ανανέωση</button>
+  <details class="zev-group" id="zev-operations">
+    <summary>
+      <span class="icon"><PublicIcon name="calendar" size={22}/></span>
+      <span><strong>Λειτουργίες συλλόγου</strong><small>Αναφορές, αγώνες, προπονήσεις και οφειλές</small></span>
+      <span class="chevron"><PublicIcon name="chevron" size={18}/></span>
+    </summary>
+    <div class="panels">
+      <ZevActionPanel {auth} selection={actionSelection}/>
+      <ZevSchedulePanel {auth} {user} selection={scheduleSelection} onChange={()=>revision++}/>
+      <ZevDebtorsPanel {auth}/>
+      <section class="admin-panel" aria-labelledby="zev-activity">
+        <h2 id="zev-activity">Εκκρεμότητες συλλόγου</h2>
+        <AdminInboxPanel {revision}/>
+      </section>
     </div>
-    <div class="projects">
-      {#each zevProjects as project (project.id)}
-        {@const reading=readings[project.id]}
-        <article class="project" data-testid={'zev-project-'+project.id}>
-          <div class="project-heading">
-            <PublicIcon name={project.id==='club'?'shield':project.id==='playerx'?'academy':'users'} size={25}/>
-            <h3>{project.name}</h3>
-          </div>
-          <p>{project.description}</p>
-          <div class="reading" class:verified={reading.status==='verified'} role="status">
-            <strong>{labels[reading.status]}</strong>
-            <small>{reading.detail||'Αναμονή απάντησης από το API.'}</small>
-          </div>
-          <nav aria-label={'Λειτουργίες '+project.name}>
-            {#each project.links as link}
-              <a href={link.href}>{link.label}<PublicIcon name="arrow" size={15}/></a>
-            {/each}
-          </nav>
-        </article>
-      {/each}
-    </div>
-    <p class="boundary">Οι έλεγχοι αφορούν τα συγκεκριμένα APIs, όχι τη διαθεσιμότητα κάθε κινητής εφαρμογής, παρόχου πληρωμών ή υπηρεσίας του VPS.</p>
-  </section>
+  </details>
 
-  <ZevMonitorPanel {auth}/>
-  <ZevBrainPanel bind:this={brainPanel} {auth} onExecute={next=>{if(next.goal==='club_match')scheduleSelection=next;else actionSelection=next;}}/>
-  <ZevResearchPanel {auth} onImported={()=>brainPanel?.refreshKnowledge()}/>
-  <ZevEngineeringPanel {auth}/>
-  <ZevReleasePanel {auth}/>
-  <ZevCycleHistoryPanel {auth}/>
+  <details class="zev-group" id="zev-knowledge">
+    <summary>
+      <span class="icon"><PublicIcon name="academy" size={22}/></span>
+      <span><strong>Γνώση και έρευνα</strong><small>Σχέδια εργασίας, μνήμη και επιστημονικές πηγές</small></span>
+      <span class="chevron"><PublicIcon name="chevron" size={18}/></span>
+    </summary>
+    <div class="panels">
+      <ZevBrainPanel bind:this={brainPanel} {auth} onExecute={execute}/>
+      <ZevResearchPanel {auth} onImported={()=>brainPanel?.refreshKnowledge()}/>
+    </div>
+  </details>
+
+  <details class="zev-group" id="zev-technical">
+    <summary>
+      <span class="icon"><PublicIcon name="shield" size={22}/></span>
+      <span><strong>Τεχνικοί έλεγχοι</strong><small>Υπηρεσίες, GitHub, δοκιμές και ιστορικό εκδόσεων</small></span>
+      <span class="chevron"><PublicIcon name="chevron" size={18}/></span>
+    </summary>
+    <div class="panels">
+      <section class="admin-panel" aria-labelledby="zev-projects" aria-busy={checking}>
+        <div class="panel-heading">
+          <div><h2 id="zev-projects">Κατάσταση υπηρεσιών</h2>
+            <p role="status">{checking?'Ελέγχονται οι υπηρεσίες…':checked?'Τελευταίος έλεγχος: '+checked+' (Κύπρος)':'Δεν υπάρχει επιβεβαιωμένος έλεγχος.'}</p></div>
+          <button class="admin-secondary" type="button" disabled={checking} onclick={()=>void check()}>Ανανέωση</button>
+        </div>
+        <div class="projects">
+          {#each zevProjects as project (project.id)}
+            {@const reading=readings[project.id]}
+            <article class="project" data-testid={'zev-project-'+project.id}>
+              <div class="project-heading">
+                <PublicIcon name={project.id==='club'?'shield':project.id==='playerx'?'academy':'users'} size={25}/>
+                <h3>{project.name}</h3>
+              </div>
+              <p>{project.description}</p>
+              <div class="reading" class:verified={reading.status==='verified'} role="status">
+                <strong>{labels[reading.status]}</strong>
+                <small>{reading.detail||'Αναμονή απάντησης από το API.'}</small>
+              </div>
+              <nav aria-label={'Λειτουργίες '+project.name}>
+                {#each project.links as link}
+                  <a href={link.href}>{link.label}<PublicIcon name="arrow" size={15}/></a>
+                {/each}
+              </nav>
+            </article>
+          {/each}
+        </div>
+        <p class="boundary">Οι ενδείξεις αφορούν τις υπηρεσίες που ελέγχθηκαν στην τελευταία ανανέωση.</p>
+      </section>
+      <ZevMonitorPanel {auth}/>
+      <ZevEngineeringPanel {auth}/>
+      <ZevReleasePanel {auth}/>
+      <ZevCycleHistoryPanel {auth}/>
       <ZevNativeEvidencePanel {auth}/>
-  <ZevActionPanel {auth} selection={actionSelection}/>
-  <ZevSchedulePanel {auth} {user} selection={scheduleSelection} onChange={()=>revision++}/>
-  <ZevDebtorsPanel {auth}/>
-
-  <section class="admin-panel boundaries" aria-labelledby="zev-safety">
-    <h2 id="zev-safety">Αυτονομία & ασφάλεια</h2>
-    <dl>
-      <div><dt>Υφιστάμενες λειτουργίες</dt><dd>Ανάγνωση και επιβεβαιωμένες ενέργειες μέσω των τρεχόντων δικαιωμάτων.</dd></div>
-      <div><dt>Αυτόνομη εκτέλεση</dt><dd>Μόνο ο σταθερός έλεγχος schema μπορεί να προγραμματιστεί, μετά την ενεργοποίηση του worker. Δεν εκτελούνται αυθαίρετες εντολές ή αλλαγές GitHub.</dd></div>
-      <div><dt>Μόνιμη μνήμη & εργασίες</dt><dd>Μόνιμο ιστορικό ελέγχων, ελεγχόμενες γνώσεις και σχέδια εργασιών. Η αυτόματη μνήμη συνομιλιών εκκρεμεί.</dd></div>
-      <div><dt>AI μοντέλο, έρευνα & φωνή</dt><dd>Τοπικός σχεδιασμός, προαιρετικός adapter μοντέλου και φωνητικές συνεδρίες σε συμβατές συσκευές. Βιβλιογραφική έρευνα Europe PMC με ενεργοποίηση στον host. Περιοδική έρευνα με ανεξάρτητη ρύθμιση και δικαιώματα worker. Ανεξάρτητη υπηρεσία φωνής VPS εκκρεμεί.</dd></div>
-    </dl>
-  </section>
+    </div>
+  </details>
 </section>
 
 <style>
-  .zev{display:grid;gap:16px;min-width:0}
-  .hero{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;
-    padding:clamp(18px,3vw,34px);border:1px solid var(--admin-line);border-radius:var(--admin-radius);
-    background:linear-gradient(115deg,#101113,#22201a);color:#f6f3eb}
-  .identity{display:flex;align-items:center;gap:16px;min-width:0}
-  .identity svg{color:#d8b967;flex:none}
-  .hero h1{font:700 clamp(1.8rem,4vw,3rem)/1.1 var(--admin-display);letter-spacing:.07em;margin:4px 0}
-  .hero p,.hero small{margin:0;color:#d9d3c4}
-  .hero .eyebrow{font-size:.67rem;letter-spacing:.13em;color:#d8b967}
-  .stage{display:grid;gap:4px;font-size:.85rem}
-  .stage span{color:#d8b967}
-  .control-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start}
+  .zev,.panels{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+  .hero{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:6px 0}
+  .hero a{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+  .identity{display:flex;align-items:center;gap:12px}
+  .identity svg,.icon{color:var(--admin-gold)}
+  .hero h1{font:700 clamp(1.35rem,3vw,1.8rem)/1.2 var(--admin-display);letter-spacing:.03em;margin:0}
+  .zev-group{border:1px solid var(--admin-line);border-radius:var(--admin-radius);min-width:0}
+  .zev-group>summary{cursor:pointer;list-style:none;padding:14px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;border-radius:inherit}
+  .zev-group>summary::-webkit-details-marker{display:none}
+  .zev-group>summary:hover,.zev-group[open]>summary{background:var(--admin-soft)}
+  .zev-group>summary:focus-visible{outline:2px solid var(--admin-gold);outline-offset:3px}
+  .zev-group[open]>summary{border-end-start-radius:0;border-end-end-radius:0}
+  .zev-group strong{font-size:1rem}
+  summary small{display:block;color:var(--admin-muted);line-height:1.45;margin-top:3px}
+  .icon,.chevron{display:grid;place-items:center}
+  .zev-group[open]>summary .chevron{transform:rotate(90deg)}
+  .panels{padding:clamp(6px,1vw,12px)}
+  .zev :global([id^="zev-"]){scroll-margin-block-start:90px}
   .panel-heading{display:flex;align-items:start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
   h2{margin:0 0 5px;font:650 1.15rem/1.35 var(--admin-type)}
   h3{margin:0;font:650 1rem/1.3 var(--admin-type)}
-  p,dd{margin:0;color:var(--admin-muted);line-height:1.55;font-size:.875rem}
-  .conversation,.activity{min-width:0}
-  .conversation{display:grid;gap:12px;justify-items:start}
+  p{margin:0;color:var(--admin-muted);line-height:1.55;font-size:.875rem}
   .projects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
   .project{padding:15px;display:grid;gap:12px;align-content:start;border:1px solid var(--admin-line);
     border-radius:var(--admin-radius);min-width:0}
@@ -229,10 +266,6 @@
   nav a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;
     font-size:.875rem;border-top:1px solid var(--admin-line);text-decoration:none}
   .boundary{margin-top:12px;font-size:.78rem}
-  dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 0}
-  dl div{border-top:1px solid var(--admin-line);padding-block:10px}
-  dt{font-weight:600;margin-bottom:5px}
-  @media(max-width:1000px){.control-grid{grid-template-columns:minmax(0,1fr)}}
   @media(max-width:820px){.projects{grid-template-columns:minmax(0,1fr)}.reading{min-height:0}}
-  @media(max-width:520px){.identity svg{width:60px;height:60px}.identity{gap:10px}dl{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:520px){.zev-group>summary{gap:9px;padding:12px}.hero a{width:100%;justify-content:center}}
 </style>

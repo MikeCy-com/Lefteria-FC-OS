@@ -129,7 +129,9 @@ export class LocalVoiceSession {
   private readonly host:VoiceHost;
   private readonly notify:(state:VoiceState)=>void;
   private readonly submit:(text:string)=>void;
-  constructor(host:VoiceHost,notify:(state:VoiceState)=>void,submit:(text:string)=>void){
+  private readonly onVoiceStop?:()=>void;
+  constructor(host:VoiceHost,notify:(state:VoiceState)=>void,submit:(text:string)=>void,onVoiceStop?:()=>void){
+    this.onVoiceStop=onVoiceStop;
     this.host=host;this.notify=notify;this.submit=submit;
     if(host.privateServer)host.interrupted=()=>this.stop('Η ιδιωτική φωνή διακόπηκε. Ξεκίνα ξανά αν θέλεις να συνεχίσεις.');
   }
@@ -243,7 +245,7 @@ export class LocalVoiceSession {
         result:raw=>{
           if(!this.active||generation!==this.captureGeneration||this.closing||this.captured!==null||this.blocked||this.waiting)return;
           const text=raw.trim();
-          if(stopVoicePhrase(text)){this.stop('Η φωνητική συνεδρία σταμάτησε.');return;}
+          if(stopVoicePhrase(text)){this.stop('Η φωνητική συνεδρία σταμάτησε.');this.onVoiceStop?.();return;}
           if(!text||text.length>500||/[\x00-\x1f\x7f]/.test(text)){
             this.stop('Η εντολή δεν αναγνωρίστηκε καθαρά. Συνέχισε γραπτώς ή ξεκίνα νέα συνεδρία.',true);return;
           }

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as flush} from 'node:timers/promises';
-import {privateVoiceHost} from '../src/lib/admin/zev-private-voice.ts';
+import {forgetNativeVoice,privateVoiceHost} from '../src/lib/admin/zev-private-voice.ts';
 import {LocalVoiceSession} from '../src/lib/admin/zev-voice.ts';
+import {canResumeVoice,rememberVoice,rememberedLanguage,validVoiceSession} from '../src/lib/admin/zev-auto-voice.ts';
 
 function fixture(){
   const track={stopped:false,stop(){this.stopped=true;}};
@@ -130,4 +131,73 @@ test('stopping while native consent is pending ignores a late permission result'
   session.stop();
   receive({data:messages[0]});await flush();
   assert.deepEqual(f.events,['close']);assert.equal(f.calls.length,0);
+});
+
+test('only an explicitly saved language for the current authorized account can resume',async()=>{
+  const {w}=fixture(),store=new Map();
+  w.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  assert.equal(rememberedLanguage(w,'owner'),null);
+  assert.ok(rememberVoice(w,'owner','en-US'));
+  assert.equal(rememberedLanguage(w,'owner'),'en-US');
+  assert.equal(rememberedLanguage(w,'other'),null);
+  assert.ok(rememberVoice(w,'owner',null));
+  assert.equal(rememberedLanguage(w,'owner'),null);
+  Object.defineProperty(w,'localStorage',{get:()=>{throw Error('disabled');}});
+  assert.equal(rememberedLanguage(w,'owner'),null);
+  assert.equal(rememberVoice(w,'owner','el-GR'),false);
+  const session={expires_at:'2090-01-01T12:00:00Z',user:{id:'owner',role:'super_admin',permissions:['*:*'],
+    organizations:[{id:'lefteria_fc'},{id:'lefteria_fc_academy'}]}};
+  assert.ok(validVoiceSession('owner',session));
+  assert.equal(validVoiceSession('other',session),false);
+  assert.equal(validVoiceSession('owner',session,Date.parse(session.expires_at)),false);
+  session.user.permissions=[];
+  assert.equal(validVoiceSession('owner',session),false);
+});
+
+test('auto restore never asks for a fresh microphone grant',async()=>{
+  const {w,events}=fixture();
+  assert.equal(await canResumeVoice(w),false);
+  let state='prompt';
+  w.navigator.permissions={query:async()=>({state})};
+  assert.equal(await canResumeVoice(w),false);
+  state='denied';assert.equal(await canResumeVoice(w),false);
+  state='granted';assert.equal(await canResumeVoice(w),true);
+  w.document.hidden=true;assert.equal(await canResumeVoice(w),false);
+  w.document.hidden=false;w.LefteriaZev={};assert.equal(await canResumeVoice(w),false);
+  assert.deepEqual(events,[]);
+});
+
+test('spoken stop revokes remembered choice, backgrounding only pauses',async t=>{
+  const f=fixture(),messages=[];
+  f.w.crypto=crypto;
+  const bridge=f.w.LefteriaZevAuto={postMessage:value=>messages.push(value)};
+  const userId=crypto.randomUUID();
+  let saved=0;
+  function start(restoring){
+    const host=privateVoiceHost(f.w,f.call,{userId,restoring,ready:()=>saved++});
+    const session=new LocalVoiceSession(host,()=>{},()=>assert.fail('stop was dispatched'),()=>forgetNativeVoice(f.w,userId));
+    t.after(()=>session.stop());
+    session.start('en-US',true);
+    const [mode,user,id]=messages.at(-1).split(':');
+    assert.equal(mode,restoring?'resume':'remember');assert.equal(user,userId);
+    bridge.onmessage({data:id});
+  }
+  start(false);assert.equal(saved,0);await flush();assert.equal(saved,1);
+  f.w.document.hidden=true;f.w.document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(messages.at(-1),'stop');
+  f.w.document.hidden=false;start(true);await flush();
+  f.api.respond=async()=>({text:'Stop listening.'});
+  f.feed(.25,5);f.feed(0,20);await flush();
+  assert.equal(messages.at(-1),'forget:'+userId);
+});
+
+test('a suspended audio context times out promptly and releases the mic without saving consent',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture();
+  f.w.AudioContext=class extends f.w.AudioContext {state='suspended';resume(){return new Promise(()=>{});}};
+  const host=privateVoiceHost(f.w,f.call,{userId:'owner',restoring:true,ready:()=>assert.fail('silent capture')});
+  const session=new LocalVoiceSession(host,s=>f.states.push(s),()=>assert.fail('unexpected turn'));
+  session.start('en-US',true);await flush();t.mock.timers.tick(2500);
+  assert.equal(f.states.at(-1).phase,'error');assert.equal(f.track.stopped,true);
+  assert.equal(f.calls.length,0);
 });

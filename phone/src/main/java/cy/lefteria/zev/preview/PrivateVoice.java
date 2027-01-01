@@ -3,6 +3,7 @@ package cy.lefteria.zev.preview;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
@@ -13,15 +14,18 @@ import androidx.webkit.JavaScriptReplyProxy;
 final class PrivateVoice extends WebChromeClient {
     private final Activity host;
     private final WebView page;
+    private final SharedPreferences preferences;
     private AlertDialog prompt;
     private JavaScriptReplyProxy channel;
     private String session;
+    private String autoUser;
     private boolean foreground, awaiting, approved, authorized;
     private int code;
 
     PrivateVoice(Activity host, WebView page) {
         this.host = host;
         this.page = page;
+        preferences = host.getSharedPreferences("zev_voice", Activity.MODE_PRIVATE);
     }
 
     private boolean permitted() {
@@ -30,15 +34,46 @@ final class PrivateVoice extends WebChromeClient {
 
     void receive(String id, JavaScriptReplyProxy reply) {
         if ("stop".equals(id)) { leave(); return; }
+        begin(id, reply, null, false);
+    }
+
+    void receiveAutomatic(String message, JavaScriptReplyProxy reply) {
+        if (message == null || message.length() > 84) return;
+        if ("stop".equals(message)) { leave(); return; }
+        String[] parts = message.split(":", -1);
+        if (parts.length < 2 || !VoicePolicy.validId(parts[1])) return;
+        if (parts.length == 2 && "forget".equals(parts[0])) {
+            if (parts[1].equals(preferences.getString("owner", null)))
+                preferences.edit().remove("owner").apply();
+            if (parts[1].equals(autoUser)) leave();
+            return;
+        }
+        if (parts.length == 3 && ("resume".equals(parts[0]) || "remember".equals(parts[0])))
+            begin(parts[2], reply, parts[1], "resume".equals(parts[0]));
+    }
+
+    private void begin(String id, JavaScriptReplyProxy reply, String user, boolean resume) {
         if (!foreground || !VoicePolicy.validId(id) || !VoicePolicy.dashboard(page.getUrl())) return;
         leave();
         session = id;
         channel = reply;
+        autoUser = user;
+        if (resume) {
+            if (!VoicePolicy.canResume(user, preferences.getString("owner", null), foreground, permitted(), page.getUrl())) {
+                leave();
+                return;
+            }
+            approved = true;
+            activate();
+            return;
+        }
         prompt = new AlertDialog.Builder(host)
             .setTitle("Φωνή μέσω ιδιωτικού διακομιστή ZEV")
             .setMessage("Ο ήχος της φωνής σου και το κείμενο των απαντήσεων θα σταλούν στον ιδιωτικό "
                 + "διακομιστή του συλλόγου. Οι απαντήσεις θα ακούγονται δυνατά. Το μικρόφωνο θα ανοίγει "
-                + "ξανά μετά από κάθε απάντηση ή σιωπή μέχρι να σταματήσεις ή να φύγεις από την Επισκόπηση.")
+                + "ξανά μετά από κάθε απάντηση ή σιωπή μέχρι να σταματήσεις ή να φύγεις από την Επισκόπηση."
+                + (user == null ? "" : " Η επιλογή σου αποθηκεύεται για αυτόν τον λογαριασμό στη συσκευή. "
+                    + "Η ακρόαση θα ξεκινά αυτόματα όταν επιστρέφεις στην Επισκόπηση. Πες «σταμάτα» για ακύρωση."))
             .setNegativeButton("Άκυρο", (dialog, button) -> leave())
             .setOnCancelListener(dialog -> leave())
             .setPositiveButton("Συμφωνώ", (dialog, button) -> {
@@ -62,6 +97,7 @@ final class PrivateVoice extends WebChromeClient {
     private void activate() {
         if (!foreground || !approved || authorized || awaiting) return;
         if (!permitted() || !VoicePolicy.dashboard(page.getUrl())) { leave(); return; }
+        if (autoUser != null) preferences.edit().putString("owner", autoUser).apply();
         authorized = true;
         try { channel.postMessage(session); }
         catch (RuntimeException error) { leave(); }
@@ -92,6 +128,7 @@ final class PrivateVoice extends WebChromeClient {
             catch (RuntimeException ignored) { /* Page already detached. */ }
         }
         session = null;
+        autoUser = null;
         channel = null;
     }
 }

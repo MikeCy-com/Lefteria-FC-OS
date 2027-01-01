@@ -3,6 +3,11 @@ import type {VoiceHost,VoiceLanguage} from './zev-voice.ts';
 type VoiceCall=(operation:'transcribe'|'speak',payload:{language:VoiceLanguage;text?:string;audio?:string},
   signal:AbortSignal)=>Promise<{text?:string|null;audio?:string|null}>;
 type PrivateBridge={postMessage:(data:string)=>void;onmessage:((event:MessageEvent)=>void)|null};
+type NativeWindow=Window & {LefteriaZev?:unknown;LefteriaZevPrivate?:PrivateBridge;LefteriaZevAuto?:PrivateBridge};
+type AutoVoice={userId:string;restoring:boolean;ready:()=>void};
+export function forgetNativeVoice(w:Window,userId:string){
+  try{(w as NativeWindow).LefteriaZevAuto?.postMessage('forget:'+userId);}catch{/* Detached WebView. */}
+}
 const rate=16000;
 
 // Average each source interval into one 16 kHz sample. The hardware clock
@@ -25,12 +30,12 @@ function pcm(input:Float32Array,sampleRate:number){
 
 /** Select explicitly before starting a session. Only the injected, authenticated
  * club API receives a spoken turn. No audio is stored between turns. */
-export function privateVoiceHost(w:Window,call:VoiceCall):VoiceHost|null{
+export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice):VoiceHost|null{
   const Audio=(w as Window & typeof globalThis).AudioContext;
   const media=w.navigator.mediaDevices;
   if(!w.isSecureContext||!media?.getUserMedia||!Audio||w.top!==w)return null;
-  const native=w as Window & {LefteriaZev?:unknown;LefteriaZevPrivate?:PrivateBridge};
-  const bridge=native.LefteriaZevPrivate;
+  const native=w as NativeWindow;
+  const bridge=auto?native.LefteriaZevAuto:native.LefteriaZevPrivate;
   if(native.LefteriaZev&&!bridge)return null; // Earlier preview APK cannot grant WebView capture.
   let permission:Promise<void>|null=null;
   let deny:(()=>void)|undefined;
@@ -43,7 +48,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall):VoiceHost|null{
         if(event.data===id){deny=undefined;resolve();}
         if(event.data==='stop:'+id)interrupt();
       };
-      channel.postMessage(id);
+      channel.postMessage(auto?(auto.restoring?'resume:':'remember:')+auto.userId+':'+id:id);
     });
     return permission;
   }
@@ -94,19 +99,26 @@ export function privateVoiceHost(w:Window,call:VoiceCall):VoiceHost|null{
       const cancel=()=>finish();
       cancelCurrent=cancel;
       async function record(){
-        // Unlock playback during the same user gesture as the microphone.
+        // Request playback immediately on a gesture. A restored AudioContext
+        // may remain suspended until capture starts, so never wait for it
+        // before opening a microphone that has already been authorized.
+        const resumed=ctx.resume().catch(()=>{fail();});
         if(bridge){
-          await Promise.all([authorize(bridge),ctx.resume()]);
+          await authorize(bridge);
           if(signal.aborted||w.document.hidden)return fail();
         }
-        const resumed=ctx.resume();
         const mic=media.getUserMedia({video:false,audio:{channelCount:1,echoCancellation:true,
           noiseSuppression:true,autoGainControl:true}}).then(value=>{
           if(signal.aborted)value.getTracks().forEach(track=>track.stop());
           else stream=value;
           return value;
         });
-        const [device]=await Promise.all([mic,resumed]);
+        const device=await mic;
+        if(signal.aborted)return;
+        clearTimeout(timer);
+        timer=setTimeout(fail,2500);
+        if(ctx.state==='suspended')void ctx.resume().catch(fail);
+        await resumed;
         if(signal.aborted)return;
         const hz=ctx.sampleRate;
         if(w.document.hidden||hz<rate||hz>192000||!device.getAudioTracks().length)return fail();
@@ -146,6 +158,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall):VoiceHost|null{
           }
         };
         source.connect(processor);processor.connect(ctx.destination);
+        auto?.ready();
         clearTimeout(timer);
         // Never submit an incomplete command cut off at the capture limit.
         timer=setTimeout(()=>finish(start>=0),20000);

@@ -78,6 +78,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Web-admin exact credentials, uniform failures and unavailable two-factor fail closed", CredentialFailuresAsync),
         ("Technical staff SMS opt-in defaults off and requires real session-bound verification", OptionalSmsSecondFactorAsync),
         ("Web-admin mutation origins, JSON types, methods and bounded streamed bodies", RequestBoundaryAsync),
+        ("ZEV embedded source check requires both grants and rejects path selection", ZevSelfCheckBoundaryAsync),
         ("Training Hub admin reviews fail closed by default and require Academy Super Admin", TrainingReviewBoundaryAsync),
         ("Educational sharing release API requires current Academy Super Admin and explicit writer enablement", EducationalReleaseBoundaryAsync),
         ("Staff release governance requires Academy Super Admin and explicit authorization", StaffReleaseBoundaryAsync),
@@ -580,6 +581,32 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
                 using var response=await client.SendAsync(request);
                 await ExpectJsonAsync(response,403,"request_origin_denied");
             }
+        }
+    }
+
+    private async Task ZevSelfCheckBoundaryAsync()
+    {
+        const string path = "/api/admin/zev/self-check";
+        using var client = Client();
+        using (var response = await client.GetAsync(path))
+            await ExpectStatusAsync(response, 401);
+        foreach (var (role, both) in new[] { ("manager", true), ("super_admin", false), ("super_admin", true) })
+        {
+            var account = await database.SeedAsync(role: role,
+                organizations: both ? ["lefteria_fc", "lefteria_fc_academy"] : ["lefteria_fc"]);
+            var login = await LoginAsync(client, account);
+            using var response = await GetAsync(client, path, login.Cookie);
+            if (role != "super_admin" || !both)
+            {
+                await ExpectJsonAsync(response, 403, "zev_denied");
+                continue;
+            }
+            await ExpectStatusAsync(response, 200);
+            Require(response.Headers.CacheControl?.NoStore == true, "Source diagnostics must not be cached.");
+            using var report = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Require(report.RootElement.GetProperty("file_count").GetInt32() == 3, "Unexpected source scope.");
+            using var invalid = await GetAsync(client, path + "?file=Program.cs", login.Cookie);
+            await ExpectJsonAsync(invalid, 400, "zev_invalid");
         }
     }
 

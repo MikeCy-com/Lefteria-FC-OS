@@ -64,6 +64,13 @@ public final class PreviewActivity extends Activity {
             }
         });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(page, "LefteriaZevAuto", Collections.singleton(VoicePolicy.ORIGIN),
+                (view, message, source, mainFrame, reply) -> {
+                    if (VoicePolicy.allows(mainFrame, source.toString(), view.getUrl())
+                            && message.getType() == WebMessageCompat.TYPE_STRING) {
+                        privateVoice.receiveAutomatic(message.getData(), reply);
+                    }
+                });
             WebViewCompat.addWebMessageListener(page, "LefteriaZevPrivate", Collections.singleton(VoicePolicy.ORIGIN),
                 (view, message, source, mainFrame, reply) -> {
                     if (VoicePolicy.allows(mainFrame, source.toString(), view.getUrl())
@@ -90,9 +97,9 @@ public final class PreviewActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        page.onResume();
         speech.resume();
         privateVoice.resume();
+        page.onResume();
     }
 
     @Override protected void onPause() {

@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,274);
+  assert.equal(guarded.length,275);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,257);
+  assert.equal(reviewed.size,258);
   for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
     const path='/api/admin/footvers/finance/'+suffix;
     assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
@@ -52,7 +52,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,274);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,275);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -128,6 +128,15 @@ test('ZEV execution accepts only its exact staff read and command routes',()=>{
   }
   for(const verb of ['PUT','DELETE','PATCH'])assert.equal(permitted(verb,base),false);
   const changed=structuredClone(contract);changed.paths[base].post.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
+test('ZEV self-check only exposes one authenticated read with no source path',()=>{
+  const path='/api/admin/zev/self-check';
+  assert.ok(permitted('GET',path));
+  assert.equal(permitted('GET',path+'/Program.cs'),false);
+  assert.equal(permitted('GET',path.replace('/admin/','/mobile/')),false);
+  for(const method of ['POST','PUT','PATCH','DELETE'])assert.equal(permitted(method,path),false);
+  const changed=structuredClone(contract);changed.paths[path].get.security=[];
   assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
 });
 test('ZEV private voice exposes exactly three authenticated POSTs',()=>{

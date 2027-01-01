@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using LefteriaFc.Api.WebAdmin;
 using LefteriaFc.Application.WebAdmin;
 using LefteriaFc.Infrastructure.WebAdmin;
@@ -12,10 +13,38 @@ public static class ZevResearchEndpoints
         services.AddSingleton<ZevResearchWorkerSettings>();
         services.AddHostedService<ZevResearchScheduleWorker>();
         services.AddSingleton<IZevResearchProvider,ZevResearchProvider>();
-        services.AddHttpClient("zev-research").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
-            AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=2,
-            PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
+        services.AddHttpClient("zev-research").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(
+            provider => ResearchHandler(provider.GetRequiredService<ZevResearchSettings>()));
         return services;
+    }
+
+    public static SocketsHttpHandler ResearchHandler(ZevResearchSettings settings)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect=false, UseCookies=false, UseProxy=false, ActivityHeadersPropagator=null,
+            MaxConnectionsPerServer=2, PooledConnectionLifetime=TimeSpan.FromMinutes(5)
+        };
+        // Only the TCP destination changes. HttpClient still authenticates www.ebi.ac.uk
+        // and encrypts the original HTTPS request end to end through the fixed relay.
+        if (settings.Relay) handler.ConnectCallback = static async (context, ct) =>
+        {
+            if (context.DnsEndPoint is not { Host: "www.ebi.ac.uk", Port: 443 } ||
+                context.InitialRequestMessage.RequestUri is not { Scheme: "https", Host: "www.ebi.ac.uk", Port: 443 })
+                throw new HttpRequestException("Unexpected Europe PMC destination.");
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay=true };
+            try
+            {
+                await socket.ConnectAsync("zev-pmc", 8443, ct);
+                return new NetworkStream(socket, ownsSocket:true);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        };
+        return handler;
     }
 
     public static void MapZevResearch(this IEndpointRouteBuilder endpoints)

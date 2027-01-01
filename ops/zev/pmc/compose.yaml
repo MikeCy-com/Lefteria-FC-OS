@@ -1,0 +1,19 @@
+name: lf-zev-research
+services:
+  zev-pmc:
+    image: haproxy:3.2-alpine@sha256:8599e41b8a250dbec0e12c70f3a824cd3e447354aacc0083c27cfbec8cd0bcf5
+    user: "65534:65534"
+    read_only: true
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 48m
+    cpus: 0.1
+    pids_limit: 16
+    volumes: ['./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro']
+    networks: [preview,external]
+networks:
+  preview:
+    external: true
+    name: lefteria-os-preview_app
+  external: {}
