@@ -101,6 +101,45 @@ internal static class ZevEngineeringChecks
                 Check.True(statusVerifier.Verify(Payload(ready),Signature(Payload(report)),stamp) is null,"Tampered status was accepted.");
                 var bad=Payload(ready with{Sequence=4,ProductionAuthorized=true});
                 await Refuse("22023",releasePublish,("payload",bad),("signature",Signature(bad)));
+                const string requestRead="SELECT zev.admin_read_preview_release_requests(@digest)::text";
+                const string requestCreate="SELECT zev.admin_create_preview_release_request(@digest,@request,@release,@plan,@revision,@sequence,@report,@action)::text";
+                const string requestCancel="SELECT zev.admin_cancel_preview_release_request(@digest,@request)::text";
+                const string hostRead="SELECT zev.host_read_preview_release_request(@request)::text";
+                const string hostReview="SELECT zev.host_review_preview_release_request(@request,@sequence,@report,true)::text";
+                var pauseReport=ready with{Sequence=4,ExecutionEnabled=true};
+                Check.True(await Publish(pauseReport),"Request fixture status did not publish.");
+                var releaseRequestId=Guid.NewGuid();
+                var statusDigest=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Payload(pauseReport)))).ToLowerInvariant();
+                var requestConsent=new ZevReleaseRequestCommand(releaseRequestId,pauseReport.ReleaseId,pauseReport.PlanSha256,0,4,"pause",true);
+                Check.True(ZevReleaseRequestPolicy.Matches(requestConsent,pauseReport,stamp)&&
+                    !ZevReleaseRequestPolicy.Valid(requestConsent with{Consent=false})&&
+                    !ZevReleaseRequestPolicy.Eligible(pauseReport,"deploy",stamp),"Preview request policy accepted missing requestConsent or missing health.");
+                var requestArgs=new (string Name,object Value)[]{("digest",owner.Digest),("request",releaseRequestId),("release",pauseReport.ReleaseId),
+                    ("plan",pauseReport.PlanSha256),("revision",0L),("sequence",4L),("report",statusDigest),("action","pause")};
+                await Refuse("42501",requestRead,("digest",manager.Digest));
+                var pendingRequest=await Read<ZevReleaseRequestView>(requestCreate,requestArgs);
+                Check.True(ZevReleaseRequestPolicy.Matches(pendingRequest,requestConsent)&&pendingRequest.State=="pending_review","Consent-bound request was not recorded.");
+                Check.True((await Read<ZevReleaseRequestView>(requestCreate,requestArgs)).RequestId==releaseRequestId,"Identical request replay changed identity.");
+                Check.True((await Read<ZevReleaseRequestView[]>(requestRead,("digest",other.Digest))).Length==0,"Cross-actor request disclosure.");
+                await Refuse("42501",requestCancel,("digest",other.Digest),("request",releaseRequestId));
+                await Refuse("55000",requestCreate,requestArgs.Select(a=>a.Name=="request"?("request",(object)Guid.NewGuid()):a).ToArray());
+                var reviewPacket=await Read<JsonDocument>(hostRead,("request",releaseRequestId));
+                using(reviewPacket)
+                {
+                    var q=reviewPacket.RootElement.GetProperty("request");
+                    Check.True(q.GetProperty("request_id").GetGuid()==releaseRequestId&&!q.TryGetProperty("actor_id",out _)&&
+                        !q.TryGetProperty("session_id",out _),"Host review exposed internal authority data.");
+                }
+                await Refuse("55000",hostReview,("request",releaseRequestId),("sequence",3L),("report",statusDigest));
+                var reviewedRequest=await Read<ZevReleaseRequestView>(hostReview,("request",releaseRequestId),("sequence",4L),("report",statusDigest));
+                Check.True(reviewedRequest.State=="reviewed"&&ZevReleaseRequestPolicy.Valid(reviewedRequest),"Independent review was not recorded.");
+                await Refuse("55000",hostReview,("request",releaseRequestId),("sequence",4L),("report",statusDigest));
+                var nextId=Guid.NewGuid();
+                var nextArgs=requestArgs.Select(a=>a.Name=="request"?("request",(object)nextId):a).ToArray();
+                var nextRequest=await Read<ZevReleaseRequestView>(requestCreate,nextArgs);
+                var cancelledRequest=await Read<ZevReleaseRequestView>(requestCancel,("digest",owner.Digest),("request",nextRequest.RequestId));
+                Check.True(cancelledRequest.State=="cancelled","Pending request could not be cancelledRequest.");
+                await Refuse("55000",hostReview,("request",nextId),("sequence",4L),("report",statusDigest));
             }
             await Refuse("42501",boardSql,("digest",manager.Digest));
             await Refuse("42501",reserveSql,("digest",narrow.Digest),("id",Guid.NewGuid()));

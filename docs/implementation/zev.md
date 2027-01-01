@@ -370,6 +370,34 @@ slice; interactive owner approval/command requests and end-to-end live
 staging rehearsal remain separate. No real host reports, timers or changes
 were executed by this PR.
 
+## Increment 37b: owner-consented preview release requests and independent review
+
+The Release Control Center provides typed deployment, pause and rollback
+requests. The API independently verifies the current signed preview status,
+checks explicit consent, exact release/plan/revision/report sequence and action
+eligibility, then binds the actual report payload digest in SQL. Requests are
+owner/session scoped; the PostgreSQL functions revalidate live access and
+both organizations. One pending request is allowed globally; request lifetime
+is at most five minutes and is clipped to the approved action window. A
+requester can cancel a pending request even when creation is disabled.
+Replay, stale reports, wrong roles, wrong actions and concurrent conflicts
+fail closed. The browser only sees its own bounded request history.
+
+A separately provisioned host-review role can inspect a specific pending
+request and mark it reviewed or declined. The local review helper independently
+checks the pinned status signature, exact signed preview plan, journal revision,
+execution switch and relevant fresh monitor observation. The database checks
+the original session and grants again, plus the exact current signed payload
+digest; a cancelled, stale or already resolved request cannot be consumed.
+The acceptance state is an acknowledgment, not a deployment approval or a
+claim that any host action occurred. There is deliberately no command
+execution, shell, timer, production authority, auto-enabling or automatic
+resume in this slice. Pause requests mean pausing future controller actions,
+not stopping a running service or interrupting an in-flight deployment.
+The separate operator-authorized host execution workflow still applies.
+See the preview runbook for opt-in provisioning. Actual request-to-execution
+handoff, CI and isolated-host rehearsal remain separate.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

@@ -306,6 +306,34 @@ the sequence counter or delete journal/history to recover a failure.
 The Admin Panel reads and verifies the latest report and transition history.
 This does not authorize or execute deployment or rollback from the browser.
 
+### Owner release requests and independent review (optional, default off)
+
+The new migration creates a bounded preview-only request ledger. Reapply
+reviewed admin grants and configure `PREVIEW_ZEV_RELEASE_REQUESTS_ENABLED=true`
+only after isolated acceptance. The API needs the already pinned status
+verification public key. An owner may request deployment, pause or rollback
+against the exact verified report; one request remains pending at a time for
+up to five minutes. It can be cancelled until reviewed. The state reviewed
+only means independent acknowledgment; it does not mean execution.
+
+Provision a separate NOINHERIT login `lefteria_os_preview_zev_release_review`
+in the preview database with no ownership, direct table access, CREATE/TEMP
+rights or other privileged functions. Use
+`ops/postgres/zev-preview-release-review-grants.sql` as owner with
+`zev_preview_release_review_role=lefteria_os_preview_zev_release_review`.
+The private control directory contains its distinct
+`release-review-db-password` and the already pinned status public DER
+`release-status.der`. An explicit root-only `release-review-enabled` file
+containing enabled plus newline allows local reviews. After checking the
+exact request ID in the dashboard, the independent operator may run the
+trusted installed helper `node ops/zev/run-preview-release-review.mjs
+--inspect REQUEST_UUID`, followed by `--accept REQUEST_UUID` or
+`--decline REQUEST_UUID` for the reviewed request. It cannot run any release
+command. No timer is provided. If evidence, journal or requesting session
+changes, the review is refused. Rehearse with disposable data and independently
+review migration/grants, the UI and the host helper before enabling; keep all
+existing production and host execution gates unchanged.
+
 ## Training Hub acceptance (isolated preview only)
 
 The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by
