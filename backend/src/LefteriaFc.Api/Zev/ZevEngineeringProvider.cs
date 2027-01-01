@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Runtime.CompilerServices;
 using LefteriaFc.Application.WebAdmin;
 
 namespace LefteriaFc.Api.Zev;
@@ -30,7 +31,8 @@ public interface IZevEngineeringProvider
 {
     Task<ZevEngineeringResult?> InspectAsync(CancellationToken ct);
     Task<ZevEngineeringSourceExcerpt?> ReadSourceAsync(ZevEngineeringSourceTarget target,CancellationToken ct);
-    Task<ZevEngineeringRepairEvidence?> ReadRepairEvidenceAsync(ZevEngineeringRepairTarget target,CancellationToken ct);
+    Task<ZevEngineeringRepairEvidence?> ReadRepairEvidenceAsync(ZevEngineeringRepairTarget target,int pullNumber,CancellationToken ct);
+    Task<bool> IsRepairEvidenceCurrentAsync(ZevEngineeringRepairTarget target,ZevEngineeringRepairEvidence evidence,int pullNumber,CancellationToken ct);
     Task<ZevEngineeringDiagnostic?> DiagnoseAsync(ZevEngineeringDiagnosticTarget target,CancellationToken ct);
     Task<ZevVerifiedPublication?> VerifyPublicationAsync(ZevPublicationTarget target,CancellationToken ct);
 }
@@ -42,6 +44,7 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
     private const string Root="https://api.github.com/repos/"+ZevEngineeringPolicy.Repository;
     private static readonly JsonDocumentOptions StrictJson=new(){AllowDuplicateProperties=false,MaxDepth=40};
     private int inFlight;
+    private readonly ConditionalWeakTable<ZevEngineeringRepairEvidence,ZevCurrentFailure> repairPins=new();
     private readonly object sourceBudgetLock=new();
     private DateOnly sourceBudgetDay;
     private int sourceReads;
@@ -190,7 +193,7 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
         row.TryGetProperty(key,out var value)&&value.ValueKind==JsonValueKind.Number&&
         value.TryGetInt64(out var id)&&id>0?id.ToString(CultureInfo.InvariantCulture):null;
 
-    private static bool TryJobIdentity(string? details,out string runId,out string jobId)
+    internal static bool TryJobIdentity(string? details,out string runId,out string jobId)
     {
         runId=jobId="";
         if(details is not {Length:<=512}||!Uri.TryCreate(details,UriKind.Absolute,out var uri)||
@@ -251,9 +254,9 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
         finally{Interlocked.Decrement(ref inFlight);}
     }
 
-    public async Task<ZevEngineeringRepairEvidence?> ReadRepairEvidenceAsync(ZevEngineeringRepairTarget target,CancellationToken ct)
+    public async Task<ZevEngineeringRepairEvidence?> ReadRepairEvidenceAsync(ZevEngineeringRepairTarget target,int pullNumber,CancellationToken ct)
     {
-        if(!settings.SourceEnabled||settings.Token is not { } token||!ZevEngineeringRepairPolicy.Valid(target))return null;
+        if(!settings.SourceEnabled||!settings.DiagnosticsEnabled||settings.Token is not { } token||pullNumber<1||!ZevEngineeringRepairPolicy.Valid(target))return null;
         if(Interlocked.Increment(ref inFlight)>1){Interlocked.Decrement(ref inFlight);return null;}
         try
         {
@@ -261,21 +264,53 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             using var client=clients.CreateClient("zev-engineering");
-            return await ReadRepairEvidenceCoreAsync(client,token,target,timeout.Token);
+            var pin=await ZevEngineeringFailureEvidence.PinAsync(client,token,target.HeadSha,target.CheckId,pullNumber,timeout.Token);
+            if(pin is null||!await CurrentRepairPinAsync(client,token,pin,timeout.Token))return null;
+            var evidence=await ReadRepairEvidenceCoreAsync(client,token,target,pin,timeout.Token);
+            if(evidence is not null)repairPins.Add(evidence,pin);
+            return evidence;
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
         catch(Exception){return null;}
         finally{Interlocked.Decrement(ref inFlight);}
     }
 
-    internal static async Task<ZevEngineeringRepairEvidence?> ReadRepairEvidenceCoreAsync(HttpClient client,string token,ZevEngineeringRepairTarget target,CancellationToken ct)
+    public async Task<bool> IsRepairEvidenceCurrentAsync(ZevEngineeringRepairTarget target,ZevEngineeringRepairEvidence evidence,int pullNumber,CancellationToken ct)
     {
-        if(!ZevEngineeringRepairPolicy.Valid(target))return null;
-        using var check=await ReadAsync(client,token,"/check-runs/"+target.CheckId,ct);
-        if(check is null)return null;
-        var row=check.RootElement;
-        if(Id(row,"id")!=target.CheckId||Field(row,"head_sha")!=target.HeadSha||Field(row,"status")!="completed"||
-            Field(row,"conclusion")!=target.Conclusion||!row.TryGetProperty("app",out var app)||Field(app,"slug")!="github-actions")return null;
+        if(!settings.SourceEnabled||!settings.DiagnosticsEnabled||settings.Token is not { } token||
+            !ZevEngineeringRepairPolicy.Valid(evidence,target)||!repairPins.TryGetValue(evidence,out var pin)||
+            pin.HeadSha!=target.HeadSha||pin.CheckId!=target.CheckId||pin.PullNumber!=pullNumber)return false;
+        if(Interlocked.Increment(ref inFlight)>1){Interlocked.Decrement(ref inFlight);return false;}
+        try
+        {
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            using var client=clients.CreateClient("zev-engineering");
+            return await CurrentRepairPinAsync(client,token,pin,timeout.Token);
+        }
+        catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+        catch(Exception){return false;}
+        finally{Interlocked.Decrement(ref inFlight);}
+    }
+
+    private static async Task<bool> CurrentRepairPinAsync(HttpClient client,string token,ZevCurrentFailure pin,CancellationToken ct)
+    {
+        // A stored inspection and a run's PR association are historical evidence.
+        // Read the live source PR independently before model admission or return.
+        using var pull=await ReadAsync(client,token,"/pulls/"+pin.PullNumber.ToString(CultureInfo.InvariantCulture),ct);
+        if(pull is null)return false;
+        var p=pull.RootElement;
+        return Id(p,"number")==pin.PullNumber.ToString(CultureInfo.InvariantCulture)&&Field(p,"state")=="open"&&
+            p.TryGetProperty("merged",out var merged)&&merged.ValueKind==JsonValueKind.False&&
+            PublicationRepoRef(p,"head",out var branch,out var head)&&branch==pin.HeadBranch&&head==pin.HeadSha&&
+            ZevEngineeringPublicationPolicy.Branch(branch)&&PublicationRepoRef(p,"base",out var baseBranch,out _)&&baseBranch=="main"&&
+            await ZevEngineeringFailureEvidence.IsCurrentAsync(client,token,pin,ct);
+    }
+
+    internal static async Task<ZevEngineeringRepairEvidence?> ReadRepairEvidenceCoreAsync(HttpClient client,string token,
+        ZevEngineeringRepairTarget target,ZevCurrentFailure pin,CancellationToken ct)
+    {
+        if(!ZevEngineeringRepairPolicy.Valid(target)||pin.HeadSha!=target.HeadSha||pin.CheckId!=target.CheckId)return null;
         using var annotations=await ReadAsync(client,token,"/check-runs/"+target.CheckId+"/annotations?per_page=5&page=1",ct);
         if(annotations is null||annotations.RootElement.ValueKind!=JsonValueKind.Array||annotations.RootElement.GetArrayLength()>5)return null;
         var codes=new HashSet<string>(StringComparer.Ordinal);
@@ -297,17 +332,9 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
         }
         if(codes.Count==0)return null;
         var source=await ReadSourceCoreAsync(client,token,new(target.HeadSha,target.Location),ct);
-        if(source is null)return null;
+        if(source is null||!await ZevEngineeringFailureEvidence.IsCurrentAsync(client,token,pin,ct))return null;
         var evidence=new ZevEngineeringRepairEvidence(source,codes.Order(StringComparer.Ordinal).Take(10).ToArray());
         return ZevEngineeringRepairPolicy.Valid(evidence,target)?evidence:null;
-    }
-
-    internal static async Task<bool> IsCurrentFollowupFailureAsync(HttpClient client,string token,ZevEngineeringRepairTarget target,CancellationToken ct)
-    {
-        if(!ZevEngineeringRepairPolicy.Valid(target))return false;
-        using var page=await ReadAsync(client,token,"/commits/"+target.HeadSha+"/check-runs?filter=latest&per_page=100&page=1",ct);
-        return page is not null&&ZevEngineeringCiObserver.EligibleFailureChecks(page.RootElement,target.HeadSha)
-            .Contains(target.CheckId,StringComparer.Ordinal);
     }
 
     private static async Task<ZevEngineeringSourceExcerpt?> ReadSourceCoreAsync(HttpClient client,string token,
@@ -433,7 +460,7 @@ public sealed class ZevEngineeringProvider(ZevEngineeringSettings settings,IHttp
         finally{Interlocked.Decrement(ref inFlight);}
     }
 
-    private static async Task<JsonDocument?> ReadAsync(HttpClient client,string token,string path,CancellationToken ct)
+    internal static async Task<JsonDocument?> ReadAsync(HttpClient client,string token,string path,CancellationToken ct)
     {
         using var request=new HttpRequestMessage(HttpMethod.Get,Root+path);
         request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync} from 'node:crypto';
 import {approvalReceipt,publishRepair,repairBranch,validatePublication,verifySignedPublication} from '../../ops/zev/publish-repair.mjs';
 import {buildAttestation} from '../../ops/zev/run-cycle.mjs';
+import {actionsFixture} from './fixtures/zev-actions.mjs';
 
 const repo='MikeCy-com/Lefteria-FC-OS',base='a'.repeat(40),parentTree='b'.repeat(40),baseBlob='c'.repeat(40);
 const tree='d'.repeat(40),commit='e'.repeat(40),patch='f'.repeat(64),path='backend/src/Foo.cs',baseBranch='feat/example';
@@ -28,6 +29,7 @@ function fake(){
   let branchCreated=false,draft=null,createdCommit=null;
   const calls=[];
   const flags={};
+  const actions=actionsFixture({headSha:base,checkId:bundle.check_id,pullNumber:1078,headBranch:baseBranch});
   const api=async(method,url,body,optional404)=>{
     calls.push({method,url,body});
     if(method==='GET'){
@@ -40,7 +42,8 @@ function fake(){
         return p;
       }
       if(url==='/git/ref/heads/'+baseBranch)return ref(baseBranch,flags.advanced?'9'.repeat(40):base);
-      if(url==='/check-runs/2')return {id:2,head_sha:base,status:'completed',conclusion:flags.green?'success':'failure',app:{slug:'github-actions'}};
+      if(url==='/check-runs/2')return {...actions.check,conclusion:flags.green?'success':'failure'};
+      const action=actions.read(url);if(action!==undefined)return action;
       if(url==='/check-runs/2/annotations?per_page=5&page=1')return [{path,start_line:2,end_line:2,annotation_level:'failure',message:flags.wrongCode?'CS0103':'CS0712'}];
       if(url==='/git/commits/'+base)return {sha:base,tree:{sha:parentTree}};
       if(url==='/contents/'+path+'?ref='+base)return {path,type:'file',sha:flags.wrongBase?'8'.repeat(40):baseBlob};
@@ -83,7 +86,7 @@ function fake(){
     }
     throw new Error('unexpected fixture request '+method+' '+url);
   };
-  return {api,calls,flags,writes:()=>calls.filter(x=>x.method==='POST')};
+  return {api,calls,flags,actions,writes:()=>calls.filter(x=>x.method==='POST')};
 }
 test('publication binds independent receipt acknowledgement, exact candidate and successful limited profile',()=>{
   const bytes=Buffer.from(JSON.stringify(receipt));
@@ -107,6 +110,7 @@ test('publisher creates only one new branch and a stacked draft, then safely reu
   assert.equal(r.base_branch,baseBranch);assert.equal(r.head_sha,commit);
   assert.equal(r.full_ci_verified,false);assert.equal(r.release_authorized,false);
   assert.deepEqual(f.writes().map(x=>x.url),['/git/blobs','/git/trees','/git/commits','/git/refs','/pulls']);
+  assert.equal(f.calls.length,32,'new publication uses the existing 32-request transport budget');
   const start=f.calls.length;
   assert.deepEqual(await publishRepair(plan,f.api),r);
   assert.deepEqual(f.calls.slice(start).filter(x=>x.method==='POST').map(x=>x.url),['/git/blobs','/git/trees']);
@@ -164,4 +168,30 @@ test('verified signed build evidence accompanies the stacked draft and prevents 
   const forged=fake();
   await assert.rejects(publishRepair({...plan,signedProof:{...proof}},forged.api),/signed_publication_proof_required/);
   assert.deepEqual(forged.calls,[]);
+});
+
+test('current Actions attempt is mandatory even while the old failed check still exists',async()=>{
+  for(const flags of [{newRun:'pending'},{newRun:'green'},{pendingAttempt:true},{changedAttempt:true},
+    {changedAttempt:true,greenAttempt:true},{missingJob:true},{wrongJob:true},{ambiguous:true},
+    {listAmbiguous:true},{truncated:true},{truncatedJobs:true},{duplicate:true},{noScope:true}]){
+    const f=fake();Object.assign(f.actions.flags,flags);
+    await assert.rejects(publishRepair(plan,f.api),undefined,JSON.stringify(flags));
+    assert.equal(f.writes().length,0,JSON.stringify(flags));
+  }
+});
+test('original publisher refuses supersession at every GitHub mutation boundary',async()=>{
+  for(let allowed=0;allowed<=5;allowed++){
+    const f=fake();
+    const api=async(...args)=>{if(f.writes().length>=allowed)f.actions.flags.newRun='pending';return f.api(...args);};
+    await assert.rejects(publishRepair(plan,api),/recorded_failure_not_current/);
+    assert.equal(f.writes().length,allowed);
+    assert.ok(f.calls.length<=32);
+  }
+});
+test('an explicitly distinct PR or event does not supersede the source repair',async()=>{
+  for(const flags of [{distinctPr:true},{distinctEvent:true}]){
+    const f=fake();Object.assign(f.actions.flags,flags);
+    assert.equal((await publishRepair(plan,f.api)).pr_number,1079);
+    assert.ok(f.calls.length<=32);
+  }
 });

@@ -15,7 +15,7 @@
 
 <svelte:head><title>ZÆVROX | ΛΕΥΤΕΡΙΑ FC</title><meta name="robots" content="noindex, nofollow"/></svelte:head>
 {#if user&&canOpenZev(user)}
-  {#key JSON.stringify([user.id,user.role,[...user.permissions].sort(),user.organizations.map(o=>o.id).sort()])}
+  {#key $auth.sessionGeneration}
     <AdminFrame {user} active="zev" busy={$auth.busy} onLogout={()=>void auth.logout()}>
       <ZevControlCenter {user} {auth}/>
     </AdminFrame>

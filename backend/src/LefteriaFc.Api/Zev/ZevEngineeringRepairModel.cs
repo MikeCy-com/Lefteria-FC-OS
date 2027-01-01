@@ -19,6 +19,17 @@ public sealed class ZevEngineeringRepairModel(ZevBrainSettings brain,IConfigurat
 
     public bool Available=>brain.EconomyAvailable&&string.Equals(configuration["Zev:Engineering:RepairEnabled"],"true",StringComparison.OrdinalIgnoreCase);
 
+    // The production callers supply current owner/lease and pinned Actions
+    // evidence. A superseded failure neither spends a model attempt nor returns
+    // a late draft for build admission. No automatic retry follows an uncertain call.
+    public async Task<ZevEngineeringRepairDraft?> ProposeCurrentAsync(ZevEngineeringRepairTarget target,
+        ZevEngineeringRepairEvidence evidence,Func<Task<bool>> current,CancellationToken ct)
+    {
+        if(!Available||!ZevEngineeringRepairPolicy.Valid(evidence,target)||!await current())return null;
+        var draft=await ProposeAsync(target,evidence,ct);
+        return draft is not null&&await current()?draft:null;
+    }
+
     public async Task<ZevEngineeringRepairDraft?> ProposeAsync(ZevEngineeringRepairTarget target,ZevEngineeringRepairEvidence evidence,CancellationToken ct)
     {
         if(!Available||brain.ApiKey is not { } key||brain.EconomyModel is not { } model||

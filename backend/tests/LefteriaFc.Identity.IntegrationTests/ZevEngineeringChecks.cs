@@ -5,6 +5,8 @@ using System.Text.Json;
 using LefteriaFc.Api.Zev;
 using LefteriaFc.Application.WebAdmin;
 using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using ZevPreviewReleaseReviewEvidence=LefteriaFc.Infrastructure.Persistence.Migrations.ZevPreviewReleaseReviewEvidence;
 using Npgsql;
 
 namespace LefteriaFc.Identity.IntegrationTests;
@@ -17,12 +19,18 @@ internal static class ZevEngineeringChecks
     private static readonly string Main=new('b',40);
     private const string At="2026-12-31T12:00:00Z";
 
-    internal static async Task RunAsync(FixtureConfiguration fixture)
+    internal static async Task RunProviderChecksAsync()
     {
         await ProviderChecksAsync();
         await AnalysisChecksAsync();
         await RepairChecksAsync();
+        await ZevEngineeringFreshnessChecks.RunAsync();
         CiPolicyChecks();
+    }
+
+    internal static async Task RunAsync(FixtureConfiguration fixture)
+    {
+        await RunProviderChecksAsync();
         FixtureConfiguration.ValidateConnection(fixture.AdminConnectionString,fixture.AdminUsername);
         await using var connection=new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync();
@@ -57,6 +65,34 @@ internal static class ZevEngineeringChecks
             {await transaction.RollbackAsync("engineering_refusal");await transaction.ReleaseAsync("engineering_refusal");return;}
             throw new InvalidOperationException("ZEV accepted an invalid engineering request.");
         }
+        var reviewMigration=new ZevPreviewReleaseReviewEvidence();
+        async Task ApplyReviewOperations(IReadOnlyList<MigrationOperation> operations)
+        {
+            Check.True(operations.Count>0&&operations.All(x=>x is SqlOperation {SuppressTransaction:false}),
+                "Review recovery fixture cannot silently omit a migration operation.");
+            foreach(var operation in operations.Cast<SqlOperation>())await Run(operation.Sql);
+        }
+        const string reviewFunctions="""
+            SELECT jsonb_agg(jsonb_build_object('signature',p.oid::regprocedure::text,'definition',pg_get_functiondef(p.oid),
+              'acl',p.proacl::text,'owner',pg_get_userbyid(p.proowner),'definer',p.prosecdef,'settings',p.proconfig)
+              ORDER BY p.proname)::text FROM pg_proc p WHERE p.oid IN (
+                'zev.host_review_preview_release_request(uuid,bigint,text,boolean)'::regprocedure,
+                'zev.host_read_reviewed_preview_release_request(uuid)'::regprocedure,
+                'zev.host_claim_preview_release_execution(uuid,text,bigint,text)'::regprocedure,
+                'zev.host_check_preview_release_execution(uuid,uuid)'::regprocedure)
+            """;
+        const string reviewHistory="""SELECT jsonb_agg(to_jsonb(h) ORDER BY h."MigrationId")::text FROM public."__EFMigrationsHistory" h""";
+        await transaction.SaveAsync("review_empty_recovery");
+        Check.True(await Run("SELECT count(*)=0 FROM zev.preview_release_review_evidence") is true,"Review recovery fixture must start empty.");
+        var functionsBefore=await Run(reviewFunctions);var historyBefore=await Run(reviewHistory);
+        await ApplyReviewOperations(reviewMigration.DownOperations);
+        Check.True(await Run("SELECT to_regclass('zev.preview_release_review_evidence') IS NULL") is true,"Empty review migration Down did not remove the table.");
+        await ApplyReviewOperations(reviewMigration.UpOperations);
+        Check.True(Equals(functionsBefore,await Run(reviewFunctions))&&Equals(historyBefore,await Run(reviewHistory))&&
+            await Run("SELECT relrowsecurity FROM pg_class WHERE oid='zev.preview_release_review_evidence'::regclass") is true,
+            "Review Down/Up changed function definitions, execution privileges, owner, security settings or migration history.");
+        await transaction.RollbackAsync("review_empty_recovery");
+        await transaction.ReleaseAsync("review_empty_recovery");
         const string boardSql="SELECT zev.admin_read_engineering(@digest)::text";
         const string reserveSql="SELECT zev.admin_reserve_engineering(@digest,@id)::text";
         const string finishSql="SELECT zev.admin_finish_engineering(@digest,@id,@main,@pulls::jsonb)::text";
@@ -164,6 +200,24 @@ internal static class ZevEngineeringChecks
                     ("request",releaseRequestId),("original",statusDigest),("review",reviewDigest5),("claim",claimDigest6)) is true,
                     "Request, independent review and execution claim did not retain three distinct report identities.");
                 Check.True(await Run(executionCheck,("request",releaseRequestId),("claim",executionId)) is true,"Execution claim not current.");
+                const string reviewLedger="""
+                    SELECT jsonb_build_object('request',to_jsonb(q),'review',to_jsonb(v),'execution',to_jsonb(e))::text
+                    FROM zev.preview_release_requests q JOIN zev.preview_release_review_evidence v USING(request_id)
+                    JOIN zev.preview_release_executions e USING(request_id) WHERE q.request_id=@request
+                    """;
+                var ledgerBefore=await Run(reviewLedger,("request",releaseRequestId));
+                var populatedFunctions=await Run(reviewFunctions);var populatedHistory=await Run(reviewHistory);
+                await transaction.SaveAsync("review_populated_recovery");
+                var recoveryRefused=false;
+                try{await ApplyReviewOperations(reviewMigration.DownOperations);}
+                catch(PostgresException error) when(error.SqlState=="P0001"&&error.MessageText=="zev_release_review_evidence_requires_forward_recovery")
+                {recoveryRefused=true;await transaction.RollbackAsync("review_populated_recovery");}
+                Check.True(recoveryRefused,"Populated review migration permitted destructive rollback.");
+                await transaction.ReleaseAsync("review_populated_recovery");
+                Check.True(Equals(ledgerBefore,await Run(reviewLedger,("request",releaseRequestId)))&&
+                    Equals(populatedFunctions,await Run(reviewFunctions))&&Equals(populatedHistory,await Run(reviewHistory))&&
+                    await Run(executionCheck,("request",releaseRequestId),("claim",executionId)) is true,
+                    "Refused review rollback changed the request/review/claim ledger, function privileges, history or live claim.");
                 Check.True(await Run(executionRead,("request",releaseRequestId)) is null or DBNull,"Claimed execution was exposed for replay.");
                 var cannotCancel=await Read<ZevReleaseRequestView>(requestCancel,("digest",owner.Digest),("request",releaseRequestId));
                 Check.True(cannotCancel.State=="execution_claimed","A claimed execution could be cancelled or retried.");
@@ -985,7 +1039,7 @@ internal static class ZevEngineeringChecks
         using var modelFake=new FakeRepairProvider();
         var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
             ["Zev:Engineering:Token"]="github_pat_synthetic_engineering_fixture_only",
-            ["Zev:Engineering:Enabled"]="true",["Zev:Engineering:SourceEnabled"]="true",
+            ["Zev:Engineering:Enabled"]="true",["Zev:Engineering:SourceEnabled"]="true",["Zev:Engineering:DiagnosticsEnabled"]="true",
             ["Zev:Brain:Enabled"]="true",["Zev:Brain:ApiKey"]="synthetic_repair_fixture_only",
             ["Zev:Brain:EconomyModel"]="synthetic-economy"
         }).Build();
@@ -993,20 +1047,20 @@ internal static class ZevEngineeringChecks
         var target=new ZevEngineeringRepairTarget(Sha,"2","failure",location);
         fake.RepairAnnotation=true;
         var provider=new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake);
-        var evidence=await provider.ReadRepairEvidenceAsync(target,default)??throw new InvalidOperationException("Missing repair evidence.");
-        Check.True(fake.Calls==4&&evidence.ErrorCodes.SequenceEqual(new[]{"CS0712"})&&
+        var evidence=await provider.ReadRepairEvidenceAsync(target,1078,default)??throw new InvalidOperationException("Missing repair evidence.");
+        Check.True(fake.Calls==9&&evidence.ErrorCodes.SequenceEqual(new[]{"CS0712"})&&
             ZevEngineeringRepairPolicy.Original(evidence,target).SequenceEqual(new[]{"line 12","line 13"}),
             "Repair evidence was not bound to the exact code location and language.");
         var before=fake.Calls;
-        Check.True(await provider.ReadRepairEvidenceAsync(target,default) is null&&fake.Calls==before,
+        Check.True(await provider.ReadRepairEvidenceAsync(target,1078,default) is null&&fake.Calls==before,
             "Repair bypassed the preview cooldown.");
         fake.RepairAnnotation=false;
-        Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake).ReadRepairEvidenceAsync(target,default) is null&&
-            fake.Calls==before+2,"Unmatched annotation reached source retrieval.");
+        Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake).ReadRepairEvidenceAsync(target,1078,default) is null&&
+            fake.Calls==before+6,"Unmatched annotation reached source retrieval.");
         fake.RepairAnnotation=true;
         before=fake.Calls;
         Check.True(await new ZevEngineeringProvider(new ZevEngineeringSettings(config),fake)
-            .ReadRepairEvidenceAsync(target with{Location=location with{Path="backend/src/Auth/Foo.cs"}},default) is null&&fake.Calls==before,
+            .ReadRepairEvidenceAsync(target with{Location=location with{Path="backend/src/Auth/Foo.cs"}},1078,default) is null&&fake.Calls==before,
             "Protected path reached the provider.");
         var brain=new ZevBrainSettings(config);
         var model=new ZevEngineeringRepairModel(brain,config,modelFake);
@@ -1141,9 +1195,24 @@ internal static class ZevEngineeringChecks
             else if(path.EndsWith("/check-runs/2",StringComparison.Ordinal))
             {
                 Check.True(uri.Query.Length==0,"Unexpected check query.");
-                reply=new{id=2,head_sha=Sha,status="completed",conclusion="failure",app=new{slug="github-actions"},
+                reply=new{id=2,head_sha=Sha,status="completed",conclusion="failure",app=new{slug="github-actions"},check_suite=new{id=7},
                     details_url=ForeignJobUrl?"https://foreign.example/actions/runs/30/job/40":
                         "https://github.com/"+ZevEngineeringPolicy.Repository+"/actions/runs/30/job/40?pr=1078"};
+            }
+            else if(path.EndsWith("/pulls/1078",StringComparison.Ordinal))
+                reply=new{number=1078,state="open",merged=false,head=new{@ref="feat/example",sha=Sha,repo=new{full_name=ZevEngineeringPolicy.Repository}},
+                    @base=new{@ref="main",sha=Main,repo=new{full_name=ZevEngineeringPolicy.Repository}}};
+            else if(path.EndsWith("/actions/runs/30",StringComparison.Ordinal))
+                reply=ZevEngineeringFreshnessChecks.RunRow(Sha);
+            else if(path.EndsWith("/actions/runs/30/attempts/1/jobs",StringComparison.Ordinal))
+            {
+                Check.True(uri.Query=="?per_page=100&page=1","Unexpected attempt query.");
+                reply=new{total_count=1,jobs=new[]{ZevEngineeringFreshnessChecks.JobRow(Sha)}};
+            }
+            else if(path.EndsWith("/actions/workflows/5/runs",StringComparison.Ordinal))
+            {
+                Check.True(uri.Query=="?head_sha="+Sha+"&per_page=100&page=1","Unexpected current-run query.");
+                reply=new{total_count=1,workflow_runs=new[]{ZevEngineeringFreshnessChecks.RunRow(Sha)}};
             }
             else if(path.EndsWith("/actions/jobs/40",StringComparison.Ordinal))
             {

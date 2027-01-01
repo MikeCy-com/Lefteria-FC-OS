@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onDestroy} from 'svelte';
+  import {onMount} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController} from './controller.ts';
   import type {WorkspaceLink} from './workspace-directory.ts';
@@ -17,23 +17,33 @@
   let results=$state.raw<ActionReceipt[]>([]);
   let busy=$state(false),error=$state(''),blocked=$state(false);
   let active:AbortController|undefined;
+  let mounted=false;
+  let sessionGeneration:number|null=null;
+  const currentSession=()=>mounted&&auth.isSessionCurrent(sessionGeneration);
+  function stop(){
+    const wasBusy=busy;
+    active?.abort();active=undefined;busy=false;blocked=true;results=[];commands=[];
+    if(currentSession()&&wasBusy){error='Η αναμονή διακόπηκε. Έλεγξε το ιστορικό και ξεκίνησε νέο αίτημα.';onBusyChange(false);}
+  }
   const label=(task:ReportTask)=>task.kind==='fees'?'Οικονομική αναφορά Ακαδημίας · '+task.month:'Αναφορά ασφάλειας FootVers';
   const history:WorkspaceLink={id:'zev-receipt',name:'Ιστορικό ενεργειών',href:'#zev-actions-title'};
 
   async function run(){
-    if(busy||blocked||tasks.length!==2||results.length===tasks.length)return;
+    if(!currentSession()||document.hidden||busy||blocked||tasks.length!==2||results.length===tasks.length)return;
     if(!commands.length)commands=tasks.map(task=>reportCommand(task,crypto.randomUUID()));
     const c=new AbortController();active=c;busy=true;error='';onBusyChange(true);
+    const live=()=>currentSession()&&!document.hidden&&active===c&&!c.signal.aborted;
     try{
       const api=createApiClient({baseUrl:location.origin});
       for(let index=results.length;index<commands.length;index++){
+        if(!live())return;
         const command=commands[index];
         const r=await api.POST('/api/admin/zev/actions',{
           credentials:'same-origin',cache:'no-store',redirect:'error',
           signal:AbortSignal.any([c.signal,AbortSignal.timeout(15000)]),
           headers:{'X-Lefteria-Admin':'1'},body:command
         });
-        if(active!==c||c.signal.aborted)return;
+        if(!live())return;
         if(r.response.status===401||r.response.status===403){
           results=[];commands=[];
           if(r.response.status===401)auth.invalidateSession();else void auth.bootstrap();
@@ -48,24 +58,33 @@
         if(!receipt||!receiptMatches(receipt,command))throw Error();
         results=[...results,receipt];
       }
+      if(!live())return;
       const context=batchFinanceContext(tasks);
       if(context)onFinanceObserved(context);
       onDone('Ολοκληρώθηκαν '+results.length+' από '+tasks.length+' αναφορές.\n\n'+
         results.map(conversationReceipt).join('\n\n'),true,history);
     }catch{
-      if(active===c&&!c.signal.aborted)
+      if(live())
         error='Δεν επιβεβαιώθηκε η αναφορά '+(results.length+1)+'. Η εκτέλεση σταμάτησε. Η επανάληψη θα χρησιμοποιήσει το ίδιο αναγνωριστικό, χωρίς νέα καταχώριση των ήδη επιβεβαιωμένων αναφορών.';
-    }finally{if(active===c){active=undefined;busy=false;onBusyChange(false);}}
+    }finally{if(live()){active=undefined;busy=false;onBusyChange(false);}}
   }
 
   function dismiss(){
-    if(busy)return;
+    if(!currentSession()||document.hidden||busy)return;
     if(commands.length&&results.length<commands.length&&!window.confirm('Η εκτέλεση δεν ολοκληρώθηκε. Έλεγξε το ιστορικό πριν δημιουργήσεις νέο αίτημα. Κλείσιμο;'))return;
     if(results.length)onDone('Επιβεβαιώθηκαν '+results.length+' από '+tasks.length+' αναφορές. Οι υπόλοιπες δεν επιβεβαιώθηκαν.\n\n'+
       results.map(conversationReceipt).join('\n\n'),true,history);
     else onDismiss();
   }
-  onDestroy(()=>{active?.abort();active=undefined;onBusyChange(false);});
+  onMount(()=>{
+    sessionGeneration=auth.captureSessionGeneration();mounted=true;
+    const unsubscribe=auth.subscribe(()=>{if(!auth.isSessionCurrent(sessionGeneration))stop();});
+    const visibility=()=>{if(document.hidden)stop();};
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('pagehide',stop);
+    return()=>{mounted=false;unsubscribe();document.removeEventListener('visibilitychange',visibility);
+      window.removeEventListener('pagehide',stop);stop();};
+  });
 </script>
 
 <section class="batch" aria-label="Συνδυασμένες αναφορές ZEV" aria-busy={busy} data-testid="zev-conversation-batch">

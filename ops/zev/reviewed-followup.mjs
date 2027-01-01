@@ -10,6 +10,7 @@ import {validateBundle,stagePatch} from './prepare-patch.mjs';
 import {profileFor} from './run-candidate.mjs';
 import {FOLLOWUP_DOMAIN} from './run-cycle.mjs';
 import {githubApi,repairBranch} from './publish-repair.mjs';
+import {pinActionsFailure,requireCurrentActionsFailure} from './current-actions-failure.mjs';
 
 export const REVIEW_DOMAIN='ZEV_REVIEWED_FOLLOWUP_PUBLICATION_V1\n';
 const repository='MikeCy-com/Lefteria-FC-OS';
@@ -144,23 +145,23 @@ export async function publishReviewedFollowup({authorization,staged,candidate,li
     staged.patch_sha256!==e.patch_sha256||candidateBlob(candidate)!==e.candidate_blob_sha||
     hash(candidate)!==staged.candidate_sha256)fail('reviewed_candidate_mismatch');
   const sourcePath='/pulls/'+p.source_pull_number,draftPath='/pulls/'+p.draft_pull_number;
-  async function requireCurrent(){
+  async function requireLive(){
     if(time(clock())>=Date.parse(authorization.expires_at))fail('review_expired');
     const live=await livePacket(p.request_id);
     if(!live||hash(canonical(live))!==proof.packet_sha256)fail('review_revoked_or_changed');
+  }
+  await requireLive();
+  const failure=await pinActionsFailure(api,{headSha:b.head_sha,checkId:b.check_id,pullNumber:p.draft_pull_number,headBranch:p.branch});
+  async function requireCurrent(){
+    await requireLive();
     const s=await api('GET',sourcePath),d=await api('GET',draftPath);
     if(s?.number!==p.source_pull_number||!pullRefs(s,p.base_branch,p.source_head_sha,'main')||
       d?.number!==p.draft_pull_number||d.draft!==true||d.changed_files!==1||
       !pullRefs(d,p.branch,p.draft_head_sha,p.base_branch,p.source_head_sha)||!priorBody(d.body,p))fail('source_or_draft_advanced');
-    const checks=await api('GET','/commits/'+p.draft_head_sha+'/check-runs?filter=latest&per_page=100&page=1');
-    if(!Array.isArray(checks?.check_runs)||checks.check_runs.length>100||checks.total_count!==checks.check_runs.length||
-      checks.check_runs.filter(c=>Number.isSafeInteger(c?.id)&&String(c.id)===b.check_id&&c.head_sha===b.head_sha&&
-        c.status==='completed'&&c.conclusion==='failure'&&c.app?.slug==='github-actions').length!==1)
-      fail('recorded_failure_not_current');
+    await requireCurrentActionsFailure(api,failure);
     if(time(clock())>=Date.parse(authorization.expires_at))fail('review_expired');
   }
   async function post(path,body){await requireCurrent();return api('POST',path,body);}
-  await requireCurrent();
   const parent=await api('GET','/git/commits/'+p.draft_head_sha);
   if(parent?.sha!==p.draft_head_sha||!hex(parent.tree?.sha,40)||parent.parents?.length!==1||
     parent.parents[0].sha!==p.source_head_sha)fail('reviewed_parent_mismatch');

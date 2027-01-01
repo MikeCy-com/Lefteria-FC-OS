@@ -9,6 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {stagePatch,validateBundle} from './prepare-patch.mjs';
 import {profileFor} from './run-candidate.mjs';
 import {DOMAIN,validateHandoff} from './run-cycle.mjs';
+import {pinActionsFailure,requireCurrentActionsFailure} from './current-actions-failure.mjs';
 
 const repository='MikeCy-com/Lefteria-FC-OS',owner='MikeCy-com',root='/repos/'+repository;
 const sha=v=>typeof v==='string'&&v.length===40&&!/[^0-9a-f]/.test(v);
@@ -169,14 +170,12 @@ export async function publishRepair({bundle,receipt,staged,candidate,pullNumber,
   const evidence=publicationEvidence(signedProof,b,receipt);
   const branch=repairBranch(pullNumber,b,receipt);
   const base=sourcePull(await api('GET','/pulls/'+pullNumber),b,pullNumber);
+  const failure=await pinActionsFailure(api,{headSha:b.head_sha,checkId:b.check_id,pullNumber,headBranch:base});
   async function requireCurrent(){
     if(sourcePull(await api('GET','/pulls/'+pullNumber),b,pullNumber)!==base||
       readRef(await api('GET',refPath(base)),base)!==b.head_sha)fail('source_branch_advanced');
+    await requireCurrentActionsFailure(api,failure);
   }
-  await requireCurrent();
-  const check=await api('GET','/check-runs/'+b.check_id);
-  if(String(check?.id)!==b.check_id||check.head_sha!==b.head_sha||check.status!=='completed'||
-    check.conclusion!=='failure'||check.app?.slug!=='github-actions')fail('recorded_failure_not_confirmed');
   observedCodes(await api('GET','/check-runs/'+b.check_id+'/annotations?per_page=5&page=1'),b);
   const parent=await api('GET','/git/commits/'+b.head_sha);
   if(parent?.sha!==b.head_sha||!sha(parent.tree?.sha))fail('remote_parent_mismatch');
@@ -201,6 +200,7 @@ export async function publishRepair({bundle,receipt,staged,candidate,pullNumber,
   await requireCurrent();
   const blob=await api('POST','/git/blobs',{content:candidate.toString('base64'),encoding:'base64'});
   if(blob?.sha!==staged.candidate_blob_sha)fail('created_blob_mismatch');
+  await requireCurrentActionsFailure(api,failure);
   const tree=await api('POST','/git/trees',{base_tree:parent.tree.sha,tree:[{path:b.path,mode:'100644',type:'blob',sha:blob.sha}]});
   if(!sha(tree?.sha)||tree.sha===parent.tree.sha||tree.truncated===true)fail('created_tree_invalid');
   const message='ZEV: reviewed repair candidate for PR #'+pullNumber+'\n\nBase: '+b.head_sha+'\nCandidate blob: '+blob.sha;
@@ -210,6 +210,7 @@ export async function publishRepair({bundle,receipt,staged,candidate,pullNumber,
     head=exactCommit(await api('GET','/git/commits/'+current),tree.sha,b.head_sha,message);
     if(head!==current)fail('existing_branch_mismatch');
   }else{
+    await requireCurrentActionsFailure(api,failure);
     const commit=await api('POST','/git/commits',{message,tree:tree.sha,parents:[b.head_sha]});
     head=exactCommit(commit,tree.sha,b.head_sha,message);
     await requireCurrent();
@@ -217,13 +218,14 @@ export async function publishRepair({bundle,receipt,staged,candidate,pullNumber,
     if(readRef(ref,branch)!==head)fail('created_ref_mismatch');
   }
   if(readRef(await api('GET',refPath(branch)),branch)!==head)fail('repair_branch_advanced');
-  await requireCurrent();
   let draft;
   if(previous.length){
+    await requireCurrent();
     draft=await api('GET','/pulls/'+previous[0].number);
   }else{
     const latest=await api('GET',listPath);
     if(!Array.isArray(latest)||latest.length>1)fail('existing_pr_ambiguous');
+    await requireCurrent();
     if(latest.length){
       verifyDraft(latest[0],branch,base,head,b.head_sha);
       requireEvidence(latest[0],evidence);

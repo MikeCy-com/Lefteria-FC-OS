@@ -86,6 +86,7 @@ public sealed class ZevEngineeringCiObserver(ZevEngineeringCiWorkerSettings sett
             using var page=await ReadAsync(client,"/commits/"+lease.DraftHeadSha+"/check-runs?filter=latest&per_page=100&page=1",timeout.Token);
             var result=page is null?null:ParseChecks(page.RootElement,lease.DraftHeadSha);
             if(result is null)return new("unconfirmed");
+            ZevCurrentFailure? selectedPin=null;
             if(settings.FailureIntakeEnabled&&result.Failure is >0&&lease.RepairPath is not null&&page is not null)
             {
                 // Optional evidence must not turn a verified count observation
@@ -97,9 +98,11 @@ public sealed class ZevEngineeringCiObserver(ZevEngineeringCiWorkerSettings sett
                     {
                         using var annotationTimeout=CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
                         annotationTimeout.CancelAfter(TimeSpan.FromSeconds(3));
+                        var pin=await ZevEngineeringFailureEvidence.PinAsync(client,settings.Token,lease.DraftHeadSha,checkId,lease.DraftPullNumber,annotationTimeout.Token);
+                        if(pin is null||!await ZevEngineeringFailureEvidence.IsCurrentAsync(client,settings.Token,pin,annotationTimeout.Token))continue;
                         using var annotations=await ReadAsync(client,"/check-runs/"+checkId+"/annotations?per_page=5&page=1",annotationTimeout.Token);
                         var target=annotations is null?null:ParseFailureTarget(annotations.RootElement,lease,checkId);
-                        if(target is not null){result=result with{FailureTarget=target};break;}
+                        if(target is not null){result=result with{FailureTarget=target};selectedPin=pin;break;}
                     }
                     catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
                     catch(Exception){/* No raw provider text or inferred failure target. */}
@@ -109,6 +112,8 @@ public sealed class ZevEngineeringCiObserver(ZevEngineeringCiWorkerSettings sett
             using var finalDraft=await ReadAsync(client,draftPath,timeout.Token);
             if(finalSource is null||finalDraft is null||!KnownPull(finalSource.RootElement,lease.SourcePullNumber)||
                 !KnownPull(finalDraft.RootElement,lease.DraftPullNumber))return new("unconfirmed");
+            if(selectedPin is not null&&!await ZevEngineeringFailureEvidence.IsCurrentAsync(client,settings.Token,selectedPin,timeout.Token))
+                result=result with{FailureTarget=null};
             return SamePull(finalSource.RootElement,lease,false)&&SamePull(finalDraft.RootElement,lease,true)?result:new("stale");
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}

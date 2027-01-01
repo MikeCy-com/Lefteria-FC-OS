@@ -25,8 +25,8 @@ test('FootVers summary validates every feature and revision, not just HTTP succe
 test('ZEV never diagnoses failure or success from ambiguous or unauthorized responses',()=>{
   assert.equal(projectProbe(200,true),'verified');
   assert.equal(projectProbe(200,false),'unknown');
-  assert.equal(projectProbe(503,false),'unavailable');
-  for(const status of [0,401,403,404,429,500])assert.equal(projectProbe(status,true),'unknown');
+  assert.equal(projectProbe(503,false),'unknown');
+  for(const status of [0,401,403,404,429,500,503])assert.equal(projectProbe(status,true),'unknown');
 });
 test('the three project destinations are fixed same-origin staff routes',()=>{
   assert.deepEqual(zevProjects.map(project=>project.id),['club','playerx','footvers']);
