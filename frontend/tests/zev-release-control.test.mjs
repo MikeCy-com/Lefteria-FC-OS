@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openReleaseJournal} from '../../ops/zev/release-journal.mjs';
 import {RELEASE_DOMAIN,HEALTH_DOMAIN,verifyReleasePlan,verifyReleaseObservation,inspectReleasePreflight,prepareReleaseRecord,
   recordReleaseObservation,dispatchDeployment,dispatchAutomaticRollback} from '../../ops/zev/release-control.mjs';
 import {MVP_REQUIRED_GATES} from '../../ops/release/check-go-live.mjs';
@@ -140,3 +144,19 @@ test('unknown health, stale samples, monitor gaps and missing pause prevent roll
   await assert.rejects(dispatchAutomaticRollback({proof:p,store:rs,adapter,clock:()=>at}));
   assert.equal(calls,0);assert.equal((await rs.read()).state,'rollback_in_progress');
 });
+
+test('owner-only target journal serializes release IDs and refuses stale compare-and-set',
+  {skip:process.platform!=='linux'||typeof process.getuid!=='function'||process.getuid()===0},async()=>{
+    const p=proof(),{record}=await ready(p),dir=mkdtempSync(join(tmpdir(),'zev-release-journal-'));
+    try{
+      const store=openReleaseJournal(dir,'lefteria-prod');
+      assert.equal(store.create(record),true);
+      assert.deepEqual(store.read(record.release_id),record);
+      const competing={...record,release_id:'33333333-3333-4333-8333-333333333333',plan_sha256:h('f')};
+      assert.equal(store.create(competing),false);
+      const intent={...record,revision:1,state:'deployment_in_progress'};
+      assert.equal(store.compareAndSet(store.read(record.release_id),intent),true);
+      assert.equal(store.compareAndSet(record,intent),false);
+      assert.throws(()=>openReleaseJournal(dir,'different-target').read(record.release_id));
+    }finally{rmSync(dir,{recursive:true,force:true});}
+  });

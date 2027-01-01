@@ -219,8 +219,8 @@ public sealed class ZevEngineeringFollowupRetest : Migration
         BEGIN
           IF _request IS NULL OR _rev IS NULL OR _report IS NULL OR _report !~ '^[0-9a-f]{64}$' OR
              (_signer IS NOT NULL AND _signer !~ '^[0-9a-f]{64}$') THEN RAISE EXCEPTION 'zev_invalid_followup_verification' USING ERRCODE='22023'; END IF;
-          SELECT c.actor_id INTO owner_id FROM zev.engineering_followup_builds b JOIN zev.engineering_followups f ON f.request_id=b.request_id
-            JOIN zev.engineering_cycles c ON c.id=f.cycle_id WHERE b.request_id=_request AND b.revision=_rev AND b.state='submitted';
+          SELECT c.actor_id INTO owner_id FROM zev.engineering_followup_builds b JOIN zev.engineering_followups followup_row ON followup_row.request_id=b.request_id
+            JOIN zev.engineering_cycles c ON c.id=followup_row.cycle_id WHERE b.request_id=_request AND b.revision=_rev AND b.state='submitted';
           IF NOT FOUND THEN RETURN false; END IF;
           allowed:=zev.research_delegate_allowed(owner_id);
           PERFORM 1 FROM zev.engineering_control WHERE singleton FOR UPDATE;

@@ -125,11 +125,12 @@ const healthy=o=>probes.every(k=>o.data.health[k]==='healthy');
 const failed=o=>probes.every(k=>o.data.health[k]!=='unknown')&&probes.some(k=>o.data.health[k]==='failed');
 const observationMatches=(proof,o,now)=>observations.has(o)&&o.plan_sha256===proof.plan_sha256&&
   tick(now)>=Date.parse(o.data.observed_at)&&tick(now)-Date.parse(o.data.observed_at)<=120000;
-const recordKeys=['schema_version','release_id','plan_sha256','revision','state','monitor_sha256','last_sequence','last_observed_at',
+const recordKeys=['schema_version','release_id','target_id','rollback_until','plan_sha256','revision','state','monitor_sha256','last_sequence','last_observed_at',
   'last_evidence_sha256','streak','streak_started_at','streak_count','rollback_attempted','updated_at'];
 const states=['ready','deployment_in_progress','monitoring','healthy','rollback_required','rollback_in_progress','rolled_back','hold'];
 export function validateReleaseRecord(r){
-  if(!exact(r,recordKeys)||r.schema_version!==1||!id(r.release_id)||!hex(r.plan_sha256,64)||!Number.isSafeInteger(r.revision)||
+  if(!exact(r,recordKeys)||r.schema_version!==1||!id(r.release_id)||typeof r.target_id!=='string'||
+    !/^[a-z0-9][a-z0-9_-]{2,63}$/.test(r.target_id)||!iso(r.rollback_until)||!hex(r.plan_sha256,64)||!Number.isSafeInteger(r.revision)||
     r.revision<0||!states.includes(r.state)||!hex(r.monitor_sha256,64)||!Number.isSafeInteger(r.last_sequence)||r.last_sequence<1||
     !iso(r.last_observed_at)||!hex(r.last_evidence_sha256,64)||!['none','healthy','failed','rollback_healthy'].includes(r.streak)||
     !Number.isSafeInteger(r.streak_count)||r.streak_count<0||r.streak_count>3||
@@ -141,14 +142,16 @@ export function validateReleaseRecord(r){
 }
 function boundRecord(proof,record,now){
   const p=activePlan(proof,now),r=validateReleaseRecord(record);
-  if(r.plan_sha256!==proof.plan_sha256||r.release_id!==p.release_id||Date.parse(r.updated_at)>tick(now))refuse('release_journal_mismatch');
+  if(r.plan_sha256!==proof.plan_sha256||r.release_id!==p.release_id||r.target_id!==p.target_id||
+    r.rollback_until!==p.rollback_until||Date.parse(r.updated_at)>tick(now))refuse('release_journal_mismatch');
   return r;
 }
 export function prepareReleaseRecord(proof,preflight,baseline,now=new Date()){
   const p=deployingPlan(proof,now);
   if(!freshPreflight(proof,preflight,now)||!observationMatches(proof,baseline,now)||baseline.kind!=='previous'||
     !healthy(baseline)||baseline.evidence_sha256!==p.previous.healthy_evidence_sha256)refuse('release_preflight_or_baseline_blocked');
-  return freeze(validateReleaseRecord({schema_version:1,release_id:p.release_id,plan_sha256:proof.plan_sha256,revision:0,
+  return freeze(validateReleaseRecord({schema_version:1,release_id:p.release_id,target_id:p.target_id,rollback_until:p.rollback_until,
+    plan_sha256:proof.plan_sha256,revision:0,
     state:'ready',monitor_sha256:baseline.monitor_sha256,last_sequence:baseline.data.sequence,
     last_observed_at:baseline.data.observed_at,last_evidence_sha256:baseline.evidence_sha256,
     streak:'none',streak_started_at:null,streak_count:0,rollback_attempted:false,updated_at:now.toISOString()}));
@@ -195,6 +198,10 @@ function requireAdapter(adapter,methods){
 async function guardEnabled(adapter){
   if(await adapter.enabled()!==true)refuse('release_execution_disabled');
 }
+async function requireCurrentIntent(store,intent){
+  const current=await store.read(intent.release_id);
+  if(!current||canonical(current)!==canonical(intent))refuse('release_intent_changed');
+}
 function requireCurrentMonitor(proof,r,o,kind,now){
   if(!observationMatches(proof,o,now)||o.monitor_sha256!==r.monitor_sha256||o.kind!==kind||
     o.data.sequence<r.last_sequence||(o.data.sequence===r.last_sequence&&o.evidence_sha256!==r.last_evidence_sha256)||
@@ -218,8 +225,13 @@ export async function dispatchDeployment({proof,preflight,store,adapter,clock=()
   const intent=nextRecord(r,{state:'deployment_in_progress',...noStreak()},clock());
   if(await store.compareAndSet(r,intent)!==true)refuse('deployment_already_claimed');
   await guardEnabled(adapter);
+  const stillBaseline=await adapter.currentObservation(proof);
+  requireCurrentMonitor(proof,intent,stillBaseline,'previous',clock());
+  if(!healthy(stillBaseline))refuse('fallback_not_healthy');
   deployingPlan(proof,clock());
   if(!freshPreflight(proof,preflight,clock()))refuse('release_preflight_expired');
+  await requireCurrentIntent(store,intent);
+  await guardEnabled(adapter);
   await adapter.deployApplications(target(p,p),p.release_id);
   return intent;
 }
@@ -236,11 +248,17 @@ export async function dispatchAutomaticRollback({proof,store,adapter,clock=()=>n
   const intent=nextRecord(r,{state:'rollback_in_progress',rollback_attempted:true,...noStreak()},clock());
   if(await store.compareAndSet(r,intent)!==true)refuse('rollback_already_claimed');
   await guardEnabled(adapter);activePlan(proof,clock());
+  const stillFailing=await adapter.currentObservation(proof);
+  requireCurrentMonitor(proof,intent,stillFailing,'candidate',clock());
+  if(!failed(stillFailing))refuse('rollback_failure_not_current');
+  await requireCurrentIntent(store,intent);
+  await guardEnabled(adapter);
   await adapter.pauseOutbound(target(p,p),p.release_id);
   const paused=await adapter.currentObservation(proof);
   requireCurrentMonitor(proof,intent,paused,'candidate',clock());
-  if(paused.data.outbound!=='paused'||!failed(paused)||paused.data.sequence<=current.data.sequence||
-    Date.parse(paused.data.observed_at)<=Date.parse(current.data.observed_at))refuse('outbound_pause_or_failure_not_confirmed');
+  if(paused.data.outbound!=='paused'||!failed(paused)||paused.data.sequence<=Math.max(current.data.sequence,stillFailing.data.sequence)||
+    Date.parse(paused.data.observed_at)<=Math.max(Date.parse(current.data.observed_at),Date.parse(stillFailing.data.observed_at)))refuse('outbound_pause_or_failure_not_confirmed');
+  await requireCurrentIntent(store,intent);
   await guardEnabled(adapter);activePlan(proof,clock());
   // Only immutable previous application images, same target and same schema.
   // Never run migrations, restore a database, roll back payments or change DNS.
