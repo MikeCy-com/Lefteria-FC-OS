@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using LefteriaFc.Application.WebAdmin;
 using Npgsql;
 using NpgsqlTypes;
@@ -11,6 +12,7 @@ namespace LefteriaFc.Api.Zev;
 public sealed class ZevEngineeringCiWorkerSettings
 {
     public bool Enabled { get; }
+    public bool FailureIntakeEnabled { get; }
     internal string ConnectionString { get; }="";
     internal string Token { get; }="";
     public ZevEngineeringCiWorkerSettings(IConfiguration config)
@@ -34,6 +36,7 @@ public sealed class ZevEngineeringCiWorkerSettings
         }
         catch(ArgumentException){throw new InvalidOperationException("ZEV CI worker requires a dedicated restricted database connection.");}
         Token=token;Enabled=true;
+        FailureIntakeEnabled=string.Equals(config["Zev:Engineering:CiFailureIntakeEnabled"],"true",StringComparison.OrdinalIgnoreCase);
     }
 }
 
@@ -83,6 +86,25 @@ public sealed class ZevEngineeringCiObserver(ZevEngineeringCiWorkerSettings sett
             using var page=await ReadAsync(client,"/commits/"+lease.DraftHeadSha+"/check-runs?filter=latest&per_page=100&page=1",timeout.Token);
             var result=page is null?null:ParseChecks(page.RootElement,lease.DraftHeadSha);
             if(result is null)return new("unconfirmed");
+            if(settings.FailureIntakeEnabled&&result.Failure is >0&&lease.RepairPath is not null&&page is not null)
+            {
+                // Optional evidence must not turn a verified count observation
+                // into a failure simply because annotations are unavailable.
+                foreach(var checkId in EligibleFailureChecks(page.RootElement,lease.DraftHeadSha))
+                {
+                    if(timeout.IsCancellationRequested)break;
+                    try
+                    {
+                        using var annotationTimeout=CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                        annotationTimeout.CancelAfter(TimeSpan.FromSeconds(3));
+                        using var annotations=await ReadAsync(client,"/check-runs/"+checkId+"/annotations?per_page=5&page=1",annotationTimeout.Token);
+                        var target=annotations is null?null:ParseFailureTarget(annotations.RootElement,lease,checkId);
+                        if(target is not null){result=result with{FailureTarget=target};break;}
+                    }
+                    catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+                    catch(Exception){/* No raw provider text or inferred failure target. */}
+                }
+            }
             using var finalSource=await ReadAsync(client,sourcePath,timeout.Token);
             using var finalDraft=await ReadAsync(client,draftPath,timeout.Token);
             if(finalSource is null||finalDraft is null||!KnownPull(finalSource.RootElement,lease.SourcePullNumber)||
@@ -91,6 +113,40 @@ public sealed class ZevEngineeringCiObserver(ZevEngineeringCiWorkerSettings sett
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
         catch(Exception){return new("unconfirmed");}
+    }
+    public static IReadOnlyList<string> EligibleFailureChecks(JsonElement page,string sha)
+    {
+        if(ParseChecks(page,sha) is not {Failure:>0})return [];
+        return page.GetProperty("check_runs").EnumerateArray()
+            .Where(r=>Field(r,"status")=="completed"&&Field(r,"conclusion")=="failure"&&
+                r.TryGetProperty("app",out var app)&&Field(app,"slug")=="github-actions")
+            .Select(r=>r.GetProperty("id").GetInt64()).Order().Take(2)
+            .Select(id=>id.ToString(CultureInfo.InvariantCulture)).ToArray();
+    }
+    public static ZevCiFailureTarget? ParseFailureTarget(JsonElement annotations,ZevCiLease lease,string checkId)
+    {
+        if(!ZevEngineeringCiPolicy.Valid(lease)||lease.RepairPath is not { } path||
+            !ZevEngineeringPolicy.CheckId(checkId)||annotations.ValueKind!=JsonValueKind.Array||annotations.GetArrayLength()>5)return null;
+        var targets=new List<ZevCiFailureTarget>();
+        foreach(var a in annotations.EnumerateArray())
+        {
+            if(Field(a,"annotation_level")!="failure"||Field(a,"path")!=path||
+                !Int(a,"start_line",out var from)||!Int(a,"end_line",out var to)||from<1||to<from||(long)to-from>=5)continue;
+            foreach(var field in new[]{"title","message"})
+            {
+                var value=Field(a,field);
+                if(value is null)continue;
+                foreach(Match match in Regex.Matches(value[..Math.Min(value.Length,4096)],
+                    @"(?<![A-Za-z0-9])(?:CS|TS)[0-9]{4,5}(?![A-Za-z0-9])",RegexOptions.CultureInvariant))
+                {
+                    var candidate=new ZevCiFailureTarget(checkId,path,from,to,match.Value);
+                    if(ZevEngineeringCiFailurePolicy.Matches(candidate,lease))targets.Add(candidate);
+                }
+            }
+        }
+        // One deterministic, same-file, supported compiler failure per observation.
+        // Raw annotation text is never returned, stored or sent to a model.
+        return targets.OrderBy(x=>x.StartLine).ThenBy(x=>x.EndLine).ThenBy(x=>x.ErrorCode,StringComparer.Ordinal).FirstOrDefault();
     }
     public static ZevCiOutcome? ParseChecks(JsonElement page,string sha)
     {
@@ -146,7 +202,7 @@ public sealed class ZevEngineeringCiWorker(ZevEngineeringCiWorkerSettings settin
     // Share the existing strict database role proof, with this worker's exact two functions.
     internal static readonly string WorkerProof=ZevResearchScheduleWorker.WorkerProof
         .Replace("zev.research_schedule_claim()","zev.engineering_ci_claim()",StringComparison.Ordinal)
-        .Replace("zev.research_schedule_finish(uuid,uuid,integer,jsonb)","zev.engineering_ci_finish(uuid,uuid,text,integer,integer,integer,integer,integer)",StringComparison.Ordinal);
+        .Replace("zev.research_schedule_finish(uuid,uuid,integer,jsonb)","zev.engineering_ci_finish_with_failure(uuid,uuid,text,integer,integer,integer,integer,integer,jsonb)",StringComparison.Ordinal);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -198,13 +254,15 @@ public sealed class ZevEngineeringCiWorker(ZevEngineeringCiWorkerSettings settin
     }
     private async Task FinishAsync(ZevCiLease lease,ZevCiOutcome result,CancellationToken ct)
     {
-        if(!ZevEngineeringCiPolicy.Valid(result))throw new InvalidOperationException("Invalid CI observation.");
+        if(!ZevEngineeringCiPolicy.Valid(result)||(result.FailureTarget is not null&&!ZevEngineeringCiFailurePolicy.Matches(result.FailureTarget,lease)))
+            throw new InvalidOperationException("Invalid CI observation.");
         await using var connection=await OpenAsync(ct);
-        await using var cmd=new NpgsqlCommand("SELECT zev.engineering_ci_finish(@id,@lease,@state,@total,@success,@failure,@pending,@other)",connection);
+        await using var cmd=new NpgsqlCommand("SELECT zev.engineering_ci_finish_with_failure(@id,@lease,@state,@total,@success,@failure,@pending,@other,@target)",connection);
         cmd.Parameters.AddWithValue("id",lease.Id);cmd.Parameters.AddWithValue("lease",lease.Lease);
         cmd.Parameters.AddWithValue("state",result.State);
         foreach(var (name,value) in new (string,int?)[]{("total",result.Total),("success",result.Success),("failure",result.Failure),("pending",result.Pending),("other",result.Other)})
             cmd.Parameters.AddWithValue(name,NpgsqlDbType.Integer,(object?)value??DBNull.Value);
+        cmd.Parameters.AddWithValue("target",NpgsqlDbType.Jsonb,result.FailureTarget is null?(object)DBNull.Value:JsonSerializer.Serialize(result.FailureTarget,Wire));
         if(await cmd.ExecuteScalarAsync(ct) is not bool)throw new InvalidOperationException("Invalid CI observation acknowledgement.");
     }
 }

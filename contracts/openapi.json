@@ -24151,6 +24151,43 @@
         ],
         "type": "object"
       },
+      "ZevCiFailureTarget": {
+        "properties": {
+          "check_id": {
+            "type": "string"
+          },
+          "end_line": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "error_code": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "start_line": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "check_id",
+          "path",
+          "start_line",
+          "end_line",
+          "error_code"
+        ],
+        "type": "object"
+      },
       "ZevCycleBoard": {
         "properties": {
           "cycles": {
@@ -24314,6 +24351,16 @@
               "string"
             ]
           },
+          "failure_target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevCiFailureTarget"
+              }
+            ]
+          },
           "other": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -24362,7 +24409,8 @@
           "success",
           "failure",
           "pending",
-          "other"
+          "other",
+          "failure_target"
         ],
         "type": "object"
       },

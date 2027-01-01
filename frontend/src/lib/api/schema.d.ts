@@ -12881,6 +12881,15 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        ZevCiFailureTarget: {
+            check_id: string;
+            /** Format: int32 */
+            end_line: number | string;
+            error_code: string;
+            path: string;
+            /** Format: int32 */
+            start_line: number | string;
+        };
         ZevCycleBoard: {
             cycles: components["schemas"]["ZevEngineeringCycle"][];
             enabled: boolean;
@@ -12923,6 +12932,7 @@ export interface components {
             checked_at: string;
             /** Format: int32 */
             failure: null | number | string;
+            failure_target: null | components["schemas"]["ZevCiFailureTarget"];
             /** Format: int32 */
             other: null | number | string;
             /** Format: int32 */

@@ -404,7 +404,7 @@ internal static class ZevEngineeringChecks
             const string ciClaim="SELECT zev.engineering_ci_claim()::text";
             const string ciFinish="SELECT zev.engineering_ci_finish(@id,@lease,@state,@total,@success,@failure,@pending,@other)";
             var lease=await Read<ZevCiLease>(ciClaim);
-            Check.True(ZevEngineeringCiPolicy.Valid(lease)&&lease.DraftPullNumber==1079&&lease.DraftHeadSha==remote.DraftHeadSha,
+            Check.True(ZevEngineeringCiPolicy.Valid(lease)&&lease.DraftPullNumber==1079&&lease.DraftHeadSha==remote.DraftHeadSha&&lease.RepairPath==drafted.Location.Path,
                 "CI worker did not claim the exact published head.");
             Check.True((await Run(ciClaim)) is null or DBNull,"CI worker claimed two simultaneous leases.");
             var finishArgs=new (string Name,object Value)[]{("id",lease.Id),("lease",lease.Lease),("state","observed"),
@@ -412,6 +412,24 @@ internal static class ZevEngineeringChecks
             var wrongLease=finishArgs.Select(a=>a.Name=="lease"?("lease",(object)Guid.NewGuid()):a).ToArray();
             Check.True(await Run(ciFinish,wrongLease) is false,"A foreign CI lease was accepted.");
             await Refuse("22023",ciFinish,finishArgs.Select(a=>a.Name=="total"?("total",(object)1):a).ToArray());
+            // Exercise the new metadata-only failure intake without replacing
+            // the existing green-CI and cancellation fixture.
+            await transaction.SaveAsync("ci_failure_intake_fixture");
+            const string ciFailureFinish="SELECT zev.engineering_ci_finish_with_failure(@id,@lease,@state,@total,@success,@failure,@pending,@other,@target::jsonb)";
+            var failureTarget=new ZevCiFailureTarget("17",drafted.Location.Path,12,13,"CS0029");
+            var failureArgs=finishArgs.Select(a=>a.Name=="success"?("success",(object)1):a.Name=="failure"?("failure",(object)1):a)
+                .Append(("target", (object)JsonSerializer.Serialize(failureTarget,Wire))).ToArray();
+            await Refuse("22023",ciFailureFinish,failureArgs.Select(a=>a.Name=="target"?("target",(object)JsonSerializer.Serialize(failureTarget with{Path="backend/src/Other.cs"},Wire)):a).ToArray());
+            await Refuse("22023",ciFailureFinish,failureArgs.Select(a=>a.Name=="target"?("target",(object)JsonSerializer.Serialize(failureTarget with{ErrorCode="TS2322"},Wire)):a).ToArray());
+            await Refuse("22023",ciFailureFinish,failureArgs.Select(a=>a.Name=="failure"?("failure",(object)0):a.Name=="success"?("success",(object)2):a).ToArray());
+            Check.True(await Run(ciFailureFinish,failureArgs) is true&&await Run(ciFailureFinish,failureArgs) is false,
+                "Failure intake did not complete exactly once.");
+            var failedObservation=(await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",owner.Digest))).Single();
+            Check.True(failedObservation.CiObservation is {State:"observed",Failure:1}&&
+                failedObservation.CiObservation.FailureTarget==failureTarget&&ZevEngineeringPublicationPolicy.Valid(failedObservation)&&
+                (await Run(ciClaim)) is null or DBNull,"Failure target was not stored or terminal observation was replayed.");
+            await transaction.RollbackAsync("ci_failure_intake_fixture");
+            await transaction.ReleaseAsync("ci_failure_intake_fixture");
             Check.True(await Run(ciFinish,finishArgs) is true&&await Run(ciFinish,finishArgs) is false,
                 "CI completion was not single-use.");
             var observed=(await Read<ZevCyclePublicationResult[]>(publicationsSql,("digest",owner.Digest))).Single();
@@ -489,6 +507,29 @@ internal static class ZevEngineeringChecks
             !ZevEngineeringCiPolicy.Valid(new ZevCiOutcome("stale",1,1,0,0,0))&&
             ZevEngineeringCiPolicy.Valid(new ZevCiOutcome("unconfirmed")),
             "CI observation policy accepted invalid counts.");
+        var failureLease=new ZevCiLease(Guid.NewGuid(),Guid.NewGuid(),1078,Sha,1079,Main,"feat/example",
+            ZevEngineeringPublicationPolicy.RepairBranch(1078,Sha,new string('c',40)),"backend/src/Foo.cs");
+        using var failures=JsonDocument.Parse(JsonSerializer.Serialize(new{total_count=3,check_runs=new[]{
+            new{id=17,head_sha=Main,status="completed",conclusion="failure",app=new{slug="github-actions"}},
+            new{id=18,head_sha=Main,status="completed",conclusion="timed_out",app=new{slug="github-actions"}},
+            new{id=19,head_sha=Main,status="completed",conclusion="failure",app=new{slug="foreign-app"}}}}));
+        Check.True(ZevEngineeringCiObserver.EligibleFailureChecks(failures.RootElement,Main).SequenceEqual(new[]{"17"})&&
+            ZevEngineeringCiObserver.EligibleFailureChecks(failures.RootElement,Sha).Count==0,
+            "Failure intake did not restrict exact-head GitHub Actions checks.");
+        using var annotations=JsonDocument.Parse(JsonSerializer.Serialize(new[]{
+            new{path="backend/src/Foo.cs",annotation_level="failure",start_line=12,end_line=13,title="CS0029",message="CS0029 untrusted text"},
+            new{path="backend/src/Other.cs",annotation_level="failure",start_line=1,end_line=1,title="CS0103",message="wrong file"},
+            new{path="backend/src/Foo.cs",annotation_level="warning",start_line=1,end_line=1,title="CS0246",message="warning"},
+            new{path="backend/src/Foo.cs",annotation_level="failure",start_line=1,end_line=8,title="CS0246",message="too broad"},
+            new{path="backend/src/Foo.cs",annotation_level="failure",start_line=2,end_line=2,title="TS2322",message="wrong language"}}));
+        var target=ZevEngineeringCiObserver.ParseFailureTarget(annotations.RootElement,failureLease,"17");
+        Check.True(target==new ZevCiFailureTarget("17","backend/src/Foo.cs",12,13,"CS0029")&&
+            ZevEngineeringCiObserver.ParseFailureTarget(annotations.RootElement,failureLease with{RepairPath="backend/src/Auth/Foo.cs"},"17") is null&&
+            ZevEngineeringCiObserver.ParseFailureTarget(annotations.RootElement,failureLease,"0") is null,
+            "Failure intake selected an ineligible location.");
+        Check.True(!ZevEngineeringCiPolicy.Valid(new ZevCiOutcome("observed",1,1,0,0,0,target))&&
+            ZevEngineeringCiPolicy.Valid(new ZevCiOutcome("observed",1,0,1,0,0,target)),
+            "A green observation carried failure evidence.");
     }
 
     private static async Task ProviderChecksAsync()

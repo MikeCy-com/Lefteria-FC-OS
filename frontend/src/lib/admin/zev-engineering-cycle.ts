@@ -147,15 +147,27 @@ export function cycleBuildHandoff(preview:CycleDispatch|null):string|null{
   return JSON.stringify({schema_version:1,cycle_id:c.id,revision:c.revision,bundle_sha256:c.bundle_sha256,bundle_json:preview.bundle_json},null,2)+'\n';
 }
 
+export type CiFailureTarget={check_id:string;path:string;start_line:number;end_line:number;error_code:string};
+const ciRepairCodes=new Set(['CS0712','CS0103','CS0246','CS0029','CS1503','CS0120','CS0117','CS1061','CS8602',
+  'TS2322','TS2307','TS2339','TS2345','TS2554','TS7006']);
+export function engineeringCiFailureTarget(v:unknown):CiFailureTarget|null{
+  if(!rec(v,['check_id','path','start_line','end_line','error_code'])||!checkId(v.check_id)||
+    typeof v.path!=='string'||!number(v.start_line,1,2147483647)||!number(v.end_line,v.start_line,2147483647)||
+    !engineeringRepairAllowed({path:v.path,start_line:v.start_line,end_line:v.end_line,level:'failure'})||
+    typeof v.error_code!=='string'||!ciRepairCodes.has(v.error_code)||
+    !v.error_code.startsWith(/\.cs$/i.test(v.path)?'CS':'TS'))return null;
+  return v as unknown as CiFailureTarget;
+}
 export type CycleCiObservation={attempt:number;state:'reserved'|'observed'|'unconfirmed'|'stale';checked_at:string;
-  total:number|null;success:number|null;failure:number|null;pending:number|null;other:number|null};
+  total:number|null;success:number|null;failure:number|null;pending:number|null;other:number|null;failure_target:CiFailureTarget|null};
 export function engineeringCiObservation(v:unknown):CycleCiObservation|null{
-  if(!rec(v,['attempt','state','checked_at','total','success','failure','pending','other'])||
+  if(!rec(v,['attempt','state','checked_at','total','success','failure','pending','other','failure_target'])||
     !number(v.attempt,1,12)||!date(v.checked_at)||typeof v.state!=='string')return null;
   if(v.state==='observed'){
     if(!number(v.total,0,100)||!number(v.success,0,100)||!number(v.failure,0,100)||!number(v.pending,0,100)||!number(v.other,0,100)||
       v.success+v.failure+v.pending+v.other!==v.total)return null;
   }else if(!['reserved','unconfirmed','stale'].includes(v.state)||[v.total,v.success,v.failure,v.pending,v.other].some(n=>n!==null))return null;
+  if(v.failure_target!==null&&(v.state!=='observed'||typeof v.failure!=='number'||v.failure<1||!engineeringCiFailureTarget(v.failure_target)))return null;
   return v as unknown as CycleCiObservation;
 }
 export function ciObservationLabel(v:CycleCiObservation):string{

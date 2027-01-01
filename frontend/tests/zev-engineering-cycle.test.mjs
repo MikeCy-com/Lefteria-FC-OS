@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {engineeringCycle,engineeringCycleBoard,engineeringCycleDispatch,cycleSelection,cycleNext,cycleCanCancel,cycleCanRetry,engineeringBuildBoard,engineeringBuildResult,matchingBuild,engineeringBuildDispatch,matchingBuildDispatch,buildImport,cycleBuildHandoff} from '../src/lib/admin/zev-engineering-cycle.ts';
-import {engineeringPublicationResult,engineeringPublicationBoard,matchingPublication,engineeringCiObservation,ciObservationLabel,engineeringPublicationDispatch,matchingPublicationDispatch,publicationApproval,engineeringPublicationReconciliation} from '../src/lib/admin/zev-engineering-cycle.ts';
+import {engineeringPublicationResult,engineeringPublicationBoard,matchingPublication,engineeringCiObservation,ciObservationLabel,engineeringCiFailureTarget,engineeringPublicationDispatch,matchingPublicationDispatch,publicationApproval,engineeringPublicationReconciliation} from '../src/lib/admin/zev-engineering-cycle.ts';
 
 const id='11111111-2222-4333-8444-555555555555',other='22222222-2222-4333-8444-555555555555',
   inspection='33333333-2222-4333-8444-555555555555',at='2026-12-31T12:00:00Z',sha='a'.repeat(40);
@@ -92,7 +92,7 @@ test('publication displays only the exact signed candidate or its cancelled hist
 });
 
 test('CI observations never imply release approval and reject incomplete or forged counts',()=>{
-  const ci={attempt:1,state:'observed',checked_at:at,total:4,success:3,failure:0,pending:1,other:0};
+  const ci={attempt:1,state:'observed',checked_at:at,total:4,success:3,failure:0,pending:1,other:0,failure_target:null};
   assert.deepEqual(engineeringCiObservation(ci),ci);
   assert.match(ciObservationLabel(ci),/εκκρεμή/);
   const green={...ci,success:4,pending:0};
@@ -148,4 +148,17 @@ test('reconciliation status is bounded metadata, never a publisher claim or rele
   assert.ok(engineeringPublicationDispatch(delivery));
   assert.equal(engineeringPublicationDispatch({...delivery,reconciliation:{...observation,checked_at:'2026-12-30T00:00:00Z'}}),null);
   assert.equal(engineeringPublicationDispatch({...delivery,state:'approved',draft_pull_number:null,draft_head_sha:null}),null);
+});
+
+test('CI failure intake is metadata only and bound to a supported compiler location',()=>{
+  const target={check_id:'17',path:'backend/src/Foo.cs',start_line:12,end_line:13,error_code:'CS0029'};
+  assert.deepEqual(engineeringCiFailureTarget(target),target);
+  const observed={attempt:1,state:'observed',checked_at:at,total:2,success:1,failure:1,pending:0,other:0,failure_target:target};
+  assert.deepEqual(engineeringCiObservation(observed),observed);
+  for(const bad of [{...target,path:'backend/src/Auth/Foo.cs'},{...target,path:'backend/src/ZevFoo.cs'},
+    {...target,path:'../Foo.cs'},{...target,check_id:'0'},{...target,end_line:18},{...target,error_code:'TS2322'},
+    {...target,error_code:'CS9999'},{...target,message:'untrusted annotation'}])
+    assert.equal(engineeringCiFailureTarget(bad),null);
+  assert.equal(engineeringCiObservation({...observed,success:2,failure:0}),null);
+  assert.equal(engineeringCiObservation({...observed,state:'stale',total:null,success:null,failure:null,pending:null,other:null}),null);
 });

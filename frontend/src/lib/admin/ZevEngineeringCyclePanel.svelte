@@ -280,6 +280,16 @@
             <small>Προσπάθεια {ci.attempt}/12 · {dates.format(new Date(ci.checked_at))}</small>
             {#if ci.state==='observed'}
               <small>Checks: {ci.success}/{ci.total} επιτυχή · {ci.failure} αποτυχίες · {ci.pending} εκκρεμή · {ci.other} λοιπά</small>
+              {#if ci.failure_target&&ci.failure_target.path===row.location.path}
+                <div class="job">
+                  <strong>Εντοπίστηκε συγκεκριμένο σφάλμα compiler</strong>
+                  <code>{ci.failure_target.error_code} · {ci.failure_target.path}:{ci.failure_target.start_line}–{ci.failure_target.end_line}</code>
+                  <small>Check #{ci.failure_target.check_id} · commit {published.draft_head_sha.slice(0,12)}</small>
+                  <p>Έτοιμο για στοχευμένη επανεξέταση. Δεν έχει δημιουργηθεί ή δοκιμαστεί νέα διόρθωση.</p>
+                </div>
+              {:else if (ci.failure??0)>0}
+                <small>Δεν καταγράφηκε επιλέξιμο σφάλμα στο ίδιο αρχείο. Απαιτείται ανεξάρτητη διάγνωση.</small>
+              {/if}
             {/if}
             <small>Η παρατήρηση αφορά το συγκεκριμένο head και δεν αποδεικνύει όλους τους απαιτούμενους ελέγχους ή έγκριση merge.</small>
           {:else}
