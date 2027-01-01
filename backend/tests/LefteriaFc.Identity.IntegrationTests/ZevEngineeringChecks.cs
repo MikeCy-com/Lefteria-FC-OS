@@ -512,6 +512,27 @@ internal static class ZevEngineeringChecks
                     retestEvidence.AttestationSha256==retestVerified.AttestationSha256&&
                     (await Read<ZevCycleBuildResult[]>(buildReadSql,("digest",owner.Digest))).Single()==recorded&&
                     (await Run(retestNext)) is null or DBNull,"Retest evidence was missing or entered the ordinary publication flow.");
+                const string reviewPacketSql="SELECT zev.followup_review_packet(@request)::text";
+                using(var reviewPacket=JsonDocument.Parse((string)(await Run(reviewPacketSql,("request",followupInput.RequestId))
+                    ??throw new InvalidOperationException("Verified follow-up review packet unavailable."))))
+                {
+                    var packet=reviewPacket.RootElement;
+                    Check.True(packet.GetProperty("request_id").GetGuid()==followupInput.RequestId&&
+                        packet.GetProperty("cycle_id").GetGuid()==normal&&
+                        packet.GetProperty("bundle_sha256").GetString()==retestEnvelope.BundleSha256&&
+                        packet.GetProperty("payload").GetString()==retestPayloadText&&
+                        packet.GetProperty("signature").GetString()==retestSignature&&
+                        packet.GetProperty("prior_candidate_blob_sha").GetString()==recorded.CandidateBlobSha,
+                        "Review dossier was not bound to the exact separately verified retest.");
+                }
+                Check.True((await Run(reviewPacketSql,("request",Guid.NewGuid()))) is null or DBNull,
+                    "Unrelated review request returned evidence.");
+                await transaction.SaveAsync("followup_review_cancel_fixture");
+                await Read<ZevEngineeringCycle>(controlSql,("digest",owner.Digest),("job",normal),("revision",2),("action","cancel"));
+                Check.True((await Run(reviewPacketSql,("request",followupInput.RequestId))) is null or DBNull,
+                    "Cancelled cycle still exported a live follow-up review dossier.");
+                await transaction.RollbackAsync("followup_review_cancel_fixture");
+                await transaction.ReleaseAsync("followup_review_cancel_fixture");
             }
             await transaction.RollbackAsync("followup_retest_fixture");
             await transaction.ReleaseAsync("followup_retest_fixture");
