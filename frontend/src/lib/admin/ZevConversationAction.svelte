@@ -72,7 +72,7 @@
       if(!receipt||!receiptMatches(receipt,command))throw Error();
       pending=null;
       if(receipt.fees&&receipt.month){const context=financeContext(receipt.month.slice(0,7),'fees');if(context)onFinanceObserved(context);}
-      onDone(conversationReceipt(receipt),true,{id:'zev-receipt',name:'Ιστορικό ενεργειών',href:'#zev-actions-title'});
+      onDone(conversationReceipt(receipt),true,{id:'zev-receipt',name:'Ιστορικό ενεργειών',href:'/admin/zev#zev-actions-title'});
     }catch{
       if(active===c&&!c.signal.aborted)
         error='Δεν επιβεβαιώθηκε το αποτέλεσμα. Μπορείς να επαναλάβεις μόνο το ίδιο αίτημα ή να ελέγξεις το ιστορικό.';
@@ -123,7 +123,7 @@
     <button class="admin-primary" type="button" disabled={busy||loading||!pending&&!ready} onclick={()=>void run()}>
       {pending?'Επανάληψη ίδιου αιτήματος':tool.kind==='playerx'?'Καταχώριση προσχεδίου':'Δημιουργία αναφοράς'}
     </button>
-    {#if pending&&!busy}<a href="#zev-actions-title">Έλεγχος ιστορικού</a>{/if}
+    {#if pending&&!busy}<a href="/admin/zev#zev-actions-title">Έλεγχος ιστορικού</a>{/if}
   {/if}
 </section>
 <style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type {WebAdminSession} from './controller.ts';
+  import type {AdminAuthController,WebAdminSession} from './controller.ts';
   import {onMount} from 'svelte';
   import {academyCoachWeek} from './academy-schedule.ts';
   import AdminDashboardCalendar from './AdminDashboardCalendar.svelte';
@@ -15,7 +15,8 @@
   import {workspaceDirectoryFor} from './workspace-directory.ts';
   import {canOpenZev} from './zev-access.ts';
 
-  let {session,busy=false,onLogout,onRefresh}:{
+  let {auth,session,busy=false,onLogout,onRefresh}:{
+    auth:AdminAuthController;
     session:WebAdminSession;busy?:boolean;onLogout:()=>void;onRefresh:()=>void;
   }=$props();
   const user=$derived(session.user);
@@ -48,11 +49,11 @@
     <nav class="admin-section-links" aria-label="Ενότητες επισκόπησης">
       {#if showCalendar}<a href="#overview-calendar">Ημερολόγιο</a>{/if}
       <a href="#overview-actions">Ενέργειες</a>
-      {#if canOpenZev(user)}<a href="/admin/zev" data-testid="admin-zev-entry">ZÆVROX (ZEV) · Κεντρική νοημοσύνη</a>{/if}
+      {#if canOpenZev(user)}<a href="/admin/zev" data-testid="admin-zev-entry">Ρυθμίσεις ZEV</a>{/if}
       {#if organizations.length}<a href="#overview-metrics">Στοιχεία</a>{/if}
     </nav>
     <div class="summary" class:paired={showCalendar}>
-      <div class="today-panel">
+      <div class="today-panel" id="overview-assistant">
         <header class="admin-dashboard-top" data-testid="admin-dashboard-heading">
           <svg class="pitch" viewBox="0 0 480 160" fill="none" stroke="currentColor" aria-hidden="true">
             <g transform="translate(222 78) rotate(-17)">
@@ -75,7 +76,7 @@
             </svg>
           </button>
         </header>
-        <AdminAssistant {user} onChange={()=>revision++} onDenied={onRefresh} onSaving={value=>saving=value}/>
+        <AdminAssistant {user} zevAuth={canOpenZev(user)?auth:undefined} onChange={()=>revision++} onDenied={onRefresh} onSaving={value=>saving=value}/>
       </div>
       {#if showCalendar}
         <div class="agenda admin-section-target" id="overview-calendar" tabindex="-1" role="group" aria-label="Ημερολόγιο">

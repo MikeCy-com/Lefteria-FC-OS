@@ -150,7 +150,7 @@
         <path d="M10 3c1.2 6.4 2.6 7.8 9 9-6.4 1.2-7.8 2.6-9 9-1.2-6.4-2.6-7.8-9-9 6.4-1.2 7.8-2.6 9-9Z"/>
         <path d="M19 1v6m-3-3h6"/>
       </svg>
-      {zevMode?'ZEV · Κεντρικός βοηθός':'Βοηθός συλλόγου'}
+      {zevMode?'ZÆVROX · ZEV':'Βοηθός συλλόγου'}
     </h2>
     {#if (entries.length||waiting) && !pending && !zevPending && !zevBatch}
       <button type="button" class="quiet" onclick={clear} data-testid="assistant-clear">Καθαρισμός</button>

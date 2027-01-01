@@ -21,8 +21,8 @@
   {@const user = $controller.session.user}
   {#if user.role==='footvers_manager'}<p role="status">Άνοιγμα FootVers…</p>
   {:else}
-  {#key JSON.stringify([user.id,user.role,user.organizations.map(org=>org.id).sort(),[...user.permissions].sort()])}
-    <AdminWorkspace session={$controller.session} busy={$controller.busy} onLogout={() => void controller.logout()}
+  {#key JSON.stringify([$controller.sessionGeneration,user.id,user.role,user.organizations.map(org=>org.id).sort(),[...user.permissions].sort()])}
+    <AdminWorkspace auth={controller} session={$controller.session} busy={$controller.busy} onLogout={() => void controller.logout()}
       onRefresh={() => void controller.bootstrap()} />
   {/key}
   {/if}
