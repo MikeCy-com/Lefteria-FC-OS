@@ -458,7 +458,9 @@ exercise the rollback policy on an accelerated clock with temporary keys.
 The prior applications must recover with both writes on the same disk
 and an unchanged PostgreSQL schema digest.
 The archive must retain its checksum and restore into a different database
-with just the first write, matching migrations and the same schema digest.
+with just the first write, matching migrations and a matching digest of
+named database definitions. A restore can reorder dump statements. The
+live disk still requires its original schema dump digest.
 Each write also creates a synthetic poll with two options, first for the
 club and then for the academy. The rehearsal compares full row digests
 before and after recovery. The backup must contain only the club poll.

@@ -1,0 +1,35 @@
+[Unit]
+Description=Evaluate an offline ZEV research adapter
+ConditionPathExists=/srv/zev-research/memory/brain.db
+ConditionPathExists=/srv/zev-model/tokenizer.json
+ConditionPathExists=/etc/lefteria/zev-training-enabled
+
+[Service]
+Type=oneshot
+User=zev-train
+Group=zev-train
+UMask=0077
+StateDirectory=lefteria-zev-train
+StateDirectoryMode=0700
+Environment=HF_HOME=/tmp/zev-hf OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+ExecStart=/opt/zev-train/venv/bin/python -I -B /opt/zev-train/train.py --memory /srv/zev-research/memory/brain.db --base /srv/zev-model --out /var/lib/lefteria-zev-train/candidate --train-approved-research
+TimeoutStartSec=45min
+MemoryMax=6G
+MemorySwapMax=0
+CPUQuota=150%
+TasksMax=64
+Nice=15
+LimitCORE=0
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+ReadOnlyPaths=/srv/zev-research/memory/brain.db /srv/zev-model

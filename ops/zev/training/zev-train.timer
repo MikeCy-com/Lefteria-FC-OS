@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodically check for new approved ZEV research
+
+[Timer]
+OnBootSec=20min
+OnUnitInactiveSec=6h
+RandomizedDelaySec=15min
+Unit=zev-train.service
+
+[Install]
+WantedBy=timers.target

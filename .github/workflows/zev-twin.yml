@@ -38,6 +38,8 @@ jobs:
           python -m pip install -r requirements.txt
           python -B -m agent.os_map --check
           python -B -m pytest -q -p no:cacheprovider tests
+          cd ../training
+          python -B -m pytest -q -p no:cacheprovider -rs test_train.py
 
   network:
     name: Verify the preview layout and private GitHub route

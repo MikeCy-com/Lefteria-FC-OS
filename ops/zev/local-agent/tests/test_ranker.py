@@ -4,7 +4,7 @@ from itertools import chain, count, islice
 
 import pytest
 
-from agent import learning, ranker
+from agent import learning, ranker, team
 
 
 TOPIC = "goalkeeper positioning"
@@ -178,6 +178,39 @@ def test_skip_invalid_unmatched_or_uninformative_pairs_and_bound_persistent_stat
     assert len(json.dumps(state).encode()) < 12 * 1024
     assert ranker._valid(state["ranker"]["weights"])
     assert len(ranker._windows(TOPIC, "z" * 10_000, 1100)) == 18
+
+
+def test_verified_miss_withdraws_only_the_regressing_model():
+    state, _, validation = _train()
+    for _ in range(4):
+        ranker.learn(state, TOPIC, *_case(next(validation)))
+    state.update(profile="focused", gap="research")
+    pages, checked = _case(next(validation))
+    quote = checked["evidence"]
+    pages[0]["text"] = ((TOPIC + " ") * 12 + quote + " " + "practice " * 125
+                        + TOPIC + " exercise. Pick the best option. " * 200)
+    material = learning.select(pages, TOPIC, "opening", 1100)
+    ranked = ranker.select(state, TOPIC, pages, 1100)
+    assert quote in material[0]["text"] and quote not in ranked[0]["text"]
+    verified = learning.review(TOPIC, "Example", material, lambda *_: {"decision": "supported", "evidence": quote})
+    team.verify_selection(state, TOPIC, pages, material, ranked, verified, "focused", "revision")
+    assert ranker.summary(state)["withdrawals"] == 1 and not ranker.summary(state)["active"]
+    assert state["profile"] == "focused" and "blocked" not in state
+    assert quote in ranker.select(state, TOPIC, pages, 1100)[0]["text"]
+
+
+def test_impossible_promotions_and_withdrawals_never_override_shipped_selection():
+    state, _, validation = _train()
+    for _ in range(4):
+        ranker.learn(state, TOPIC, *_case(next(validation)))
+    assert ranker.summary(state)["active"]
+    pages, _ = _case(next(validation))
+    expected = learning.select(pages, TOPIC, "focused", 1100)
+    for patch in ({"examples": 0}, {"seen": []}, {"weights": None}, {"withdrawals": 1},
+                  {"blocked": True}, {"blocked": True, "withdrawals": 1}, {"candidate": 0}):
+        invalid = {"ranker": {**state["ranker"], **patch}}
+        assert not ranker.summary(invalid)["active"]
+        assert ranker.select(invalid, TOPIC, pages, 1100) == expected
 
 
 def test_invalid_or_unavailable_activation_cannot_change_selection():

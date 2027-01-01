@@ -36,11 +36,16 @@ def _read(state):
     examples, evaluations, baseline, candidate, trials, activations, withdrawals = counts
     if (trials != (_TRIALS if evaluations else 0) or max(baseline, candidate) > trials
             or not withdrawals <= activations <= evaluations
+            or withdrawals > 1 or model.get("blocked", False) is not bool(withdrawals)
+            or ("active" in model) != bool(activations and not withdrawals)
+            or (withdrawals and "pending" in model)
+            or ((evaluations or "pending" in model) and examples < _TRAIN)
+            or (evaluations == activations > 0 and candidate <= baseline)
             or ((examples or "weights" in model) and not _valid(model.get("weights")))
             or ("active" in model and not _valid(model["active"]))):
         return None
     seen = model.get("seen", [])
-    if (not isinstance(seen, list) or len(seen) > _HISTORY
+    if (not isinstance(seen, list) or not min(examples + evaluations * 4, _HISTORY) <= len(seen) <= _HISTORY
             or not all(isinstance(row, list) and len(row) == 3
                        and all(isinstance(d, str) and len(d) == 32 for d in row) for row in seen)):
         return None

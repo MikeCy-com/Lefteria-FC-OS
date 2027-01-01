@@ -80,7 +80,7 @@ export async function withTwin(pair,exercise,docker=run){
   const nonce=randomBytes(16).toString('hex'),network='lf-zev-twin-'+nonce,mark=label+'='+nonce;
   const objects=new Map(),password=secret(),appPassword=secret(),signing=secret(),otp=secret();
   const before=randomBytes(16).toString('hex'),after=randomBytes(16).toString('hex');
-  let networkId,pg,volume,api,web,observer,active,failed=false,baseline,archive,schema,firstPolls,bothPolls;
+  let networkId,pg,volume,api,web,observer,active,failed=false,baseline,archive,schema,catalog,firstPolls,bothPolls;
   const inspect=(type,key)=>{
     const rows=JSON.parse(docker([type,'inspect',key]));
     if(rows.length!==1)fail('twin_ambiguous_inspection');
@@ -151,6 +151,43 @@ export async function withTwin(pair,exercise,docker=run){
     return sql('SELECT count(*),max("MigrationId"),(SELECT count(*) FROM pg_policies),'+
       '(SELECT count(*) FROM pg_constraint),(SELECT count(*) FROM pg_tables WHERE schemaname NOT IN '+
       "('pg_catalog','information_schema')) FROM public.\"__EFMigrationsHistory\";",name);
+  }
+  function definitions(name){
+    // A restore assigns fresh OIDs and can reorder pg_dump statements. Compare
+    // named definitions across databases. Keep the exact dump gate on the live disk.
+    const snapshot=sql(`SET search_path=pg_catalog;
+      WITH ns AS (SELECT oid,nspname FROM pg_namespace
+                   WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'),
+      objects AS (SELECT c.*,n.nspname FROM pg_class c JOIN ns n ON n.oid=c.relnamespace),
+      definitions AS (
+        SELECT jsonb_build_array('schema',nspname) AS item FROM ns
+        UNION ALL SELECT jsonb_build_array('relation',nspname,relname,relkind,relpersistence,
+          relrowsecurity,relforcerowsecurity,pg_get_userbyid(relowner),
+          CASE WHEN relkind IN ('v','m') THEN pg_get_viewdef(oid)
+               WHEN relkind IN ('i','I') THEN pg_get_indexdef(oid) END) FROM objects
+        UNION ALL SELECT jsonb_build_array('column',c.nspname,c.relname,a.attname,
+          row_number() OVER (PARTITION BY c.oid ORDER BY a.attnum),format_type(a.atttypid,a.atttypmod),
+          a.attnotnull,a.attidentity,a.attgenerated,pg_get_expr(d.adbin,d.adrelid))
+          FROM objects c JOIN pg_attribute a ON c.oid=a.attrelid
+          LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum
+          WHERE a.attnum>0 AND NOT a.attisdropped AND c.relkind IN ('r','p','v','m','f','c')
+        UNION ALL SELECT jsonb_build_array('constraint',c.nspname,c.relname,k.conname,
+          pg_get_constraintdef(k.oid)) FROM objects c JOIN pg_constraint k ON k.conrelid=c.oid
+        UNION ALL SELECT jsonb_build_array('trigger',c.nspname,c.relname,t.tgenabled,pg_get_triggerdef(t.oid))
+          FROM objects c JOIN pg_trigger t ON t.tgrelid=c.oid WHERE NOT t.tgisinternal
+        UNION ALL SELECT jsonb_build_array('policy',p.*) FROM pg_policies p JOIN ns n ON p.schemaname=n.nspname
+        UNION ALL SELECT jsonb_build_array('routine',n.nspname,pg_get_functiondef(p.oid))
+          FROM pg_proc p JOIN ns n ON p.pronamespace=n.oid WHERE p.prokind IN ('f','p')
+        UNION ALL SELECT jsonb_build_array('enum',n.nspname,t.typname,e.enumlabel,
+          row_number() OVER (PARTITION BY t.oid ORDER BY e.enumsortorder))
+          FROM pg_type t JOIN ns n ON t.typnamespace=n.oid JOIN pg_enum e ON t.oid=e.enumtypid
+        UNION ALL SELECT jsonb_build_array('sequence',c.nspname,c.relname,s.seqstart,s.seqincrement,
+          s.seqmax,s.seqmin,s.seqcache,s.seqcycle) FROM pg_sequence s JOIN objects c ON c.oid=s.seqrelid
+      )
+      SELECT encode(sha256(convert_to(jsonb_agg(item ORDER BY item::text COLLATE "C")::text,'UTF8')),'hex')
+        FROM definitions;`,name);
+    if(!id.test(snapshot))fail('twin_recovery_catalog_invalid');
+    return snapshot;
   }
   function markers(name){return sql("SELECT string_agg(marker,',' ORDER BY seq) FROM twin_control.records;",name);}
   function pollSnapshot(name,count){
@@ -226,6 +263,7 @@ export async function withTwin(pair,exercise,docker=run){
         "VALUES(gen_random_uuid(),'zev-twin-polls','Twin fixture','manager',false,false,false);"+pollFixture(1)+"COMMIT;");
       baseline=manifest(database);
       schema=schemaDigest(database);
+      catalog=definitions(database);
       firstPolls=pollSnapshot(database,1);
       if(!/^[1-9]\d*\|[^|]+\|\d+\|\d+\|\d+$/.test(baseline)||markers(database)!==before)fail('twin_seed_unconfirmed');
       journeys('baseline',[before]);
@@ -247,15 +285,22 @@ export async function withTwin(pair,exercise,docker=run){
       failed=true;
     },
     verifyRecovery(){
-      if(!probe(previous)||schemaDigest(database)!==schema||manifest(database)!==baseline||
-        markers(database)!==before+','+after||pollSnapshot(database,2)!==bothPolls)return false;
+      if(!probe(previous))fail('twin_recovery_runtime');
+      if(schemaDigest(database)!==schema)fail('twin_recovery_live_schema');
+      if(manifest(database)!==baseline)fail('twin_recovery_live_manifest');
+      if(markers(database)!==before+','+after)fail('twin_recovery_live_writes');
+      if(pollSnapshot(database,2)!==bothPolls)fail('twin_recovery_live_polls');
       if(!archive||docker(['exec',pg,'sha256sum','/tmp/twin.dump']).split(' ')[0]!==archive)fail('twin_archive_changed');
       sql('CREATE DATABASE '+restored+' TEMPLATE template0;');
       docker(['exec',pg,'pg_restore','--exit-on-error','--no-password','-U',owner,'-d',restored,'/tmp/twin.dump'],{timeout:120000});
-      if(schemaDigest(restored)!==schema||manifest(restored)!==baseline||
-        markers(restored)!==before||pollSnapshot(restored,1)!==firstPolls||markers(database)!==before+','+after)return false;
+      if(definitions(restored)!==catalog)fail('twin_recovery_restored_schema');
+      if(manifest(restored)!==baseline)fail('twin_recovery_restored_manifest');
+      if(markers(restored)!==before)fail('twin_recovery_restored_writes');
+      if(pollSnapshot(restored,1)!==firstPolls)fail('twin_recovery_restored_polls');
+      if(markers(database)!==before+','+after)fail('twin_recovery_lost_writes');
       journeys('recovery',[before,after]);
-      return pollSnapshot(database,2)===bothPolls&&probe(previous);
+      if(pollSnapshot(database,2)!==bothPolls)fail('twin_recovery_lost_polls');
+      return probe(previous);
     }
   };
   try{

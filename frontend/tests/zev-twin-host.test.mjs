@@ -138,6 +138,14 @@ function daemon(fault=''){
       }
       if(sql.includes('CREATE DATABASE')){assert.ok(stopped);assert.equal(sql,'CREATE DATABASE zev_twin_restored TEMPLATE template0;\n');return '';}
       if(sql.includes('MigrationId'))return '47|current|10|20|30';
+      if(sql.includes('FROM definitions;')){
+        const copy=arg('-d')==='zev_twin_restored';
+        assert.equal(copy,restored);
+        for(const term of ['pg_attribute','pg_get_constraintdef','pg_get_indexdef','pg_policies',
+          'pg_get_triggerdef','pg_get_functiondef','ORDER BY item::text COLLATE "C"'])assert.ok(sql.includes(term));
+        if(fault==='invalid_catalog')return '';
+        return digest(copy&&fault==='changed_restored_schema'?'changed':'baseline');
+      }
       if(sql.includes('string_agg'))return (arg('-d')==='zev_twin_restored'?stored:markers).join(',');
       if(sql.includes('jsonb_agg(p ORDER BY p.id)')){
         const copy=arg('-d')==='zev_twin_restored',records=copy?stored:markers;
@@ -152,9 +160,8 @@ function daemon(fault=''){
     assert.equal(sub,databaseId);
     if(value==='pg_isready')return 'accepting connections';
     if(value==='pg_dump'&&args.includes('--schema-only')){
-      const copy=arg('-d')==='zev_twin_restored';
-      if(copy)assert.equal(restored,true);
-      const column=stopped&&(fault==='changed_schema'||copy&&fault==='changed_restored_schema')?'other':'id';
+      assert.equal(arg('-d'),'zev_twin');
+      const column=stopped&&fault==='changed_schema'?'other':'id';
       return '--\n-- PostgreSQL database dump\n--\nCREATE TABLE t ('+column+' int);\n-- PostgreSQL database dump complete\n--';
     }
     if(value==='pg_dump'){stored=[...markers];return '';}
@@ -191,15 +198,15 @@ test('only successful synthetic journeys at all three stages can pass the rehear
 });
 test('unchanged row counts cannot hide a modified poll or a changed restored schema',async()=>{
   for(const [fault,reason] of [['changed_initial_poll',/initial_poll_changed/],['empty_poll_snapshot',/poll_snapshot_invalid/],
-    ['changed_live_poll',/recovery_unconfirmed/],['changed_restored_poll',/recovery_unconfirmed/],
-    ['changed_restored_schema',/recovery_unconfirmed/]]){
+    ['changed_live_poll',/recovery_lost_polls/],['changed_restored_poll',/recovery_restored_polls/],
+    ['changed_restored_schema',/recovery_restored_schema/],['invalid_catalog',/recovery_catalog_invalid/]]){
     const host=daemon(fault);
     await assert.rejects(host.run(),reason);
     assert.ok(host.clean());
   }
 });
 test('a failed start releases the verified disk and schema or archive drift blocks restore',async()=>{
-  for(const [fault,reason] of [['start',/twin_start_failed/],['tamper',/twin_archive_changed/],['changed_schema',/twin_recovery_unconfirmed/]]){
+  for(const [fault,reason] of [['start',/twin_start_failed/],['tamper',/twin_archive_changed/],['changed_schema',/twin_recovery_live_schema/]]){
     const host=daemon(fault);
     await assert.rejects(host.run(),reason);
     assert.ok(host.clean());
