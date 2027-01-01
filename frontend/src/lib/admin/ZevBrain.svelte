@@ -16,7 +16,7 @@
     let hubs:ReturnType<typeof paintBrain>=[];
     const render=(now:number)=>{
       overlay.clearRect(-span,-128,span*2,256);
-      if(hubs.length)paintSignals(overlay,hubs,scene,motion.matches?0:now/1000,span);
+      if(hubs.length)paintSignals(overlay,hubs,scene,motion.matches?0:now/1000);
     };
     const animate=(now:number)=>{
       if(now-last>=(scene==='idle'?80:40)){render(now);last=now;}
@@ -33,7 +33,7 @@
       const ratio=Math.min(2,window.devicePixelRatio||1);
       const width=Math.round(stage.clientWidth*ratio),height=Math.round(stage.clientHeight*ratio);
       if(!width||!height)return;
-      const scale=Math.min(width/320,height/232);
+      const scale=Math.min(width/286,height/232);
       span=width/(2*scale);
       for(const pen of [base,overlay]){
         pen.canvas.width=width;pen.canvas.height=height;
@@ -67,6 +67,6 @@
   }
   canvas { position:absolute; inset:0; width:100%; height:100%; }
   @media(max-width:600px){
-    .field { height:clamp(186px,min(40dvh,68vw),380px); }
+    .field { height:clamp(186px,min(40dvh,72vw),380px); }
   }
 </style>
