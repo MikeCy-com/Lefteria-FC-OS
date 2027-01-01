@@ -1,4 +1,5 @@
-"""Continuous, single-flight public research for the OS. No club credentials or records."""
+"""Single-flight public research admitted only while the host and application are idle."""
+from copy import deepcopy
 import inspect
 import threading
 import time
@@ -12,6 +13,8 @@ from agent.brain import NoEvidence, acquire, ask, summarize
 from agent.creation import DraftDefect, EvidenceMiss, create
 from agent.journal import Journal, recent_items
 from agent.self_review import propose_answer, propose_excerpt
+from agent.scheduling import (BackgroundDeferred, Eligibility, background_work, checkpoint,
+                              evaluate_admission)
 from tools.registry import PUBLIC_CYCLE as KINDS
 
 # Topics and follow-up queries contain only shipped public vocabulary, never model or page text.
@@ -69,7 +72,7 @@ class Cycle:
     """One bounded step at a time. Persist the reservation, then commit the result and next step."""
 
     def __init__(self, folder, *, enabled=False, clock=_utc, fetch=acquire, author=create,
-                 inspect=None, reviewer=learning.review, interval=60, storage="compact"):
+                 inspect=None, reviewer=learning.review, interval=60, storage="compact", admission=None):
         if not 15 <= interval <= 3600:
             raise ValueError("Invalid research interval.")
         if storage not in ("compact", "archive"):
@@ -79,12 +82,38 @@ class Cycle:
         self.journal = Journal(folder)
         self.root = Path(__file__).resolve().parents[1]
         self.enabled, self.clock, self.interval = enabled, clock, interval
+        self.admission = admission
         self.author, self.inspect = author, inspect
         self.researcher = team.Researcher(fetch)
         self.tester = team.Tester(reviewer)
         self.lock = threading.Lock()
         self.thread = None
         self.verifying = False
+        self.stopping = threading.Event()
+
+    def eligibility(self):
+        if self.stopping.is_set():
+            return Eligibility(False, "stopping")
+        return evaluate_admission(self.admission)
+
+    def _defer(self, state, decision, *, release=False):
+        # A controlled pause retains the assignment and all retry/review state. An
+        # old uncertain reservation belongs to recovery; do not silently release it.
+        if release:
+            state["inflight"] = False
+        if state["status"] == "off":
+            state["status"] = "running"
+        due = self.clock() + timedelta(seconds=decision.retry_seconds)
+        if not release and state["next_run"]:
+            due = max(due, datetime.fromisoformat(state["next_run"]))
+        state.update(phase="waiting", pause_reason=decision.reason,
+                     next_run=due.isoformat())
+        self.journal.save(state)
+
+    @staticmethod
+    def _ask(*args, **kwargs):
+        checkpoint()
+        return ask(*args, **kwargs)
 
     def _load(self):
         return self.journal.load()
@@ -147,16 +176,20 @@ class Cycle:
             brief, context = team.Developer.brief(plan, function)
         else:
             brief, context = team.Coach.brief(kind)
-        return ask(brief + " " + instruction, {**payload, **context}, schema, compose=True)
+        return self._ask(brief + " " + instruction, {**payload, **context}, schema, compose=True)
 
     def _code(self, state):
+        checkpoint()
         revision = learning.version(self.root)
         now = self.clock().isoformat()
         proposal = (self.inspect or propose_excerpt)(self.root, now)
         if self.inspect is None and state["index"] % 2:
+            checkpoint()
             proposal = propose_answer(self.root, now) or proposal
+        checkpoint()
         if not learning.passes_controls():
             raise ValueError("Retrieval controls failed.")
+        checkpoint()
         state["tested"] = True
         state["patch_version"] = revision
         if state.get("blocked") != revision:
@@ -164,6 +197,7 @@ class Cycle:
         return proposal
 
     def _produce(self, kind, state):
+        checkpoint()
         if kind == "code":
             return self._code(state), None
         # A failed task retains its original question and code target across rounds.
@@ -177,7 +211,9 @@ class Cycle:
         plan = team.Architect.plan(state, index // 3) if kind == "improvement" else None
         article = plan is not None and index % 3 == 2
         draft_kind = "custom" if article else kind
+        checkpoint()
         pages = self.researcher.gather(topic + suffix)
+        checkpoint()
         profile = self._profile(state)
         ranked = self.researcher.select(state, topic, pages, profile, 1100)
         # Recheck uncertain results with a different search and the original passage method.
@@ -186,6 +222,7 @@ class Cycle:
         method = learning.writing_method(state, kind)
 
         def draft(guidance):
+            checkpoint()
             writer = partial(self._write, draft_kind, index, plan, previous, guidance)
             return self.author(draft_kind, topic, material, "en-US", writer)
 
@@ -201,8 +238,10 @@ class Cycle:
             else:
                 raise
             body = draft(correction)
+        checkpoint()
         self.verifying = True
-        verified = self.tester.check(topic, body, material, ask)
+        verified = self.tester.check(topic, body, material, self._ask)
+        checkpoint()
         # A map update alone does not make an identical draft a new creation.
         identity = str(uuid.uuid5(uuid.NAMESPACE_URL, kind + "\n" + body.strip().casefold()))
         title = LABELS[kind] + " · " + topic
@@ -290,6 +329,13 @@ class Cycle:
             now = self.clock()
             state = self._load()
             state["storage"] = self.storage
+            if (state["next_run"] and datetime.fromisoformat(state["next_run"]) > now
+                    and (state.get("pause_reason") or state.get("inflight"))):
+                return False
+            decision = self.eligibility()
+            if not decision.allowed:
+                self._defer(state, decision)
+                return False
             # Only the fixed public topic list reaches this cache. Expire old
             # quotes even when the next scheduled stage is for another topic.
             self.observations = learning.live_observations(state, self.observations, now)
@@ -335,11 +381,21 @@ class Cycle:
             state.update(status="running", stage=kind, inflight=True,
                          phase="testing" if kind == "code" else "researching",
                          next_run=(now + timedelta(minutes=5)).isoformat())
+            state.pop("pause_reason", None)
             self.journal.save(state)
+            reserved = deepcopy(state)
             started = time.monotonic()
             item, observation, failure = None, None, None
             try:
-                item, observation = self._produce(kind, state)
+                with background_work(self.eligibility):
+                    checkpoint()
+                    item, observation = self._produce(kind, state)
+                    checkpoint()
+            except BackgroundDeferred as pause:
+                # Discard partial learning/activation and drafts. Resume the same
+                # bounded assignment later; never mark an unreviewed item successful.
+                self._defer(reserved, pause.decision, release=True)
+                return False
             except (EvidenceMiss, NoEvidence) as gap:
                 failure = getattr(gap, "reason", "research")
             except Exception:
@@ -357,18 +413,27 @@ class Cycle:
             self.lock.release()
 
     def start(self):
-        if not self.enabled or self.thread:
+        if not self.enabled or self.thread and self.thread.is_alive():
             return
+        self.stopping.clear()
 
         def run():
-            from time import sleep
-            while True:
+            while not self.stopping.is_set():
                 try:
                     self.tick()
-                    due = datetime.fromisoformat(self._load()["next_run"])
-                    sleep(max(1, min(300, (due - self.clock()).total_seconds())))
+                    state = self._load()
+                    due = datetime.fromisoformat(state["next_run"]) if state["next_run"] else None
+                    minimum = 30 if state.get("pause_reason") else 1
+                    delay = max(minimum, min(300, (due - self.clock()).total_seconds())) if due else 300
                 except Exception:
                     # An unreadable or full journal cannot authorize new searches or deployments.
-                    sleep(300)
+                    delay = 300
+                self.stopping.wait(delay)
         self.thread = threading.Thread(target=run, daemon=True, name="zev-public-research")
         self.thread.start()
+
+    def stop(self, timeout=5):
+        """Wake a deferred worker immediately; running model calls observe the same stop signal."""
+        self.stopping.set()
+        if self.thread and self.thread is not threading.current_thread():
+            self.thread.join(timeout=max(0, min(5, timeout)))

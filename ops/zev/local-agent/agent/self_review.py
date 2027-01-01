@@ -4,10 +4,12 @@ import hashlib
 import inspect
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import uuid
 
 TARGET = "ops/zev/local-agent/agent/brain.py"
@@ -49,6 +51,56 @@ def test_greek_query():
 '''
 
 
+def _run_checks(command, *, cwd, env, timeout=30):
+    """Stop a background check and its process group when users or resource pressure return."""
+    from agent.scheduling import background_active, checkpoint
+
+    checkpoint()
+    if not background_active():
+        return subprocess.run(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              check=True, timeout=timeout)
+    process = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               start_new_session=os.name == "posix")
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            checkpoint()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(command, timeout)
+            try:
+                code = process.wait(timeout=min(0.25, remaining))
+            except subprocess.TimeoutExpired:
+                continue
+            checkpoint()
+            if code:
+                raise subprocess.CalledProcessError(code, command)
+            return subprocess.CompletedProcess(command, code)
+    finally:
+        # A test must not leave a child alive after its parent exits either.
+        try:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGTERM)
+            elif process.poll() is None:
+                process.terminate()
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL)
+            elif process.poll() is None:
+                process.kill()
+        except ProcessLookupError:
+            pass
+        process.wait(timeout=0.5)
+
+
 def _check(source, root, tests=REGRESSION):
     """Only trusted, packaged Python and tests enter this child. No model or web data."""
     with tempfile.TemporaryDirectory(prefix="zev-proposal-") as work:
@@ -62,10 +114,9 @@ def _check(source, root, tests=REGRESSION):
         (folder / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
         env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
         env.update(PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", TEMP=work, TMP=work, TMPDIR=work)
-        subprocess.run([sys.executable, "-I", "-B", "-m", "pytest", "-q", "--noconftest",
-                        "-c", "pytest.ini", "-p", "no:cacheprovider", "test_proposal.py"],
-                       cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, check=True, timeout=30)
+        _run_checks([sys.executable, "-I", "-B", "-m", "pytest", "-q", "--noconftest",
+                     "-c", "pytest.ini", "-p", "no:cacheprovider", "test_proposal.py"],
+                    cwd=work, env=env)
 
 
 def propose_excerpt(root: Path, now: str):

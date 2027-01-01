@@ -19,15 +19,20 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
     for(const scenario of ['batch-renewal','batch-identical-poll','import-renewal','import-unmount','import-hide-show','import-disabled',
       'import-overlap','import-valid','import-wrong-binding','local-repair','late-401','late-403','role-revoked']) {
       if(onlyScenario!==null&&scenario!==onlyScenario)continue;
-      const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});
+      const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',
+        ...(scenario==='local-repair'?{reducedMotion:'reduce'}:{})});
       try {
         const page=await context.newPage();page.setDefaultTimeout(15000);
         if(scenario==='import-valid')await page.clock.install();
         const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
         const voiceCalls=[],webCalls=[],lessons=[],repairs=[],rosters=[],news=[];
+        const resourceFailures=[];
         const queued={...cycle,state:'queued',revision:0,attempts:0,bundle_sha256:null};
         let creationReads=0,phase='waiting',webMode='enabled';
         page.on('pageerror',error=>errors.push(error.message));
+        if(scenario==='local-repair')page.on('response',response=>{
+          if(response.status()>=400)resourceFailures.push({path:new URL(response.url()).pathname,status:response.status()});
+        });
         page.on('console',message=>{
           if(message.type()!=='error')return;
           if(message.text().startsWith('Failed to load resource:'))expectedResourceErrors++;
@@ -490,7 +495,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           }
         }else if(scenario==='local-repair'){
           const panel=page.locator('#zev-cycle-panel');
-          const job=panel.locator('.job').filter({hasText:'τοπικό μοντέλο Ollama του VPS'});
+          const job=panel.locator('.job').filter({hasText:'τοπικό μοντέλο του VPS'});
           await job.waitFor();
           const submit=job.getByRole('button',{name:'Εκτέλεση επόμενης εργασίας'});
           assert.ok(await submit.isDisabled());
@@ -498,7 +503,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           await job.getByRole('checkbox').check();
           assert.ok(await job.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Repair consent overflow');
           if(process.env.LEFTERIA_UI_ARTIFACTS)
-            await job.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/repair-'+viewport.name+'.png'});
+            await job.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/repair-'+viewport.name+'.png',animations:'disabled',timeout:30000});
           await submit.click();
           await panel.getByText('Η προσπάθεια καταγράφηκε.',{exact:true}).waitFor();
           assert.equal(repairs.length,1);
@@ -506,6 +511,15 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           assert.equal(repairs[0].body.consent,true);
           assert.equal(repairs[0].body.id,cycleId);
           assert.equal(repairs[0].body.auto_build,false);
+          const creations=page.getByTestId('zev-creations');
+          if(!await creations.isVisible())await page.locator('#zev-creations-title').click();
+          await creations.getByText('Η αυτόματη έρευνα και βελτίωση εκτελούνται όταν δεν υπάρχει δραστηριότητα χρηστών και υπάρχουν διαθέσιμοι πόροι. Παύουν όταν το σύστημα είναι απασχολημένο και συνεχίζουν αργότερα.',{exact:true}).waitFor();
+          await creations.getByText(/Επόμενος έλεγχος διαθεσιμότητας/).waitFor();
+          assert.doesNotMatch(await page.getByTestId('zev-control-center').innerText(),/Ollama/i);
+          assert.ok(await creations.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Idle explanation overflow');
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+          if(process.env.LEFTERIA_UI_ARTIFACTS)
+            await creations.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/idle-creations-'+viewport.name+'.png',animations:'disabled',timeout:30000});
         }else if(scenario.startsWith('import-')){
           if(scenario==='import-valid'){
             await page.evaluate(()=>{location.hash='zev-creations-title';});
@@ -620,7 +634,8 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         assert.deepEqual(errors,[],'Unexpected browser exception');
         assert.deepEqual(consoleErrors,[],'Unexpected console error');
         assert.deepEqual(unexpectedWrites,[],'Unexpected fixture write');
-        results.push({viewport:viewport.name,scenario,actions:writes.length,buildImports:buildWrites.length,expectedResourceErrors,status:'passed'});
+        results.push({viewport:viewport.name,scenario,actions:writes.length,buildImports:buildWrites.length,expectedResourceErrors,
+          ...(scenario==='local-repair'?{resourceFailures,idlePolicyExplained:true,noOllamaLabel:true}:{}),status:'passed'});
       }finally{await context.close();}
     }
   }

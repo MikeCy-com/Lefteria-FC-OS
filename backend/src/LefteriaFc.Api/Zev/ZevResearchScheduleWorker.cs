@@ -33,7 +33,7 @@ public sealed class ZevResearchWorkerSettings
 /// <summary>Only claim/finish of a public scheduled query is available.
 /// No session cookies, knowledge writes or application mutations.</summary>
 public sealed class ZevResearchScheduleWorker(ZevResearchWorkerSettings settings,IZevResearchProvider provider,
-    ILogger<ZevResearchScheduleWorker> logger):BackgroundService
+    ZevBackgroundAdmission admission,ILogger<ZevResearchScheduleWorker> logger):BackgroundService
 {
     private static readonly JsonSerializerOptions Wire=new()
     {
@@ -75,12 +75,7 @@ public sealed class ZevResearchScheduleWorker(ZevResearchWorkerSettings settings
         {
             try
             {
-                var job=await ClaimAsync(stoppingToken);
-                if(job is not null)
-                {
-                    var result=await provider.SearchAsync(job.Topic,stoppingToken);
-                    await FinishAsync(job,result is not null&&ZevResearchPolicy.Valid(result)?result:null,stoppingToken);
-                }
+                await DispatchOnceAsync(ClaimAsync,FinishAsync,stoppingToken);
                 warned=false;
             }
             catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested){break;}
@@ -91,6 +86,43 @@ public sealed class ZevResearchScheduleWorker(ZevResearchWorkerSettings settings
             }
             try{await Task.Delay(TimeSpan.FromMinutes(1),stoppingToken);}
             catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested){break;}
+        }
+    }
+
+    // The production loop and disposable-provider checks use the same dispatch boundary.
+    public async Task DispatchOnceAsync(Func<CancellationToken,Task<ZevResearchLease?>> claim,
+        Func<ZevResearchLease,ZevResearchResult?,CancellationToken,Task> finish,CancellationToken stoppingToken)
+    {
+        if(!settings.Enabled||!await admission.CanRunAsync(stoppingToken))return;
+        var job=await claim(stoppingToken);
+        if(job is not null)await RunClaimedAsync(job,finish,stoppingToken);
+    }
+
+    private async Task RunClaimedAsync(ZevResearchLease job,
+        Func<ZevResearchLease,ZevResearchResult?,CancellationToken,Task> finish,CancellationToken stoppingToken)
+    {
+        using var work=CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        using var monitor=CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        var watcher=admission.WatchAsync(work,monitor.Token);
+        try
+        {
+            if(!await admission.CanRunAsync(work.Token))return;
+            var result=await provider.SearchAsync(job.Topic,work.Token);
+            if(await admission.CanRunAsync(work.Token))
+            {
+                work.Token.ThrowIfCancellationRequested();
+                await finish(job,result is not null&&ZevResearchPolicy.Valid(result)?result:null,work.Token);
+            }
+            // Preserve existing at-most-once dispatch semantics: an interrupted
+            // lease expires as failed and the next configured occurrence remains
+            // due at its original time. Do not claim successful pause/resume here.
+        }
+        catch(OperationCanceledException) when(!stoppingToken.IsCancellationRequested&&work.IsCancellationRequested) { }
+        finally
+        {
+            await monitor.CancelAsync();
+            try { await watcher; }
+            catch(OperationCanceledException) when(monitor.IsCancellationRequested) { }
         }
     }
 

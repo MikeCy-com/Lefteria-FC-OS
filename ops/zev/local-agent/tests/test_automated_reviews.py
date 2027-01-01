@@ -3,11 +3,16 @@ from datetime import datetime, timezone
 from itertools import product
 
 from agent import cycle, learning, team
+from agent.scheduling import Eligibility
 
 
 START = datetime(2027, 1, 1, tzinfo=timezone.utc)
 QUOTE = "Measure the same task before and after the change"
 PAGE = {"url": "https://example.org/article", "text": QUOTE + ". Keep the conditions and example identical."}
+
+
+def idle():
+    return Eligibility(True, "test_idle")
 
 
 def test_static_checks_distinguish_missing_evidence_from_an_outage(monkeypatch):
@@ -65,7 +70,7 @@ def test_public_topics_cover_all_products_and_surfaces_without_exposing_the_map(
                     rollback="Revert the change.")
 
     monkeypatch.setattr(cycle, "ask", model)
-    reader = cycle.Cycle(tmp_path, clock=lambda: START, enabled=True, fetch=fetch)
+    reader = cycle.Cycle(tmp_path, clock=lambda: START, enabled=True, fetch=fetch, admission=idle)
     state = {"storage": "compact", "checkpoint": learning.version(reader.root)}
     for index in range(36):
         state["index"] = index
@@ -100,7 +105,7 @@ def test_unverified_article_does_not_block_the_next_assignment_after_restart(tmp
                     check="Check the example.")
 
     monkeypatch.setattr(cycle, "ask", model)
-    reader = cycle.Cycle(tmp_path, enabled=True, fetch=fetch, clock=lambda: START)
+    reader = cycle.Cycle(tmp_path, enabled=True, fetch=fetch, clock=lambda: START, admission=idle)
     state = reader._load()
     state.update(continuous=True, index=2, remaining=["improvement"], checkpoint=learning.version(reader.root))
     reader.journal.save(state)
@@ -111,7 +116,7 @@ def test_unverified_article_does_not_block_the_next_assignment_after_restart(tmp
             reader.journal.save(state)
         due = reader.board()["next_run"]
         now = datetime.fromisoformat(due) if due else START
-        reader = cycle.Cycle(tmp_path, enabled=True, fetch=fetch, clock=lambda: now)
+        reader = cycle.Cycle(tmp_path, enabled=True, fetch=fetch, clock=lambda: now, admission=idle)
         assert reader.tick() and not reader.tick()
         assert reader.board()["items"] == [] and reader.board()["failed"] == ["improvement"]
         assert "receipts" not in reader._load()

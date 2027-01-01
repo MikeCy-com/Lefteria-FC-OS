@@ -1,6 +1,6 @@
 # Offline Qwen2.5 adapter trials
 
-This optional, operator-owned task trains a candidate for the existing ZEV installation. It is separate from the automatic passage scorer. It has no connection to the app database, Ollama service, Git, deployment controller or public internet. The timer and trainer are disabled unless an operator provisions them. A candidate is never loaded automatically.
+This optional, operator-owned task trains a candidate for the existing ZEV installation. It is separate from the automatic passage scorer. It has no connection to the app database, inference service, Git, deployment controller or public internet. The timer and trainer are disabled unless an operator provisions them. A candidate is never loaded automatically.
 
 ## Data boundary
 
@@ -12,7 +12,7 @@ A stable hash partitions the examples. The trainer needs at least eight fitting 
 
 ## Operator installation
 
-Use an isolated CPU host with sufficient spare memory, separate from the production workload. The sample service caps RAM at 6 GiB and disables swap for the job. A full-size seven-billion-parameter model in float32 will exceed this limit. Size the host and limits for the exact base before enabling it. An Ollama tag or GGUF file alone cannot be used.
+Use an isolated CPU host with sufficient spare memory, separate from the production workload. The sample service caps RAM at 6 GiB and disables swap for the job. A full-size seven-billion-parameter model in float32 will exceed this limit. Size the host and limits for the exact base before enabling it. A serving-model alias or GGUF file alone cannot be used.
 
 1. Stage trusted, immutable local Qwen2.5 weights in safetensors format, `config.json`, any matching shard index and `tokenizer.json` in `/srv/zev-model`. Use the exact base intended for later review. The script does not fetch models or run repository-supplied model code.
 2. Install the reviewed `train.py` and `requirements.txt` read-only under `/opt/zev-train`. Prepare a separate Python 3.12 virtual environment there using an approved CPU wheelhouse. Use `python -m pip install --no-index --find-links /path/to/wheels -r requirements.txt` inside it. Keep these dependencies out of the web reader image.

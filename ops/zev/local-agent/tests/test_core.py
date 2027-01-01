@@ -110,12 +110,17 @@ def test_operator_consent_and_local_wiki(tmp_path, memory, monkeypatch):
     assert memory.recall("test topic")
 
 
-def test_only_local_ollama_and_no_redirects(monkeypatch):
+def test_only_private_native_model_and_no_redirects(monkeypatch):
     from io import BytesIO
 
     class Response:
         status_code = 200
-        raw = BytesIO(json.dumps({"done": True, "message": {"content": '{"answer":"ok"}'}}).encode())
+        headers = {"Content-Type": "text/event-stream; charset=utf-8"}
+
+        def __init__(self):
+            chunk = {"choices": [{"index": 0, "delta": {"content": '{"answer":"ok"}'},
+                                  "finish_reason": "stop"}]}
+            self.raw = BytesIO(b"data: " + json.dumps(chunk).encode() + b"\n\ndata: [DONE]\n\n")
 
         def __enter__(self):
             return self
@@ -124,8 +129,11 @@ def test_only_local_ollama_and_no_redirects(monkeypatch):
             pass
 
     def send(self, url, **kwargs):
-        assert url == "http://localhost:11434/api/chat" and not self.trust_env
-        assert kwargs["allow_redirects"] is False and kwargs["json"]["stream"] is False
+        assert url == "http://localhost:8080/v1/chat/completions" and not self.trust_env
+        assert kwargs["allow_redirects"] is False and kwargs["json"]["stream"] is True
+        assert kwargs["json"]["max_tokens"] == 650
+        assert kwargs["json"]["response_format"]["json_schema"]["schema"] == brain.schema(answer=brain.STRING)
+        assert "Authorization" not in kwargs["headers"] and "X-Conversation-Id" not in kwargs["headers"]
         return Response()
 
     monkeypatch.setattr(brain.requests.Session, "post", send)

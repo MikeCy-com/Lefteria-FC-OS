@@ -87,14 +87,14 @@ def test_typescript_inclusive_range_and_permitted_code(port, model):
     assert send(port, source) == (200, proposal)
 
 
-def test_real_ollama_adapter_uses_fresh_local_sessions(port, monkeypatch):
+def test_real_native_adapter_uses_fresh_local_sessions(port, monkeypatch):
     """Intercept the transport, keeping the real prompt envelope and response parser."""
     sessions = []
     results = iter([PROPOSAL, APPROVE])
 
     def local_only(session, url, **kwargs):
         sessions.append(session)
-        assert url == "http://zev-ollama:11434/api/chat"
+        assert url == "http://zev-inference:8080/v1/chat/completions"
         assert not session.trust_env and not kwargs["allow_redirects"]
         assert "Authorization" not in kwargs["headers"] and TOKEN not in str(kwargs)
         body = kwargs["json"]
@@ -104,7 +104,10 @@ def test_real_ollama_adapter_uses_fresh_local_sessions(port, monkeypatch):
         assert evidence == (BODY if len(sessions) == 1 else {**BODY, "replacement_lines": PROPOSAL["replacement_lines"]})
         response = brain.requests.Response()
         response.status_code = 200
-        response.raw = BytesIO(json.dumps({"done": True, "message": {"content": json.dumps(next(results))}}).encode())
+        response.headers["Content-Type"] = "text/event-stream"
+        chunk = {"choices": [{"index": 0, "delta": {"content": json.dumps(next(results))},
+                              "finish_reason": "stop"}]}
+        response.raw = BytesIO(b"data: " + json.dumps(chunk).encode() + b"\n\ndata: [DONE]\n\n")
         return response
 
     monkeypatch.setenv("ZEV_LOCAL_MODEL", "qwen2.5-coder:7b")
@@ -194,6 +197,32 @@ def test_no_retry_or_source_logs_after_local_failure(port, model, capsys):
     assert capsys.readouterr() == ("", "")
     model.side_effect = [PROPOSAL, APPROVE]
     assert send(port) == (200, PROPOSAL)
+
+
+@pytest.mark.parametrize("error", [400, 503])
+def test_error_response_releases_admission_before_client_can_retry(port, model, monkeypatch, error):
+    sent, release = Event(), Event()
+    original = repair.Handler.send_error
+
+    def held_response(handler, code, *args, **kwargs):
+        original(handler, code, *args, **kwargs)
+        if code == error:
+            sent.set()
+            assert release.wait(5)
+
+    monkeypatch.setattr(repair.Handler, "send_error", held_response)
+    if error == 503:
+        model.side_effect = [RuntimeError("fixture"), PROPOSAL, APPROVE]
+    first = {**BODY, "source_lines": []} if error == 400 else BODY
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(send, port, first)
+        try:
+            assert sent.wait(3)
+            assert pending.result(timeout=3) == (error, None)
+            # The first response handler is still held above. A corrected request must be admitted.
+            assert send(port) == (200, PROPOSAL)
+        finally:
+            release.set()
 
 
 def test_single_flight_includes_review(port, model):

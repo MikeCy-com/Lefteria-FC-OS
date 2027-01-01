@@ -11,6 +11,8 @@ from socketserver import ThreadingMixIn
 from agent.brain import acquire, ask, summarize
 from agent.creation import create
 from agent.cycle import Cycle
+from agent.load_signals import ActivityRegistry, HostResources, combined_snapshot
+from agent.scheduling import Eligibility, IdlePolicy, background_ongoing, evaluate_admission
 from tools.registry import DRAFT_FORMATS
 
 
@@ -80,6 +82,12 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        if self.path == "/eligibility":
+            if not self.authorized("/eligibility"):
+                return
+            decision = evaluate_admission(getattr(self.server, "admission", None))
+            return self.reply({"allowed": decision.allowed, "reason": decision.reason,
+                               "retry_after_seconds": decision.retry_seconds})
         if not self.authorized("/creations"):
             return
         try:
@@ -89,10 +97,29 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(snapshot)
 
     def do_POST(self):
+        if self.path == "/activity":
+            if not self.authorized("/activity"):
+                return
+            try:
+                size = int(self.headers["Content-Length"])
+                if not 1 <= size <= 1024 or self.headers.get_content_type() != "application/json":
+                    return self.send_error(400)
+                body = json.loads(self.rfile.read(size), object_pairs_hook=unique_fields)
+                registry = getattr(self.server, "activity", None)
+                if registry is None:
+                    return self.send_error(503)
+                if not registry.ingest(body):
+                    return self.send_error(409)
+            except (ValueError, KeyError, TypeError):
+                return self.send_error(400)
+            return self.reply({"accepted": True})
         if not self.authorized("/research"):
             return
         if not self.interactive.acquire(blocking=False):
             return self.send_error(503)
+        activity = getattr(self.server, "activity", None)
+        if activity is not None:
+            activity.interactive(True)
         try:
             size = int(self.headers["Content-Length"])
             if not 1 <= size <= 4096 or self.headers.get_content_type() != "application/json":
@@ -104,6 +131,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(503)
         finally:
             self.interactive.release()
+            if activity is not None:
+                activity.interactive(False)
         self.reply(result)
 
     def reply(self, result):
@@ -116,6 +145,52 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(wire)
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate activity field.")
+        result[key] = value
+    return result
+
+
+def configure_admission(server, environment=os.environ):
+    """Unknown host capacity/source coverage holds background work without disabling manual work."""
+    policy = None
+    try:
+        reserve = environment.get("ZEV_BACKGROUND_START_RESERVE_MB", "")
+        if not reserve or not reserve.isascii() or not reserve.isdigit():
+            raise ValueError("Measure the cold-model capacity reserve before enabling background work.")
+        policy = IdlePolicy(
+            quiet_seconds=int(environment.get("ZEV_BACKGROUND_QUIET_SECONDS", "300")),
+            min_available_bytes=int(environment.get("ZEV_BACKGROUND_MIN_AVAILABLE_MEMORY_MB", "2048")) * 1024 ** 2,
+            min_available_fraction=float(environment.get("ZEV_BACKGROUND_MIN_AVAILABLE_MEMORY_PERCENT", "25")) / 100,
+            max_cpu_percent=float(environment.get("ZEV_BACKGROUND_MAX_CPU_PERCENT", "40")),
+            running_max_cpu_percent=float(environment.get("ZEV_BACKGROUND_RUNNING_MAX_CPU_PERCENT", "80")),
+            max_signal_age_seconds=int(environment.get("ZEV_BACKGROUND_MAX_SIGNAL_AGE_SECONDS", "10")),
+            retry_seconds=int(environment.get("ZEV_BACKGROUND_RETRY_SECONDS", "30")),
+            start_reserve_bytes=int(reserve) * 1024 ** 2)
+    except (ValueError, TypeError, OverflowError):
+        pass
+    try:
+        sources = environment.get("ZEV_ACTIVITY_SOURCES", "").split(",")
+        server.activity = ActivityRegistry(sources, max_age=policy.max_signal_age_seconds if policy else 10)
+    except (ValueError, TypeError):
+        server.activity = None
+    # These are explicit read-only mounts of host files; absence is unknown, never idle.
+    server.resources = HostResources()
+
+    def admission():
+        if policy is None:
+            return Eligibility(False, "capacity_unconfigured")
+        if server.activity is None:
+            return Eligibility(False, "activity_unconfigured", policy.retry_seconds)
+        return policy.evaluate(combined_snapshot(server.activity, server.resources), ongoing=background_ongoing())
+
+    server.admission = admission
+    return server.resources
+
+
 if __name__ == "__main__":
     token = os.environ.pop("ZEV_BRIDGE_TOKEN", "")
     if not re.fullmatch(r"[a-zA-Z0-9_-]{32,128}", token):
@@ -123,9 +198,16 @@ if __name__ == "__main__":
     # Only the internal app network interface accepts traffic. No host port is published.
     with ResearchServer(("zev-web", 8090), Handler) as server:
         server.authorization = ("Bearer " + token).encode()
+        resources = configure_admission(server)
         auto = os.getenv("ZEV_PUBLIC_CYCLE", "true").lower() == "true"
         server.cycle = Cycle("/opt/zev/proposals", enabled=auto and os.getenv("ZEV_WEB_ENABLED", "").lower() == "true",
                              storage=os.getenv("ZEV_RESEARCH_STORAGE", "compact"),
-                             interval=int(os.getenv("ZEV_RESEARCH_INTERVAL_SECONDS", "60")))
+                             interval=int(os.getenv("ZEV_RESEARCH_INTERVAL_SECONDS", "60")),
+                             admission=server.admission)
+        resources.start()
         server.cycle.start()
-        server.serve_forever()
+        try:
+            server.serve_forever()
+        finally:
+            server.cycle.stop()
+            resources.stop()
