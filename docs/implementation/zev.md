@@ -73,15 +73,19 @@ The ZEV-only conversation retains only the month and view type of its last verif
 
 Two distinct, individually resolved aggregate reports can be composed in one Greek/English instruction, for example a monthly Academy summary followed by FootVers safety totals. An inline review requires the operator to start the two reports. Each is a separate typed action and durable receipt; they run sequentially, stop after the first uncertain or denied result, and retry only the same unconfirmed request ID. Already verified receipts are not dispatched again. Partial completion is shown explicitly. A combined result establishes finance context only if it includes one monthly finance report. Named reports, draft creation, scheduling and other changes cannot be batched. There are no additional external model calls, new APIs or durable chat storage.
 
-## Overview voice and wake word
+## Zaevrox home and wake word
 
-The visible Overview supports one-session listening and an explicit automatic option for the signed-in account on this device. When enabling automatic listening, say “Zev” once in a quiet room. The device saves a derived acoustic pattern under `zev.wake.v1.<userId>` and immediately greets the user after enrollment. The enrollment audio and subsequent waiting audio stay on the device. Only the pattern and language preference are retained in browser storage. A matching sound can trigger a false wake, so the pattern cannot authenticate the speaker or approve an action.
+For accounts with ZEV access, the default `/admin` landing page opens Zaevrox. The left menu opens Overview separately at `/admin?view=overview`. Existing calendar, action and metrics bookmarks still open the dashboard. The gear opens `/admin/zev` for management. Other accounts retain their existing landing page. Keeping the microphone on `/admin` preserves the Android bridge restriction.
+
+The gold brain stays fixed. Voice waves indicate listening and speaking. Travelling lights indicate a submitted web search, and square pulses indicate task activity. A connection check or an editable search draft does not display a web search. The status text and conversation remain available with reduced motion. The sliders beside the status open voice preferences.
+
+Zaevrox supports one-session listening and an explicit automatic option for the signed-in account on this device. When enabling automatic listening, say “Zev” once in a quiet room. The device saves a derived acoustic pattern under `zev.wake.v1.<userId>` and immediately greets the user after enrollment. The enrollment audio and subsequent waiting audio stay on the device. Only the pattern and language preference are retained in browser storage. A matching sound can trigger a false wake, so the pattern cannot authenticate the speaker or approve an action.
 
 Say “Zev” alone and wait for the English greeting using the signed-in first name when available. Finish one request within 20 seconds after playback. The authenticated club server processes that request and produces the spoken reply. Each new spoken request requires another wake word. Review still requires the screen. To stop and delete the pattern, uncheck automatic listening, use the Stop button, or say “Zev” and then “stop” or “σταμάτα” after the greeting.
 
-Automatic listening resumes only with an existing valid pattern, saved language, current access and microphone permission. If the pattern is missing or invalid, disable automatic listening and enable it again to enroll. It never switches to server wake detection on failure. Hiding or leaving Overview, session expiry and loss of permission stop the microphone and cancel pending audio.
+Automatic listening resumes only with an existing valid pattern, saved language, current access and microphone permission. If the pattern is missing or invalid, disable automatic listening and enable it again to enroll. It never switches to server wake detection on failure. Hiding or leaving Zaevrox, session expiry and loss of permission stop the microphone and cancel pending audio.
 
-With automatic listening off, the manual “Μίλησε στον ZEV” button uses the private server to transcribe short clips, including possible nearby speech before activation. It accepts a standalone “Zev” or “Ζεβ” transcript. The separate device speech option performs transcription locally and requires local recognition and a local English greeting voice in addition to the selected language. Recognition errors can cause missed or false wakes in all modes.
+With automatic listening off, “Μόνο για αυτή τη συνεδρία” in voice settings uses the private server to transcribe short clips, including possible nearby speech before activation. It accepts a standalone “Zev” or “Ζεβ” transcript. The separate device speech option performs transcription locally and requires local recognition and a local English greeting voice in addition to the selected language. Recognition errors can cause missed or false wakes in all modes.
 
 ## Increment 9: opt-in, local-only voice turns
 
@@ -668,11 +672,11 @@ time budget. The arithmetic path still runs first. To keep a lesson, edit
 the answer and explicitly save a shared draft for review in the existing
 ZEV Brain. No transcript is attached.
 
-On the phone browser or installed web app, choose **Αυτόματη ακρόαση με
-«Zev»** in Overview, grant microphone access and say “Zev” once in a
-quiet space. There is no need to press Talk first. The device keeps a
-local sound pattern for that account. On a later visit ZEV rechecks the
-session and microphone grant before resuming on the visible Overview.
+On the phone browser or installed web app, open Zaevrox, tap the microphone
+and choose **Ενεργοποίηση με «Zev»**. Grant microphone access and say
+“Zev” once in a quiet space. Wait for the greeting and ask a question.
+The device keeps a local sound pattern for that account. On a later visit
+ZEV rechecks the session and microphone grant before resuming on Zaevrox.
 An open review defers resumption until the review closes. A denied or
 unverifiable permission leaves the microphone off. Some browsers require
 a fresh user gesture. Stop removes the saved preference and pattern.

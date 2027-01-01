@@ -1,7 +1,15 @@
 import type {WorkspaceArea,WorkspaceLink} from './workspace-directory.ts';
+import {canOpenZev,type ZevUser} from './zev-access.ts';
 
 type Location=string|Pick<URL,'href'>;
 export type WorkspaceCurrent='page'|'location'|undefined;
+
+// The phone's voice bridge is restricted to /admin. Keep explicit dashboard
+// views and bookmarks out of the microphone-enabled home.
+export function adminLanding(user:ZevUser,url:Pick<URL,'pathname'|'search'|'hash'>):'zaevrox'|'account' {
+  return canOpenZev(user) && /^\/admin\/?$/.test(url.pathname) && !url.search &&
+    ['', '#overview-assistant', '#admin-main'].includes(url.hash) ? 'zaevrox' : 'account';
+}
 
 export function normalizeWorkspaceSearch(value:string):string {
   return value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('el-GR')

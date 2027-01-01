@@ -16,6 +16,7 @@
   import { adminSectionsFor } from './module-catalog.ts';
   import { workspaceDirectoryFor } from './workspace-directory.ts';
   import { currentWorkspaceDestination, workspaceLinkCurrent } from './workspace-navigation.ts';
+  import { canOpenZev } from './zev-access.ts';
   import { ADMIN_ROLE_NAMES,isAdminRole,hasAdminPermission } from './permissions.ts';
   import { ADMIN_AREAS, type AdminWorkspaceId } from './workspace-areas.ts';
 
@@ -163,6 +164,8 @@
   }
   const roleName=$derived(isAdminRole(user.role)?ADMIN_ROLE_NAMES[user.role]:'—');
   const sections=$derived(adminSectionsFor(user));
+  const zevAllowed=$derived(canOpenZev(user));
+  const overviewHref=$derived(zevAllowed?'/admin?view=overview':'/admin');
   const workspaceAreas=$derived(active==='hub'||active==='hub-subscriptions'
     ?workspaceDirectoryFor(user,page.url.searchParams):workspaceDirectoryFor(user));
   // These three domains share the authorized directory used by search and
@@ -224,7 +227,7 @@
   <PlayerXPanel {user} {busy} {onLogout}>{@render children()}</PlayerXPanel>
 {:else}
 <div class="admin-workspace" data-admin-workspace={active} data-admin-location={currentDestination?.link.id}>
-  <a class="admin-skip" href="#admin-main">Μετάβαση στο περιεχόμενο</a>
+  <a class="admin-skip" href={zevAllowed&&active==='account'?overviewHref+'#admin-main':'#admin-main'}>Μετάβαση στο περιεχόμενο</a>
   <a class="admin-brand" href="/admin" aria-label="Λευτεριά FC · Κέντρο διαχείρισης">
     <img src="/mobile/club-logo.png" alt="" width="36" height="42" />
     <span>Λευτεριά FC</span>
@@ -281,7 +284,12 @@
       <!-- Only the work areas are visible by default. A native disclosure
            reveals one flat level of real, permission-scoped destinations.
            Group operations remain embedded inside the selected group. -->
-      <a class="admin-nav-home" href="/admin" aria-current={active==='account'?'page':undefined}>
+      {#if zevAllowed}
+        <a class="admin-nav-home" href="/admin" data-testid="admin-zev-entry" aria-current={active==='zaevrox'?'page':undefined}>
+          <PublicIcon name="zap" size={19}/> <span>Zaevrox</span>
+        </a>
+      {/if}
+      <a class="admin-nav-home" href={overviewHref} data-testid="admin-overview-entry" aria-current={active==='account'?'page':undefined}>
         <PublicIcon name="home" size={19}/> <span>Επισκόπηση</span>
       </a>
       {#if canManagePlayerCrm || canManageFirstTeamPlayers || liveIds.has('registrations')}

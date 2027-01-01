@@ -91,7 +91,7 @@ export async function nativeEvidencePhase(label,run,timeoutMs=15000){
   }catch(error){throw new Error(label+': '+String(error?.message??error));}
   finally{clearTimeout(timer);}
 }
-async function signIn(page,base,account){
+async function signIn(page,base,account,zevHome){
   credentials(account);
   // After real logout the app is already navigating to its login form. Reuse
   // that route instead of interrupting it with a redundant document reload.
@@ -112,11 +112,10 @@ async function signIn(page,base,account){
   assert.equal(loaded.status(),200,'Login must load the actual dashboard route data.');
   assert.equal(await nativeEvidencePhase('sign-in dashboard response body',()=>loaded.finished()),null,
     'The actual login dashboard data response must finish before the next navigation.');
-  // SvelteKit may change the URL after its first data chunk, before the stream
-  // and component update finish. All four real fixture roles share this heading;
-  // it does not depend on access to ZEV or owner-only dashboard content.
+  // SvelteKit can update the URL before the role-specific home has rendered.
   await page.waitForURL(url=>url.pathname==='/admin');
-  await page.getByTestId('admin-dashboard-heading').waitFor();
+  await page.getByTestId(zevHome?'admin-zev-home':'admin-dashboard-heading').waitFor();
+  assert.equal(await page.getByTestId(zevHome?'admin-dashboard-heading':'zev-voice-panel').count(),0);
   await settled(page,'sign-in dashboard render settlement');
 }
 async function settled(page,label='native panel render settlement'){
@@ -324,7 +323,7 @@ export async function verifyZevNativeEvidence(browser,base,options){
       };
       const roleCase=scenario==='wrong-role'||scenario==='narrow-role';
       await signIn(page,base,roleCase?credentials(scenario==='wrong-role'?fixture.wrong_role:fixture.narrow):
-        scenario==='owner-isolation'?other:owner);
+        scenario==='owner-isolation'?other:owner,!roleCase);
       markApiCancellations('deliberate_navigation_to_zev',true);
       // The old dashboard may dispatch another optional read while navigation
       // is already starting. Bound attribution to this same-page goto and only
@@ -458,7 +457,7 @@ export async function verifyZevNativeEvidence(browser,base,options){
           await switcher.waitForURL(url=>url.pathname==='/admin/login');
           await switcher.getByTestId('admin-login-username').waitFor();
           await settled(switcher,'session switch login form render settlement');
-          await signIn(switcher,base,other);
+          await signIn(switcher,base,other,true);
           const me=page.waitForResponse(async reply=>new URL(reply.url()).pathname==='/api/admin/auth/me'&&reply.status()===200&&
             (await reply.json()).user?.username===other.username);
           markApiCancellations('deliberate_owner_session_change');

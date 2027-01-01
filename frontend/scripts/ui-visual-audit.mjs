@@ -1436,6 +1436,15 @@ async function verifyAdminRoleHeadings(browser, base, session, artifacts) {
         : session.user.organizations;
       actor = {...session,user:{...session.user,role,permissions,organizations}};
       await page.goto(base+'/admin',{waitUntil:'domcontentloaded'});
+      if(role==='super_admin'){
+        await page.getByTestId('admin-zev-home').waitFor();
+        assert.equal(await page.getByTestId('admin-dashboard-heading').count(),0);
+        await page.setViewportSize({width:1440,height:900});
+        await page.getByTestId('admin-overview-entry').click();
+        await page.waitForURL(base+'/admin?view=overview');
+        await page.getByTestId('admin-dashboard-heading').waitFor();
+        assert.equal(await page.getByTestId('zev-voice-panel').count(),0);
+      }
       // This role opens its own console and must never render the club dashboard.
       const dashboard = school ? page.locator('#px-heading') : page.getByTestId(footVers ? 'footvers-admin' : 'admin-dashboard-heading').locator('h1');
       if (school) {
@@ -1810,7 +1819,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         }
         return route.fulfill({status:503,contentType:'application/json',body:'{"code":"isolated_backend_unavailable"}'});
       });
-      const response = await page.goto(base+'/admin',{waitUntil:'domcontentloaded',timeout:30000});
+      const response = await page.goto(base+'/admin?view=overview',{waitUntil:'domcontentloaded',timeout:30000});
       assert.equal(response?.status(),200);
       const actions = page.getByTestId('admin-role-action-list');
       await actions.waitFor({state:'visible',timeout:20000});

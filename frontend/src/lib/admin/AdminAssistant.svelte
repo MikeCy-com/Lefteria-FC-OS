@@ -8,6 +8,7 @@
   import type {ZevConversationTool} from './zev-conversation.ts';
   import ZevConversationBatch from './ZevConversationBatch.svelte';
   import ZevVoicePanel from './ZevVoicePanel.svelte';
+  import type {Activity} from './zev-neural.ts';
   import type {VoiceReplyKind} from './zev-voice.ts';
   import {routeConversation,type FinanceContext,type ReportTask} from './zev-conversation-context.ts';
   import {canOpenZev} from './zev-access.ts';
@@ -43,7 +44,7 @@
     ...(tools.includes('cancel')?[['Ακύρωση','Ακύρωσε την προπόνηση σήμερα']]:[]),
     ...(!calendar?[['Βοήθεια','Τι μπορείς να κάνεις;']]:[])
   ]);
-  let keyboard=$state(false);
+  let work=$state<Activity>('thinking');
   let input=$state(''),waiting=$state(false),saving=$state(false);
   let review=$state.raw<Review>();
   let publicQuestion=$state('');
@@ -53,6 +54,10 @@
   let pending=$state.raw<{intent:AssistantScheduleIntent;prompt:string}>();
   let zevPending=$state.raw<ZevConversationTool>();
   let zevBatch=$state.raw<ReportTask[]>();
+  // A pending public question is local until the user actually sends it.
+  const activity=$derived<Activity>(saving?
+    (review?.kind==='web'||review?.kind==='research'?'web':'task'):
+    waiting?work:review||pending||zevPending||zevBatch?'review':'idle');
   let finance=$state.raw<FinanceContext|null>(null);
   let voicePanel=$state<{beginTurn:()=>void;reply:(text:string,kind?:VoiceReplyKind)=>void;stop:()=>void}>();
   let context=$state.raw<AssistantContext>({});
@@ -159,12 +164,13 @@
     voicePanel?.beginTurn();
     const controller=new AbortController();
     active=controller;
-    waiting=true;input='';
+    work='thinking';waiting=true;input='';
     const timer=setTimeout(()=>controller.abort(),zevMode?85000:15000);
     try{
       if(zevMode){
         const request=connectedRequest(question,entries.at(-1)?.connection);
         if(request){
+          work=['check','improve','report','assign','engineering','health','creations','internet','memory'].includes(request.kind)?'task':'thinking';
           finance=null;context={};
           const session=zevAuth?.captureSessionGeneration();
           const answer=await runConnection(request,controller.signal);
@@ -242,6 +248,7 @@
           return;
         }
       }
+      work='task';
       const answer=await answerAssistant(user,question,context,controller.signal,readInbox);
       controller.signal.throwIfAborted();
       context=answer.context??{};
@@ -271,38 +278,44 @@
 </script>
 
 <svelte:document onvisibilitychange={hideResearch}/>
-<section class="assistant" aria-labelledby={id+'-title'} data-testid="admin-assistant">
+<section class="assistant" class:zaevrox={zevMode} aria-labelledby={id+'-title'} data-testid="admin-assistant">
   <header>
+    {#if zevMode}
+      <h1 id={id+'-title'}>
+        <svg width="30" height="32" viewBox="0 0 32 34" fill="none" stroke="currentColor" aria-hidden="true">
+          <path d="M16 1.6 29.5 9.3V25L16 32.4 2.5 25V9.3Z" stroke-width="1.5"/>
+          <path d="M9 11H22L10 23H23" stroke-width="2.6" stroke-linejoin="round"/>
+          <circle cx="23" cy="23" r="2" fill="currentColor"/>
+        </svg>
+        Zaevrox
+      </h1>
+    {:else}
     <h2 id={id+'-title'}>
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
         <path d="M10 3c1.2 6.4 2.6 7.8 9 9-6.4 1.2-7.8 2.6-9 9-1.2-6.4-2.6-7.8-9-9 6.4-1.2 7.8-2.6 9-9Z"/>
         <path d="M19 1v6m-3-3h6"/>
       </svg>
-      {zevMode?'ZÆVROX · ZEV':'Βοηθός συλλόγου'}
+      Βοηθός συλλόγου
     </h2>
+    {/if}
     {#if (entries.length||waiting) && !review && !pending && !zevPending && !zevBatch}
       <button type="button" class="quiet" onclick={clear} data-testid="assistant-clear">Καθαρισμός</button>
     {/if}
-    {#if zevMode&&!review&&!pending&&!zevPending&&!zevBatch}
-      <button type="button" aria-expanded={keyboard} data-testid="zev-keyboard" aria-label="Πληκτρολόγιο"
-        onclick={()=>{keyboard=!keyboard;if(keyboard)void tick().then(()=>field?.focus());}}>
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-          <rect x="1" y="5" width="22" height="14" rx="3"/><path stroke-width="2" stroke-dasharray="2 2" d="M5 9h15M5 12h15"/><path d="M8 16h8"/>
+    {#if zevMode}
+      <a href="/admin/zev" class="control" aria-label="Ρυθμίσεις ZEV" title="Ρυθμίσεις ZEV" data-testid="zev-control-link">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <path stroke-linejoin="round" d="m9.5 2-.7 2.4-2.1 1.2-2.5-.5L2 9l1.8 1.7v2.6L2 15l2.2 3.9 2.5-.5 2.1 1.2.7 2.4h5l.7-2.4 2.1-1.2 2.5.5L22 15l-1.8-1.7v-2.6L22 9l-2.2-3.9-2.5.5-2.1-1.2-.7-2.4z"/><circle cx="12" cy="12" r="3.5"/>
         </svg>
-      </button>
-    {/if}
+      </a>
+    {:else}
     <ContextHint label="Πώς λειτουργεί ο βοηθός" context={JSON.stringify([user.role,waiting,entries.length])}
-      text={zevMode?'Η ιδιωτική AI απαντά σε γενικές ερωτήσεις και μπορεί να κάνει λάθη. Θυμάται την προηγούμενη γενική ερώτηση και απάντηση για τη συνέχεια. Οι αλλαγές απαιτούν επιβεβαίωση.':"Χρησιμοποιώ τα στοιχεία που επιτρέπει ο ρόλος σου. Η συνομιλία μένει σε αυτή τη σελίδα. Για δυσνόητα αιτήματα, η προαιρετική υπηρεσία AI λαμβάνει μόνο λέξεις από προκαθορισμένο λεξιλόγιο. Μη γράφεις προσωπικά στοιχεία. Οι αλλαγές απαιτούν επιβεβαίωση."}/>
+      text={"Χρησιμοποιώ τα στοιχεία που επιτρέπει ο ρόλος σου. Η συνομιλία μένει σε αυτή τη σελίδα. Για δυσνόητα αιτήματα, η προαιρετική υπηρεσία AI λαμβάνει μόνο λέξεις από προκαθορισμένο λεξιλόγιο. Μη γράφεις προσωπικά στοιχεία. Οι αλλαγές απαιτούν επιβεβαίωση."}/>
+    {/if}
   </header>
   {#if zevMode}
-    <ZevVoicePanel {greetingName} userId={user.id} expiresAt={zevAuth?.getState().session?.expires_at} bind:this={voicePanel} onDenied={onDenied} blocked={!!review||waiting||saving||!!pending||!!zevPending||!!zevBatch} onCommand={value=>void ask(value)}/>
-    {#if !review&&!pending&&!zevPending&&!zevBatch}
-      <div class="web-tools" role="group" aria-label="Έρευνα ZEV">
-        <button type="button" disabled={waiting||saving} data-testid="zev-web-search" onclick={()=>void ask('Ψάξε στο διαδίκτυο')}>Αναζήτηση ιστού</button>
-        <button type="button" disabled={waiting||saving} data-testid="zev-internet" onclick={()=>void ask('Έλεγχος σύνδεσης')}>Έλεγχος σύνδεσης</button>
-      </div>
-    {/if}
+    <ZevVoicePanel {activity} {greetingName} userId={user.id} expiresAt={zevAuth?.getState().session?.expires_at} bind:this={voicePanel} onDenied={onDenied} blocked={!!review||waiting||saving||!!pending||!!zevPending||!!zevBatch} onCommand={value=>void ask(value)}/>
   {/if}
+  <div class:conversation={zevMode}>
   {#if entries.length}
     <div bind:this={transcript} class="transcript" role="log" aria-label="Συνομιλία" data-testid="assistant-log">
       {#each entries as entry}
@@ -392,18 +405,32 @@
       onDone={finish} onDismiss={()=>finish('Η ενέργεια έκλεισε.',false)}
       onBusyChange={value=>{saving=value;onSaving(value);}} onDenied={()=>{voicePanel?.stop();finance=null;onDenied();}}/>
   {:else}
-    {#if !zevMode||keyboard}
-    <label for={id+'-prompt'}>{zevMode?'Γράψε στον ZEV':'Μήνυμα στον βοηθό'}</label>
+    {#if !zevMode}<label for={id+'-prompt'}>Μήνυμα στον βοηθό</label>{/if}
     <form onsubmit={event=>{event.preventDefault();void ask(input);}}>
       <input id={id+'-prompt'} type="text" aria-label={zevMode?'Γράψε στον ZEV':'Μήνυμα στον βοηθό'} bind:this={field} bind:value={input}
-        placeholder={calendar?'Ρώτησε ή δώσε μια εντολή…':'Τι θέλεις να βρεις;'}
+        placeholder={zevMode?'Γράψε στον Zev…':calendar?'Ρώτησε ή δώσε μια εντολή…':'Τι θέλεις να βρεις;'}
         maxlength="500" autocomplete="off" disabled={waiting} data-testid="assistant-input"/>
       <button type="submit" class="send" disabled={waiting||!input.trim()} aria-label="Αποστολή" data-testid="assistant-send">
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
       </button>
     </form>
+    {#if zevMode}
+      <div class="web-tools" role="group" aria-label="Εργαλεία ZEV">
+        <button type="button" disabled={waiting||saving} data-testid="zev-web-search" onclick={()=>void ask('Ψάξε στο διαδίκτυο')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+          Αναζήτηση ιστού
+        </button>
+        <button type="button" disabled={waiting||saving} data-testid="zev-creations-shortcut" onclick={()=>void ask('Τι έφτιαξες;')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"/></svg>
+          Δημιουργίες
+        </button>
+        <button type="button" disabled={waiting||saving} data-testid="zev-internet" aria-label="Έλεγχος σύνδεσης" title="Έλεγχος σύνδεσης" onclick={()=>void ask('Έλεγχος σύνδεσης')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5.5 11.5q6.5-6 13 0M9 15q3-3 6 0"/><circle cx="12" cy="19" r="1"/></svg>
+          <span>Σύνδεση</span>
+        </button>
+      </div>
     {/if}
-    {#if waiting}<p class="hint" role="status">Ελέγχω τα στοιχεία…</p>
+    {#if waiting&&!zevMode}<p class="hint" role="status">Ελέγχω τα στοιχεία…</p>
     {:else if !zevMode&&!entries.length}
       <div class="examples">
         {#each prompts as choice}
@@ -412,6 +439,7 @@
       </div>
     {/if}
   {/if}
+  </div>
 </section>
 
 <style>
@@ -434,9 +462,52 @@
   .transcript a { max-width:100%;overflow-wrap:anywhere; }
   .transcript a.source { display:inline;min-height:0;font-weight:650;color:var(--admin-gold);text-decoration:underline;margin-inline:3px; }
   .assistant button.draft { min-height:44px;color:var(--admin-gold); }
-  .web-tools { display:flex;flex-wrap:wrap;gap:6px;margin-block:6px; }
-  .assistant .web-tools button { flex:1 1 124px;min-height:44px;color:var(--admin-gold);border:1px solid var(--admin-border);border-radius:8px; }
-  .assistant .web-tools button:hover:not(:disabled) { background:var(--admin-tint); }
+  .assistant:not(.zaevrox)>div { display:contents; }
+  .zaevrox {
+    --admin-muted:#c6bda8; --zev-edge:#483a23;
+    display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;
+    isolation:isolate;position:relative;min-height:calc(100svh - var(--admin-header-height) - 74px);
+    background:
+      radial-gradient(ellipse 52% 47% at 50% 42%,#4a2d0b77,transparent),
+      linear-gradient(135deg,#17150e 0%,#0b0b0a 28%,var(--admin-ink) 70%,#12110f) padding-box,
+      linear-gradient(135deg,#976d28,#2d271b 26%,#29251d 74%,#654a20) border-box;
+    border:1px solid transparent;border-radius:20px;padding:0 0 clamp(16px,4dvh,52px);
+    gap:clamp(12px,2dvh,28px);color:var(--admin-text);
+  }
+  .zaevrox::before {
+    content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
+    background:repeating-linear-gradient(119deg,#ffdfa30c 0 1px,transparent 1px 7px);
+    mask-image:linear-gradient(135deg,#000,transparent 33% 67%,#000);
+  }
+  .zaevrox header { gap:10px;padding:clamp(10px,1.3vw,20px) clamp(12px,2vw,28px) 0; }
+  .zaevrox h1 { margin:0;padding:0;border:0;flex:1;display:flex;align-items:center;gap:11px;font:650 clamp(20px,1.7vw,26px)/1.2 var(--admin-type);letter-spacing:-.03em; }
+  .zaevrox h1 svg { color:var(--admin-gold); }
+  .control { width:44px; height:44px; justify-content:center; border-radius:50%;border:1px solid var(--zev-edge);color:var(--admin-muted); }
+  .control:hover {color:var(--admin-gold);background:var(--admin-tint);}
+  .conversation { margin-inline:auto; width:min(690px,calc(100% - 32px)); min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px; }
+  .zaevrox form { border-radius:30px;background:#171612;border-color:#65512f;padding:5px;margin:0;box-shadow:0 12px 32px #0002; }
+  .zaevrox form:focus-within { border-color:var(--admin-gold); }
+  .zaevrox form input { padding:8px 14px;min-height:44px;color:#fff; }
+  .zaevrox form input::placeholder { color:var(--admin-muted);opacity:1; }
+  .zaevrox .send { border-radius:50%;height:44px; }
+  .zaevrox .send:disabled { background:#393328;color:#d5c6a9;opacity:1; }
+  .zaevrox .transcript { margin:0;max-height:min(28dvh,18rem);padding:0 6px 6px 0; }
+  .zaevrox .question { color:var(--admin-text);background:var(--admin-tint);padding:9px 14px;border-radius:16px 16px 3px 16px;margin:12px 0 10px auto; }
+  .zaevrox p.answer {font-size:1rem;}
+  .web-tools { display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px; }
+  .zaevrox .web-tools button { display:flex;gap:8px;justify-content:center;padding-inline:14px;min-width:44px;min-height:44px;border:1px solid var(--zev-edge);border-radius:26px;color:#f0eadc; }
+  .web-tools svg { width:18px;height:18px;stroke:var(--admin-gold);fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round; }
+  .zaevrox .web-tools button:hover:not(:disabled) { background:var(--admin-tint);border-color:var(--admin-accent-border); }
+  @media(max-width:600px){
+    .zaevrox { min-height:calc(100svh - var(--admin-header-height) - 56px);border-radius:16px; }
+    .zaevrox h1 { gap:6px; }
+    .zaevrox h1 svg { width:24px; }
+    .zaevrox header { gap:4px; }
+    .conversation { width:calc(100% - 22px); }
+    .web-tools { gap:5px; }
+    .zaevrox .web-tools button { padding-inline:9px;gap:5px;font-size:.75rem; }
+    .web-tools span { display:none; }
+  }
   .assistant .review button,.evidence summary { min-height:44px;cursor:pointer;color:var(--admin-gold); }
   .evidence { font-size:.875rem;overflow-wrap:anywhere; }
   .transcript { overflow:auto; max-height:min(38dvh,18rem); min-width:0; margin-bottom:10px; scrollbar-width:thin; overscroll-behavior:contain; }
