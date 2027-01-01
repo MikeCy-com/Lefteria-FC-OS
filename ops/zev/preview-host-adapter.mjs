@@ -187,6 +187,41 @@ export function previewSchemaDigest(text){
   if(!rows.includes('-- PostgreSQL database dump complete'))fail('preview_schema_dump_incomplete');
   return hash(rows.filter((_,i)=>!starts.includes(i)&&!ends.includes(i)).join('\n'));
 }
+// Explicit operator maintenance exclusion: no DDL, schema restore, migration,
+// import or grant change while the marker is present. The marker is not a
+// PostgreSQL lock and does not prove that an unrelated root/DB owner complied.
+export function previewSchemaFrozen(){
+  try{return decode(readProtected(CONTROL+'/schema-freeze',32))==='frozen\n';}catch{return false;}
+}
+function schemaDump(postgres){
+  if(typeof postgres!=='string'||!ID.test(postgres))fail('preview_schema_container_invalid');
+  return docker(['exec',postgres,'pg_dump','--no-password','--schema-only',
+    '--no-owner','--no-privileges','--lock-wait-timeout=5s','-U','lefteria_os_preview_owner','-d','lefteria_os_preview'],
+    45000,32*1024*1024);
+}
+// The actual host mutation boundaries use this same synchronous guard.
+// Injected functions are used only by the synthetic regression tests; the
+// installed adapter supplies a fixed local pg_dump and a fixed operation.
+function checkPreviewSchemaBoundary({schemaSha256,postgresId,readDump,confirm}){
+  if(typeof schemaSha256!=='string'||!/^[0-9a-f]{64}$/.test(schemaSha256)||
+    typeof postgresId!=='string'||!ID.test(postgresId)||typeof readDump!=='function'||
+    typeof confirm!=='function'||confirm()!==true)fail('preview_schema_boundary_unconfirmed');
+  if(previewSchemaDigest(readDump(postgresId))!==schemaSha256)fail('preview_schema_changed');
+}
+export function previewSchemaBoundary(input,effect){
+  if(typeof effect!=='function')fail('preview_schema_boundary_unconfirmed');
+  checkPreviewSchemaBoundary(input);
+  if(input.confirm()!==true)fail('preview_schema_boundary_unconfirmed');
+  return effect();
+}
+export async function previewAuthorizedSchemaBoundary(input,authorize,effect){
+  if(typeof authorize!=='function'||typeof effect!=='function')fail('preview_schema_boundary_unconfirmed');
+  checkPreviewSchemaBoundary(input);
+  // A bounded pg_dump may take time. Revalidate the live claim/session after
+  // the read, and immediately recheck local state before the actual effect.
+  if(await authorize()!==true||input.confirm()!==true)fail('preview_schema_boundary_unconfirmed');
+  return effect();
+}
 export function containerHealth(state){
   if(state?.Running===true&&state.Health?.Status==='healthy')return 'healthy';
   if(state?.Running===true&&state.Health?.Status==='unhealthy')return 'failed';
@@ -199,6 +234,7 @@ function verifyPinnedCompose(pin){
 }
 export function readPreviewRuntime(expected,composeSha256){
   rootOnly();verifyPinnedCompose(composeSha256);
+  if(!previewSchemaFrozen())fail('preview_schema_freeze_required');
   if(!Array.isArray(expected)||expected.length<1||expected.length>2||
     !expected.every(v=>SOURCE.test(v?.source_sha??'')&&IMAGE.test(v?.images?.api??'')&&IMAGE.test(v?.images?.web??'')))
     fail('preview_expected_release_invalid');
@@ -210,26 +246,33 @@ export function readPreviewRuntime(expected,composeSha256){
   const release=candidates[0];
   inspectCompose(ENV,release);inspectImages(release);
   const stack=readStack(release);
-  const schema=previewSchemaDigest(docker(['exec',stack.identity.postgres,'pg_dump','--no-password','--schema-only',
-    '--no-owner','--no-privileges','--lock-wait-timeout=5s','-U','lefteria_os_preview_owner','-d','lefteria_os_preview'],
-    45000,32*1024*1024));
+  const schema=previewSchemaDigest(schemaDump(stack.identity.postgres));
   if(release.schema_sha256!==undefined&&schema!==release.schema_sha256)fail('preview_schema_changed');
   const health=Object.fromEntries(stack.rows.filter(r=>['api','web'].includes(r.Config.Labels['com.docker.compose.service']))
     .map(r=>[r.Config.Labels['com.docker.compose.service'],containerHealth(r.State)]));
   const snapshot=Object.freeze({release_id:release.release_id,source_sha:release.source_sha,images:Object.freeze({...release.images}),
     schema_sha256:schema,origin:'https://'+values.PREVIEW_HOST+':8443',environment_sha256:hash(bytes),
     identity:stack.identity,health:Object.freeze(health)});
-  recheckPreviewRuntime(snapshot,composeSha256);
+  recheckPreviewIdentity(snapshot,composeSha256);
   return snapshot;
 }
-export function recheckPreviewRuntime(snapshot,composeSha256){
+function recheckPreviewIdentity(snapshot,composeSha256){
   verifyPinnedCompose(composeSha256);
+  if(!previewSchemaFrozen())fail('preview_schema_freeze_required');
   if(hash(readProtected(ENV,65536))!==snapshot.environment_sha256)fail('preview_runtime_changed');
   const latest=readStack(snapshot);
   if(Object.keys(snapshot.identity).some(k=>snapshot.identity[k]!==latest.identity[k]))fail('preview_runtime_changed');
-  const health=Object.fromEntries(latest.rows.filter(r=>['api','web'].includes(r.Config.Labels['com.docker.compose.service']))
+  return latest;
+}
+export function recheckPreviewRuntime(snapshot,composeSha256){
+  const before=recheckPreviewIdentity(snapshot,composeSha256);
+  const after=previewSchemaBoundary({schemaSha256:snapshot.schema_sha256,postgresId:before.identity.postgres,
+    readDump:schemaDump,confirm:()=>{recheckPreviewIdentity(snapshot,composeSha256);return true;}},
+    ()=>recheckPreviewIdentity(snapshot,composeSha256));
+  const health=rows=>Object.fromEntries(rows.filter(r=>['api','web'].includes(r.Config.Labels['com.docker.compose.service']))
     .map(r=>[r.Config.Labels['com.docker.compose.service'],containerHealth(r.State)]));
-  return Object.freeze(health);
+  const first=health(before.rows),last=health(after.rows);
+  return Object.freeze(Object.fromEntries(['api','web'].map(k=>[k,first[k]===last[k]?last[k]:'unknown'])));
 }
 
 function syncDirectory(path){const fd=openSync(path,'r');try{fsyncSync(fd);}finally{closeSync(fd);}}
@@ -250,7 +293,7 @@ export function previewHostAdapter({proof,composeSha256,currentObservation,autho
     validatePreviewReleaseManifest(bytes,v);
   }
   async function apply(from,to,requested,id){
-    if(!enabled()||id!==p.release_id||requested?.environment!=='preview'||requested.target_id!==PREVIEW_TARGET||
+    if(!enabled()||!previewSchemaFrozen()||id!==p.release_id||requested?.environment!=='preview'||requested.target_id!==PREVIEW_TARGET||
       requested.release_id!==to.release_id||requested.schema_sha256!==to.schema_sha256||requested.migration_mode!=='none'||
       !equal(requested,to)||!SOURCE.test(from.source_sha)||!SOURCE.test(to.source_sha)||!SOURCE.test(p.source_sha))
       fail('preview_application_operation_refused');
@@ -270,18 +313,31 @@ export function previewHostAdapter({proof,composeSha256,currentObservation,autho
       if(await authorizeChange()!==true||!enabled()||
         Date.now()>=Date.parse(to===p?p.expires_at:p.rollback_until)||
         !readProtected(ENV,65536).equals(original))fail('preview_execution_authority_changed');
-      // Persist pins first; the durable controller intent already exists.
-      // Any failure after this point is ambiguous: no silent retry or reset.
-      renameSync(temporary,ENV);installed=true;syncDirectory(dirname(ENV));
+      const stillCurrent=expectedEnv=>{
+        verifyCompose();
+        const stack=inspectStack(from);
+        return enabled()&&previewSchemaFrozen()&&Date.now()<Date.parse(to===p?p.expires_at:p.rollback_until)&&
+          Object.keys(before).every(k=>before[k]===stack[k])&&readProtected(ENV,65536).equals(expectedEnv);
+      };
+      // Persist pins only after a fresh schema-only digest at the actual
+      // write boundary. A separately managed schema/grant freeze is mandatory;
+      // the digest is not atomic with Docker or arbitrary PostgreSQL DDL.
+      await previewAuthorizedSchemaBoundary({schemaSha256:from.schema_sha256,postgresId:before.postgres,
+        readDump:schemaDump,confirm:()=>stillCurrent(original)},authorizeChange,()=>{
+        renameSync(temporary,ENV);installed=true;syncDirectory(dirname(ENV));
+      });
+      // Any failure after pin persistence is ambiguous: no silent retry/reset.
       if(await authorizeChange()!==true||!enabled()||Date.now()>=Date.parse(to===p?p.expires_at:p.rollback_until))
         fail('preview_execution_disabled_after_intent');
-      compose(ENV,['up','-d','--no-deps','--no-build','--pull','never','--force-recreate','api','web'],180000);
+      await previewAuthorizedSchemaBoundary({schemaSha256:to.schema_sha256,postgresId:before.postgres,
+        readDump:schemaDump,confirm:()=>stillCurrent(Buffer.from(updated,'utf8'))},authorizeChange,()=>
+        compose(ENV,['up','-d','--no-deps','--no-build','--pull','never','--force-recreate','api','web'],180000));
       const after=inspectStack(to);
       if(after.edge!==before.edge||after.postgres!==before.postgres)fail('preview_nonapp_container_changed');
     }finally{if(!installed)unlinkSync(temporary);}
   }
   return Object.freeze({
-    enabled:async()=>enabled(),currentObservation,
+    enabled:async()=>enabled()&&previewSchemaFrozen(),currentObservation,
     deployApplications:async(target,id)=>apply(p.previous,p,target,id),
     pauseExecution:async(requested,id)=>{
       if(id!==p.release_id||requested?.environment!=='preview'||requested.target_id!==PREVIEW_TARGET||

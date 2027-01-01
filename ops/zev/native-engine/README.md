@@ -5,6 +5,8 @@ exhaustive finite-policy checks and a source-contract verifier backed by native
 Z3. The server remains ASP.NET Core/.NET and the interface remains SvelteKit.
 The executable uses the Go standard library; `verify-go` additionally requires
 a separately provisioned, trusted Z3 executable. Runtime commands are offline.
+The host can also retain a compiled Go package archive for an authenticated
+source snapshot and verify its separately signed provenance.
 
 ## Capabilities and evidence boundaries
 
@@ -13,6 +15,7 @@ a separately provisioned, trusted Z3 executable. Runtime commands are offline.
 | `plan` | Selects a design profile from nine language profiles | Static design preference; toolchains are not probed and performance is not measured |
 | `verify` | Exhaustively checks the routing and proposed engineering-review predicates | 128 routing assignments and 256 review assignments, compared with an independent declarative specification |
 | `verify-go` | Parses and type-checks exact Go source, translates a restricted contract, and invokes pinned Z3 | The specified source function under its supplied precondition; no compiled-artifact equivalence |
+| `run-native-build-evidence.mjs` | Compiles an authenticated source snapshot with the pinned Go compiler, retains `package.a`, and signs/verifies its provenance | Observed Linux/amd64 Go package compilation and exact archive bytes; no compiler-correctness or compiled-semantics proof |
 
 Every output retains `release_authorized: false`. Neither policy fingerprints
 nor source-contract receipts authorize publication or deployment. Existing
@@ -162,7 +165,26 @@ separately from the repaired C#/TypeScript path, and the result does not claim
 that the repair or a compiled binary is mathematically verified. Existing v1
 payloads, repair permissions and publication/release controls are unchanged.
 See [SOURCE_EVIDENCE.md](SOURCE_EVIDENCE.md) for the trust boundary, exact input
-schema, creation/verification commands and remaining compiled-artifact work.
+schema and creation/verification commands.
+
+## Retained native artifact and signed provenance
+
+`ops/zev/run-native-build-evidence.mjs` adds a fixed Go package build profile.
+It authenticates the existing signed source evidence, reads the exact immutable
+source bytes, invokes the separately pinned compiler, and retains `package.a`
+with a new `evidence.json`. The output is a Go package archive for Linux/amd64,
+not a standalone executable or a C-ABI library.
+
+The consumer checks the actual archive bytes, signature, approved context,
+candidate/source/contract identities and freshness. A fixed acceptance harness
+imports and links the retained archive with inlining disabled, then exercises
+its compiled function. Compilation of production candidates never executes them.
+
+The new evidence distinguishes observed compilation and artifact provenance
+from compiler correctness or source-to-machine-code semantic equivalence.
+Both proof claims and release authority remain false. See
+[NATIVE_BUILD_EVIDENCE.md](NATIVE_BUILD_EVIDENCE.md) for the profile, limits,
+signing boundary and exact commands.
 
 ## Reproducible local checks and CI
 
@@ -174,14 +196,16 @@ export ZEV_TOOL_ROOT="$(mktemp -d)"
 python3 ci/provision_tools.py "$ZEV_TOOL_ROOT"
 ```
 
-The script prints a JSON object with the Go executable path, solver path and
-expected solver digest. Put the printed Go directory on `PATH` and set
-`ZEV_Z3_PATH` and `ZEV_Z3_SHA256` from that reviewed provisioning result.
+The script prints a JSON object with the Go driver, compiler, linker and solver
+paths and their reviewed compiler/linker/solver digests. Put the printed Go
+directory on `PATH` and set `ZEV_Z3_PATH`, `ZEV_Z3_SHA256` and
+`ZEV_GO_COMPILER_PATH` from that reviewed provisioning result.
 In GitHub Actions the script writes these variables automatically.
 
 `ci/toolchains.json` pins the Go 1.27.5 Linux archive and Z3 5.5.0.0 Linux wheel
 by version, exact URL, byte length, archive digest and extracted executable
-digest. It extracts the native Z3 executable; no Python Z3 package is installed
+digest, including separate Go compiler and linker pins. It extracts the native
+Z3 executable; no Python Z3 package is installed
 as a runtime dependency. Provisioning requires Python 3.12 or newer and network
 access to the pinned official distribution endpoints. Verifying a contract
 performs no download. Tool pin updates require normal code review.
@@ -223,11 +247,11 @@ disabled explicitly; no Git provenance is claimed by this binary.
 1. Define and independently review useful contracts and artifact obligations
    per language. Extend each adapter only with matching semantic tests and a
    clear supported subset. Compare toolchains on equivalent real workloads.
-2. Extend the signed source-evidence sidecar with a reviewed native build profile
-   that retains actual compiled artifacts and establishes their provenance.
-   Integrate a reviewed consumer with freshness and independent authorization.
-   An AI response or unsigned receipt must never be enough to assert that a
-   release proof passed.
+2. Connect the separate native artifact consumer to a reviewed orchestration
+   policy with current branch state, action leases and independent authorization.
+   An AI response, unsigned receipt or artifact provenance record must never be
+   enough to assert that a release proof passed. Compiler semantic equivalence
+   remains a separate, unimplemented proof obligation.
 3. Connect the reviewed adapter to the existing isolated candidate runner and
    publication workflow. Expose measured native performance, finite-policy
    evidence, source-contract evidence and artifact evidence separately in the

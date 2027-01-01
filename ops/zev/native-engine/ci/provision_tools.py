@@ -72,6 +72,9 @@ def main():
         go = tools / "go/bin/go"
         if sha256(go) != go_spec["executable_sha256"]:
             raise RuntimeError("Go executable pin mismatch")
+        compiler, linker = tools / go_spec["compiler_member"], tools / go_spec["linker_member"]
+        if sha256(compiler) != go_spec["compiler_sha256"] or sha256(linker) != go_spec["linker_sha256"]:
+            raise RuntimeError("Go compiler/linker executable pin mismatch")
         z3 = tools / "z3"
         with zipfile.ZipFile(z3_archive) as wheel:
             info = wheel.getinfo(z3_spec["member"])
@@ -84,6 +87,8 @@ def main():
         z3.chmod(0o755)
         result = {
             "go": str(go), "go_version": go_spec["version"],
+            "compiler": str(compiler), "compiler_sha256": go_spec["compiler_sha256"],
+            "linker": str(linker), "linker_sha256": go_spec["linker_sha256"],
             "solver": str(z3), "solver_version": z3_spec["version"],
             "solver_sha256": z3_spec["executable_sha256"],
         }
@@ -96,6 +101,8 @@ def main():
                 output.write("ZEV_Z3_PATH=" + str(z3) + "\n")
                 output.write("ZEV_Z3_SHA256=" + z3_spec["executable_sha256"] + "\n")
                 output.write("ZEV_REQUIRE_REAL_SOLVER=1\n")
+                output.write("ZEV_GO_COMPILER_PATH=" + str(compiler) + "\n")
+                output.write("ZEV_REQUIRE_REAL_COMPILER=1\n")
         print(json.dumps(result))
     except Exception:
         shutil.rmtree(tools)

@@ -52,7 +52,7 @@ GRANT EXECUTE ON FUNCTION zev.admin_read_monitor(text),
   zev.admin_finish_followup_with_build(text,uuid,uuid,integer,text,jsonb),
   zev.admin_read_preview_release_status(text),
   zev.admin_read_preview_release_requests(text),zev.admin_create_preview_release_request(text,uuid,uuid,text,bigint,bigint,text,text),
-  zev.admin_cancel_preview_release_request(text,uuid) TO :"admin_auth_role";
+  zev.admin_cancel_preview_release_request(text,uuid),zev.admin_read_cycle_history(text) TO :"admin_auth_role";
 DO $verify$
 DECLARE a text:=current_setting('lefteria.zev_admin_role'); m text:=current_setting('lefteria.zev_app_role');
 BEGIN
@@ -105,7 +105,8 @@ BEGIN
                      'zev.admin_read_preview_release_status(text)'::regprocedure,
                      'zev.admin_read_preview_release_requests(text)'::regprocedure,
                      'zev.admin_create_preview_release_request(text,uuid,uuid,text,bigint,bigint,text,text)'::regprocedure,
-                     'zev.admin_cancel_preview_release_request(text,uuid)'::regprocedure))))
+                     'zev.admin_cancel_preview_release_request(text,uuid)'::regprocedure,
+                     'zev.admin_read_cycle_history(text)'::regprocedure))))
   THEN RAISE EXCEPTION 'Unsafe effective ZEV administrator grants'; END IF;
 END $verify$;
 COMMIT;

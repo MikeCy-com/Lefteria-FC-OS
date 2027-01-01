@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash,generateKeyPairSync,sign} from 'node:crypto';
+import {createHash,generateKeyPairSync,sign,verify} from 'node:crypto';
 import {PREVIEW_RELEASE_DOMAIN,PREVIEW_HEALTH_DOMAIN,RELEASE_DOMAIN,verifyPreviewReleasePlan,verifyReleasePlan,
   verifyReleaseObservation,inspectPreviewReleasePreflight,inspectReleasePreflight,validatePreviewReleaseManifest}
   from '../../ops/zev/release-control.mjs';
 import {inspectCycleLineage,verifyCyclePacket} from '../../ops/zev/cycle-lineage.mjs';
+import {signCycleHistory,HISTORY_DOMAIN} from '../../ops/zev/cycle-history.mjs';
+import {cycleHistory,cycleReport} from '../src/lib/admin/zev-cycle-history.ts';
 import {DOMAIN,FOLLOWUP_DOMAIN} from '../../ops/zev/run-cycle.mjs';
 import {inspectPreviewReleaseEvidence,dispatchDeployment,prepareReleaseRecord,recordReleaseObservation} from '../../ops/zev/release-control.mjs';
 import {buildReleaseStatus,signReleaseStatus} from '../../ops/zev/preview-release-status.mjs';
@@ -333,4 +335,27 @@ test('read-only release evidence cannot replace deployment preflight; recovered 
   const report=await inspectFixture(f,packet,{},signed(sample(prev,8,f.clock(),false),monitor,PREVIEW_HEALTH_DOMAIN));
   assert.equal(report.state,'recovered_previous',JSON.stringify(report));
   assert.equal(report.deployment_authorized,false);
+});
+
+
+test('only actual inspection outputs can be signed into immutable historical reports',async()=>{
+  const f=await executionFixture(),packet=lineagePacket();
+  const waiting=await inspectFixture(f,packet);
+  assert.equal(waiting.state,'waiting_runtime');
+  const historyKey=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const args={report:waiting,packet,keyBytes:Buffer.from(historyKey.privateKey.export({format:'pem',type:'pkcs8'})),
+    historyPin:pin(historyKey),runnerPin:pin(lineageRunner),operatorPin:pin(operator),monitorPin:pin(monitor),
+    statusPin:h('f'),now:f.clock()};
+  const result=signCycleHistory(args);
+  assert.equal(verify('sha256',Buffer.from(HISTORY_DOMAIN+result.envelope.payload),
+    {key:historyKey.publicKey,dsaEncoding:'ieee-p1363'},Buffer.from(result.envelope.signature,'base64')),true);
+  assert.equal(result.row.production_authorized,false);
+  assert.equal(cycleHistory({configured:true,reports:[result.row]},f.clock().getTime()).reports.length,1);
+  assert.equal(cycleReport({...result.row,state:'verified_preview'},f.clock().getTime()),null);
+  assert.equal(cycleReport({...result.row,deployment_authorized:true},f.clock().getTime()),null);
+  assert.equal(cycleHistory({configured:true,reports:[result.row,result.row]},f.clock().getTime()),null);
+  assert.throws(()=>signCycleHistory({...args,report:{...waiting}}));
+  assert.throws(()=>signCycleHistory({...args,packet:{...packet,revision:5}}));
+  assert.throws(()=>signCycleHistory({...args,operatorPin:args.historyPin}));
+  assert.throws(()=>signCycleHistory({...args,now:new Date(f.clock().getTime()+121000)}));
 });

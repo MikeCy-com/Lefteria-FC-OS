@@ -165,7 +165,15 @@ reviewed tooling and signer configuration.
 
 The v1 Node/.NET build payload, repair allowlist and release gates are unchanged.
 No API or database automatically consumes this sidecar as approval. A later
-integration must retain real compiled outputs from a reviewed native build
-profile, establish their provenance, and add an independently reviewed consumer
-before it can claim compiled-artifact or release evidence. Reverting the additive
-sidecar and CI step is sufficient recovery; no migration is introduced.
+integration with the release workflow still requires current remote state,
+action leases and independent authorization.
+
+The additive [native build profile](NATIVE_BUILD_EVIDENCE.md) now authenticates
+this sidecar, compiles its exact Go source, retains a native package archive,
+and supplies a separate signed provenance consumer. It uses
+`readVerifiedSourceEvidence` to repeat every source-evidence check and obtain
+defensive copies of the verified source and contract bytes. The existing
+`verifySourceEvidence` API, v1 payload, signature domain and source-only flags
+retain their original meaning. Neither sidecar establishes compiler correctness
+or grants release authorization. Reverting the additive tools and CI steps is
+sufficient recovery; no migration is introduced.

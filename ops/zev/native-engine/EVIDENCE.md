@@ -204,3 +204,90 @@ review and current CI conclusions. The packet authenticates source evidence; it
 does not authorize release, verify the repaired C#/TypeScript source, establish
 compiled-artifact equivalence, or replace a live publication authorization gate.
 See [SOURCE_EVIDENCE.md](SOURCE_EVIDENCE.md) for the complete boundary and commands.
+
+## Native archive provenance increment — 1 January 2027
+
+This increment retains the output of an actual pinned Go compiler and adds a
+separate signed artifact-provenance consumer. It builds on published feature
+head `8b00789a7b5a932f3d2e17eaa8313a1aa1f92e83` and mechanically incorporates
+foundation `375dbcf4e16eccd9e8524395c657a0be7174fb9f` with both parents retained.
+Main observed during this work remained
+`b4e03ff1b72508f0661d2c0642e275f9ae648823`. The PR records the resulting published
+head and fresh CI evidence; previous-head checks do not validate this increment.
+
+### Manager decisions and ownership
+
+Engineering and Delivery directly exchanged and resolved compiler identity,
+source freshness, output ownership and real archive-consumption concerns before
+giving scoped GO. They required:
+
+- A separate direct compiler pin from the reviewed Go distribution, not only
+  a Go driver pin or an arbitrary executable's self-reported digest.
+- Compilation of the authenticated immutable source with one fixed recipe.
+- Reauthentication of source evidence and the v1 build at completion before
+  reading the private native-build signing key.
+- Exclusive private retention outside the clone and ownership-checked cleanup.
+- Actual import/link/consumption of the retained archive with inlining disabled.
+- Separate provenance claims with compiler correctness, compiled semantics,
+  repaired-source verification and release authorization remaining false.
+
+Root owns the native build adapter, CLI, shared verified-source reader,
+provisioning, workflow and documentation. A separate specialist owns only the
+new native-build test and its fixture helper. The independent release reviewer
+remains read-only and did not author either implementation.
+
+Both managers independently checked the advanced foundation ancestry and its
+disjoint path changes. The final integration preserves its exact blobs outside
+feature-owned paths and retains the two existing release-request denial
+assertions. The overlapping guard correction was already adopted upstream
+byte-for-byte. No writes to the foundation branch or authored preview changes
+are part of this work.
+
+### Completed local acceptance
+
+| Check | Observed result |
+| --- | --- |
+| Existing source-evidence suite after the shared-reader refactor | **157 passed**, zero failed/skipped/cancelled, 24.798 seconds |
+| New native-build suite | **145 passed**: 16 top-level tests and 129 subtests, zero failed/skipped/cancelled, 39.361 seconds |
+| Real retained archive consumption | Pinned compiler produced `package.a`; fixed harness imported that archive, compiled with `-l`, linked, and passed eight known cases including `int64` maximum endpoints |
+| Native object consumption | ELF target, expected native symbol and actual caller instruction checked before executing the fixed harness; producer temporary source absent |
+| Actual CLI | Private exclusive creation and independent archive/packet verification passed; existing output remained unchanged on attempted reuse |
+| Artifact rejection | Changed/truncated/substituted archive, bad member bounds/padding/target, renamed source, and structurally invalid archives with otherwise valid new signatures were rejected |
+| Approval/signature rejection | Wrong candidate/source packet/context/profile/compiler/signer/domain and signed claim escalation were rejected |
+| Freshness | Expiry during compilation, source expiry, v1 build age, backward clock, and expiry during final reauthentication were rejected before signing |
+| Process output caps | Stdout fault refused in 189 ms; stderr fault in 179 ms |
+| Process deadlines | Compiler timeout refused in 8.179 seconds; version-probe timeout in 2.155 seconds, including wrapper overhead |
+| Compiler/file identity | Wrong, relative, non-executable and symlink compiler paths refused; a private compiler copy mutated after actual compilation was refused |
+| Signing and retention | Wrong/insecure keys, failed compilation and invalid output paths refused; only newly owned failed outputs were removed |
+| Mandatory real-tool configuration | Missing required tools deliberately exited one rather than silently accepting skipped checks |
+| Provisioning | Actual reviewed cached archives were revalidated and extracted; Go driver, direct compiler, linker and Z3 matched their committed pins |
+| Syntax | Node checks for production and test modules and Python provisioner syntax passed |
+
+Environment: Linux x64, Node 24.24.0, Go 1.27.5, native Z3 5.5.0 from distribution
+5.5.0.0. Real source/build acceptance used the actual native verifier, solver,
+compiler and linker. V1 build records are explicitly synthetic validation
+fixtures; no Docker build is claimed by these local suites. Negative subprocess
+fault injection is confined to refusal tests and is not successful evidence.
+
+The first actual archive check exposed the pinned Go compiler's NUL padding for
+odd-sized archive members; the parser was corrected and a malformed-padding
+regression added. The initial full suite also found a fixture-only naming error:
+renaming a compiler copy changes its `-V` prefix, so the intended post-compile
+mutation test was correctly refused earlier. Preserving the `compile` basename
+made the test reach real compilation and prove the intended post-run rejection.
+The complete final suite above passed after that fixture correction.
+
+| Recorded local evidence | SHA-256 |
+| --- | --- |
+| Source compatibility log | `e7baaa94c8a81525f215b5788270eda563bb7c1440b9a990bf264ab908ad40dc` |
+| Complete final native-build log | `72ab8e47267381a8adfca1983158670d6f7d21345f3f30f322f2f6ded78e2b87` |
+| Native-build test file | `bea7557d20e81e68d5e3d7c183d298c37f330ccb2c93f5ed3d3798f8d37cd7f0` |
+| Native-build fixture helper | `819b7f35997a9b60bbbc9d7be1987c59fe6182134eb5b1a55037c24118293173` |
+
+The shared reader preserves the existing source verifier's return API and
+returns defensive source/contract copies only after authenticating the complete
+packet and Git bindings. Source v1 flags and Node/.NET build schemas retain
+their meaning. The new artifact is explicitly a Go package archive, not a
+standalone executable, a general C archive or a compiler-correctness proof.
+See [NATIVE_BUILD_EVIDENCE.md](NATIVE_BUILD_EVIDENCE.md) for the fixed profile,
+operator commands, trust assumptions and remaining release integration.

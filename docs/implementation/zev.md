@@ -463,6 +463,59 @@ is introduced. See the preview runbook; the next slice is durable signed
 cycle-level evidence and its Admin Panel projection. Actual host rehearsal
 and full CI remain required.
 
+## Increment 38b: independently signed autonomous development history
+
+The ZEV dashboard now exposes a read-only, actor-scoped history of completed
+ordinary-repair lineage inspections. The trusted inspector signs only an
+in-process inspection result using a separate pinned P-256 history key.
+It cannot sign imported JSON. The new history role has only the append
+function; a current live lineage dossier, exact cycle/revision, original and
+draft PRs/heads, attestation hash and bounded fresh timestamp are required.
+The ledger rejects replay and non-increasing inspection timestamps per
+cycle/revision, caps history at 10,000 reports and limits publication to
+12 per cycle per hour. It has no reset/delete operation. The API
+independently verifies every report signature and its stored row binding;
+the live session and both organization grants are checked in SQL. The
+browser shows at most 50 reports, stage progress, outcome, timestamp,
+candidate commit and evidence digest. A report is an historical inspection,
+not live health, merge approval or authority to deploy. A recovered previous
+release is never presented as a verified candidate.
+
+The publisher is a separate explicitly enabled host operation after the
+existing lineage inspection; no timer, browser submission, model signing
+key or production action is introduced. Reports are scoped to ordinary
+reconciled repairs; the independent verifier and publisher must be
+provisioned and tested on the isolated preview host. Synthetic signature,
+transport and UI parser tests are included, not actual release certification.
+
+## Release readiness correction: schema freshness at host boundaries
+
+The independently installed preview monitor requires an explicit root-only
+schema maintenance exclusion marker and rechecks the actual schema-only
+digest after HTTP sampling before signing. Both deploy and rollback re-read
+the actual schema immediately at the pin-write and Compose recreation
+boundaries, verify the expected schema, runtime/container identity, current
+pins, freeze marker and remaining approval window. Unknown or changed
+evidence refuses the effect; an ambiguous partially applied operation is
+never replayed. The marker does not lock PostgreSQL or establish atomicity
+with Docker. The operator must exclude concurrent schema and grant changes
+through the approved window; grant verification remains separate. Synthetic
+boundary tests exercise drift and lost exclusion without touching a host.
+
+## Release readiness correction: preserve independent review evidence
+
+A versioned append-only review ledger retains the exact signed status sequence,
+payload digest, decision and review timestamp independently of the original
+request and the subsequent execution claim. A same-revision newer operational
+sample may be used for execution only if it preserves the same release, signed
+plan, revision and requested action, remains eligible and passes the existing
+independent host and live authorization checks. Equal sequence numbers must
+retain identical digests. Older review acknowledgments without this durable
+evidence are not executable; cancel and submit a fresh request. The migration
+preserves existing role grants and refuses destructive rollback after history
+exists. The disposable PostgreSQL fixture distinguishes request 4, review 5
+and claim 6, including a newer ineligible report.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

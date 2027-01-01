@@ -213,7 +213,7 @@ export function createSourceEvidence(options){
   }finally{keyBytes.fill(0);}
 }
 
-export function verifySourceEvidence(options){
+function verifiedSourcePacket(options){
   const now=options.now??new Date(),bound=bindInputs(options,now),c=bound.context;
   const packet=parseCanonicalJSON(options.packetBytes);
   if(!exact(packet,['schema_version','native_receipt_json','envelope'])||packet.schema_version!==1||
@@ -233,7 +233,20 @@ export function verifySourceEvidence(options){
     Date.parse(p.finished_at)>=Date.parse(c.expires_at))fail('stale_source_evidence');
   if(packet.envelope.payload!==sourcePayload(bound,Buffer.from(packet.native_receipt_json),p.started_at,p.finished_at))
     fail('source_evidence_binding_mismatch');
-  return Object.freeze({status:'source_evidence_verified',candidate_commit_sha:c.candidate_commit_sha,
+  const summary=Object.freeze({status:'source_evidence_verified',candidate_commit_sha:c.candidate_commit_sha,
     source_path:c.source_path,repaired_path:bound.proof.bundle.path,artifact_kind:'source_blob',scope:SOURCE_EVIDENCE_SCOPE,
     evidence_sha256:hash(options.packetBytes),repaired_source_verified:false,compiled_artifact_verified:false,release_authorized:false});
+  return {summary,bound,payload:Object.freeze(p)};
+}
+
+export function verifySourceEvidence(options){
+  return verifiedSourcePacket(options).summary;
+}
+
+// Read-only handoff to a separately reviewed native build profile. Each call
+// authenticates the complete source packet, current context and Git objects.
+// Callers receive copies, never a way to mark supplied bytes as verified.
+export function readVerifiedSourceEvidence(options){
+  const {summary,bound,payload}=verifiedSourcePacket(options);
+  return Object.freeze({summary,payload,sourceBytes:Buffer.from(bound.source.bytes),contractBytes:Buffer.from(bound.contract.bytes)});
 }

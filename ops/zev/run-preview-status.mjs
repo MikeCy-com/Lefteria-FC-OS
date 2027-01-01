@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {closeSync,fsyncSync,lstatSync,mkdirSync,openSync,renameSync,rmdirSync,unlinkSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
-import {CONTROL,protectedDirectory,readProtected} from './preview-host-adapter.mjs';
+import {CONTROL,previewSchemaFrozen,protectedDirectory,readProtected} from './preview-host-adapter.mjs';
 import {verifyPreviewReleasePlan,verifyReleaseObservation} from './release-control.mjs';
 import {openPreviewReleaseJournal} from './release-journal.mjs';
 import {buildReleaseStatus,signReleaseStatus} from './preview-release-status.mjs';
@@ -75,13 +75,13 @@ async function main(){
       ![host.operator_sha256,host.monitor_sha256,status.status_sha256].every(x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x))||
       new Set([host.operator_sha256,host.monitor_sha256,status.status_sha256]).size!==3)fail();
     const proof=verifyPreviewReleasePlan(json('plan.json'),read('operator.der',512),host.operator_sha256);
-    const store=openPreviewReleaseJournal(),record=store.read(proof.plan.release_id),monitorEnabled=enabled('monitor-enabled');
+    const store=openPreviewReleaseJournal(),record=store.read(proof.plan.release_id),monitorEnabled=enabled('monitor-enabled')&&previewSchemaFrozen();
     let observation=null;
     if(monitorEnabled){
       try{observation=verifyReleaseObservation(proof,json('observation.json'),read('monitor.der',512),host.monitor_sha256);}
       catch{/* No current verified observation. Do not invent health. */}
     }
-    const seq=sequence(),report=buildReleaseStatus(proof,record,observation,{executionEnabled:enabled('enabled'),monitorEnabled,sequence:seq});
+    const seq=sequence(),report=buildReleaseStatus(proof,record,observation,{executionEnabled:enabled('enabled')&&previewSchemaFrozen(),monitorEnabled,sequence:seq});
     const key=read('release-status-key.pem',8192);let envelope;
     try{envelope=signReleaseStatus(report,key,status.status_sha256,host.operator_sha256,host.monitor_sha256);}
     finally{key.fill(0);}

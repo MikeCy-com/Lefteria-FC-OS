@@ -21,6 +21,11 @@ const branch=v=>typeof v==='string'&&v.length<=120&&/^(feat|fix|rewrite)\//.test
   !v.includes('..')&&v.split('/').every(s=>s.length>0&&/^[A-Za-z0-9._-]+$/.test(s)&&!s.startsWith('.')&&!s.endsWith('.')&&!s.endsWith('.lock'));
 const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':
   '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
+// Only reports actually returned by this inspector may be signed in-process.
+const inspectedReports=new WeakMap();
+export function matchesCycleInspection(report,packet){
+  return inspectedReports.has(report)&&inspectedReports.get(report)===canonical(packet);
+}
 const packetKeys=['schema_version','repository','cycle_id','revision','source_pull_number','source_head_sha','check_id','path',
   'draft_pull_number','draft_head_sha','base_branch','branch','bundle_sha256','attestation_sha256','report_sha256',
   'signer_sha256','payload','signature','reconciled_at'];
@@ -179,11 +184,16 @@ async function treeBlob(get,c,path){
 export async function inspectCycleLineage({packet,runnerDer,runnerPin,reviewerId,releaseEnvelope,operatorDer,operatorPin,
   monitorDer,monitorPin,observationEnvelope,manifestBytes,readRecord,readPacket,fetchImpl=fetch,token='',clock=()=>new Date()}){
   const stages=[];
-  let candidateSha=null,releaseId=null;
-  const report=(state,reason=null,details={})=>({schema_version:1,repository:REPO,environment:'preview',
-    cycle_id:id(packet?.cycle_id)?packet.cycle_id:null,revision:[2,5].includes(packet?.revision)?packet.revision:null,
-    candidate_sha:candidateSha,release_id:releaseId,state,reason,stages:[...stages],...details,
-    checked_at:clock().toISOString(),deployment_authorized:false,production_authorized:false});
+  let candidateSha=null,releaseId=null,planSha256=null;
+  const report=(state,reason=null,details={})=>{
+    const value=Object.freeze({schema_version:1,repository:REPO,environment:'preview',
+      cycle_id:id(packet?.cycle_id)?packet.cycle_id:null,revision:[2,5].includes(packet?.revision)?packet.revision:null,
+      candidate_sha:candidateSha,release_id:releaseId,plan_sha256:planSha256,state,reason,
+      stages:Object.freeze([...stages]),...details,checked_at:clock().toISOString(),
+      deployment_authorized:false,production_authorized:false});
+    if(packet&&typeof packet==='object')inspectedReports.set(value,canonical(packet));
+    return value;
+  };
   try{
     if(!number(reviewerId)||typeof readRecord!=='function'||typeof readPacket!=='function'||
       new Set([runnerPin,operatorPin,monitorPin]).size!==3)fail('cycle_independent_readers_required');
@@ -193,7 +203,7 @@ export async function inspectCycleLineage({packet,runnerDer,runnerPin,reviewerId
     if(canonical(await readPacket())!==canonical(packet))fail('cycle_packet_changed');
     stages.push('independently_reconciled_publication');
     const proof=verifyPreviewReleasePlan(releaseEnvelope,operatorDer,operatorPin,clock()),plan=proof.plan;
-    candidateSha=plan.source_sha;releaseId=plan.release_id;
+    candidateSha=plan.source_sha;releaseId=plan.release_id;planSha256=proof.plan_sha256;
     const {get,bounded}=reader(fetchImpl,token);
     const check=await get('/check-runs/'+packet.check_id);
     if(String(check?.id)!==packet.check_id||check.head_sha!==p.head_sha||check.status!=='completed'||
@@ -253,12 +263,12 @@ export async function inspectCycleLineage({packet,runnerDer,runnerPin,reviewerId
     if(revision.state==='healthy'&&revision.streak==='healthy'&&observation.kind==='candidate'){
       stages.push('candidate_runtime_confirmed');
       return report('verified_preview',null,{draft_review_id:draftReview,source_review_id:sourceReview,
-        journal_revision:revision.revision,observation_sha256:observation.evidence_sha256});
+        journal_revision:revision.revision,observation_sha256:observation.evidence_sha256,observed_at:observation.data.observed_at});
     }
     if(revision.state==='rolled_back'&&revision.rollback_attempted&&revision.streak==='rollback_healthy'&&observation.kind==='previous'){
       stages.push('previous_runtime_recovered');
       return report('recovered_previous','cycle_candidate_not_certified',{journal_revision:revision.revision,
-        observation_sha256:observation.evidence_sha256});
+        observation_sha256:observation.evidence_sha256,observed_at:observation.data.observed_at});
     }
     return report('waiting_runtime','cycle_runtime_not_confirmed',{journal_state:revision.state});
   }catch(e){

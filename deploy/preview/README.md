@@ -334,6 +334,37 @@ changes, the review is refused. Rehearse with disposable data and independently
 review migration/grants, the UI and the host helper before enabling; keep all
 existing production and host execution gates unchanged.
 
+### Independent review evidence
+
+After the additive review-evidence migration, the original owner request,
+independent review decision and execution claim each retain the exact
+signed status sequence and payload digest. Existing reviewed requests that
+lack this receipt are refused by the executor; cancel and resubmit them
+rather than inventing historical evidence. Fresh operational samples may
+advance the sequence within the same eligible release/plan/revision/action;
+the reviewed sequence is never overwritten. Changed revision, plan, target,
+action, authorization, expiry or eligibility requires new evidence and
+approval. Do not edit the history or manually recreate a missing receipt.
+
+### Mandatory preview schema maintenance exclusion
+
+Before taking a baseline or enabling the monitor/release controller, the
+independent preview operator must exclude all concurrent schema migrations,
+imports, restores, DDL and grant changes for the entire approved release
+and rollback window. Reconcile any previously claimed or unconfirmed
+operation first. Only the operator may establish the protected root-only
+`release-control/schema-freeze` marker containing frozen plus newline.
+The monitor and both application mutation boundaries now refuse execution
+without this marker and independently re-read the actual bounded schema-only
+pg_dump fingerprint. Remove the marker and disable execution/monitor before
+any reviewed schema or privilege maintenance; refresh the baseline and signed
+plan after maintenance. Do not remove it mid-operation to try to cancel an
+effect. A marker is an explicit operator exclusion declaration, not a
+database lock or proof that another owner did not perform DDL. The schema
+snapshot cannot be made atomic with Docker, and grant evidence remains
+separate because pg_dump excludes privileges. A drift or ambiguous mutation
+requires independent reconciliation, never an automatic retry.
+
 ### Authorized preview execution bridge (optional, default off)
 
 Provision the independent NOINHERIT login
@@ -392,6 +423,36 @@ deployment is created. This first profile does not certify stacked follow-up
 repair publications or squash/rebase merges; those need separate evidence
 handling. Run only on a provisioned isolated preview host with synthetic
 acceptance first.
+
+### Signed cycle history (optional, default off)
+
+After independent review, apply migrations and reviewed WebAdmin grants.
+Provision a separate NOINHERIT login `lefteria_os_preview_zev_cycle_history`
+with no ownership, direct data access, CREATE/TEMP or other privileged
+functions. Use `ops/postgres/zev-cycle-history-grants.sql` as owner with
+`zev_cycle_history_role=lefteria_os_preview_zev_cycle_history`. Keep its
+password in root-only `cycle-history-db-password`. Generate a distinct
+P-256 history signing key, separate from runner, release operator, monitor
+and release status keys. Its private PEM is `cycle-history-key.pem` in the
+protected control directory. `cycle-history-host.json` contains
+schema_version 1 and history_sha256, the public SPKI DER SHA-256 digest.
+Configure the API with `PREVIEW_ZEV_CYCLE_HISTORY_ENABLED=true`,
+`PREVIEW_ZEV_CYCLE_HISTORY_PUBLIC_KEY` (base64 SPKI DER) and
+`PREVIEW_ZEV_CYCLE_HISTORY_SIGNER_SHA256` after isolated acceptance.
+Never put the private key in API or browser configuration.
+
+With the existing lineage inspector configured, a root-only
+`cycle-history-enabled` file containing enabled plus newline permits
+`node ops/zev/run-cycle-lineage.mjs --publish CYCLE_UUID REVISION` using
+trusted installed tooling. This performs an actual inspection and signs
+only its result; it cannot sign an arbitrary imported report. No timer
+is provided. A blocked or waiting inspection may be stored even when the
+command exits nonzero; reconcile the durable report before another attempt.
+History is append-only, limited to 10,000 reports and 12 per cycle per hour.
+The dashboard independently verifies the latest 50 reports for the
+authenticated actor. It never asserts present availability or grants
+deployment/production authority. Keep all existing approvals and isolated
+host gates unchanged.
 
 ## Training Hub acceptance (isolated preview only)
 

@@ -3170,6 +3170,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/cycle-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadZevCycleHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/engineering": {
         parameters: {
             query?: never;
@@ -13043,6 +13059,45 @@ export interface components {
             pull_number: number | string;
             /** Format: uuid */
             request_id: string;
+        };
+        ZevCycleHistoryBoard: {
+            configured: boolean;
+            reports: components["schemas"]["ZevCycleHistoryReport"][];
+        };
+        ZevCycleHistoryReport: {
+            attestation_sha256: string;
+            candidate_sha: null | string;
+            /** Format: date-time */
+            checked_at: string;
+            /** Format: uuid */
+            cycle_id: string;
+            deployment_authorized: boolean;
+            draft_head_sha: string;
+            /** Format: int32 */
+            draft_pull_number: number | string;
+            environment: string;
+            /** Format: int64 */
+            journal_revision: null | number | string;
+            observation_sha256: null | string;
+            /** Format: date-time */
+            observed_at: null | string;
+            plan_sha256: null | string;
+            production_authorized: boolean;
+            reason: null | string;
+            /** Format: uuid */
+            release_id: null | string;
+            /** Format: uuid */
+            report_id: string;
+            repository: string;
+            /** Format: int32 */
+            revision: number | string;
+            /** Format: int32 */
+            schema_version: number | string;
+            source_head_sha: string;
+            /** Format: int32 */
+            source_pull_number: number | string;
+            stages: string[];
+            state: string;
         };
         ZevCyclePublicationBoard: {
             dispatch_enabled: boolean;
@@ -26551,6 +26606,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZevPlanView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadZevCycleHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevCycleHistoryBoard"];
                 };
             };
             /** @description Bad Request */
