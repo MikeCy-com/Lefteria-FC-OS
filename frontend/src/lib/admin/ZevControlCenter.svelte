@@ -9,6 +9,7 @@
   import ZevResearchPanel from './ZevResearchPanel.svelte';
   import ZevEngineeringPanel from './ZevEngineeringPanel.svelte';
   import ZevReleasePanel from './ZevReleasePanel.svelte';
+  import ZevCycleHistoryPanel from './ZevCycleHistoryPanel.svelte';
   let brainPanel=$state<{refreshKnowledge:()=>void}>();
   import ZevActionPanel from './ZevActionPanel.svelte';
   import ZevSchedulePanel from './ZevSchedulePanel.svelte';
@@ -169,6 +170,7 @@
   <ZevResearchPanel {auth} onImported={()=>brainPanel?.refreshKnowledge()}/>
   <ZevEngineeringPanel {auth}/>
   <ZevReleasePanel {auth}/>
+  <ZevCycleHistoryPanel {auth}/>
   <ZevActionPanel {auth} selection={actionSelection}/>
   <ZevSchedulePanel {auth} {user} selection={scheduleSelection} onChange={()=>revision++}/>
   <ZevDebtorsPanel {auth}/>

@@ -463,6 +463,31 @@ is introduced. See the preview runbook; the next slice is durable signed
 cycle-level evidence and its Admin Panel projection. Actual host rehearsal
 and full CI remain required.
 
+## Increment 38b: independently signed autonomous development history
+
+The ZEV dashboard now exposes a read-only, actor-scoped history of completed
+ordinary-repair lineage inspections. The trusted inspector signs only an
+in-process inspection result using a separate pinned P-256 history key.
+It cannot sign imported JSON. The new history role has only the append
+function; a current live lineage dossier, exact cycle/revision, original and
+draft PRs/heads, attestation hash and bounded fresh timestamp are required.
+The ledger rejects replay and non-increasing inspection timestamps per
+cycle/revision, caps history at 10,000 reports and limits publication to
+12 per cycle per hour. It has no reset/delete operation. The API
+independently verifies every report signature and its stored row binding;
+the live session and both organization grants are checked in SQL. The
+browser shows at most 50 reports, stage progress, outcome, timestamp,
+candidate commit and evidence digest. A report is an historical inspection,
+not live health, merge approval or authority to deploy. A recovered previous
+release is never presented as a verified candidate.
+
+The publisher is a separate explicitly enabled host operation after the
+existing lineage inspection; no timer, browser submission, model signing
+key or production action is introduced. Reports are scoped to ordinary
+reconciled repairs; the independent verifier and publisher must be
+provisioned and tested on the isolated preview host. Synthetic signature,
+transport and UI parser tests are included, not actual release certification.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

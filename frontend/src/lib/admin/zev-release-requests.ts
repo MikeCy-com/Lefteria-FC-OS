@@ -63,8 +63,8 @@ export function canRequestRelease(board:ReleaseBoard|null,action:ReleaseAction,n
     o.source_sha===r.source_sha&&health.every(s=>s==='healthy'||s==='failed')&&health.includes('failed');
 }
 export function releaseRequestCommand(board:ReleaseBoard|null,action:ReleaseAction,requestId:string,now=Date.now()):RequestCommand|null{
-  if(!canRequestRelease(board,action,now)||!id(requestId)||!board?.latest||board.latest.revision===null)return null;
-  const r=board.latest;
+  const r=board?.latest;
+  if(!canRequestRelease(board,action,now)||!id(requestId)||!r||r.revision===null)return null;
   return {request_id:requestId,release_id:r.release_id,plan_sha256:r.plan_sha256,revision:r.revision,
     report_sequence:r.sequence,action,consent:true};
 }

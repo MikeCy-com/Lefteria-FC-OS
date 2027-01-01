@@ -393,6 +393,36 @@ repair publications or squash/rebase merges; those need separate evidence
 handling. Run only on a provisioned isolated preview host with synthetic
 acceptance first.
 
+### Signed cycle history (optional, default off)
+
+After independent review, apply migrations and reviewed WebAdmin grants.
+Provision a separate NOINHERIT login `lefteria_os_preview_zev_cycle_history`
+with no ownership, direct data access, CREATE/TEMP or other privileged
+functions. Use `ops/postgres/zev-cycle-history-grants.sql` as owner with
+`zev_cycle_history_role=lefteria_os_preview_zev_cycle_history`. Keep its
+password in root-only `cycle-history-db-password`. Generate a distinct
+P-256 history signing key, separate from runner, release operator, monitor
+and release status keys. Its private PEM is `cycle-history-key.pem` in the
+protected control directory. `cycle-history-host.json` contains
+schema_version 1 and history_sha256, the public SPKI DER SHA-256 digest.
+Configure the API with `PREVIEW_ZEV_CYCLE_HISTORY_ENABLED=true`,
+`PREVIEW_ZEV_CYCLE_HISTORY_PUBLIC_KEY` (base64 SPKI DER) and
+`PREVIEW_ZEV_CYCLE_HISTORY_SIGNER_SHA256` after isolated acceptance.
+Never put the private key in API or browser configuration.
+
+With the existing lineage inspector configured, a root-only
+`cycle-history-enabled` file containing enabled plus newline permits
+`node ops/zev/run-cycle-lineage.mjs --publish CYCLE_UUID REVISION` using
+trusted installed tooling. This performs an actual inspection and signs
+only its result; it cannot sign an arbitrary imported report. No timer
+is provided. A blocked or waiting inspection may be stored even when the
+command exits nonzero; reconcile the durable report before another attempt.
+History is append-only, limited to 10,000 reports and 12 per cycle per hour.
+The dashboard independently verifies the latest 50 reports for the
+authenticated actor. It never asserts present availability or grants
+deployment/production authority. Keep all existing approvals and isolated
+host gates unchanged.
+
 ## Training Hub acceptance (isolated preview only)
 
 The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by

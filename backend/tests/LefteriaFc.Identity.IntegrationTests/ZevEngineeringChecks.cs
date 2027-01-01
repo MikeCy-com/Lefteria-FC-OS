@@ -426,6 +426,53 @@ internal static class ZevEngineeringChecks
                 }
                 Check.True(await Run(lineageSql,("id",normal),("revision",5)) is null or DBNull,
                     "A different cycle revision was treated as lineage evidence.");
+                const string historyRead="SELECT zev.admin_read_cycle_history(@digest)::text";
+                const string historyPublish="SELECT zev.publish_cycle_history(@payload,@signature)";
+                using(var historyKey=ECDsa.Create(ECCurve.NamedCurves.nistP256))
+                {
+                    var historyDer=historyKey.ExportSubjectPublicKeyInfo();
+                    var historyPin=Convert.ToHexString(SHA256.HashData(historyDer)).ToLowerInvariant();
+                    var historyConfig=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+                        ["Zev:CycleHistory:Enabled"]="true",["Zev:CycleHistory:PublicKey"]=Convert.ToBase64String(historyDer),
+                        ["Zev:CycleHistory:SignerSha256"]=historyPin}).Build();
+                    var historyVerifier=new ZevCycleHistoryVerifier(historyConfig);
+                    var historyTime=DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                    // Synthetic transport fixture, not evidence of any real release.
+                    var historyReport=new ZevCycleHistoryReport(1,"MikeCy-com/Lefteria-FC-OS","preview",Guid.NewGuid(),normal,2,
+                        1078,1079,reconciled.SourceHeadSha,reconciled.DraftHeadSha,autoEvidence.AttestationSha256,
+                        null,null,null,"blocked","cycle_evidence_unavailable",
+                        ["signed_isolated_build","independently_reconciled_publication"],historyTime,null,null,null,false,false);
+                    string HistoryPayload(ZevCycleHistoryReport row)=>JsonSerializer.Serialize(row,Wire);
+                    string HistorySignature(string value)=>Convert.ToBase64String(historyKey.SignData(
+                        Encoding.UTF8.GetBytes(ZevCycleHistoryPolicy.Domain+value),HashAlgorithmName.SHA256,
+                        DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+                    var historyText=HistoryPayload(historyReport);
+                    var historySignature=HistorySignature(historyText);
+                    Check.True(historyVerifier.Verify(historyText,historySignature,historyTime) is {State:"blocked"}&&
+                        historyVerifier.Verify(historyText+" ",historySignature,historyTime) is null,
+                        "History verifier did not bind signed evidence.");
+                    await Refuse("42501",historyRead,("digest",manager.Digest));
+                    Check.True(await Run(historyPublish,("payload",historyText),("signature",historySignature)) is true&&
+                        await Run(historyPublish,("payload",historyText),("signature",historySignature)) is false,
+                        "Append-only history accepted replay.");
+                    var historyRaw=(string)(await Run(historyRead,("digest",owner.Digest))??throw new InvalidOperationException());
+                    Check.True(historyVerifier.VerifyBoard(historyRaw,historyTime) is {Reports.Count:1} historyBoard&&
+                        historyBoard.Reports[0].ReportId==historyReport.ReportId,"History board did not verify persisted report.");
+                    var otherHistory=(string)(await Run(historyRead,("digest",other.Digest))??throw new InvalidOperationException());
+                    Check.True(historyVerifier.VerifyBoard(otherHistory,historyTime) is {Reports.Count:0},
+                        "Cross-actor cycle history disclosure.");
+                    var wrongHistory=HistoryPayload(historyReport with{ReportId=Guid.NewGuid(),DraftHeadSha=new string('f',40)});
+                    await Refuse("55000",historyPublish,("payload",wrongHistory),("signature",HistorySignature(wrongHistory)));
+                    var unsafeHistory=HistoryPayload(historyReport with{ProductionAuthorized=true});
+                    Check.True(historyVerifier.Verify(unsafeHistory,HistorySignature(unsafeHistory),historyTime) is null,
+                        "History report incorrectly granted production authority.");
+                    await Refuse("22023",historyPublish,("payload",unsafeHistory),("signature",HistorySignature(unsafeHistory)));
+                    var staleHistory=HistoryPayload(historyReport with{ReportId=Guid.NewGuid(),CheckedAt=historyTime.AddMinutes(-3)});
+                    await Refuse("22023",historyPublish,("payload",staleHistory),("signature",HistorySignature(staleHistory)));
+                    historyConfig["Zev:CycleHistory:Enabled"]="false";
+                    Check.True(!new ZevCycleHistoryVerifier(historyConfig).Available,"History verifier enabled without configuration.");
+                }
+
 
                 const string autoCiClaim="SELECT zev.engineering_ci_claim()::text";
                 var autoCi=await Read<ZevCiLease>(autoCiClaim);
