@@ -97,6 +97,45 @@ def test_rolling_checkpoint_is_restorable_and_never_replaces_legacy_backups(tmp_
     assert first.read_bytes() == b"damaged" and journal.load() == state
 
 
+@pytest.mark.parametrize("damage", ["json", "invalid", "identity", "missing", "changed"])
+def test_rolling_backup_rejects_unexportable_or_divergent_history(tmp_path, damage):
+    journal = Journal(tmp_path)
+    state = journal.load()
+    journal.save(state, draft(1))
+    previous = journal.compact_checkpoint(state["_revision"])
+    expected = previous.read_bytes()
+    with closing(sqlite3.connect(journal.path)) as db, db:
+        # Simulate a damaged import or a divergent restored volume. SQLite's
+        # page-level integrity check succeeds for each of these cases.
+        if damage in {"missing", "changed"}:
+            db.execute("DROP TRIGGER forbid_DELETE")
+            db.execute("DELETE FROM archive")
+            if damage == "changed":
+                db.execute("INSERT INTO archive(id, payload) VALUES(?, ?)",
+                           (draft(1)["id"], json.dumps({**draft(1), "title": "Changed"})))
+        else:
+            payload = {"json": "{", "invalid": "{}", "identity": json.dumps(draft(3))}[damage]
+            db.execute("INSERT INTO archive(id, payload) VALUES(?, ?)", (draft(2)["id"], payload))
+        assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+    with pytest.raises(ValueError):
+        journal.compact_checkpoint(state["_revision"])
+    assert previous.read_bytes() == expected
+
+
+def test_rolling_backup_accepts_an_exportable_extension_after_mode_switch(tmp_path):
+    source = Journal(tmp_path)
+    state = source.load()
+    source.save(state, draft(1))
+    copy = source.compact_checkpoint(state["_revision"])
+    state["storage"] = "archive"
+    source.save(state, draft(2))
+    assert source.compact_checkpoint(state["_revision"]) == copy
+    restored = Journal(tmp_path / "verified")
+    restored.folder.mkdir()
+    shutil.copyfile(copy, restored.path)
+    assert list(restored.export()) == [draft(1), draft(2)]
+
+
 def test_initialize_on_load_and_preserve_every_distinct_item(tmp_path):
     folder = tmp_path / "private"
     journal = Journal(folder)

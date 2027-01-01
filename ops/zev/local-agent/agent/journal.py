@@ -102,6 +102,16 @@ def _archive(db, items):
                    ((item["id"], _encode(item)) for item in items))
 
 
+def _records(db):
+    """Use exactly the export checks when rehearsing recovery of a checkpoint."""
+    for identity, payload in db.execute("SELECT id, payload FROM archive ORDER BY sequence"):
+        item = json.loads(payload, object_pairs_hook=_object)
+        _validate_item(item)
+        if item["id"] != identity:
+            raise ValueError("Mismatched archive identity.")
+        yield item
+
+
 def _publish(source, target):
     """Make a fully built database visible without replacing a concurrent writer."""
     try:
@@ -245,16 +255,14 @@ class Journal:
             candidate.touch(mode=0o600)
             with self._open() as source, closing(sqlite3.connect(candidate)) as target:
                 source.backup(target)
-            if self._verify_checkpoint(candidate) != revision:
-                raise Conflict("Journal changed during backup.")
             # A second reader may have finished its reservation during the copy.
             # Never replace its checkpoint with a stale snapshot.
             with self._open(write=True) as db:
                 db.execute("BEGIN IMMEDIATE")
                 if db.execute("SELECT revision FROM scheduler WHERE singleton=1").fetchone() != (revision,):
                     raise Conflict("Journal changed during backup.")
-                if os.path.lexists(path) and self._verify_checkpoint(path) > revision:
-                    raise Conflict("Newer checkpoint exists. Verify recovery state.")
+                if self._verify_checkpoint(candidate, previous=path) != revision:
+                    raise Conflict("Journal changed during backup.")
                 os.replace(candidate, path)
                 if os.name == "posix":
                     fd = os.open(self.folder, os.O_RDONLY | os.O_DIRECTORY)
@@ -275,12 +283,14 @@ class Journal:
                 candidate.touch(mode=0o600)
                 with self._open() as source, closing(sqlite3.connect(candidate)) as target:
                     source.backup(target)
+                self._verify_checkpoint(candidate)
                 _publish(candidate, path)
         self._verify_checkpoint(path)
         return path
 
     @staticmethod
-    def _verify_checkpoint(path):
+    @contextmanager
+    def _snapshot(path):
         if not stat.S_ISREG(path.lstat().st_mode):
             raise ValueError("Missing or damaged checkpoint.")
         with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as db:
@@ -289,20 +299,32 @@ class Journal:
                     or db.execute("PRAGMA user_version").fetchone() != (1,)
                     or db.execute("SELECT count(*) FROM scheduler").fetchone() != (1,)):
                 raise ValueError("Invalid checkpoint.")
-            db.execute("SELECT count(*) FROM archive").fetchone()
-            revision, payload = db.execute("SELECT revision, payload FROM scheduler WHERE singleton=1").fetchone()
-            _validate_state(json.loads(payload, object_pairs_hook=_object))
+            row = db.execute("SELECT revision, payload FROM scheduler WHERE singleton=1").fetchone()
+            if not row or type(row[0]) is not int or row[0] < 0:
+                raise ValueError("Invalid checkpoint revision.")
+            _validate_state(json.loads(row[1], object_pairs_hook=_object))
+            yield row[0], _records(db)
+
+    @classmethod
+    def _verify_checkpoint(cls, path, *, previous=None):
+        # Stream both archives in order. A valid newer copy must preserve
+        # every existing record and have an exportable tail.
+        with cls._snapshot(path) as (revision, records):
+            if previous is not None and os.path.lexists(previous):
+                with cls._snapshot(previous) as (prior_revision, history):
+                    if prior_revision > revision:
+                        raise Conflict("Newer checkpoint exists. Verify recovery state.")
+                    for expected in history:
+                        if next(records, None) != expected:
+                            raise ValueError("Checkpoint archive diverged from prior history.")
+            for _ in records:
+                pass
             return revision
 
     def export(self):
         """Stream a single read-only snapshot, including items outside the current board."""
         with self._open() as db:
-            for identity, payload in db.execute("SELECT id, payload FROM archive ORDER BY sequence"):
-                item = json.loads(payload, object_pairs_hook=_object)
-                _validate_item(item)
-                if item["id"] != identity:
-                    raise ValueError("Mismatched archive identity.")
-                yield item
+            yield from _records(db)
 
 
 if __name__ == "__main__":
