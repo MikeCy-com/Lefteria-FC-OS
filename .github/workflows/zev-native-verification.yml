@@ -1,0 +1,39 @@
+name: ZEV native verification
+on:
+  pull_request:
+    paths:
+      - 'ops/zev/native-engine/**'
+      - '.github/workflows/zev-native-verification.yml'
+permissions:
+  contents: read
+jobs:
+  native-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: ops/zev/native-engine
+    env:
+      CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOFLAGS: '-mod=readonly'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test and vet native engine
+        run: |
+          go version
+          go test -count=1 ./...
+          go vet ./...
+      - name: Build native Linux engine and verify finite policies
+        run: |
+          go build -trimpath -o "$RUNNER_TEMP/zev-native" .
+          "$RUNNER_TEMP/zev-native" verify
+          "$RUNNER_TEMP/zev-native" plan native-worker
+      - name: Record local verification benchmark
+        run: go test -run '^$' -bench=BenchmarkVerification -benchtime=100ms
+      - name: Cross-build Windows x64 engine (compile only)
+        run: GOOS=windows GOARCH=amd64 go build -trimpath -o "$RUNNER_TEMP/zev-native.exe" .
