@@ -280,6 +280,32 @@ with isolated synthetic data, validate TLS and schema sampling time, confirm
 the rollback and journal on the actual preview host, and independently review
 the host-level permissions. These files are not installation or activation.
 
+### Signed ZEV release dashboard (optional, default off)
+
+Provision the dedicated NOINHERIT LOGIN
+`lefteria_os_preview_zev_release_status` on the existing preview database only;
+after the new migration, use `ops/postgres/zev-preview-release-status-grants.sql`
+with `zev_preview_release_status_role=lefteria_os_preview_zev_release_status`.
+Reapply the reviewed ZEV admin grants. The database role must have no direct
+table access or other SECURITY DEFINER functions. Do not expose a database
+port. The operator supplies a separately generated restricted password in
+the root-only `release-status-db-password` file. A third P-256 key
+`release-status-key.pem` is separate from the plan and monitor keys.
+`release-status-host.json` contains schema_version 1 and status_sha256 (the
+public DER SHA-256). Add the public key only to the API's reviewed configuration
+(`PREVIEW_ZEV_RELEASE_STATUS_ENABLED=true`, `PREVIEW_ZEV_RELEASE_STATUS_PUBLIC_KEY`
+in canonical base64 SPKI DER, `PREVIEW_ZEV_RELEASE_STATUS_SIGNER_SHA256`).
+This new migration and Compose configuration must be separately reviewed and
+provisioned before an application-only release; they are not applied by the
+release adapter. A root-only `release-status-enabled` file containing enabled
+plus newline explicitly opts in. Run
+`node ops/zev/run-preview-status.mjs --once` from trusted installed tooling;
+the proposed `zev-preview-status.service` and timer remain uninstalled.
+The signed plan must still be in its validity window. Never reuse/reset
+the sequence counter or delete journal/history to recover a failure.
+The Admin Panel reads and verifies the latest report and transition history.
+This does not authorize or execute deployment or rollback from the browser.
+
 ## Training Hub acceptance (isolated preview only)
 
 The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by

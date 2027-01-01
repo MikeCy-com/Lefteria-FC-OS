@@ -26446,6 +26446,210 @@
         ],
         "type": "object"
       },
+      "ZevReleaseBoard": {
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "fresh": {
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ZevReleaseReport"
+            },
+            "type": "array"
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevReleaseReport"
+              }
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "fresh",
+          "latest",
+          "history"
+        ],
+        "type": "object"
+      },
+      "ZevReleaseHealth": {
+        "properties": {
+          "api": {
+            "type": "string"
+          },
+          "critical_smoke": {
+            "type": "string"
+          },
+          "readiness": {
+            "type": "string"
+          },
+          "web": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "api",
+          "web",
+          "readiness",
+          "critical_smoke"
+        ],
+        "type": "object"
+      },
+      "ZevReleaseObservation": {
+        "properties": {
+          "health": {
+            "$ref": "#/components/schemas/ZevReleaseHealth"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "release_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "source_sha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "release_id",
+          "source_sha",
+          "sequence",
+          "observed_at",
+          "health"
+        ],
+        "type": "object"
+      },
+      "ZevReleaseReport": {
+        "properties": {
+          "approval_expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "auto_rollback": {
+            "type": "boolean"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "execution_enabled": {
+            "type": "boolean"
+          },
+          "monitor_enabled": {
+            "type": "boolean"
+          },
+          "observation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevReleaseObservation"
+              }
+            ]
+          },
+          "plan_sha256": {
+            "type": "string"
+          },
+          "previous_sha": {
+            "type": "string"
+          },
+          "production_authorized": {
+            "type": "boolean"
+          },
+          "release_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reported_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "rollback_attempted": {
+            "type": "boolean"
+          },
+          "rollback_until": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "schema_version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "sequence": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "source_sha": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "repository",
+          "environment",
+          "target_id",
+          "release_id",
+          "source_sha",
+          "previous_sha",
+          "plan_sha256",
+          "revision",
+          "state",
+          "execution_enabled",
+          "auto_rollback",
+          "rollback_attempted",
+          "approval_expires_at",
+          "rollback_until",
+          "reported_at",
+          "sequence",
+          "observation",
+          "production_authorized",
+          "monitor_enabled"
+        ],
+        "type": "object"
+      },
       "ZevResearchArticle": {
         "properties": {
           "journal": {
@@ -46185,6 +46389,91 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ZevMonitorBoard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV"
+        ]
+      }
+    },
+    "/api/admin/zev/release-status": {
+      "get": {
+        "operationId": "ReadZevReleaseStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevReleaseBoard"
                 }
               }
             },

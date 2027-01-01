@@ -67,6 +67,41 @@ internal static class ZevEngineeringChecks
             var owner=await Seed("super_admin",true);var other=await Seed("super_admin",true);
             var third=await Seed("super_admin",true);var manager=await Seed("manager",true);
             var narrow=await Seed("super_admin",false);
+            // The transport can only store evidence; the read-side independently verifies it.
+            const string releaseRead="SELECT zev.admin_read_preview_release_status(@digest)::text";
+            const string releasePublish="SELECT zev.publish_preview_release_status(@payload,@signature)";
+            await Refuse("42501",releaseRead,("digest",manager.Digest));
+            await Refuse("42501",releaseRead,("digest",narrow.Digest));
+            using(var statusKey=ECDsa.Create(ECCurve.NamedCurves.nistP256))
+            {
+                var publicDer=statusKey.ExportSubjectPublicKeyInfo();
+                var statusPin=Convert.ToHexString(SHA256.HashData(publicDer)).ToLowerInvariant();
+                var settings=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+                    ["Zev:Release:StatusEnabled"]="true",["Zev:Release:StatusPublicKey"]=Convert.ToBase64String(publicDer),
+                    ["Zev:Release:StatusSignerSha256"]=statusPin}).Build();
+                var statusVerifier=new ZevReleaseStatusVerifier(settings);
+                var stamp=DateTimeOffset.UtcNow;
+                var report=new ZevReleaseReport(1,"MikeCy-com/Lefteria-FC-OS","preview","lefteria-os-preview",Guid.NewGuid(),Sha,Main,
+                    new string('c',64),null,"not_prepared",false,true,false,stamp.AddMinutes(20),stamp.AddHours(1),stamp,1,null,false,false);
+                string Payload(ZevReleaseReport value)=>JsonSerializer.Serialize(value,Wire);
+                string Signature(string value)=>Convert.ToBase64String(statusKey.SignData(Encoding.UTF8.GetBytes(ZevReleaseStatusPolicy.Domain+value),
+                    HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+                async Task<bool> Publish(ZevReleaseReport value)
+                {
+                    var payload=Payload(value);
+                    return await Run(releasePublish,("payload",payload),("signature",Signature(payload))) is true;
+                }
+                Check.True(statusVerifier.Available&&await Publish(report)&&!await Publish(report),"Preview status replay was accepted.");
+                var ready=report with{Sequence=2,Revision=0,State="ready"};
+                Check.True(await Publish(ready)&&await Publish(ready with{Sequence=3}),"Preview status update failed.");
+                var raw=(string)(await Run(releaseRead,("digest",owner.Digest))??throw new InvalidOperationException());
+                var statusBoard=statusVerifier.VerifyBoard(raw,stamp);
+                Check.True(statusBoard is {Fresh:true,Latest.Sequence:3,History.Count:2},"Release status history or signature was not verified.");
+                Check.True(statusVerifier.VerifyBoard(raw,stamp.AddMinutes(3)) is {Fresh:false},"Stale evidence was marked live.");
+                Check.True(statusVerifier.Verify(Payload(ready),Signature(Payload(report)),stamp) is null,"Tampered status was accepted.");
+                var bad=Payload(ready with{Sequence=4,ProductionAuthorized=true});
+                await Refuse("22023",releasePublish,("payload",bad),("signature",Signature(bad)));
+            }
             await Refuse("42501",boardSql,("digest",manager.Digest));
             await Refuse("42501",reserveSql,("digest",narrow.Digest),("id",Guid.NewGuid()));
             await Refuse("22023",reserveSql,("digest",owner.Digest),("id",Guid.Empty));

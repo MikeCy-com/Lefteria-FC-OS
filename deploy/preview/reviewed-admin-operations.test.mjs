@@ -160,6 +160,16 @@ test('ZEV monitor ingress is limited to four WebAdmin operations and canonical j
   changed.paths[base].get.security=[];
   assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
 });
+test('ZEV preview release status allows only the exact authenticated GET',()=>{
+  const path='/api/admin/zev/release-status';
+  assert.equal(contract.paths[path].get.operationId,'ReadZevReleaseStatus');
+  assert.ok(permitted('GET',path));
+  for(const method of ['POST','PUT','PATCH','DELETE'])assert.equal(permitted(method,path),false);
+  for(const bad of [path+'/',path+'/deploy',path+'/rollback',path.replace('/admin/','/mobile/')])
+    assert.equal(permitted('GET',bad),false);
+  const changed=structuredClone(contract);changed.paths[path].get.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
 test('PlayerX pricing stays on the exact WebAdmin plans endpoint and outside school and mobile ingress',()=>{
   const path='/api/admin/settings/providers/playerx/plans';
   for(const [method,id] of [['GET','ReadPlayerXPlans'],['POST','ManagePlayerXPlans']]){

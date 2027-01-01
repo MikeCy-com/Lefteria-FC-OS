@@ -346,6 +346,30 @@ isolated-host rehearsal. No live observations, timers, migrations, deployment
 or rollback were executed from this PR. No Admin Panel or API access to the
 host credentials or Docker socket is introduced.
 
+## Increment 37a: ZEV Release Control Center — signed preview status
+
+The super-admin ZEV workspace includes an exact private GET dashboard. A
+separate root-owned status reporter projects only an already verified signed
+preview plan, target-bound release journal and current independently verified
+health sample. A third, distinct P-256 status key signs that minimal report.
+The bounded PostgreSQL transport keeps the latest sample and up to 10,000
+observed state-transition records; the dashboard reads at most 50 transitions.
+It rejects replayed sequences and changed plans for the same release; the API
+independently rejects invalid signatures. The backend revalidates the live
+super-admin session and both organizations in SQL. The UI expires report and
+health evidence after two minutes, clears it on access failure and does not
+infer a healthy deployment from a journal intent. An unavailable or expired
+plan may leave only historical evidence.
+
+The status publisher uses the existing exact preview PostgreSQL container,
+loopback database connection and a distinct fixed restricted login with only
+the publish function. It never gives the API/model a Docker socket, host key,
+shell, deployment permission, or private Docker/schema output. Install and
+test only independently reviewed tooling. This is the read-only dashboard
+slice; interactive owner approval/command requests and end-to-end live
+staging rehearsal remain separate. No real host reports, timers or changes
+were executed by this PR.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.

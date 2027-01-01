@@ -3426,6 +3426,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/release-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadZevReleaseStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/research": {
         parameters: {
             query?: never;
@@ -13456,6 +13472,57 @@ export interface components {
             /** Format: date-time */
             checked_at: string;
             state: string;
+        };
+        ZevReleaseBoard: {
+            configured: boolean;
+            fresh: boolean;
+            history: components["schemas"]["ZevReleaseReport"][];
+            latest: null | components["schemas"]["ZevReleaseReport"];
+        };
+        ZevReleaseHealth: {
+            api: string;
+            critical_smoke: string;
+            readiness: string;
+            web: string;
+        };
+        ZevReleaseObservation: {
+            health: components["schemas"]["ZevReleaseHealth"];
+            /** Format: date-time */
+            observed_at: string;
+            /** Format: uuid */
+            release_id: string;
+            /** Format: int64 */
+            sequence: number | string;
+            source_sha: string;
+        };
+        ZevReleaseReport: {
+            /** Format: date-time */
+            approval_expires_at: string;
+            auto_rollback: boolean;
+            environment: string;
+            execution_enabled: boolean;
+            monitor_enabled: boolean;
+            observation: null | components["schemas"]["ZevReleaseObservation"];
+            plan_sha256: string;
+            previous_sha: string;
+            production_authorized: boolean;
+            /** Format: uuid */
+            release_id: string;
+            /** Format: date-time */
+            reported_at: string;
+            repository: string;
+            /** Format: int64 */
+            revision: null | number | string;
+            rollback_attempted: boolean;
+            /** Format: date-time */
+            rollback_until: string;
+            /** Format: int32 */
+            schema_version: number | string;
+            /** Format: int64 */
+            sequence: number | string;
+            source_sha: string;
+            state: string;
+            target_id: string;
         };
         ZevResearchArticle: {
             journal: null | string;
@@ -27872,6 +27939,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZevMonitorBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadZevReleaseStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevReleaseBoard"];
                 };
             };
             /** @description Bad Request */

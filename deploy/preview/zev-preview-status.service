@@ -1,0 +1,17 @@
+[Unit]
+Description=ZEV signed preview release dashboard report
+ConditionPathExists=/srv/lefteria-os-preview/release-control/release-status-enabled
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+ExecStart=/usr/bin/node /usr/local/lib/lefteria-zev/ops/zev/run-preview-status.mjs --once
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/srv/lefteria-os-preview/release-control
+TimeoutStartSec=90
