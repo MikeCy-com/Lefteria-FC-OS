@@ -23,6 +23,8 @@ const safePath=v=>typeof v==='string'&&v.length<=200&&['backend/src/','backend/t
   v.split('/').every(s=>s.length>0&&!/[^A-Za-z0-9._-]/.test(s)&&!s.startsWith('.')&&!protectedName.test(s))&&/\.(cs|ts|tsx|svelte)$/i.test(v);
 const fail=code=>{throw new Error(code);};
 
+export {safePath as isRepairPath};
+
 export function validateBundle(v){
   if(!exact(v,keys)||v.schema_version!==1||v.repository!==repository||!sha(v.head_sha)||!checkId(v.check_id)||!safePath(v.path)||
     !Number.isSafeInteger(v.start_line)||v.start_line<1||v.start_line>2147483647||

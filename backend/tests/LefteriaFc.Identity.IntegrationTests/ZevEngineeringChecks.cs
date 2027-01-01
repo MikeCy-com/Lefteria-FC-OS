@@ -373,6 +373,9 @@ internal static class ZevEngineeringChecks
                     reportedPublication.DraftPullNumber==1079&&
                     (await Read<ZevCyclePublicationResult[]>("SELECT zev.admin_read_cycle_publications(@digest)::text",("digest",owner.Digest))).Length==0,
                     "Publisher report was incorrectly treated as independent evidence.");
+                const string lineageSql="SELECT zev.cycle_lineage_packet(@id,@revision)::text";
+                Check.True(await Run(lineageSql,("id",normal),("revision",2)) is null or DBNull,
+                    "Unreconciled publication was exposed as lineage evidence.");
                 const string reconcileClaim="SELECT zev.publication_reconcile_claim()::text";
                 const string reconcileFinish="SELECT zev.publication_reconcile_finish(@id,@lease,@head,@base,@branch)";
                 var reconcileJob=await Read<ZevPublicationReconcileLease>(reconcileClaim);
@@ -410,6 +413,20 @@ internal static class ZevEngineeringChecks
                 Check.True(ZevEngineeringPublicationPolicy.Matches(reconciled,reconcileJob.Target(),remoteCandidate)&&
                     (await Read<ZevPublicationDispatchStatus[]>(publishRead,("digest",owner.Digest))).Single().Reconciliation is {State:"verified",Attempt:1}&&
                     (await Run(reconcileClaim)) is null or DBNull,"Verified draft was not independently recorded.");
+                using(var lineagePacket=JsonDocument.Parse((string)(await Run(lineageSql,("id",normal),("revision",2))
+                    ??throw new InvalidOperationException("Reconciled lineage packet unavailable."))))
+                {
+                    var lineage=lineagePacket.RootElement;
+                    Check.True(lineage.GetProperty("cycle_id").GetGuid()==normal&&
+                        lineage.GetProperty("draft_pull_number").GetInt32()==1079&&
+                        lineage.GetProperty("draft_head_sha").GetString()==reconciled.DraftHeadSha&&
+                        lineage.GetProperty("attestation_sha256").GetString()==autoEvidence.AttestationSha256&&
+                        !lineage.TryGetProperty("actor_id",out _)&&!lineage.TryGetProperty("session_id",out _),
+                        "Lineage dossier did not bind the exact reconciled build.");
+                }
+                Check.True(await Run(lineageSql,("id",normal),("revision",5)) is null or DBNull,
+                    "A different cycle revision was treated as lineage evidence.");
+
                 const string autoCiClaim="SELECT zev.engineering_ci_claim()::text";
                 var autoCi=await Read<ZevCiLease>(autoCiClaim);
                 Check.True(autoCi.DraftHeadSha==reconciled.DraftHeadSha&&autoCi.DraftPullNumber==reconciled.DraftPullNumber,

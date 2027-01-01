@@ -134,8 +134,18 @@ export function validatePreviewReleaseManifest(bytes,expected){
   if(new Set(Object.values(m.images).map(x=>x.id)).size!==3)refuse('preview_image_set_invalid');
   return freeze(m);
 }
-export async function inspectPreviewReleasePreflight(proof,{manifestBytes,fetchImpl=fetch,token='',clock=()=>new Date()}={}){
-  const p=deployingPlan(proof,clock());
+export async function inspectPreviewReleasePreflight(proof,options={}){
+  const clock=options.clock??(()=>new Date());
+  deployingPlan(proof,clock());
+  const result=await inspectPreviewReleaseEvidence(proof,options);
+  deployingPlan(proof,clock());
+  preflights.add(result);
+  return result;
+}
+// Audit-only evidence stays inspectable throughout the rollback window.
+// It cannot be used as a deployment preflight (no WeakSet authorization).
+export async function inspectPreviewReleaseEvidence(proof,{manifestBytes,fetchImpl=fetch,token='',clock=()=>new Date()}={}){
+  const p=activePlan(proof,clock());
   if(p.environment!=='preview'||p.target_id!==PREVIEW_TARGET||typeof fetchImpl!=='function'||
     typeof token!=='string'||token.length>1024||/[\r\n]/.test(token))refuse('isolated_preview_plan_required');
   const manifest=validatePreviewReleaseManifest(manifestBytes,p);
@@ -160,11 +170,10 @@ export async function inspectPreviewReleasePreflight(proof,{manifestBytes,fetchI
     assets.every(a=>a.state==='uploaded'&&Number.isSafeInteger(a.size)&&a.size>0)&&
     assets.find(a=>a.name==='manifest.json')?.size===manifestBytes.length&&
     assets.find(a=>a.name==='manifest.json')?.digest==='sha256:'+p.artifact_evidence_sha256;
-  deployingPlan(proof,clock());
-  const result=freeze({ready:ci.verified===true&&protection.verified===true&&published===true,
+  activePlan(proof,clock());
+  return freeze({ready:ci.verified===true&&protection.verified===true&&published===true,
     plan_sha256:proof.plan_sha256,candidate_sha:p.source_sha,checked_at:clock().toISOString(),
     authorization:{ready:published===true,environment:'preview',production_authorized:false},protection});
-  preflights.add(result);return result;
 }
 
 function freshPreflight(proof,preflight,now){

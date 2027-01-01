@@ -362,6 +362,37 @@ future controller actions and cannot stop an in-flight operation; it does
 not resume automatically. Independently rehearse on isolated disposable
 data before enabling. No production authorization or credentials are added.
 
+### Read-only end-to-end cycle lineage inspection (default off)
+
+After independent review and migrations, provision the dedicated NOINHERIT
+login `lefteria_os_preview_zev_cycle_lineage` with no ownership, direct data
+access, other privileged functions, or CREATE/TEMP rights. Apply
+`ops/postgres/zev-cycle-lineage-grants.sql` as owner with
+`zev_cycle_lineage_role=lefteria_os_preview_zev_cycle_lineage`. Keep its
+distinct password in root-only `cycle-lineage-db-password`. The control
+directory also contains `cycle-runner.der` (the independently trusted
+ordinary runner public key), `cycle-lineage-host.json` with schema_version 1,
+runner_sha256 (the exact DER digest) and reviewer_id (the independently
+selected GitHub human reviewer numeric account ID), and the root-only
+`cycle-lineage-enabled` file containing enabled plus newline. Use the existing
+read-only repository token, signed preview plan, candidate manifest and
+independent monitor. Never share private host or repository credentials.
+
+From independently reviewed installed tooling, run
+`node ops/zev/run-cycle-lineage.mjs --inspect CYCLE_UUID REVISION` (revision
+2 or 5). It only reads the exact scoped ordinary repair dossier, GitHub
+evidence, host journal and verified monitor; it performs no host mutations.
+It emits bounded stage/reason metadata. verified_preview requires current
+main CI, exact independently reviewed merges, unchanged tested file, exact
+image bundle and independently confirmed current healthy runtime.
+recovered_previous is not candidate certification. Non-preserved merge
+ancestry, missing reviewer/CI evidence, expired plans or stale health fail
+closed. No automated merge or approval, production authorization or
+deployment is created. This first profile does not certify stacked follow-up
+repair publications or squash/rebase merges; those need separate evidence
+handling. Run only on a provisioned isolated preview host with synthetic
+acceptance first.
+
 ## Training Hub acceptance (isolated preview only)
 
 The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by

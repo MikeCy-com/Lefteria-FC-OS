@@ -429,6 +429,40 @@ timer or browser-to-host command channel. Tests use synthetic signatures and
 fake adapters plus the existing PostgreSQL integration harness. Real host
 provisioning, end-to-end isolated staging acceptance and CI remain separate.
 
+## Increment 38a: end-to-end ordinary repair lineage inspection
+
+The independent preview-host inspector now connects a reconciled ordinary
+repair cycle to an exact reviewed release candidate and its observed runtime.
+A narrow database function exports only the original check/commit, the
+independently reconciled stacked draft, and the original P-256 runner
+attestation. It requires the current authorized cycle/revision, verified build,
+approved publication report and successful independent reconciliation.
+The dedicated database role cannot write, approve or dispatch anything.
+
+The inspector independently verifies the runner signature/digests, original
+GitHub failure, both merged pull identities, a pinned non-author human
+reviewer's approval of each exact final head, both exact-head PR CI inventories
+and preserved merge-commit ancestry. It checks every sibling tree entry on
+the repaired path to prove the stacked repair only changed the tested regular
+file, then checks the exact candidate blob on current main. It independently
+reuses existing exact-main CI, protection and immutable preview bundle gates.
+Audit-only preflight evidence cannot authorize a deployment. A fresh signed
+monitor sample and matching local journal with three qualifying healthy
+observations are required for verified_preview. A healthy restored previous
+release is reported as recovered_previous, not certified candidate. Missing,
+changed or ambiguous evidence blocks certification. The report is read-only
+and never grants production or deployment authority.
+
+This deliberately conservative first lineage profile supports ordinary
+independently reconciled repairs and preserved two-parent merges only. Squash,
+rebase, separately reviewed follow-up publications and additional changed
+versions of the tested file are not inferred to be equivalent. It requires
+an active signed preview plan within the rollback window. No automated merge,
+deployment timer, new host permissions for the model or production approval
+is introduced. See the preview runbook; the next slice is durable signed
+cycle-level evidence and its Admin Panel projection. Actual host rehearsal
+and full CI remain required.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.
