@@ -334,6 +334,37 @@ changes, the review is refused. Rehearse with disposable data and independently
 review migration/grants, the UI and the host helper before enabling; keep all
 existing production and host execution gates unchanged.
 
+### Independent review evidence
+
+After the additive review-evidence migration, the original owner request,
+independent review decision and execution claim each retain the exact
+signed status sequence and payload digest. Existing reviewed requests that
+lack this receipt are refused by the executor; cancel and resubmit them
+rather than inventing historical evidence. Fresh operational samples may
+advance the sequence within the same eligible release/plan/revision/action;
+the reviewed sequence is never overwritten. Changed revision, plan, target,
+action, authorization, expiry or eligibility requires new evidence and
+approval. Do not edit the history or manually recreate a missing receipt.
+
+### Mandatory preview schema maintenance exclusion
+
+Before taking a baseline or enabling the monitor/release controller, the
+independent preview operator must exclude all concurrent schema migrations,
+imports, restores, DDL and grant changes for the entire approved release
+and rollback window. Reconcile any previously claimed or unconfirmed
+operation first. Only the operator may establish the protected root-only
+`release-control/schema-freeze` marker containing frozen plus newline.
+The monitor and both application mutation boundaries now refuse execution
+without this marker and independently re-read the actual bounded schema-only
+pg_dump fingerprint. Remove the marker and disable execution/monitor before
+any reviewed schema or privilege maintenance; refresh the baseline and signed
+plan after maintenance. Do not remove it mid-operation to try to cancel an
+effect. A marker is an explicit operator exclusion declaration, not a
+database lock or proof that another owner did not perform DDL. The schema
+snapshot cannot be made atomic with Docker, and grant evidence remains
+separate because pg_dump excludes privileges. A drift or ambiguous mutation
+requires independent reconciliation, never an automatic retry.
+
 ### Authorized preview execution bridge (optional, default off)
 
 Provision the independent NOINHERIT login

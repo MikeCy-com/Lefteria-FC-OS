@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
-import {previewSchemaDigest,containerHealth} from '../../ops/zev/preview-host-adapter.mjs';
+import {previewSchemaDigest,previewSchemaBoundary,previewAuthorizedSchemaBoundary,containerHealth} from '../../ops/zev/preview-host-adapter.mjs';
 import {validateBaselineTarget,classifyPreviewHttp,buildPreviewObservation,signPreviewObservation,
   previewMonitorOrigin,localPreviewFetcher} from '../../ops/zev/preview-health-monitor.mjs';
 import {STAGING_CHECKS} from '../../ops/release/staging-mvp-preflight.mjs';
@@ -67,4 +67,37 @@ test('monitor network adapter refuses non-preview origin and credentials to any 
   assert.throws(()=>read('https://lefteriafc.cy/api/health/live',{method:'GET',headers:{Authorization:gate}}));
   assert.throws(()=>read(base+'/api/payments',{method:'GET',headers:{Authorization:gate}}));
   assert.throws(()=>read(base+'/api/health/live',{method:'POST',headers:{Authorization:gate}}));
+});
+
+
+test('application and monitor schema boundaries fail closed on changed actual schema or lost maintenance exclusion',()=>{
+  const expected=previewSchemaDigest(dump('abc123')),postgresId=h('1');
+  for(const operation of ['deploy pins','deploy compose','rollback pins','rollback compose','monitor signing']){
+    let calls=0,effects=[];
+    const invoke=(text,confirm=()=>true)=>previewSchemaBoundary({
+      schemaSha256:expected,postgresId,readDump:id=>{assert.equal(id,postgresId);calls++;return text;},confirm},
+      ()=>effects.push(operation));
+    assert.throws(()=>invoke(dump('drift','CREATE TABLE public.example (id bigint);')),/preview_schema_changed/);
+    assert.deepEqual(effects,[]);
+    let checks=0;
+    assert.throws(()=>invoke(dump('another'),()=>++checks===1),/preview_schema_boundary_unconfirmed/);
+    assert.deepEqual(effects,[]);
+    assert.throws(()=>invoke(dump('another'),()=>false),/preview_schema_boundary_unconfirmed/);
+    assert.deepEqual(effects,[]);
+    invoke(dump('random'));
+    assert.equal(calls,3);
+    assert.deepEqual(effects,[operation]);
+  }
+});
+
+test('deploy and rollback recheck live authorization after reading the schema before either mutation',async()=>{
+  for(const operation of ['deploy pins','deploy compose','rollback pins','rollback compose']){
+    let authorized=true,effects=0;
+    const input={schemaSha256:previewSchemaDigest(dump('original')),postgresId:h('1'),
+      readDump:()=>{authorized=false;return dump('fresh');},confirm:()=>true};
+    await assert.rejects(previewAuthorizedSchemaBoundary(input,async()=>authorized,()=>effects++),/preview_schema_boundary_unconfirmed/);
+    assert.equal(effects,0,operation);
+    await previewAuthorizedSchemaBoundary({...input,readDump:()=>dump('fresh')},async()=>true,()=>effects++);
+    assert.equal(effects,1,operation);
+  }
 });

@@ -3,7 +3,7 @@
 // No release execution, review acceptance, GitHub writes, timer or enable changes.
 import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
-import {CONTROL,PREVIEW_ROOT,protectedDirectory,readProtected} from './preview-host-adapter.mjs';
+import {CONTROL,previewSchemaFrozen,PREVIEW_ROOT,protectedDirectory,readProtected} from './preview-host-adapter.mjs';
 import {openPreviewReleaseJournal} from './release-journal.mjs';
 import {verifyPreviewReleasePlan} from './release-control.mjs';
 import {inspectCycleLineage} from './cycle-lineage.mjs';
@@ -75,7 +75,7 @@ async function main(){
   const report=await inspectCycleLineage({packet,runnerDer:read('cycle-runner.der',512),runnerPin:config.runner_sha256,
     reviewerId:config.reviewer_id,releaseEnvelope,operatorDer,operatorPin:host.operator_sha256,monitorDer:read('monitor.der',512),
     monitorPin:host.monitor_sha256,observationEnvelope:()=>{
-      try{if(decode(read('monitor-enabled',32))==='enabled\n')return json('observation.json');}catch{}
+      try{if(previewSchemaFrozen()&&decode(read('monitor-enabled',32))==='enabled\n')return json('observation.json');}catch{}
       return null;
     },manifestBytes,readRecord:id=>store.read(id),readPacket,token});
   if(mode==='--publish'){

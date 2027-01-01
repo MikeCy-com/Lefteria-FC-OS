@@ -131,23 +131,43 @@ internal static class ZevEngineeringChecks
                         !q.TryGetProperty("session_id",out _),"Host review exposed internal authority data.");
                 }
                 await Refuse("55000",hostReview,("request",releaseRequestId),("sequence",3L),("report",statusDigest));
-                var reviewedRequest=await Read<ZevReleaseRequestView>(hostReview,("request",releaseRequestId),("sequence",4L),("report",statusDigest));
+                var reviewReport5=pauseReport with{Sequence=5};
+                Check.True(await Publish(reviewReport5),"Second status report did not publish.");
+                var reviewDigest5=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Payload(reviewReport5)))).ToLowerInvariant();
+                await Refuse("55000",hostReview,("request",releaseRequestId),("sequence",4L),("report",statusDigest));
+                var reviewedRequest=await Read<ZevReleaseRequestView>(hostReview,("request",releaseRequestId),("sequence",5L),("report",reviewDigest5));
+                Check.True(await Run("SELECT EXISTS(SELECT 1 FROM zev.preview_release_review_evidence v WHERE v.request_id=@request AND v.accepted AND v.report_sequence=5 AND v.report_sha256=@report)",
+                    ("request",releaseRequestId),("report",reviewDigest5)) is true,"The independently reviewed report digest was not retained.");
                 Check.True(reviewedRequest.State=="reviewed"&&ZevReleaseRequestPolicy.Valid(reviewedRequest),"Independent review was not recorded.");
                 const string executionRead="SELECT zev.host_read_reviewed_preview_release_request(@request)::text";
                 const string executionClaim="SELECT zev.host_claim_preview_release_execution(@request,@action,@sequence,@report)::text";
                 const string executionCheck="SELECT zev.host_check_preview_release_execution(@request,@claim)";
                 const string executionFinish="SELECT zev.host_finish_preview_release_execution(@request,@claim,@outcome)::text";
+                await transaction.SaveAsync("release_review_ineligible_fixture");
+                var disabledReport6=reviewReport5 with{Sequence=6,ExecutionEnabled=false};
+                Check.True(await Publish(disabledReport6),"Ineligible status fixture failed to publish.");
+                var disabledDigest6=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Payload(disabledReport6)))).ToLowerInvariant();
+                Check.True(await Run(executionRead,("request",releaseRequestId)) is null or DBNull,"Ineligible newer report remained executable.");
+                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","pause"),("sequence",6L),("report",disabledDigest6));
+                await transaction.RollbackAsync("release_review_ineligible_fixture");
+                await transaction.ReleaseAsync("release_review_ineligible_fixture");
                 await transaction.SaveAsync("release_execution_fixture");
+                var claimReport6=reviewReport5 with{Sequence=6};
+                Check.True(await Publish(claimReport6),"Third status report did not publish.");
+                var claimDigest6=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Payload(claimReport6)))).ToLowerInvariant();
                 Check.True(await Run(executionRead,("request",releaseRequestId)) is string,"Reviewed request not available to executor.");
-                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","deploy"),("sequence",4L),("report",statusDigest));
-                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","pause"),("sequence",3L),("report",statusDigest));
-                using var executionPacket=await Read<JsonDocument>(executionClaim,("request",releaseRequestId),("action","pause"),("sequence",4L),("report",statusDigest));
+                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","deploy"),("sequence",6L),("report",claimDigest6));
+                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","pause"),("sequence",5L),("report",reviewDigest5));
+                using var executionPacket=await Read<JsonDocument>(executionClaim,("request",releaseRequestId),("action","pause"),("sequence",6L),("report",claimDigest6));
                 var executionId=executionPacket.RootElement.GetProperty("claim_id").GetGuid();
+                Check.True(await Run("SELECT EXISTS(SELECT 1 FROM zev.preview_release_requests q JOIN zev.preview_release_review_evidence v ON v.request_id=q.request_id JOIN zev.preview_release_executions e ON e.request_id=q.request_id WHERE q.request_id=@request AND q.report_sequence=4 AND q.report_sha256=@original AND v.report_sequence=5 AND v.report_sha256=@review AND e.report_sequence=6 AND e.report_sha256=@claim)",
+                    ("request",releaseRequestId),("original",statusDigest),("review",reviewDigest5),("claim",claimDigest6)) is true,
+                    "Request, independent review and execution claim did not retain three distinct report identities.");
                 Check.True(await Run(executionCheck,("request",releaseRequestId),("claim",executionId)) is true,"Execution claim not current.");
                 Check.True(await Run(executionRead,("request",releaseRequestId)) is null or DBNull,"Claimed execution was exposed for replay.");
                 var cannotCancel=await Read<ZevReleaseRequestView>(requestCancel,("digest",owner.Digest),("request",releaseRequestId));
                 Check.True(cannotCancel.State=="execution_claimed","A claimed execution could be cancelled or retried.");
-                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","pause"),("sequence",4L),("report",statusDigest));
+                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","pause"),("sequence",6L),("report",claimDigest6));
                 await Refuse("55000",executionFinish,("request",releaseRequestId),("claim",executionId),("outcome","dispatched"));
                 var pausedRequest=await Read<ZevReleaseRequestView>(executionFinish,("request",releaseRequestId),("claim",executionId),("outcome","paused"));
                 Check.True(pausedRequest.State=="execution_paused"&&ZevReleaseRequestPolicy.Valid(pausedRequest),"Execution receipt not stored.");
@@ -158,17 +178,18 @@ internal static class ZevEngineeringChecks
                 await transaction.SaveAsync("release_cancel_review_fixture");
                 var cancelledReviewed=await Read<ZevReleaseRequestView>(requestCancel,("digest",owner.Digest),("request",releaseRequestId));
                 Check.True(cancelledReviewed.State=="cancelled","Reviewed request could not be withdrawn before claim.");
-                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","pause"),("sequence",4L),("report",statusDigest));
+                await Refuse("55000",executionClaim,("request",releaseRequestId),("action","pause"),("sequence",5L),("report",reviewDigest5));
                 await transaction.RollbackAsync("release_cancel_review_fixture");
                 await transaction.ReleaseAsync("release_cancel_review_fixture");
 
-                await Refuse("55000",hostReview,("request",releaseRequestId),("sequence",4L),("report",statusDigest));
+                await Refuse("55000",hostReview,("request",releaseRequestId),("sequence",5L),("report",reviewDigest5));
                 var nextId=Guid.NewGuid();
-                var nextArgs=requestArgs.Select(a=>a.Name=="request"?("request",(object)nextId):a).ToArray();
+                var nextArgs=requestArgs.Select(a=>a.Name switch{
+                    "request"=>("request",(object)nextId),"sequence"=>("sequence",(object)5L),"report"=>("report",(object)reviewDigest5),_=>a}).ToArray();
                 var nextRequest=await Read<ZevReleaseRequestView>(requestCreate,nextArgs);
                 var cancelledRequest=await Read<ZevReleaseRequestView>(requestCancel,("digest",owner.Digest),("request",nextRequest.RequestId));
                 Check.True(cancelledRequest.State=="cancelled","Pending request could not be cancelledRequest.");
-                await Refuse("55000",hostReview,("request",nextId),("sequence",4L),("report",statusDigest));
+                await Refuse("55000",hostReview,("request",nextId),("sequence",5L),("report",reviewDigest5));
             }
             await Refuse("42501",boardSql,("digest",manager.Digest));
             await Refuse("42501",reserveSql,("digest",narrow.Digest),("id",Guid.NewGuid()));

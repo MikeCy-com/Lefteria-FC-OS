@@ -2,7 +2,7 @@
 // Trusted local operator review only. No automation, shell, deployment or write to host control files.
 import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
-import {CONTROL,protectedDirectory,readProtected} from './preview-host-adapter.mjs';
+import {CONTROL,previewSchemaFrozen,protectedDirectory,readProtected} from './preview-host-adapter.mjs';
 import {verifyPreviewReleasePlan,verifyReleaseObservation} from './release-control.mjs';
 import {openPreviewReleaseJournal} from './release-journal.mjs';
 import {reviewPreviewRequest} from './preview-release-review.mjs';
@@ -61,7 +61,7 @@ async function main(){
   const packet=query("zev.host_read_preview_release_request('"+id+"'::uuid)");
   const proof=verifyPreviewReleasePlan(json('plan.json'),read('operator.der',512),host.operator_sha256);
   const store=openPreviewReleaseJournal(),record=store.read(proof.plan.release_id);
-  const monitorEnabled=enabled('monitor-enabled'),executionEnabled=enabled('enabled');
+  const monitorEnabled=enabled('monitor-enabled')&&previewSchemaFrozen(),executionEnabled=enabled('enabled')&&previewSchemaFrozen();
   let observation=null;
   if(monitorEnabled){
     try{observation=verifyReleaseObservation(proof,json('observation.json'),read('monitor.der',512),host.monitor_sha256);}
@@ -72,7 +72,7 @@ async function main(){
   if(mode==='--inspect'){
     process.stdout.write(JSON.stringify({...result,state:'pending_review'})+'\n');return;
   }
-  if(!enabled('release-review-enabled')||!enabled('enabled'))fail();
+  if(!enabled('release-review-enabled')||!enabled('enabled')||!previewSchemaFrozen())fail();
   const current=store.read(proof.plan.release_id);
   if(!current||current.revision!==result.revision||current.state!==record.state||
     JSON.stringify(current)!==JSON.stringify(record))fail();
@@ -81,6 +81,6 @@ async function main(){
   if(resolved?.request_id!==id||resolved.state!==(mode==='--accept'?'reviewed':'declined'))fail();
   // This is an acknowledgment only. A separate local operator action and
   // all existing signed-plan/execution/preflight gates still apply.
-  process.stdout.write(JSON.stringify({request_id:id,state:resolved.state,execution_authorized:false,production_authorized:false})+'\n');
+  process.stdout.write(JSON.stringify({request_id:id,state:resolved.state,reviewed_sequence:result.sequence,reviewed_report_sha256:result.report_sha256,execution_authorized:false,production_authorized:false})+'\n');
 }
 try{await main();}catch{process.stderr.write('ZEV preview request review refused or unconfirmed; refresh request and host evidence. No release command issued.\n');process.exitCode=1;}

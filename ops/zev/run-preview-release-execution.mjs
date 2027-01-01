@@ -3,7 +3,7 @@
 // reviewed code; never expose this tool, the socket or private files to a model.
 import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
-import {CONTROL,PREVIEW_ROOT,protectedDirectory,readProtected,previewHostAdapter} from './preview-host-adapter.mjs';
+import {CONTROL,previewSchemaFrozen,PREVIEW_ROOT,protectedDirectory,readProtected,previewHostAdapter} from './preview-host-adapter.mjs';
 import {verifyPreviewReleasePlan,verifyReleaseObservation,inspectPreviewReleasePreflight} from './release-control.mjs';
 import {openPreviewReleaseJournal} from './release-journal.mjs';
 import {authorizeReviewedExecution,executeReviewedRequest} from './preview-release-execution.mjs';
@@ -15,7 +15,7 @@ const json=name=>JSON.parse(decode(read(name)));
 const guid=v=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
 const hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
 function enabled(name){try{return decode(read(name,32))==='enabled\n';}catch{return false;}}
-function bridgeEnabled(){return enabled('release-execution-bridge-enabled')&&enabled('enabled');}
+function bridgeEnabled(){return enabled('release-execution-bridge-enabled')&&enabled('enabled')&&previewSchemaFrozen();}
 function docker(args,{input,password}={}){
   const env={PATH:'/usr/bin:/bin',HOME:'/root',LANG:'C',LC_ALL:'C',...(password?{PGPASSWORD:password}:{})};
   const r=spawnSync('/usr/bin/docker',['--host','unix:///var/run/docker.sock',...args],{env,input,encoding:'utf8',
@@ -74,7 +74,7 @@ async function main(){
     if(!preflight.ready)fail();
   }
   const packet=query("zev.host_read_reviewed_preview_release_request('"+id+"'::uuid)");
-  const record=store.read(p.release_id),monitorEnabled=enabled('monitor-enabled');
+  const record=store.read(p.release_id),monitorEnabled=enabled('monitor-enabled')&&previewSchemaFrozen();
   let observation=null;
   if(monitorEnabled){try{observation=await currentObservation();}catch{}}
   const authorization=authorizeReviewedExecution(packet,{requestId:id,proof,record,observation,executionEnabled:bridgeEnabled(),

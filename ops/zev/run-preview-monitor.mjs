@@ -52,7 +52,8 @@ async function main(){
     const gate=decode(read('preview-gate-authorization',2048)).trim();
     const http=await inspectLocalPreviewHttp(snapshot.origin,gate);
     const health=recheckPreviewRuntime(snapshot,host.compose_sha256),now=new Date();
-    if(now.getTime()-start>110000||decode(read('monitor-enabled',32))!=='enabled\n')fail('preview_monitor_sample_expired');
+    if(now.getTime()-start>110000||decode(read('monitor-enabled',32))!=='enabled\n'||
+      decode(read('schema-freeze',32))!=='frozen\n')fail('preview_monitor_sample_expired');
     // A changed Docker health state during the sample is unknown, not failure.
     const stable=Object.fromEntries(['api','web'].map(k=>[k,health[k]===snapshot.health[k]?health[k]:'unknown']));
     const seq=sequence(),observation=buildPreviewObservation(snapshot,stable,http,seq,now);

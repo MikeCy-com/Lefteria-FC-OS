@@ -488,6 +488,34 @@ reconciled repairs; the independent verifier and publisher must be
 provisioned and tested on the isolated preview host. Synthetic signature,
 transport and UI parser tests are included, not actual release certification.
 
+## Release readiness correction: schema freshness at host boundaries
+
+The independently installed preview monitor requires an explicit root-only
+schema maintenance exclusion marker and rechecks the actual schema-only
+digest after HTTP sampling before signing. Both deploy and rollback re-read
+the actual schema immediately at the pin-write and Compose recreation
+boundaries, verify the expected schema, runtime/container identity, current
+pins, freeze marker and remaining approval window. Unknown or changed
+evidence refuses the effect; an ambiguous partially applied operation is
+never replayed. The marker does not lock PostgreSQL or establish atomicity
+with Docker. The operator must exclude concurrent schema and grant changes
+through the approved window; grant verification remains separate. Synthetic
+boundary tests exercise drift and lost exclusion without touching a host.
+
+## Release readiness correction: preserve independent review evidence
+
+A versioned append-only review ledger retains the exact signed status sequence,
+payload digest, decision and review timestamp independently of the original
+request and the subsequent execution claim. A same-revision newer operational
+sample may be used for execution only if it preserves the same release, signed
+plan, revision and requested action, remains eligible and passes the existing
+independent host and live authorization checks. Equal sequence numbers must
+retain identical digests. Older review acknowledgments without this durable
+evidence are not executable; cancel and submit a fresh request. The migration
+preserves existing role grants and refuses destructive rollback after history
+exists. The disposable PostgreSQL fixture distinguishes request 4, review 5
+and claim 6, including a newer ineligible report.
+
 ## Next increment: durable, bounded server core expansion
 
 Use a separate .NET worker and a private PostgreSQL schema. New APIs follow existing generated-contract and session/grant conventions. No new public ports, production migration at startup, root login or host Docker socket. Give each service a narrow identity and explicit action set.
