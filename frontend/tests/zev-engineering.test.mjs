@@ -146,6 +146,10 @@ test('AI repair drafts require consent, exact observed failure range and bounded
     {...draft,error_codes:['CS9999']},{...draft,error_codes:['CS0712','CS0712']},{...draft,state:'inconclusive'},
     {...draft,reason:''},{...draft,approved:true}])assert.equal(engineeringRepairDraft(bad,sha,detail,location),null);
   assert.equal(engineeringBoard({enabled:true,total:0,inspections:[],source_enabled:false,diagnostics_enabled:false,ai_review_enabled:false,repair_enabled:true}),null);
+  const local={enabled:true,total:0,inspections:[],source_enabled:true,diagnostics_enabled:true,ai_review_enabled:false,repair_enabled:true,repair_provider:'local'};
+  assert.equal(engineeringBoard(local).repair_provider,'local');
+  assert.equal(engineeringBoard({...local,repair_enabled:false}),null);
+  assert.equal(engineeringBoard({...local,repair_provider:'unknown'}),null);
 });
 
 test('patch bundle exports only verified proposal fields without approval authority',()=>{

@@ -1,6 +1,7 @@
 **
 !Dockerfile
 !bridge.py
+!repair_bridge.py
 !requirements.txt
 !agent/
 agent/*

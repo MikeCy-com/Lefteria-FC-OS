@@ -123,6 +123,12 @@ internal static class ZevWebChecks
             "Legacy feeds must keep the original wire shape.");
         fake.Feed="""{"status":"off","items":[],"next_run":null,"failed":[],"activity":null}""";
         Check.True((await Read(user)).Activity is null,"Disabled worker returned activity.");
+        var writing = new ZevWriting(4,1,["quiz"]);
+        var second = code with { Patch=patch.Replace("test_web_excerpt.py","test_verified_answer.py") };
+        fake.Feed=Serialize(feed with {Activity=activity with {Writing=writing}, Items=[second]});
+        Check.True(Serialize(await Read(user))==fake.Feed,"Learning counters and verified answer proposal must round-trip.");
+        fake.Feed=Serialize(feed with {Items=[code with {Patch=patch.Replace("test_web_excerpt.py","test_unknown.py")}]});
+        await Denied(user,503);
         var opening=new ZevActivity("code","testing","opening",0,0,0,0,0);
         fake.Feed=Serialize(feed with {Status="running",NextRun=null,Failed=[],Activity=opening})
             .Replace("2027-01-01T00:00:00+00:00","2027-01-01T00:00:00.123456+00:00");
@@ -133,7 +139,9 @@ internal static class ZevWebChecks
         foreach (var invalid in new[] {
             activity with {Stage="custom"}, activity with {Stage="shell"}, activity with {Phase="approved"},
             activity with {Profile="unknown"}, activity with {Deployments=-1}, activity with {Rollbacks=-1},
-            activity with {Archived=-1}, activity with {Reused=-1}, activity with {Rounds=-1}
+            activity with {Archived=-1}, activity with {Reused=-1}, activity with {Rounds=-1},
+            activity with {Writing=new(1,0,["session"])},activity with {Writing=new(6,0,["quiz","quiz"])},
+            activity with {Writing=new(2,0,["code"])},activity with {Writing=new(2,-1,[])}
         })
         {
             fake.Feed=Serialize(feed with {Activity=invalid});

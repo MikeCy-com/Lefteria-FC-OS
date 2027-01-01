@@ -14,7 +14,7 @@ from agent.cycle import Cycle
 from tools.registry import DRAFT_FORMATS
 
 
-def run(body, fetch=acquire, model=ask, *, select=None):
+def run(body, fetch=acquire, model=ask, *, select=None, guidance=None):
     """The signed-in ZEV app alone handles sessions, consent, drafts and review."""
     if (not isinstance(body, dict) or set(body) - {"format"} != {"question", "language"}
             or ("format" in body and (not isinstance(body["format"], str) or body["format"] not in DRAFT_FORMATS))
@@ -26,7 +26,12 @@ def run(body, fetch=acquire, model=ask, *, select=None):
     if select:
         pages = select(question, pages, 1100 if "format" in body else 1500)
     if "format" in body:
-        answer = create(body["format"], question, pages, body["language"], partial(model, compose=True))
+        hint = guidance(body["format"]) if guidance else ""
+
+        def writer(instruction, payload, output):
+            return model(instruction + (" " + hint if hint else ""), payload, output, compose=True)
+
+        answer = create(body["format"], question, pages, body["language"], writer)
         return {"answer": answer, "sources": [page["url"] for page in pages]}
     return summarize(question, pages, body["language"], partial(model, compose=True))
 
@@ -94,7 +99,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(400)
             body = json.loads(self.rfile.read(size))
             cycle = getattr(self.server, "cycle", None)
-            result = run(body, select=cycle.select) if cycle and cycle.enabled else run(body)
+            result = run(body, select=cycle.select, guidance=cycle.guidance) if cycle and cycle.enabled else run(body)
         except Exception:
             return self.send_error(503)
         finally:

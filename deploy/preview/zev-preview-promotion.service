@@ -1,0 +1,21 @@
+[Unit]
+Description=Consume one independently reviewed ZEV preview deployment ticket
+ConditionPathExists=/srv/lefteria-os-preview/release-control/release-promotion-enabled
+ConditionPathExists=/srv/lefteria-os-preview/release-control/promotion.ticket
+Requisite=zev-preview-monitor.timer zev-preview-release-tick.timer
+After=zev-preview-monitor.timer zev-preview-release-tick.timer
+
+[Service]
+Type=oneshot
+Restart=no
+User=root
+Group=root
+UMask=0077
+ExecStart=/usr/bin/node /usr/local/lib/lefteria-zev/ops/zev/run-preview-release-execution.mjs --promote
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/srv/lefteria-os-preview/release-control /srv/lefteria-os-preview/config
+TimeoutStartSec=360

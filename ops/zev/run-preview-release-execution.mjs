@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Root-only, explicit local operator entry point. Install independently
-// reviewed code; never expose this tool, the socket or private files to a model.
+// Root-only operator commands and optional single-ticket handoff. Install
+// independently reviewed code; never expose this tool or private files to a model.
 import {spawnSync} from 'node:child_process';
+import {closeSync,fsyncSync,openSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {CONTROL,previewSchemaFrozen,PREVIEW_ROOT,protectedDirectory,readProtected,previewHostAdapter} from './preview-host-adapter.mjs';
 import {verifyPreviewReleasePlan,verifyReleaseObservation,inspectPreviewReleasePreflight} from './release-control.mjs';
 import {openPreviewReleaseJournal} from './release-journal.mjs';
-import {authorizeReviewedExecution,executeReviewedRequest} from './preview-release-execution.mjs';
+import {authorizeReviewedExecution,consumePromotionTicket,executeReviewedRequest,promotionGuard} from './preview-release-execution.mjs';
 const role='lefteria_os_preview_zev_release_execution',project='lefteria-os-preview',database='lefteria_os_preview';
 const fail=()=>{throw new Error('preview_execution_refused');};
 const read=(name,max=16384)=>readProtected(join(CONTROL,name),max);
@@ -16,6 +17,22 @@ const guid=v=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}
 const hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
 function enabled(name){try{return decode(read(name,32))==='enabled\n';}catch{return false;}}
 function bridgeEnabled(){return enabled('release-execution-bridge-enabled')&&enabled('enabled')&&previewSchemaFrozen();}
+function consumeOnce(id,bytes){
+  // Persist the UUID before any remote request. Even a failed or interrupted
+  // attempt leaves this marker. Never infer success or retry from its presence.
+  const fd=openSync(join(CONTROL,'promotion-'+id+'.consumed'),'wx',0o600);
+  try{writeFileSync(fd,bytes);fsyncSync(fd);}finally{closeSync(fd);}
+  const dir=openSync(CONTROL,'r');
+  try{fsyncSync(dir);}finally{closeSync(dir);}
+  return true;
+}
+function timersActive(){
+  return ['zev-preview-monitor.timer','zev-preview-release-tick.timer'].every(unit=>{
+    const r=spawnSync('/usr/bin/systemctl',['is-active','--quiet',unit],{stdio:'ignore',timeout:2000,
+      env:{PATH:'/usr/bin:/bin',LANG:'C',LC_ALL:'C'}});
+    return !r.error&&r.status===0;
+  });
+}
 function docker(args,{input,password}={}){
   const env={PATH:'/usr/bin:/bin',HOME:'/root',LANG:'C',LC_ALL:'C',...(password?{PGPASSWORD:password}:{})};
   const r=spawnSync('/usr/bin/docker',['--host','unix:///var/run/docker.sock',...args],{env,input,encoding:'utf8',
@@ -51,10 +68,14 @@ function query(expression){
   return JSON.parse(output);
 }
 async function main(){
-  const [mode,id,action,planSha256]=process.argv.slice(2);
-  if(!guid(id)||!((mode==='--inspect'&&process.argv.length===4)||
-    (mode==='--execute'&&process.argv.length===6&&['deploy','pause','rollback'].includes(action)&&hash(planSha256))))fail();
+  const [mode,request,operation,digest]=process.argv.slice(2);
+  if(!((mode==='--promote'&&process.argv.length===3)||(mode==='--inspect'&&process.argv.length===4&&guid(request))||
+    (mode==='--execute'&&process.argv.length===6&&guid(request)&&['deploy','pause','rollback'].includes(operation)&&hash(digest))))fail();
   protectedDirectory(CONTROL,true);protectedDirectory(join(CONTROL,'journal'),true);
+  if(mode==='--promote'&&!enabled('release-promotion-enabled'))fail();
+  const ticket=mode==='--promote'?read('promotion.ticket',128):null;
+  const promotion=ticket?consumePromotionTicket(ticket,consumeOnce):undefined;
+  const id=promotion?.requestId??request,action=promotion?.action??operation,planSha256=promotion?.planSha256??digest;
   if(!bridgeEnabled())fail();
   const host=json('host.json'),status=json('release-status-host.json');
   if(!host||Object.keys(host).sort().join(',')!=='compose_sha256,monitor_sha256,operator_sha256,schema_version'||
@@ -64,9 +85,13 @@ async function main(){
   const proof=verifyPreviewReleasePlan(json('plan.json'),read('operator.der',512),host.operator_sha256);
   const p=proof.plan,store=openPreviewReleaseJournal(),monitor=read('monitor.der',512);
   const currentObservation=async()=>verifyReleaseObservation(proof,json('observation.json'),monitor,host.monitor_sha256);
+  // Recheck the additional opt-in and signed healthy fallback at the same
+  // boundaries as the live owner claim, including after each schema probe.
+  const guard=promotion&&promotionGuard({proof,ticket,read,enabled,timersActive,currentObservation});
+  const executionEnabled=guard?async()=>bridgeEnabled()&&await guard()&&bridgeEnabled():bridgeEnabled;
   let preflight;
-  if(mode==='--execute'&&action==='deploy'){
-    if(planSha256!==proof.plan_sha256)fail();
+  if(action==='deploy'){
+    if(planSha256!==proof.plan_sha256||!await executionEnabled())fail();
     const token=decode(read('github-read-token',1024)).trim();
     if(!/^github_pat_[A-Za-z0-9_]+$/.test(token))fail();
     const manifestBytes=readProtected(join(PREVIEW_ROOT,'bundles',p.source_sha,'manifest.json'),32768);
@@ -77,15 +102,15 @@ async function main(){
   const record=store.read(p.release_id),monitorEnabled=enabled('monitor-enabled')&&previewSchemaFrozen();
   let observation=null;
   if(monitorEnabled){try{observation=await currentObservation();}catch{}}
-  const authorization=authorizeReviewedExecution(packet,{requestId:id,proof,record,observation,executionEnabled:bridgeEnabled(),
+  const authorization=authorizeReviewedExecution(packet,{requestId:id,proof,record,observation,executionEnabled:await executionEnabled(),
     monitorEnabled,statusDer:read('release-status.der',512),statusPin:status.status_sha256,operatorPin:host.operator_sha256,
-    monitorPin:host.monitor_sha256},{action:mode==='--inspect'?packet?.request?.action:action,
+    monitorPin:host.monitor_sha256},{promotion,action:mode==='--inspect'?packet?.request?.action:action,
       planSha256:mode==='--inspect'?proof.plan_sha256:planSha256});
   if(mode==='--inspect'){
     const {record_snapshot,...result}=authorization;
     process.stdout.write(JSON.stringify({...result,state:'reviewed',execution_authorized:false})+'\n');return;
   }
-  const result=await executeReviewedRequest({authorization,proof,preflight,store,enabled:bridgeEnabled,
+  const result=await executeReviewedRequest({authorization,proof,preflight,store,enabled:executionEnabled,
     makeAdapter:authorizeChange=>previewHostAdapter({proof,composeSha256:host.compose_sha256,currentObservation,authorizeChange}),
     claim:a=>query("zev.host_claim_preview_release_execution('"+id+"'::uuid,'"+action+"',"+a.sequence+",'"+a.report_sha256+"')"),
     check:c=>query("zev.host_check_preview_release_execution('"+id+"'::uuid,'"+c.claim_id+"'::uuid)"),

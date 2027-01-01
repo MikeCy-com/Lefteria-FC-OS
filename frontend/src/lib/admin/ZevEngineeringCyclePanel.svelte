@@ -38,8 +38,11 @@
     const c=new AbortController(),epoch=lifecycle;active=c;
     const live=()=>currentSession()&&epoch===lifecycle&&active===c&&!c.signal.aborted&&!document.hidden;
     const api=createApiClient({baseUrl:location.origin});
+    const repair=action.kind==='dispatch'||action.kind==='follow-up';
+    const provider=board?.repair_provider??'openai';
     const options={credentials:'same-origin' as const,cache:'no-store' as const,redirect:'error' as const,
-      signal:AbortSignal.any([c.signal,AbortSignal.timeout(60000)]),headers:{'X-Lefteria-Admin':'1'}};
+      signal:AbortSignal.any([c.signal,AbortSignal.timeout(repair&&provider==='local'?125000:60000)]),
+      headers:{'X-Lefteria-Admin':'1',...(repair?{'X-ZEV-Repair-Provider':provider}:{})}};
     let dispatched:CycleDispatch|null=null,followed:FollowupResult|null=null;
     try{
       if(action.kind!=='read'){
@@ -258,7 +261,7 @@
       <div class="job">
         <strong>Επόμενη εργασία · PR #{next.pull_number}</strong>
         <code>{next.location.path}:{next.location.start_line} · {next.head_sha.slice(0,12)}</code>
-        <p>Θα σταλούν στο ρυθμισμένο μοντέλο OpenAI έως 31 γραμμές ιδιωτικού κώδικα, οι σχετικοί κωδικοί και η περιοχή αλλαγής. Ο έλεγχος ευαίσθητων δεδομένων δεν είναι απόλυτος.</p>
+        <p>Θα σταλούν στο {board.repair_provider==='local'?'τοπικό μοντέλο Ollama του VPS':'μοντέλο OpenAI'} έως 31 γραμμές ιδιωτικού κώδικα, οι σχετικοί κωδικοί και η περιοχή αλλαγής. Ο έλεγχος ευαίσθητων δεδομένων δεν είναι απόλυτος.</p>
         <label class="consent"><input type="checkbox" bind:checked={consent} disabled={busy}/> Επιτρέπω την αποστολή του αποσπάσματος της συγκεκριμένης εργασίας.</label>
         {#if builds?.dispatch_enabled}
           <label><input type="checkbox" bind:checked={autoBuild} disabled={busy}/> Αυτόματη αποστολή του πακέτου στον απομονωμένο runner μετά τη δημιουργία του draft</label>
@@ -367,7 +370,7 @@
                     {/if}
                   {:else if publications?.followup_enabled&&row.state==='awaiting_build'}
                     <form class="actions" onsubmit={event=>requestFollowup(event,row,published)}>
-                      <label><input type="checkbox" name="consent" value="yes" required disabled={busy}/> Εγκρίνω μία στοχευμένη πρόταση AI για αυτό το σφάλμα και το ακριβές commit.</label>
+                      <label><input type="checkbox" name="consent" value="yes" required disabled={busy}/> Εγκρίνω μία στοχευμένη πρόταση από το {board.repair_provider==='local'?'τοπικό μοντέλο Ollama του VPS':'μοντέλο OpenAI'} για αυτό το σφάλμα και το ακριβές commit.</label>
                       {#if publications?.followup_build_enabled}
                         <label><input type="checkbox" name="auto_build" value="yes" checked disabled={busy}/> Αποστολή της πρότασης απευθείας στον απομονωμένο runner.</label>
                       {/if}

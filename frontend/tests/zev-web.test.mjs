@@ -70,6 +70,13 @@ test('activity shows current work, saved research, reuse and reader changes in G
   assert.equal(cycleHeadline(board,false),'Searching public sources · Lesson');
   assert.match(cycleStatus(board,true),/Αποσπάσματα σχετικά.*9.*57.*4.*ρυθμίσεων 2.*επαναφορές 1/);
   assert.match(cycleStatus(board,false),/Passages relevant.*9.*57.*4.*reader settings.*2.*rollbacks 1/);
+  const writing={corrected:4,withdrawn:1,active:['quiz']};
+  const learned={...board,activity:{...board.activity,writing}};
+  assert.equal(creationBoard(learned),learned);
+  assert.match(cycleStatus(learned,false),/Verified corrections 4.*Quiz.*withdrawn 1/);
+  assert.match(cycleStatus(learned,true),/διορθώσεις 4.*Κουίζ.*Αποσύρθηκαν 1/);
+  for(const patch of [{corrected:3},{withdrawn:-1},{active:['code']},{active:['quiz','quiz']},{extra:true}])
+    assert.equal(creationBoard({...board,activity:{...board.activity,writing:{...writing,...patch}}}),null);
   for(const [stage,phase] of [['code','testing'],['quiz','verifying'],['session','waiting'],
     ['drill','retrying'],['improvement','backoff'],['game','researching']]){
     const updated={...legacy,activity:{...activity,stage,phase,profile:'opening',rollbacks:0}};

@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for an explicit ZEV preview deployment ticket
+
+[Path]
+PathChanged=/srv/lefteria-os-preview/release-control/promotion.ticket
+Unit=zev-preview-promotion.service
+
+[Install]
+WantedBy=multi-user.target

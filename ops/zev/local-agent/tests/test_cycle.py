@@ -388,6 +388,118 @@ def test_real_critic_researches_uncertainty_and_reuses_only_verified_evidence(tm
     assert "Invented guidance" not in json.dumps(worker._load())
 
 
+def test_second_round_reproduces_and_corrects_answer_without_replaying_tools(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    copy = tmp_path / "ops/zev/local-agent"
+    for package in ("agent", "tools"):
+        shutil.copytree(root / package, copy / package, ignore=shutil.ignore_patterns("__pycache__"))
+    fixture = Fixture(tmp_path / "journal")
+    worker = fixture.worker(inspect=None)
+    worker.root = copy
+    before = (copy / "agent/brain.py").read_bytes()
+    initial = fixture.advance(worker, len(PUBLIC_CYCLE))
+    reviewed = fixture.advance(worker, 1)
+    assert not reviewed["failed"] and reviewed["activity"]["rounds"] == 1
+    assert (copy / "agent/brain.py").read_bytes() == before
+    if b"for revision in range(2):" in before:
+        assert not any("test_verified_answer.py" in (item["patch"] or "") for item in reviewed["items"])
+        return
+    patch = reviewed["items"][0]
+    assert patch["source_sha256"] == hashlib.sha256(before).hexdigest()
+    assert "test_verified_answer.py" in patch["patch"] and len(patch["patch"]) <= 12000
+    assert all(item in list(worker.journal.export()) for item in initial["items"])
+    subprocess.run(["git", "apply", "-"], cwd=tmp_path, input=patch["patch"].encode("utf-8"), check=True)
+    assert cycle_module.propose_answer(copy, START.isoformat()) is None
+
+
+def test_learn_per_format_after_two_checked_topics_then_withdraw_and_keep_history(tmp_path, monkeypatch):
+    fixture = Fixture(tmp_path)
+    quiz_attempts = []
+    coaching = cycle_module.learning.COACHING["repeat"]
+
+    def local(instruction, payload, schema, *, compose):
+        assert compose
+        if "decision" in schema["properties"]:
+            assert coaching not in instruction and "Rejected" not in payload["draft"]
+            return {"decision": "supported", "evidence": PHRASE}
+        assert "questions" in schema["properties"] and "Rejected" not in str(payload)
+        quiz_attempts.append(coaching in instruction)
+        broken = len(quiz_attempts) in (1, 3, 5)
+        questions = [{"question": "Rejected" if broken else f"Find space {i}", "answer": "Scan first"}
+                     for i in range(3)]
+        return dict(sufficient=True, title="Scan first", evidence=PHRASE, questions=questions)
+
+    def author(kind, *args):
+        return cycle_module.create(kind, *args) if kind == "quiz" else fixture.author(kind, *args)
+
+    def restart():
+        return fixture.worker(author=author, reviewer=cycle_module.learning.review)
+
+    monkeypatch.setattr(cycle_module, "ask", local)
+    first = fixture.advance(restart(), len(PUBLIC_CYCLE))
+    assert first["activity"]["writing"] == {"corrected": 1, "withdrawn": 0, "active": []}
+    second = fixture.advance(restart(), len(PUBLIC_CYCLE))
+    assert second["activity"]["writing"] == {"corrected": 2, "withdrawn": 0, "active": ["quiz"]}
+    current = restart()
+    assert current.guidance("quiz") == coaching and current.guidance("session") == ""
+    original = current._load()
+
+    def interactive(instruction, payload, schema, *, compose):
+        assert coaching in instruction and compose and "past_observation" not in payload
+        return dict(sufficient=True, title="Scan", evidence=PHRASE,
+                    questions=[{"question": f"Look where {i}", "answer": "Left"} for i in range(3)])
+
+    bridge.run({"format": "quiz", "question": "Checking space", "language": "en-US"},
+               lambda *_a, **_kw: [ARTICLE], interactive, guidance=current.guidance)
+    assert current._load() == original
+    with monkeypatch.context() as mod:
+        mod.setenv("ZEV_LOCAL_MODEL", "another installed model")
+        assert current.guidance("quiz") == ""
+    third = fixture.advance(restart(), len(PUBLIC_CYCLE))
+    assert third["activity"]["writing"] == {"corrected": 2, "withdrawn": 1, "active": []}
+    assert quiz_attempts == [False, True, False, True, True, False]
+    assert restart()._load()["methods"]["quiz"]["blocked"] == ["repeat"]
+    assert restart().guidance("quiz") == ""
+    assert len(fixture.topics) == 18 and all(coaching not in q for q in fixture.topics)
+    archived = list(restart().journal.export())
+    assert "Rejected" not in str(archived) and all(item in archived for item in first["items"])
+
+
+@pytest.mark.parametrize("kind,fault", [("drill","time"), ("session","time"), ("lesson","length")])
+def test_unverified_corrections_never_become_methods(tmp_path, kind, fault):
+    fixture = Fixture(tmp_path)
+    attempts = []
+
+    def author(current, *args):
+        if current == kind:
+            attempts.append(current)
+            if len(attempts) == 1:
+                raise cycle_module.DraftDefect(fault)
+            return "Unverified draft"
+        return fixture.author(current, *args)
+
+    def review(topic, body, *_):
+        if body == "Unverified draft":
+            raise cycle_module.learning.ResearchGap("conflict")
+        return {"source": ARTICLE["url"], "evidence": PHRASE}
+
+    worker = fixture.worker(author=author, reviewer=review)
+    board = fixture.advance(worker, PUBLIC_CYCLE.index(kind) + 1)
+    assert len(attempts) == 2 and board["activity"]["phase"] == "retrying"
+    assert "writing" not in board["activity"] and "methods" not in worker._load()
+    assert "Unverified draft" not in str(list(worker.journal.export()))
+
+
+def test_repeated_success_on_one_topic_cannot_activate_a_method():
+    state = {}
+    for _ in range(3):
+        cycle_module.learning.record_correction(state, "drill", "Passing", "time")
+    assert cycle_module.learning.writing_method(state, "drill") is None
+    cycle_module.learning.record_correction(state, "drill", "Scanning", "time")
+    assert cycle_module.learning.writing_method(state, "drill") == "time"
+    assert cycle_module.learning.writing_method(state, "session") is None
+
+
 def test_checkpoint_failure_blocks_testing_and_activation(tmp_path, monkeypatch):
     fixture = Fixture(tmp_path)
     worker = fixture.worker()

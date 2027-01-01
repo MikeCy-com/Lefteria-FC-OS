@@ -45,6 +45,14 @@ export function cycleHeadline(board:Creations,el:boolean){
   return phases[a.phase as keyof typeof phases][el?1:0]+' · '+creationLabel(a.stage,el);
 }
 
+type Writing=components['schemas']['ZevWriting'];
+export function writingStatus(w:Writing,el:boolean){
+  const active=w.active.map(kind=>creationLabel(kind,el)).join(', ')||(el?'καμία':'none');
+  return el?
+    `Επαληθευμένες διορθώσεις ${w.corrected}. Ενεργές μέθοδοι σύνταξης · ${active}. Αποσύρθηκαν ${w.withdrawn}.`:
+    `Verified corrections ${w.corrected}. Active writing methods · ${active}. Methods withdrawn ${w.withdrawn}.`;
+}
+
 export function cycleStatus(board:Creations,el:boolean){
   const heading=cycleHeadline(board,el),a=board.activity;
   if(!a||board.status==='off')return heading;
@@ -52,7 +60,8 @@ export function cycleStatus(board:Creations,el:boolean){
   const incomplete=board.failed.length?(el?' Εκκρεμότητες · ':' Incomplete · ')+board.failed.map(kind=>creationLabel(kind,el)).join(', ')+'.':'';
   return heading+'. '+(el?
     `Ανάγνωση πηγών · ${method}. Κύκλοι έρευνας ${a.rounds}, αποθηκευμένα αποτελέσματα ${a.archived}, χρήσεις προηγούμενης έρευνας ${a.reused}. Ενεργοποιήσεις δοκιμασμένων ρυθμίσεων ${a.deployments}, επαναφορές ${a.rollbacks}.`:
-    `Source reading · ${method}. Research rounds ${a.rounds}, saved results ${a.archived}, uses of prior research ${a.reused}. Activations of tested reader settings ${a.deployments}, rollbacks ${a.rollbacks}.`)+incomplete;
+    `Source reading · ${method}. Research rounds ${a.rounds}, saved results ${a.archived}, uses of prior research ${a.reused}. Activations of tested reader settings ${a.deployments}, rollbacks ${a.rollbacks}.`)+
+    (a.writing?' '+writingStatus(a.writing,el):'')+incomplete;
 }
 
 // Scheduling and PlayerX have their own flows. Only explicit requests for new material open a preview.
@@ -77,12 +86,18 @@ export function creationIntent(input:string){
 
 const time=(s:unknown)=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&/(?:Z|\+00:00)$/.test(s);
 const validKind=(v:unknown)=>typeof v==='string'&&Object.hasOwn(kinds,v);
+const counter=(n:unknown)=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=2147483647;
+function validWriting(w:Writing){
+  return w&&typeof w==='object'&&Object.keys(w).length===3&&counter(w.corrected)&&counter(w.withdrawn)&&
+    Array.isArray(w.active)&&w.active.length<=6&&new Set(w.active).size===w.active.length&&
+    w.active.every(k=>validKind(k)&&k!=='custom'&&k!=='code')&&w.corrected>=2*(w.withdrawn+w.active.length);
+}
 function validActivity(a:Creations['activity']){
-  return a==null||typeof a==='object'&&!Array.isArray(a)&&Object.keys(a).length===8&&
+  return a==null||typeof a==='object'&&!Array.isArray(a)&&
+    (Object.hasOwn(a,'writing')?Object.keys(a).length===9&&a.writing!=null&&validWriting(a.writing):Object.keys(a).length===8)&&
     validKind(a.stage)&&a.stage!=='custom'&&typeof a.phase==='string'&&Object.hasOwn(phases,a.phase)&&
     typeof a.profile==='string'&&Object.hasOwn(profiles,a.profile)&&
-    [a.deployments,a.rollbacks,a.archived,a.reused,a.rounds].every(n=>
-      typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=2147483647);
+    [a.deployments,a.rollbacks,a.archived,a.reused,a.rounds].every(counter);
 }
 function validCreation(c:Creation){
   if(!c||typeof c.id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(c.id)||

@@ -1,5 +1,6 @@
 """Source checks and reversible selection of the reader bundled in this installation."""
 import hashlib
+import os
 from datetime import datetime, timedelta
 
 from agent.brain import schema
@@ -52,9 +53,43 @@ def recall(state, topic, now):
 
 def version(root):
     digest = hashlib.sha256()
-    for name in ("brain.py", "self_review.py", "learning.py"):
+    digest.update(os.getenv("ZEV_LOCAL_MODEL", "qwen2.5-coder:7b").encode())
+    for name in ("brain.py", "self_review.py", "learning.py", "creation.py", "cycle.py"):
         digest.update((root / "agent" / name).read_bytes())
     return digest.hexdigest()
+
+
+# Only these shipped instructions can be activated. Rejected drafts and model-generated
+# instructions never become lessons. One method per format, scoped to this build.
+COACHING = {
+    "length": "Use brief phrases, one idea per field. Aim for half the character limit. Keep the quote exact.",
+    "repeat": "Test three distinct concepts. Check that no question is repeated before returning the quiz.",
+    "time": "Start with the exact total. Subtract the first two phase durations to calculate the third. "
+            "Check all three are positive whole minutes and their sum equals the total.",
+}
+
+
+def writing_method(state, kind):
+    entry = state.get("methods", {}).get(kind, {})
+    code = entry.get("active")
+    return code if code in COACHING else None
+
+
+def record_correction(state, kind, topic, code):
+    """Call only after the new draft passes both structural checks and evidence review."""
+    entry = state.setdefault("methods", {}).setdefault(kind, {})
+    state["corrected"] = state.get("corrected", 0) + 1
+    if code in entry.get("blocked", []):
+        return
+    observed = entry.setdefault("first", {})
+    if observed.setdefault(code, topic) != topic:
+        entry["active"] = code
+
+
+def withdraw(state, kind):
+    entry = state["methods"][kind]
+    entry.setdefault("blocked", []).append(entry.pop("active"))
+    state["withdrawn"] = state.get("withdrawn", 0) + 1
 
 
 def passes_controls(selector=_excerpt):

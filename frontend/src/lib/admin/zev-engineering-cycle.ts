@@ -1,4 +1,4 @@
-import {engineeringRepairAllowed,engineeringRepairCommand,engineeringRepairDraft,engineeringPatchBundle,
+import {engineeringRepairAllowed,engineeringRepairCommand,engineeringRepairDraft,engineeringPatchBundle,repairBoard,type RepairProvider,
   type EngineeringInspection,type EngineeringPull,type EngineeringFailure,type EngineeringLocation,type EngineeringRepairDraft} from './zev-engineering.ts';
 
 export const cycleStates={queued:'Στην ουρά',drafting:'Δημιουργία πρότασης',awaiting_build:'Αναμονή δοκιμής από διαχειριστή',
@@ -8,7 +8,7 @@ export type EngineeringCycle={
   location:EngineeringLocation;priority:0|1;state:keyof typeof cycleStates;revision:number;attempts:number;
   created_at:string;updated_at:string;lease_until:string|null;bundle_sha256:string|null;
 };
-export type CycleBoard={enabled:boolean;cycles:EngineeringCycle[]};
+export type CycleBoard={enabled:boolean;cycles:EngineeringCycle[];repair_provider?:RepairProvider};
 export type CycleEnqueue={request_id:string;inspection_id:string;pull_number:number;check_id:string;location_index:number;priority:0|1};
 export type CycleSelection=Omit<CycleEnqueue,'priority'>&{path:string;head_sha:string;start_line:number};
 export type CycleDispatchCommand={request_id:string;id:string;expected_revision:number;consent:true;auto_build:boolean};
@@ -39,7 +39,7 @@ export function engineeringCycle(v:unknown):EngineeringCycle|null{
   return v as unknown as EngineeringCycle;
 }
 export function engineeringCycleBoard(v:unknown):CycleBoard|null{
-  if(!rec(v,['enabled','cycles'])||typeof v.enabled!=='boolean'||!Array.isArray(v.cycles)||v.cycles.length>50||
+  if(!repairBoard(v,['enabled','cycles'])||typeof v.enabled!=='boolean'||!Array.isArray(v.cycles)||v.cycles.length>50||
     !v.cycles.every(c=>engineeringCycle(c)!==null)||new Set(v.cycles.map(c=>c.id)).size!==v.cycles.length)return null;
   return v as unknown as CycleBoard;
 }

@@ -46,8 +46,9 @@
     try{
       const api=createApiClient({baseUrl:window.location.origin});
       const r=await api.POST('/api/admin/zev/engineering/repair',{
-        credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-Lefteria-Admin':'1'},
-        signal:AbortSignal.any([c.signal,AbortSignal.timeout(28000)]),body:command});
+        credentials:'same-origin',cache:'no-store',redirect:'error',
+        headers:{'X-Lefteria-Admin':'1','X-ZEV-Repair-Provider':board.repair_provider??'openai'},
+        signal:AbortSignal.any([c.signal,AbortSignal.timeout(board.repair_provider==='local'?125000:28000)]),body:command});
       if(!live())return;
       if(r.response.status===401||r.response.status===403){deny(r.response.status);return;}
       const verified=r.response.ok?engineeringRepairDraft(r.data,pull.head_sha,failure,location):null;
@@ -324,7 +325,7 @@
                                     <small>Δεν εφαρμόστηκε καμία αλλαγή και δεν εκτελέστηκαν tests. Απαιτείται έλεγχος σε απομονωμένο branch.</small>
                                   {:else}
                                     {#if repairError}<p class="admin-error" role="alert">{repairError}</p>{/if}
-                                    <p>Θα σταλούν στο ρυθμισμένο μοντέλο OpenAI έως 31 γραμμές του ιδιωτικού κώδικα, οι κωδικοί σφαλμάτων και η επιλεγμένη περιοχή αλλαγής. Δεν στέλνονται πλήρη logs ή διαπιστευτήρια. Ο αυτόματος έλεγχος ευαίσθητων δεδομένων δεν είναι απόλυτος.</p>
+                                    <p>Θα σταλούν στο {board.repair_provider==='local'?'τοπικό μοντέλο Ollama του VPS':'μοντέλο OpenAI'} έως 31 γραμμές του ιδιωτικού κώδικα, οι κωδικοί σφαλμάτων και η επιλεγμένη περιοχή αλλαγής. Δεν στέλνονται πλήρη logs ή διαπιστευτήρια. Ο αυτόματος έλεγχος ευαίσθητων δεδομένων δεν είναι απόλυτος.</p>
                                     <label class="repair-consent"><input type="checkbox" bind:checked={repairConsent}/> Επιτρέπω την αποστολή αυτού του αποσπάσματος στο μοντέλο.</label>
                                     <button type="button" class="admin-secondary" disabled={!repairConsent||busy||sourceBusy||diagnosticBusy}
                                       onclick={()=>void draftRepair(result,pull,failure,index)}>Δημιουργία προσχεδίου</button>

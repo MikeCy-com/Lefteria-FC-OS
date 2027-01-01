@@ -15,7 +15,8 @@ public sealed record ZevEngineeringInspection(Guid Id,string State,DateTimeOffse
     string? MainSha,IReadOnlyList<ZevEngineeringPull> Pulls);
 public sealed record ZevEngineeringIntake(bool Claimed,ZevEngineeringInspection Inspection);
 public sealed record ZevEngineeringHistory(int Total,IReadOnlyList<ZevEngineeringInspection> Inspections);
-public sealed record ZevEngineeringBoard(bool Enabled,int Total,IReadOnlyList<ZevEngineeringInspection> Inspections,bool SourceEnabled,bool DiagnosticsEnabled,bool AiReviewEnabled,bool RepairEnabled);
+public sealed record ZevEngineeringBoard(bool Enabled,int Total,IReadOnlyList<ZevEngineeringInspection> Inspections,bool SourceEnabled,bool DiagnosticsEnabled,bool AiReviewEnabled,bool RepairEnabled,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? RepairProvider=null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ZevEngineeringSourceCommand([property:JsonRequired] Guid InspectionId,[property:JsonRequired] int PullNumber,
     [property:JsonRequired] string CheckId,[property:JsonRequired] int LocationIndex);

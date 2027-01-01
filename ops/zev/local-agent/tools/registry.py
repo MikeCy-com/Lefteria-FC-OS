@@ -2,7 +2,7 @@
 import time
 
 OPERATOR_ONLY = frozenset({"research", "evolve", "review", "revoke", "due", "export"})
-# Only the enabled installation cycle can verify and activate a shipped passage profile.
+# Only the enabled installation cycle can verify and activate shipped reading and writing methods.
 # No planner, article or API body can dispatch these jobs.
 PUBLIC_CYCLE = ("code", "improvement", "lesson", "quiz", "game", "session", "drill")
 DRAFT_FORMATS = frozenset(PUBLIC_CYCLE[1:]) | {"custom"}

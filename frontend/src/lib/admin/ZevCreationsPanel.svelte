@@ -3,7 +3,7 @@
   import {AccessChanged} from './assistant-knowledge.ts';
   import type {AdminAuthController} from './controller.ts';
   import type {KnowledgeCommand} from './zev-brain.ts';
-  import {creationDraft,creationLabel,cycleHeadline,nextStep,readingMethod,type Creations} from './zev-creations.ts';
+  import {creationDraft,creationLabel,cycleHeadline,nextStep,readingMethod,writingStatus,type Creations} from './zev-creations.ts';
   import {readCreations,confirmConnection} from './zev-connected-api.ts';
 
   let {auth,onImported}:{auth:AdminAuthController;onImported:()=>void}=$props();
@@ -89,7 +89,10 @@
     {/if}
     {#if board.failed.length}<p>Δεν ολοκληρώθηκαν · {board.failed.map(kind=>creationLabel(kind,true)).join(', ')}</p>{/if}
     {#if board.status!=='off'}
-      {#if board.activity}<p>Ο ZEV προσαρμόζει μόνο την επιλογή αποσπασμάτων. Οι προτάσεις κώδικα χρειάζονται τεχνικό έλεγχο.</p>{/if}
+      {#if board.activity}
+        <p>Ο ZEV ελέγχει τις πηγές και μαθαίνει από διορθώσεις στα προσχέδια. Οι προτάσεις κώδικα χρειάζονται τεχνικό έλεγχο.</p>
+        {#if board.activity.writing}<p>{writingStatus(board.activity.writing,true)}</p>{/if}
+      {/if}
       {#if !board.items.length}
         <p>Δεν υπάρχουν ακόμη δημιουργίες για έλεγχο.</p>
       {:else}

@@ -393,6 +393,48 @@ future controller actions and cannot stop an in-flight operation; it does
 not resume automatically. Independently rehearse on isolated disposable
 data before enabling. No production authorization or credentials are added.
 
+### One-shot preview promotion
+
+The optional `zev-preview-promotion.path` and `.service` units automate the
+execution step after independent review and a separate, exact operator
+authorization. They are disabled by default. Keep the review and execution
+roles separate. A model, application process or test runner must never be
+able to write to the control directory. Rehearse on disposable data first.
+
+1. Use the existing signed plan, CI and backup/restore checks, schema and
+   grant freeze, reviewed deploy request and execution bridge. Verify the
+   operator's `--inspect` output. The signed plan must allow automatic
+   rollback. Require a fresh healthy observation of the exact prior images,
+   at least ten minutes left in the rollback window, and active monitor and
+   release-tick timers. A running timer alone cannot prove recovery.
+2. The protected preview app network admits only edge, API and web.
+   The data network admits only API and PostgreSQL. Attached optional
+   workers, including ZEV research, repair and private voice, block the
+   release. Use an isolated preview target with this exact topology.
+   Never detach services or weaken the check to force a rollout.
+3. After independent acceptance, the operator can opt into the path unit
+   on the reviewed host by installing the units alongside the monitor,
+   provisioning root-only `release-promotion-enabled` containing `enabled`
+   and LF, and starting the path watcher before issuing a ticket.
+   In the protected control directory atomically rename a root-owned 0600
+   file to `promotion.ticket`. Its complete contents must be
+   `deploy REQUEST_UUID PLAN_SHA256` followed by one LF, with the exact
+   lowercase UUID and digest from inspection. Keep it unchanged until
+   completion. No deployment polling timer or wildcard approval exists.
+4. The service runs `--promote` once. It reserves
+   `promotion-REQUEST_UUID.consumed` before remote reads, rechecks all
+   execution gates and can replace only the API and web images. Never
+   remove the reservation to retry. Reconcile any ambiguous outcome
+   against the durable claim, journal, image identities and signed health.
+   A dispatch receipt alone does not establish a healthy release.
+
+The existing monitor can revert the app images after three confirmed
+failures spanning at least a minute and a fresh outbound-pause confirmation.
+Unknown health, expired authority or a mismatched runtime blocks automation.
+No database, uploads, journal or volume is restored or replaced. Image
+rollback cannot undo incorrect writes made by an application. Verify
+separate recoverable backups and application compatibility before approval.
+
 ### Read-only end-to-end cycle lineage inspection (default off)
 
 After independent review and migrations, provision the dedicated NOINHERIT

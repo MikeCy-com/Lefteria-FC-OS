@@ -10,7 +10,8 @@ import {cycleHistory,cycleReport} from '../src/lib/admin/zev-cycle-history.ts';
 import {DOMAIN,FOLLOWUP_DOMAIN} from '../../ops/zev/run-cycle.mjs';
 import {inspectPreviewReleaseEvidence,dispatchDeployment,prepareReleaseRecord,recordReleaseObservation} from '../../ops/zev/release-control.mjs';
 import {buildReleaseStatus,signReleaseStatus} from '../../ops/zev/preview-release-status.mjs';
-import {authorizeReviewedExecution,executeReviewedRequest} from '../../ops/zev/preview-release-execution.mjs';
+import {authorizeReviewedExecution,consumePromotionTicket,executeReviewedRequest,promotionGuard}
+  from '../../ops/zev/preview-release-execution.mjs';
 import {rewritePreviewEnv,assertPreviewImage,assertPreviewCompose,assertPreviewStack} from '../../ops/zev/preview-host-adapter.mjs';
 import {REQUIRED_WORKFLOWS,RELEASE_REPOSITORY} from '../../ops/release/verify-exact-ci.mjs';
 import {REQUIRED_MAIN_CHECKS} from '../../ops/release/verify-main-protection.mjs';
@@ -112,8 +113,10 @@ const networks=[{Name:target+'_app',Internal:true,Labels:{'com.docker.compose.pr
 test('runtime inspection refuses foreign or non-isolated project containers and network attachments',()=>{
   assert.equal(assertPreviewStack(rows,networks,candidate).postgres,rows[3].Id);
   assert.throws(()=>assertPreviewStack([...rows,row('api','5',['app'])],networks,candidate));
-  const foreign=structuredClone(networks);foreign[0].Containers[h('9')]={};
-  assert.throws(()=>assertPreviewStack(rows,foreign,candidate));
+  for(const Name of ['zev-reader','zev-private','foreign']){
+    const foreign=structuredClone(networks);foreign[0].Containers[h('9')]={Name};
+    assert.throws(()=>assertPreviewStack(rows,foreign,candidate),/preview_private_network_mismatch/);
+  }
   const wrong=structuredClone(rows);wrong[0].Config.Labels['com.docker.compose.project']='production';
   assert.throws(()=>assertPreviewStack(wrong,networks,candidate));
 });
@@ -127,10 +130,10 @@ const healthy={api:'healthy',web:'healthy',readiness:'healthy',critical_smoke:'h
 const sample=(r,sequence,time,failed=false)=>({schema_version:1,repository:RELEASE_REPOSITORY,environment:'preview',
   target_id:target,release_id:r.release_id,source_sha:r.source_sha,images:r.images,schema_sha256:r.schema_sha256,
   sequence,observed_at:time.toISOString(),runtime_verified:true,outbound:'paused',health:{...healthy,api:failed?'failed':'healthy'}});
-async function executionFixture(){
+async function executionFixture({autoRollback=true}={}){
   let at=now;
   const baselineEnvelope=signed(sample(prev,1,now),monitor,PREVIEW_HEALTH_DOMAIN);
-  const localPlan={...plan,previous:{...prev,healthy_evidence_sha256:hash(baselineEnvelope.payload)}};
+  const localPlan={...plan,auto_rollback:autoRollback,previous:{...prev,healthy_evidence_sha256:hash(baselineEnvelope.payload)}};
   const verified=verifyPreviewReleasePlan(signed(localPlan,operator,PREVIEW_RELEASE_DOMAIN),der(operator),pin(operator),now);
   const preflight=await inspectPreviewReleasePreflight(verified,{manifestBytes:bytes,fetchImpl:fakeGithub(),clock:()=>at});
   let observation=verifyReleaseObservation(verified,baselineEnvelope,der(monitor),pin(monitor),now);
@@ -217,6 +220,77 @@ test('no effect follows revoked session, forged authorization, ambiguous claim o
   assert.deepEqual(lost.effects,[]);assert.equal(lost.receipts.length,0);
   const blocked=await executionFixture();await assert.rejects(blocked.run(blocked.request('deploy').authorization,{preflight:null}));
   assert.deepEqual(blocked.effects,[]);assert.equal(blocked.receipts[0].state,'execution_unconfirmed');
+});
+
+function promote(f){
+  const {packet,context,confirmation}=f.request('deploy');
+  const ticket=Buffer.from('deploy '+context.requestId+' '+confirmation.planSha256+'\n');
+  const consumed=new Map();
+  const take=bytes=>consumePromotionTicket(bytes,(id,data)=>{
+    if(consumed.has(id))return false;
+    consumed.set(id,Buffer.from(data));return true;
+  });
+  const promotion=take(ticket);
+  const authorize=(overrides={})=>authorizeReviewedExecution(packet,context,{...confirmation,promotion,...overrides});
+  const guard=(overrides={})=>promotionGuard({ticket,proof:f.proof,clock:f.clock,
+    enabled:name=>['monitor-enabled','release-promotion-enabled'].includes(name),
+    timersActive:()=>true,read:name=>name==='promotion.ticket'?ticket:null,
+    currentObservation:async()=>context.observation,...overrides});
+  return {ticket,consumed,take,promotion,authorize,guard,packet,context,confirmation};
+}
+test('one exact protected promotion ticket still requires independent deploy review and signed automatic rollback',async()=>{
+  const f=await executionFixture(),p=promote(f),raw=p.ticket.toString();
+  assert.deepEqual(p.consumed.get(p.context.requestId),p.ticket);
+  for(const input of [raw.trim(),raw+'\n',raw.replace('deploy','pause '),raw.replace('deploy','rollback'),
+    raw.replace(p.context.requestId,'00000000-0000-0000-0000-000000000000'),raw.replace(p.confirmation.planSha256,h('x'))])
+    assert.throws(()=>consumePromotionTicket(Buffer.from(input),()=>assert.fail('malformed ticket reserved')),/invalid_preview_ticket/);
+  assert.throws(()=>p.take(p.ticket),/not_consumed/);
+  assert.throws(()=>p.take(Buffer.from(raw.replace(p.confirmation.planSha256,h('0')))),/not_consumed/);
+  assert.throws(()=>p.authorize({action:'rollback'}));
+  assert.throws(()=>p.authorize({promotion:{...p.promotion,requestId:prev.release_id}}));
+  assert.throws(()=>p.authorize({promotion:{...p.promotion,planSha256:h('0')}}));
+  const unreviewed={...p.packet,request:{...p.packet.request,state:'pending_review',resolved_at:null}};
+  assert.throws(()=>authorizeReviewedExecution(unreviewed,p.context,{...p.confirmation,promotion:p.promotion}));
+  const disabled=promote(await executionFixture({autoRollback:false}));
+  assert.throws(()=>disabled.authorize(),/preview_promotion_refused/);
+  assert.equal(await disabled.guard()(),false);
+  assert.equal(f.claimCount,0);
+  const result=await f.run(p.authorize(),{enabled:p.guard()});
+  assert.equal(result.state,'execution_dispatched');assert.equal(result.runtime_verified,false);
+  assert.equal(result.production_authorized,false);
+  assert.equal(f.claimCount,1);assert.deepEqual(f.effects,['deploy']);
+});
+test('promotion rechecks switches, rollback timers, ticket and healthy fallback through dispatch',async()=>{
+  const f=await executionFixture(),p=promote(f);
+  for(const options of [{timersActive:()=>false},{enabled:name=>name!=='monitor-enabled'},
+    {proof:{...f.proof,plan:{...f.proof.plan,rollback_until:later(599)}}},
+    {enabled:name=>name!=='release-promotion-enabled'},{read:()=>Buffer.from('replaced')},
+    {clock:()=>new Date(later(121))},{clock:()=>new Date(plan.expires_at)}]){
+    await assert.rejects(f.run(p.authorize(),{enabled:p.guard(options)}));
+  }
+  let time=now;
+  await assert.rejects(f.run(p.authorize(),{clock:()=>time,enabled:async()=>{
+    time=new Date(p.packet.request.expires_at);return true;
+  }}));
+  assert.equal(f.claimCount,0);
+  let latest=p.context.observation;
+  const enabled=p.guard({currentObservation:async()=>latest});
+  const verified=(seq,failed)=>verifyReleaseObservation(f.proof,
+    signed(sample(prev,seq,now,failed),monitor,PREVIEW_HEALTH_DOMAIN),der(monitor),pin(monitor),now);
+  latest=verified(3,false);assert.equal(await enabled(),true);
+  latest=verified(2,false);assert.equal(await enabled(),false);
+  latest=verified(4,false);
+  await assert.rejects(f.run(p.authorize(),{enabled,check:async()=>{latest=verified(5,true);return true;}}));
+  assert.deepEqual(f.effects,[]);assert.equal(f.receipts[0].state,'execution_unconfirmed');
+});
+test('a lost promotion claim consumes both ticket and authorization without an automatic retry',async()=>{
+  const f=await executionFixture(),p=promote(f),a=p.authorize();
+  let attempts=0;
+  const options={enabled:p.guard(),claim:async()=>{attempts++;throw Error('uncertain');}};
+  await assert.rejects(f.run(a,options),/uncertain/);
+  await assert.rejects(f.run(a,options),/not_authorized/);
+  assert.throws(()=>p.take(p.ticket),/not_consumed/);
+  assert.equal(attempts,1);assert.deepEqual(f.effects,[]);
 });
 
 

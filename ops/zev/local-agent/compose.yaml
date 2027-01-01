@@ -30,6 +30,26 @@ services:
       inference: {}
       outbound: {}
 
+  # A separate process for private compiler excerpts. Neither the search
+  # network nor the reader's token or journal are available in this service.
+  zev-code:
+    <<: *private
+    profiles: [repair]
+    image: lf-zev-reader:v1
+    pull_policy: never
+    command: ["python", "repair_bridge.py"]
+    read_only: true
+    mem_limit: 192m
+    pids_limit: 16
+    cpus: 0.4
+    environment:
+      ZEV_REPAIR_BRIDGE_TOKEN: ${PREVIEW_ZEV_REPAIR_BRIDGE_TOKEN:-}
+      ZEV_LOCAL_MODEL: ${ZEV_LOCAL_MODEL:-qwen2.5-coder:7b}
+    networks:
+      preview:
+        aliases: [zev-repair]
+      inference: {}
+
   zev-ollama:
     <<: *private
     image: ${ZEV_OLLAMA_IMAGE:?Set a reviewed local Ollama image digest}

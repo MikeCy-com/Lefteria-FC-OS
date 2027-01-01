@@ -24087,6 +24087,16 @@
           },
           "stage": {
             "type": "string"
+          },
+          "writing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevWriting"
+              }
+            ]
           }
         },
         "required": [
@@ -24335,6 +24345,12 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "repair_provider": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "required": [
@@ -25228,6 +25244,12 @@
           },
           "repair_enabled": {
             "type": "boolean"
+          },
+          "repair_provider": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "source_enabled": {
             "type": "boolean"
@@ -28029,6 +28051,30 @@
           "question",
           "language",
           "confirm_public"
+        ],
+        "type": "object"
+      },
+      "ZevWriting": {
+        "properties": {
+          "active": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "corrected": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "withdrawn": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "corrected",
+          "withdrawn",
+          "active"
         ],
         "type": "object"
       }

@@ -10,6 +10,14 @@ class EvidenceMiss(ValueError):
     """Only explicit evidence failures can change the next attempt's passage selection."""
 
 
+class DraftDefect(ValueError):
+    """A specific, locally measured formatting fault that can be corrected without new facts."""
+
+    def __init__(self, code):
+        super().__init__("Invalid training duration." if code == "time" else "Draft needs a structural correction.")
+        self.code = code
+
+
 # A field's key, English label, Greek label and character budget stay together.
 _FORMATS = {
     "lesson": (
@@ -109,8 +117,10 @@ def _validate(value, spec):
             if value is not True:
                 raise EvidenceMiss("Insufficient evidence.")
         case "string":
-            if not isinstance(value, str) or len(value) > spec["maxLength"] or _unsafe_text(value):
+            if not isinstance(value, str) or _unsafe_text(value):
                 raise ValueError("Expected bounded plain text.")
+            if len(value) > spec["maxLength"]:
+                raise DraftDefect("length")
 
 
 def _excerpts(pages):
@@ -163,7 +173,7 @@ def create(kind: str, topic: str, pages: list[dict], language: str, model: Calla
     if kind == "quiz":
         questions = draft["questions"]
         if len({item["question"].strip().casefold() for item in questions}) != 3:
-            raise ValueError("Repeated quiz question.")
+            raise DraftDefect("repeat")
         lines.extend(f"{i}. {item['question'].strip()}" for i, item in enumerate(questions, 1))
         lines.append("Απαντήσεις" if greek else "Answer key")
         lines.extend(f"{i}. {item['answer'].strip()}" for i, item in enumerate(questions, 1))
@@ -171,9 +181,9 @@ def create(kind: str, topic: str, pages: list[dict], language: str, model: Calla
         total, phases = draft["total_minutes"], draft["phases"]
         requested = _MINUTES.findall(topic)
         if len(requested) == 1 and total != int(requested[0]):
-            raise ValueError("Requested training duration was not respected.")
+            raise DraftDefect("time")
         if total != sum(phase["minutes"] for phase in phases):
-            raise ValueError("Phase lengths do not match the total.")
+            raise DraftDefect("time")
         unit = "λεπτά" if greek else "min"
         lines[0] += f" · {total} {unit}"
         for phase in phases:
@@ -181,5 +191,5 @@ def create(kind: str, topic: str, pages: list[dict], language: str, model: Calla
             lines.append(f"{phase['minutes']} {label} · {phase['activity'].strip()}")
     result = "\n".join(lines)
     if len(result.encode("utf-16-le")) > 1800:
-        raise ValueError("Draft exceeds the OS answer limit.")
+        raise DraftDefect("length")
     return result

@@ -133,11 +133,13 @@ The economy adapter has a seven-second timeout, 128 maximum output tokens, six r
 
 ## Increment 17: explicitly consented AI repair drafts
 
-The disabled-by-default `Zev__Engineering__RepairEnabled=true` setting requires the existing economy Brain model, enabled read-only source preview and the existing explicit Actions diagnostics capability. A separate exact authenticated POST accepts only an inspection ID, PR number, failed check ID, recorded annotation index and affirmative consent. The server resolves the caller's authorized history, verifies the exact completed failing GitHub Actions check and matching file/range/failure annotation, and accepts only known C# or TypeScript codes relevant to that file. It reads the source at the recorded immutable commit using the same regular-file metadata and byte limits. The selected range is at most five lines in one file. This is a conservative application/test source allowlist, excluding sensitive-named, authorization, security, payment, migration, generated, schema and ZEV files. The heuristic text filter rejects common credential forms and control characters but is not comprehensive secret detection.
+The disabled-by-default `Zev__Engineering__RepairEnabled=true` setting requires a configured repair model, enabled read-only source preview and the existing explicit Actions diagnostics capability. A separate exact authenticated POST accepts only an inspection ID, PR number, failed check ID, recorded annotation index and affirmative consent. The server resolves the caller's authorized history, verifies the exact completed failing GitHub Actions check and matching file/range/failure annotation, and accepts only known C# or TypeScript codes relevant to that file. It reads the source at the recorded immutable commit using the same regular-file metadata and byte limits. The selected range is at most five lines in one file. This is a conservative application/test source allowlist, excluding sensitive-named, authorization, security, payment, migration, generated, schema and ZEV files. The heuristic text filter rejects common credential forms and control characters but is not comprehensive secret detection.
 
-The UI explicitly explains that up to 31 lines of private source (at most 8,000 characters), recognized codes, language and relative edit indices will be sent to the configured OpenAI model. The user must check consent and submit; the server rejects missing or false consent. Paths, repository identifiers, full files, raw logs, annotation prose, credentials and execution tools are not included in the prompt. Source is untrusted data, not instruction. The structured response may replace only the selected lines with at most ten bounded lines or return inconclusive. The server supplies the original lines from verified evidence and validates the response, target and live authorization again. The UI shows original and proposed text separately and labels it untested; no change is applied. No source or draft is persisted by this application. The preview clears on close, refresh, visibility loss, exit and denial. Provider retention is subject to configured service terms; store=false does not promise zero retention.
+The UI explicitly explains that up to 31 lines of private source (at most 8,000 characters), recognized codes, language and relative edit indices will be sent to the selected model, local Ollama or legacy OpenAI. The user must check consent and submit. The server rejects missing or false consent. Paths, repository identifiers, full files, raw logs, annotation prose, credentials and execution tools are not included in the prompt. Source is untrusted data. The structured response may replace only the selected lines with at most ten bounded lines or return inconclusive. The server supplies the original lines from verified evidence and validates the response, target and live authorization again. The UI shows original and proposed text separately and labels it untested. No change is applied. No source or draft is persisted by this application. The preview clears on close, refresh, visibility loss, exit and denial. On the legacy OpenAI path, store=false does not promise zero retention.
 
-GitHub evidence retrieval uses the shared preview budget, at most four fixed GETs and ten seconds. The model uses a separate per-process four-attempt UTC daily limit, one in-flight request, a twelve-second timeout and 1,500 maximum output tokens. A digest reserves identical payloads once per process/day, including failed attempts. No durable quota across replicas/restarts and no patch, branch, sandbox, autonomous execution, merge or deployment authority is introduced. Human review and isolated testing are required even when shape checks pass. Integration, frontend and exact ingress tests cover evidence binding, path restrictions, consent payload, sensitive text, malformed replacements, limits and failure.
+The private preview configuration pins `Zev__Engineering__RepairProvider=local` and uses an independent `Zev__Engineering__RepairBridgeToken` with the internal `zev-code` service. Local repairs never fall back to another provider. The board and cycle list disclose `repair_provider` when available. Repair, dispatch and follow-up bind the operator's consent through `X-ZEV-Repair-Provider`. Missing provider headers are accepted only for legacy OpenAI requests. Local generation and a fresh local review share a 100-second request deadline, further bounded by existing lease and follow-up deadlines. Review can reject a draft but cannot approve a build, merge or deployment. See [local setup and constraints](../../ops/zev/local-agent/README.md#local-repairs-for-the-os-engineering-queue).
+
+GitHub evidence retrieval uses the shared preview budget, at most four fixed GETs and ten seconds. The model uses a separate per-process four-attempt UTC daily limit and one in-flight request. Legacy OpenAI requests retain their twelve-second timeout and 1,500 maximum output tokens. A digest reserves identical payloads once per process/day, including failed attempts. No durable quota across replicas/restarts and no patch, branch, sandbox, autonomous execution, merge or deployment authority is introduced. Human review and isolated testing are required even when shape checks pass. Integration, frontend and exact ingress tests cover evidence binding, path restrictions, consent payload, sensitive text, malformed replacements, limits and failure.
 
 ## Increment 18: offline patch staging and byte verification
 
@@ -691,11 +693,19 @@ new drafts and must be checked against fresh articles. Reviewed private
 club guidance appears beside relevant interactive drafts in the OS. It
 never becomes an automatic public search term.
 
-The only automatic deployment is a tested, preinstalled passage-selection
-setting shared by the reader and the automatic worker. The worker can
-revert that setting after a verified loss of evidence. A proposed source
-diff still needs a reviewed merge. Existing release controller, backup,
-schema, rollback and publishing authorizations are unchanged.
+After testing, the worker can activate a preinstalled passage selector
+and revert it after a verified loss of evidence. Two verified structural
+corrections on distinct topics can also activate a writing method for a
+specific format. A structural regression withdraws it. The optional
+`activity.writing` reports verified corrections, active formats and
+withdrawals. Interactive requests can use these methods without training them.
+
+Every second round also tests the local task planner's response to a
+rejected answer. ZEV can propose a bounded corrective pass and test that
+the original action runs once. Source changes still require reviewed
+merges. [One-shot preview promotion](../../deploy/preview/README.md#one-shot-preview-promotion)
+is a separate operator-authorized handoff to the signed application-only
+release controller. The research worker cannot issue promotion tickets.
 
 “What have you created?” or “Τι έφτιαξες;” leads to **Δημιουργίες ZEV**.
 The owner-only `GET /api/admin/zev/brain/creations` includes the active

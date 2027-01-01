@@ -1095,6 +1095,7 @@ internal static class ZevEngineeringChecks
         Check.True(modelFake.Calls==4&&await model.ProposeAsync(target,evidence with{Source=evidence.Source with{
             Lines=evidence.Source.Lines.Select((s,i)=>i==0?"fifth context":s).ToArray()}},default) is null&&modelFake.Calls==4,
             "Repair model exceeded its daily attempt budget.");
+        await ZevLocalRepairChecks.RunAsync(target,evidence);
     }
 
     private sealed class FakeRepairProvider:HttpMessageHandler,IHttpClientFactory

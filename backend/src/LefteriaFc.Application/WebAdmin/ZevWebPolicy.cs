@@ -23,8 +23,12 @@ public sealed record ZevCreation(Guid Id, string Kind, string Title, string Body
 }
 
 [JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record ZevWriting(int Corrected, int Withdrawn, string[] Active);
+
+[JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record ZevActivity(string Stage, string Phase, string Profile,
-    int Deployments, int Rollbacks, int Archived, int Reused, int Rounds);
+    int Deployments, int Rollbacks, int Archived, int Reused, int Rounds,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ZevWriting? Writing = null);
 
 public sealed record ZevCreations(string Status, DateTimeOffset? NextRun, ZevCreation[] Items, string[] Failed,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ZevActivity? Activity = null);
@@ -60,7 +64,14 @@ public static class ZevWebPolicy
         activity.Stage is "code" or "improvement" or "lesson" or "quiz" or "game" or "session" or "drill" &&
         activity.Phase is "testing" or "researching" or "verifying" or "retrying" or "waiting" or "backoff" &&
         activity.Profile is "opening" or "focused" &&
+        (activity.Writing is null || ValidWriting(activity.Writing)) &&
         activity is { Deployments: >= 0, Rollbacks: >= 0, Archived: >= 0, Reused: >= 0, Rounds: >= 0 };
+
+    private static bool ValidWriting(ZevWriting writing) =>
+        writing is { Corrected: >= 0, Withdrawn: >= 0, Active.Length: <= 6 } &&
+        writing.Active.All(k => Deliverable(k) && k != "custom") &&
+        writing.Active.Distinct().Count() == writing.Active.Length &&
+        writing.Corrected >= 2L * (writing.Withdrawn + (long)writing.Active.Length);
 
     private static bool Utc(DateTimeOffset value) => value != default && value.Offset == TimeSpan.Zero;
 
@@ -85,8 +96,10 @@ public static class ZevWebPolicy
         const string test = "\n--- /dev/null\n+++ b/ops/zev/local-agent/tests/test_web_excerpt.py\n";
         if (patch is not { Length: <= 12000 } || !patch.StartsWith(brain + "@@ ", StringComparison.Ordinal) ||
             patch.Any(c => char.IsControl(c) && c is not ('\n' or '\t'))) return false;
-        var index = patch.IndexOf(test + "@@ ", StringComparison.Ordinal);
-        if (index < 0 || patch.Contains("\ndiff ", StringComparison.Ordinal)) return false;
+        const string review = "\n--- /dev/null\n+++ b/ops/zev/local-agent/tests/test_verified_answer.py\n";
+        if ((!patch.Contains(test + "@@ ", StringComparison.Ordinal) &&
+             !patch.Contains(review + "@@ ", StringComparison.Ordinal)) ||
+            patch.Contains("\ndiff ", StringComparison.Ordinal)) return false;
         return patch.Split('\n').Count(line => line.StartsWith("--- ", StringComparison.Ordinal) ||
             line.StartsWith("+++ ", StringComparison.Ordinal)) == 4;
     }

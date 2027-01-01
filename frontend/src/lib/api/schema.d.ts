@@ -13063,6 +13063,7 @@ export interface components {
             /** Format: int32 */
             rounds: number;
             stage: string;
+            writing?: null | components["schemas"]["ZevWriting"];
         };
         ZevBrainBoard: {
             advanced_available: boolean;
@@ -13120,6 +13121,7 @@ export interface components {
         ZevCycleBoard: {
             cycles: components["schemas"]["ZevEngineeringCycle"][];
             enabled: boolean;
+            repair_provider?: null | string;
         };
         ZevCycleBuildBoard: {
             builds: components["schemas"]["ZevCycleBuildResult"][];
@@ -13334,6 +13336,7 @@ export interface components {
             enabled: boolean;
             inspections: components["schemas"]["ZevEngineeringInspection"][];
             repair_enabled: boolean;
+            repair_provider?: null | string;
             source_enabled: boolean;
             /** Format: int32 */
             total: number | string;
@@ -14035,6 +14038,13 @@ export interface components {
             question: string;
             /** Format: uuid */
             request_id: string;
+        };
+        ZevWriting: {
+            active: string[];
+            /** Format: int32 */
+            corrected: number;
+            /** Format: int32 */
+            withdrawn: number;
         };
     };
     responses: never;
