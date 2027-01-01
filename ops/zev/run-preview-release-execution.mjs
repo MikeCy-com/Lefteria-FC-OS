@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {CONTROL,previewSchemaFrozen,PREVIEW_ROOT,protectedDirectory,readProtected,previewHostAdapter} from './preview-host-adapter.mjs';
 import {verifyPreviewReleasePlan,verifyReleaseObservation,inspectPreviewReleasePreflight} from './release-control.mjs';
 import {openPreviewReleaseJournal} from './release-journal.mjs';
+import {requireTwinReport} from './twin-report.mjs';
 import {authorizeReviewedExecution,consumePromotionTicket,executeReviewedRequest,promotionGuard} from './preview-release-execution.mjs';
 const role='lefteria_os_preview_zev_release_execution',project='lefteria-os-preview',database='lefteria_os_preview';
 const fail=()=>{throw new Error('preview_execution_refused');};
@@ -88,7 +89,8 @@ async function main(){
   // Recheck the additional opt-in and signed healthy fallback at the same
   // boundaries as the live owner claim, including after each schema probe.
   const guard=promotion&&promotionGuard({proof,ticket,read,enabled,timersActive,currentObservation});
-  const executionEnabled=guard?async()=>bridgeEnabled()&&await guard()&&bridgeEnabled():bridgeEnabled;
+  const executionEnabled=guard?async()=>bridgeEnabled()&&await guard()&&
+    requireTwinReport(p,read('twin-'+p.rollback_rehearsal_sha256+'.json',4096))&&bridgeEnabled():bridgeEnabled;
   let preflight;
   if(action==='deploy'){
     if(planSha256!==proof.plan_sha256||!await executionEnabled())fail();

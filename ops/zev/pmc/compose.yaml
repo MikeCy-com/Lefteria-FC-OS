@@ -15,5 +15,5 @@ services:
 networks:
   preview:
     external: true
-    name: lefteria-os-preview_app
+    name: lefteria-os-preview_zev_pmc
   external: {}

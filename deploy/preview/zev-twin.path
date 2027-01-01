@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for the next authorized ZEV rehearsal pair
+
+[Path]
+PathChanged=/srv/lefteria-os-preview/release-control/twin.request
+Unit=zev-twin.service
+
+[Install]
+WantedBy=multi-user.target

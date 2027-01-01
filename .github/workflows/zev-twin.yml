@@ -1,0 +1,79 @@
+name: ZEV disposable OS twin
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'ops/zev/**'
+      - 'ops/postgres/**'
+      - 'deploy/preview/**'
+      - '.github/workflows/zev-twin.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zev-twin-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rehearsal:
+    name: Rehearse app-only rollback with synthetic data
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: previous
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: candidate/.nvmrc
+      - name: Verify the isolated controller and network rules
+        working-directory: candidate
+        run: |
+          node --test frontend/tests/zev-twin*.test.mjs frontend/tests/zev-preview*.test.mjs
+          docker compose -f ops/zev/github/compose.yaml config --quiet
+          relay="$(docker compose -f ops/zev/github/compose.yaml config --images)"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -v "$PWD/ops/zev/github/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" \
+            "$relay" haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg
+      - name: Build both revisions and rehearse a failed upgrade
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for build in previous candidate; do
+            (
+              cd "$build"
+              revision="$(git rev-parse HEAD)"
+              if [[ "$build" == previous ]]; then test "$revision" = "$BEFORE"; else test "$revision" = "$AFTER"; fi
+              labels=(--label "org.opencontainers.image.source=https://github.com/MikeCy-com/Lefteria-FC-OS"
+                      --label "org.opencontainers.image.revision=$revision")
+              docker build --platform linux/amd64 "${labels[@]}" --target runtime \
+                --iidfile "$RUNNER_TEMP/$build-api" backend
+              docker build --platform linux/amd64 "${labels[@]}" --build-context runtime-tools=deploy/production/images/runtime \
+                --iidfile "$RUNNER_TEMP/$build-web" frontend
+            )
+          done
+          cd candidate
+          docker pull "$(node --input-type=module -e 'import {POSTGRES} from "./ops/zev/twin-docker.mjs"; console.log(POSTGRES)')"
+          python3 - <<'PY' | node ops/zev/run-twin.mjs --ci
+          import json, os
+          from pathlib import Path
+          folder = Path(os.environ["RUNNER_TEMP"])
+          def build(key, sha):
+              return {"source_sha": os.environ[sha], "images": {
+                  name: (folder / (key+"-"+name)).read_text().strip() for name in ("api", "web")}}
+          print(json.dumps({"previous": build("previous","BEFORE"), "candidate": build("candidate","AFTER")}, separators=(",",":")))
+          PY

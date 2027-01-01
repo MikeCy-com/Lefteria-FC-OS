@@ -25,7 +25,7 @@ services:
       ZEV_PUBLIC_CYCLE: ${PREVIEW_ZEV_PUBLIC_CYCLE:-true}
       ZEV_RESEARCH_INTERVAL_SECONDS: ${PREVIEW_ZEV_RESEARCH_INTERVAL_SECONDS:-60}
     networks:
-      preview:
+      reader:
         aliases: [zev-web]
       inference: {}
       outbound: {}
@@ -46,7 +46,7 @@ services:
       ZEV_REPAIR_BRIDGE_TOKEN: ${PREVIEW_ZEV_REPAIR_BRIDGE_TOKEN:-}
       ZEV_LOCAL_MODEL: ${ZEV_LOCAL_MODEL:-qwen2.5-coder:7b}
     networks:
-      preview:
+      repair:
         aliases: [zev-repair]
       inference: {}
 
@@ -71,9 +71,12 @@ services:
     networks: [outbound]
 
 networks:
-  preview:
+  reader:
     external: true
-    name: lefteria-os-preview_app
+    name: lefteria-os-preview_zev_reader
+  repair:
+    external: true
+    name: lefteria-os-preview_zev_repair
   inference:
     internal: true
   outbound: {}

@@ -18,21 +18,15 @@ public static class ZevEngineeringEndpoints
         services.AddSingleton<ZevEngineeringPublicationDispatchSettings>();
         services.AddSingleton<ZevEngineeringReconcileSettings>();
         services.AddHostedService<ZevEngineeringPublicationReconciler>();
-        services.AddHttpClient("zev-engineering-reconcile").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
-            AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=1,
-            PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
         services.AddSingleton<ZevEngineeringBuildEncryptor>();
         services.AddSingleton<ZevEngineeringBuildIntakeSettings>();
         services.AddHostedService<ZevEngineeringBuildIntakeWorker>();
         services.AddSingleton<ZevEngineeringCiWorkerSettings>();
         services.AddSingleton<ZevEngineeringCiObserver>();
         services.AddHostedService<ZevEngineeringCiWorker>();
-        services.AddHttpClient("zev-engineering-ci").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
-            AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=1,
-            PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
-        services.AddHttpClient("zev-engineering").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(()=>new SocketsHttpHandler{
-            AllowAutoRedirect=false,UseCookies=false,UseProxy=false,ActivityHeadersPropagator=null,MaxConnectionsPerServer=1,
-            PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
+        foreach(var name in new[]{"zev-engineering","zev-engineering-ci","zev-engineering-reconcile"})
+            services.AddHttpClient(name).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(
+                provider=>new ZevGitHubTransport(provider.GetRequiredService<IConfiguration>()));
         return services;
     }
 

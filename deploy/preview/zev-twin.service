@@ -1,0 +1,19 @@
+[Unit]
+Description=Rehearse ZEV app upgrade and rollback on a private disposable database
+ConditionPathExists=/srv/lefteria-os-preview/release-control/twin-enabled
+ConditionPathExists=/srv/lefteria-os-preview/release-control/twin.request
+
+[Service]
+Type=oneshot
+Restart=no
+User=root
+Group=root
+UMask=0077
+ExecStart=/usr/bin/node /usr/local/lib/lefteria-zev/ops/zev/run-twin.mjs --once
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/srv/lefteria-os-preview/release-control
+TimeoutStartSec=1800

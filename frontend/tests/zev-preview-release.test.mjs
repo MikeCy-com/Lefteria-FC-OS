@@ -13,6 +13,7 @@ import {buildReleaseStatus,signReleaseStatus} from '../../ops/zev/preview-releas
 import {authorizeReviewedExecution,consumePromotionTicket,executeReviewedRequest,promotionGuard}
   from '../../ops/zev/preview-release-execution.mjs';
 import {rewritePreviewEnv,assertPreviewImage,assertPreviewCompose,assertPreviewStack} from '../../ops/zev/preview-host-adapter.mjs';
+import {parseWorkerPins} from '../../ops/zev/preview-worker-networks.mjs';
 import {REQUIRED_WORKFLOWS,RELEASE_REPOSITORY} from '../../ops/release/verify-exact-ci.mjs';
 import {REQUIRED_MAIN_CHECKS} from '../../ops/release/verify-main-protection.mjs';
 const h=(s,n=64)=>s.repeat(n),hash=v=>createHash('sha256').update(v).digest('hex');
@@ -119,6 +120,110 @@ test('runtime inspection refuses foreign or non-isolated project containers and 
   }
   const wrong=structuredClone(rows);wrong[0].Config.Labels['com.docker.compose.project']='production';
   assert.throws(()=>assertPreviewStack(wrong,networks,candidate));
+});
+
+const workerCases=[
+  ['zev_reader','lf-zev-research-local','zev-reader','zev-web',['inference','outbound']],
+  ['zev_repair','lf-zev-research-local','zev-code','zev-repair',['inference']],
+  ['zev_voice','lf-zev-private','zev-private','zev-private',['inference']],
+  ['zev_pmc','lf-zev-research','zev-pmc','zev-pmc',['external']],
+  ['zev_github','lf-zev-github','zev-github','zev-github',['outbound']]
+];
+const urls='http://172.30.92.3:8080;http://127.0.0.1:8080';
+function withWorkers(count=workerCases.length){
+  const c=structuredClone(config),core=structuredClone(rows),nets=structuredClone(networks);
+  const api=core[0].NetworkSettings.Networks,app=target+'_app',pins={schema_version:1,workers:{}},workers=[];
+  c.services.edge.networks={app:{},public:{}};
+  for(const name of ['postgres','migrate','import'])c.services[name].networks={data:{}};
+  c.services.api.environment.ASPNETCORE_URLS=urls;
+  c.services.api.networks.app.ipv4_address='172.30.92.3';
+  core[0].Config.Env.push('ASPNETCORE_URLS='+urls,'ASPNETCORE_HTTP_PORTS=8080');
+  api[app]={IPAddress:'172.30.92.3',IPAMConfig:{IPv4Address:'172.30.92.3'}};
+  for(const [i,[key,project,service,alias,other]] of workerCases.entries()){
+    const link=target+'_'+key,name=project+'-'+service+'-1',worker=hash(name),image='sha256:'+hash(service);
+    c.networks[key]={internal:true,name:link};
+    c.services.api.networks[key]={};
+    api[link]={NetworkID:hash(link),EndpointID:hash(link+'-api')};
+    const net={Name:link,Internal:true,Driver:'bridge',Id:hash(link),
+      Labels:{'com.docker.compose.project':target,'com.docker.compose.network':key},
+      Containers:{[core[0].Id]:{Name:target+'-api-1',EndpointID:api[link].EndpointID}}};
+    nets.push(net);
+    if(i>=count)continue;
+    pins.workers[key]={container_id:worker,image_id:image};
+    net.Containers[worker]={Name:name,EndpointID:hash(link+'-worker')};
+    const attached=Object.fromEntries(other.map(peer=>[project+'_'+peer,{}]));
+    attached[link]={NetworkID:net.Id,EndpointID:net.Containers[worker].EndpointID,Aliases:[...new Set([name,service,alias])]};
+    const mounts=key==='zev_voice'?['/models','/opt/worker.py','/opt/arithmetic.py','/opt/reasoning.py']:
+      ['zev_pmc','zev_github'].includes(key)?['/usr/local/etc/haproxy/haproxy.cfg']:[];
+    workers.push({Id:worker,Image:image,Name:'/'+name,State:{Running:true},NetworkSettings:{Networks:attached},
+      Config:{User:'65534:65534',Labels:{'com.docker.compose.project':project,'com.docker.compose.service':service}},
+      HostConfig:{ReadonlyRootfs:true,Privileged:false,CapDrop:['ALL'],SecurityOpt:['no-new-privileges:true']},
+      Mounts:key==='zev_reader'?[{Type:'volume',Name:project+'_creations',RW:true,Destination:'/opt/zev/proposals'}]:
+        mounts.map(Destination=>({Type:'bind',Source:'/fixture/'+Destination.split('/').at(-1),Destination,RW:false}))});
+  }
+  return {c,core,nets,pins,workers};
+}
+const checkWorkers=f=>assertPreviewStack(f.core,f.nets,candidate,{pins:f.pins,workers:f.workers});
+test('only the pinned legacy or complete private-link compose topology is permitted',()=>{
+  assert.equal(assertPreviewCompose(config,candidate),false);
+  assert.equal(assertPreviewCompose(withWorkers().c,candidate),true);
+  for(const mutate of [v=>delete v.networks.zev_reader,v=>v.networks.zev_reader.internal=false,
+    v=>v.networks.zev_voice.name=target+'_app',v=>v.services.api.environment.ASPNETCORE_URLS='http://+:8080',
+    v=>v.services.api.environment.Kestrel__Endpoints__Other__Url='http://+:9090',
+    v=>v.services.api.networks.app.ipv4_address='172.30.92.7',v=>v.services.web.networks.zev_github={},
+    v=>v.services.edge.networks.zev_repair={},v=>v.services.postgres.networks.zev_pmc={}]){
+    const {c}=withWorkers();mutate(c);assert.throws(()=>assertPreviewCompose(c,candidate));
+  }
+});
+test('pins use only full immutable IDs and unambiguous bounded JSON',()=>{
+  const {pins}=withWorkers();
+  const encode=p=>Buffer.from(JSON.stringify(p)+'\n');
+  assert.deepEqual(parseWorkerPins(encode(pins)),pins);
+  for(const mutate of [p=>p.schema_version=2,p=>p.workers.other={},p=>p.workers.zev_voice.container_id='abcd',
+    p=>p.workers.zev_repair=p.workers.zev_reader,p=>p.workers.zev_github.image_id='latest',p=>p.enabled=true]){
+    const v=structuredClone(pins);mutate(v);assert.throws(()=>parseWorkerPins(encode(v)));
+  }
+  assert.throws(()=>parseWorkerPins(Buffer.from('{"schema_version":1,"workers":{},"workers":{}}\n')));
+  assert.throws(()=>parseWorkerPins(Buffer.alloc(4097)));
+});
+test('each private link accepts only the API and exactly its pinned interface, including idle links',()=>{
+  for(const count of [0,1,5]){
+    const f=withWorkers(count);
+    const identity=checkWorkers(f);
+    assert.match(identity.workers,/^[a-f0-9]{64}$/);
+    assert.throws(()=>assertPreviewStack(f.core,f.nets,candidate));
+    f.core[0].State.Running=false;
+    f.core[0].NetworkSettings.Networks[target+'_app'].IPAddress='';
+    for(const net of f.nets)delete net.Containers[f.core[0].Id];
+    assert.equal(checkWorkers(f).workers,identity.workers,'a stopped API remains observable for rollback');
+  }
+  const changed=withWorkers(),previous=checkWorkers(changed);
+  const gh=target+'_zev_github';
+  changed.nets[6].Id=changed.workers[4].NetworkSettings.Networks[gh].NetworkID=
+    changed.core[0].NetworkSettings.Networks[gh].NetworkID=hash('recreated');
+  assert.notEqual(checkWorkers(changed).workers,previous.workers);
+});
+test('reject unpinned, cross-attached, spoofed, privileged or drifting interfaces on the private links',()=>{
+  const reader=target+'_zev_reader';
+  for(const mutate of [f=>delete f.pins.workers.zev_reader,f=>f.workers.pop(),
+    f=>f.workers[0].Id=hash('new'),f=>f.workers[0].Image='sha256:'+hash('new'),
+    f=>f.workers[0].Config.Labels['com.docker.compose.project']='other',
+    f=>f.workers[3].Config.Labels['com.docker.compose.service']='zev-github',
+    f=>f.workers[1].HostConfig.Privileged=true,f=>f.workers[3].HostConfig.PortBindings={8443:[{}]},
+    f=>f.workers[2].State.Running=false,f=>f.workers[2].Mounts[0].RW=true,
+    f=>f.workers[4].Mounts.push({Type:'bind',Destination:'/var/run/docker.sock'}),
+    f=>f.workers[0].Mounts[0].Name='postgres_data',f=>f.workers[0].NetworkSettings.Networks[target+'_data']={},
+    f=>f.workers[1].NetworkSettings.Networks[reader]={},f=>f.workers[1].NetworkSettings.Networks.outbound={},
+    f=>f.workers[0].NetworkSettings.Networks[reader].Aliases.push('zev-repair'),
+    f=>f.workers[0].NetworkSettings.Networks[reader].EndpointID=hash('drift'),
+    f=>f.core[1].NetworkSettings.Networks[target+'_app'].Aliases=['zev-web'],
+    f=>f.core[0].NetworkSettings.Networks[target+'_app'].IPAddress='172.30.92.2',
+    f=>f.core[0].Config.Env.push('URLS=http://+:8080'),f=>f.core[0].HostConfig.ExtraHosts=['zev-web:1.2.3.4'],
+    f=>f.nets[2].Internal=false,f=>f.nets[2].Containers[hash('foreign')]={},
+    f=>f.nets[1].Containers[f.workers[0].Id]={},f=>delete f.nets[3].Containers[f.core[0].Id],
+    f=>delete f.nets[2].Containers[f.workers[0].Id],f=>f.nets[2].Labels['com.docker.compose.network']='other']){
+    const f=withWorkers();mutate(f);assert.throws(()=>checkWorkers(f),String(mutate));
+  }
 });
 
 

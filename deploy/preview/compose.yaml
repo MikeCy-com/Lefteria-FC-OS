@@ -65,7 +65,8 @@ services:
     pull_policy: never
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ASPNETCORE_HTTP_PORTS: "8080"
+      # Health checks use loopback. Private worker interfaces are outbound clients only.
+      ASPNETCORE_URLS: "http://172.30.92.3:8080;http://127.0.0.1:8080"
       Database__Host: postgres
       Database__Name: lefteria_os_preview
       Database__Username: lefteria_os_preview_app
@@ -83,6 +84,7 @@ services:
       Zev__Web__Enabled: "${PREVIEW_ZEV_WEB_ENABLED:-false}"
       Zev__Web__BridgeToken: "${PREVIEW_ZEV_WEB_BRIDGE_TOKEN:-}"
       Zev__Engineering__Enabled: "${PREVIEW_ZEV_ENGINEERING_ENABLED:-false}"
+      Zev__Engineering__GitHubRelay: "${PREVIEW_ZEV_GITHUB_RELAY:-false}"
       Zev__Engineering__Token: "${PREVIEW_ZEV_ENGINEERING_TOKEN:-}"
       Zev__Engineering__SourceEnabled: "${PREVIEW_ZEV_ENGINEERING_SOURCE_ENABLED:-false}"
       Zev__Engineering__DiagnosticsEnabled: "${PREVIEW_ZEV_ENGINEERING_DIAGNOSTICS_ENABLED:-false}"
@@ -175,8 +177,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
-    # No outbound provider network until a separate staging integration is ready.
-    networks: [app, data]
+    networks:
+      app: {ipv4_address: 172.30.92.3}
+      data: {}
+      zev_reader: {}
+      zev_repair: {}
+      zev_voice: {}
+      zev_pmc: {}
+      zev_github: {}
 
   postgres:
     <<: *runtime
@@ -261,3 +269,9 @@ networks:
           ip_range: 172.30.92.128/25
   data:
     internal: true
+  # One private link per worker. No worker joins the app or database network.
+  zev_reader: {internal: true}
+  zev_repair: {internal: true}
+  zev_voice: {internal: true}
+  zev_pmc: {internal: true}
+  zev_github: {internal: true}

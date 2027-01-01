@@ -21,6 +21,7 @@ internal static class ZevEngineeringChecks
 
     internal static async Task RunProviderChecksAsync()
     {
+        await ZevGitHubTransportChecks.RunAsync();
         await ProviderChecksAsync();
         await AnalysisChecksAsync();
         await RepairChecksAsync();
