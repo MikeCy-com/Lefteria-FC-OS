@@ -62,11 +62,6 @@
     ],
     [
       "workflow_gap",
-      "polls",
-      "frontend/src/routes/admin/polls/+page.svelte"
-    ],
-    [
-      "workflow_gap",
       "territories",
       "frontend/src/routes/admin/territories/+page.svelte"
     ],
@@ -84,7 +79,7 @@
   "gaps": {
     "handlers_without_table_links": 40,
     "operations_without_literal_handler": 3,
-    "pages_without_literal_operations": 21
+    "pages_without_literal_operations": 19
   },
   "handlers": {
     "AcceptVerifiedRecipientFamilyInvitation": "backend/src/LefteriaFc.Api/Family/ParentFamilyEndpoints.cs",
@@ -3222,28 +3217,83 @@
   },
   "pages": {
     "/": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/about": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite",
+      "GetPublishedWebsitePages"
     ],
     "/academy": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/academy/[slug]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/academy/[slug]/[section]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/academy/groups": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicAcademyRegistrationQuotes",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/academy/philosophy": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/academy/registration": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyRegistrationQuotes",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/admin": [
       "ClassifyAdminAssistantIntent",
@@ -3280,6 +3330,7 @@
     ],
     "/admin/academy/methodology": [],
     "/admin/announcements": [
+      "GetAdminAnnouncementDrafts",
       "GetAdminAppAnnouncements",
       "GetAdminAudienceDirectory"
     ],
@@ -3295,6 +3346,7 @@
       "UploadAdminClubImage"
     ],
     "/admin/communications": [
+      "GetAdminAnnouncementDrafts",
       "GetAdminAppAnnouncements"
     ],
     "/admin/documents": [],
@@ -3311,7 +3363,8 @@
     "/admin/finance": [
       "DownloadAdminAcademyMultiInvoicePdf",
       "GetAdminRosterPlayers",
-      "GetPayablAdminStatus"
+      "GetPayablAdminStatus",
+      "ReadAdminAcademyTrainingFees"
     ],
     "/admin/footvers": [
       "ChangeFootVersPaymentMethods",
@@ -3333,7 +3386,9 @@
       "GetPublicSite",
       "PutAdminCoachAssignment",
       "PutAdminRosterAssignment",
+      "ReadAdminAcademyTrainingFees",
       "ReadAdminAcademyTrainingSessions",
+      "ReadCentralAcademyDrills",
       "UpdateAdminClubProfile",
       "UploadAdminClubImage"
     ],
@@ -3342,6 +3397,7 @@
       "ConfigureAdminPlayerXAgent",
       "ConfigurePlayerXReading",
       "GetAdminAudienceDirectory",
+      "GetAdminHubEditorial",
       "ManagePlayerXReadingWeek",
       "ManagePlayerXStudio",
       "ReadAdminPlayerXAgents",
@@ -3354,7 +3410,8 @@
       "SearchPlayerXLearners"
     ],
     "/admin/hub/player-quizzes": [
-      "GetAdminRosterPlayers"
+      "GetAdminRosterPlayers",
+      "ListAdminPlayerWeeklyQuizzes"
     ],
     "/admin/hub/subscriptions": [],
     "/admin/leads": [
@@ -3381,6 +3438,7 @@
       "ConfigureAdminPlayerXAgent",
       "ConfigurePlayerXReading",
       "GetAdminAudienceDirectory",
+      "GetAdminHubEditorial",
       "ManagePlayerXReadingWeek",
       "ManagePlayerXStudio",
       "ReadAdminPlayerXAgents",
@@ -3393,9 +3451,12 @@
       "SearchPlayerXLearners"
     ],
     "/admin/playerx/quizzes": [
-      "GetAdminRosterPlayers"
+      "GetAdminRosterPlayers",
+      "ListAdminPlayerWeeklyQuizzes"
     ],
-    "/admin/polls": [],
+    "/admin/polls": [
+      "ListAdminPolls"
+    ],
     "/admin/pos": [
       "CreateAdminPosCategory",
       "CreateAdminPosProduct",
@@ -3418,7 +3479,8 @@
     "/admin/schedule": [
       "GetAdminAudienceDirectory",
       "ReadAdminAcademyTrainingSessions",
-      "ReadAssignedCoachTrainingGroups"
+      "ReadAssignedCoachTrainingGroups",
+      "ReadCentralAcademyDrills"
     ],
     "/admin/settings": [
       "GetAdminClubProfile",
@@ -3456,10 +3518,12 @@
     ],
     "/admin/users": [],
     "/admin/website-pages": [
+      "GetAdminAudienceDirectory",
       "GetAdminClubProfile",
       "GetPublicNews",
       "GetPublicSections",
       "GetPublicSite",
+      "ListAdminWebsitePages",
       "UpdateAdminClubProfile",
       "UploadAdminClubImage"
     ],
@@ -3536,6 +3600,7 @@
       "GetDelegatedFamilyCalendar",
       "GetFamilyTeamPlayerParentChoices",
       "GetFanPredictionLeaderboard",
+      "GetHomepageBirthdays",
       "GetIssuedGuardianPermissions",
       "GetMobileAnnouncementArchive",
       "GetMobileAppNotificationInbox",
@@ -3576,6 +3641,131 @@
       "GetParentFamily",
       "GetParentOutgoingInvitations",
       "GetPlayerXIdentity",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicAcademyRegistrationQuotes",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite",
+      "GetPublishedWebsitePages",
+      "GetRecipientFamilyDelegationAvailability",
+      "GetRecipientPendingFamilyInvitations",
+      "GetUpcomingFanPredictions",
+      "InviteFootVersFriend",
+      "IssueManyGuardianPermissions",
+      "ListActiveFanStories",
+      "ListFanDayHighlights",
+      "ListFanFeedAdvertisements",
+      "ListFanFeedVideos",
+      "ListFanNetworkMembers",
+      "ListFanOwnerPosts",
+      "ListFanShareFriends",
+      "ListFanSocialFeed",
+      "ListFanSocialTargets",
+      "ListFanSocialTopics",
+      "ListOfficialFanReels",
+      "ListOwnPublicPlayerLinks",
+      "ListPersonalFanActivity",
+      "LookupPublicMatch",
+      "ReadFanSocialCapabilities",
+      "ReadFootVersWorld",
+      "ReadMobileMatchdayAwards",
+      "ReadParentTrainingFees",
+      "ReadPersonalFanThread",
+      "RegisterMobileFan",
+      "ReportFootVersPost",
+      "RequestFamilyTeamParentConversation",
+      "RequestFootVersCampaign",
+      "RequestMobileOtp",
+      "RequestMobilePrivateConversation",
+      "ResolveFanShareLink",
+      "RespondToFootVersMeetup",
+      "RevokeCurrentFamilyPlayerDelegation",
+      "SaveFanPrediction",
+      "SaveParentTrainingFeePreferences",
+      "SelectMobileOrganization",
+      "StartFootVersPresence",
+      "StartMobileFanPayablCheckout",
+      "StartMobilePlayerQuizTrack",
+      "StopFootVersPresence",
+      "SubmitDelegatedFamilyAvailability",
+      "SubmitMobileAvailability",
+      "SubmitMobilePlayerWeeklyQuiz",
+      "SuggestFanMentions",
+      "SwitchMobileRole",
+      "UpdateFootVersPresence",
+      "UpdateMobileProfile",
+      "UpdateMobileProfilePreference",
+      "UploadMobileAvatar",
+      "VerifyMobileOtp",
+      "WithdrawFootVersBusinessOrCampaign"
+    ],
+    "/app/footvers/authorize": [
+      "AcceptVerifiedRecipientFamilyInvitation",
+      "AcknowledgeMobileAchievementCelebrations",
+      "ApproveFootVersLogin",
+      "ApprovePlayerXHandoff",
+      "CancelPendingFamilyInvitation",
+      "CompleteMobileFanNextLesson",
+      "CompleteMobileHubLesson",
+      "CreateFootVersBusiness",
+      "CreateMobileCoachFeedbackDraft",
+      "DeclineRecipientPendingFamilyInvitation",
+      "DownloadParentAcademyMultiInvoicePdf",
+      "EnrollMobileFanPersonalLessonSchedule",
+      "EnrollMobilePersonalLessonSchedule",
+      "ExchangeLegacyMobileSession",
+      "FootVersClientRegistration",
+      "GetDelegatedFamilyCalendar",
+      "GetFamilyTeamPlayerParentChoices",
+      "GetFanPredictionLeaderboard",
+      "GetHomepageBirthdays",
+      "GetIssuedGuardianPermissions",
+      "GetMobileAnnouncementArchive",
+      "GetMobileAppNotificationInbox",
+      "GetMobileCalendar",
+      "GetMobileCalendarEvent",
+      "GetMobileChatGroups",
+      "GetMobileChatUnreadSummary",
+      "GetMobileCoachFeedbackTargets",
+      "GetMobileCoachTrainingAttendance",
+      "GetMobileEventResponses",
+      "GetMobileFamilyChildAthleticGoals",
+      "GetMobileFamilyChildProgress",
+      "GetMobileFamilyChildTeam",
+      "GetMobileFamilyChildTeams",
+      "GetMobileFanHubPlans",
+      "GetMobileFanHubSubscription",
+      "GetMobileFanNextLesson",
+      "GetMobileFanPersonalLessonDeliveries",
+      "GetMobileHubNextLesson",
+      "GetMobileHubPublishedEducation",
+      "GetMobileIdentity",
+      "GetMobileManagementWorkspace",
+      "GetMobileNotificationActivity",
+      "GetMobileNotificationUnreadSummary",
+      "GetMobileOwnAthleticGoals",
+      "GetMobilePersonalLessonDeliveries",
+      "GetMobilePlayerCoachFeedback",
+      "GetMobilePlayerTeam",
+      "GetMobilePlayerTeams",
+      "GetMobilePlayerWeeklyQuiz",
+      "GetMobilePlayersList",
+      "GetMobilePolls",
+      "GetMobilePrivateContacts",
+      "GetMobilePrivateConversations",
+      "GetMobilePrivateUnreadSummary",
+      "GetMobileWebPushConfig",
+      "GetParentActiveFamilyDelegations",
+      "GetParentFamily",
+      "GetParentOutgoingInvitations",
+      "GetPlayerXIdentity",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
       "GetPublicSections",
       "GetPublicSite",
       "GetRecipientFamilyDelegationAvailability",
@@ -3629,7 +3819,6 @@
       "VerifyMobileOtp",
       "WithdrawFootVersBusinessOrCampaign"
     ],
-    "/app/footvers/authorize": [],
     "/app/footvers/callback/[client]": [],
     "/app/footvers/install": [],
     "/app/login": [
@@ -3650,6 +3839,7 @@
       "GetDelegatedFamilyCalendar",
       "GetFamilyTeamPlayerParentChoices",
       "GetFanPredictionLeaderboard",
+      "GetHomepageBirthdays",
       "GetIssuedGuardianPermissions",
       "GetMobileAnnouncementArchive",
       "GetMobileAppNotificationInbox",
@@ -3690,7 +3880,15 @@
       "GetParentFamily",
       "GetParentOutgoingInvitations",
       "GetPlayerXIdentity",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicAcademyRegistrationQuotes",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
       "GetPublicSections",
+      "GetPublicSite",
+      "GetPublishedWebsitePages",
       "GetRecipientFamilyDelegationAvailability",
       "GetRecipientPendingFamilyInvitations",
       "GetUpcomingFanPredictions",
@@ -3709,6 +3907,7 @@
       "ListOfficialFanReels",
       "ListOwnPublicPlayerLinks",
       "ListPersonalFanActivity",
+      "LookupPublicMatch",
       "ReadFanSocialCapabilities",
       "ReadFootVersWorld",
       "ReadMobileMatchdayAwards",
@@ -3968,19 +4167,49 @@
       "ExchangePlayerXHandoff"
     ],
     "/checkout": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/checkout/success": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/contact": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/events": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/events/[id]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/footvers-admin": [
       "ActOnFootVersSafetyCase",
@@ -3999,32 +4228,90 @@
       "VerifyFootVersAdDeposit"
     ],
     "/join": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/login": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/match/[id]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite",
+      "LookupPublicMatch"
     ],
     "/news": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite",
+      "GetPublishedWebsitePages"
     ],
     "/news/[slug]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/pages/[slug]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite",
+      "GetPublishedWebsitePages"
     ],
     "/partners": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/partners/[id]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/payments/return": [],
     "/player/[id]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/playerx": [
       "AcceptVerifiedRecipientFamilyInvitation",
@@ -4145,49 +4432,148 @@
       "WithdrawFootVersBusinessOrCampaign"
     ],
     "/polls": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/privacy": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/seasons": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/seasons/[id]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/shop": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite",
+      "GetPublishedWebsitePages"
     ],
     "/sponsors": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite",
+      "GetPublishedWebsitePages"
     ],
     "/sponsors/[id]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/sponsors/academy": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/sponsors/first-team": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/staff/[id]": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/team": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite",
+      "GetPublishedWebsitePages"
     ],
     "/team/standings": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite",
+      "GetPublishedWebsitePages"
     ],
     "/terms": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/trials": [
-      "GetPublicNews"
+      "GetFirstTeamTrialSettings",
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ],
     "/vote": [
-      "GetPublicNews"
+      "GetHomepageBirthdays",
+      "GetPublicAcademyNavigation",
+      "GetPublicAcademyPlayerStatistics",
+      "GetPublicNews",
+      "GetPublicNewsArticle",
+      "GetPublicPolls",
+      "GetPublicSections",
+      "GetPublicSite"
     ]
   },
   "registrations": {

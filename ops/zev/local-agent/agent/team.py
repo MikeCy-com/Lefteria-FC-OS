@@ -7,7 +7,7 @@ from agent import learning, os_map, ranker
 # Fixed journeys from the installed inventory. Nothing here is an HTTP target.
 PROJECTS = {
     "Lefteria FC OS": (
-        ("/", "GetPublicNews"), ("/news/[slug]", "GetPublicNews"), ("/admin/news", "GetAdminWebsiteNews")),
+        ("/", "GetPublicNews"), ("/news/[slug]", "GetPublicNewsArticle"), ("/admin/news", "GetAdminWebsiteNews")),
     "PlayerX": (
         ("/playerx", "PlayerXNextLesson"), ("/admin/playerx", "ReadAdminPlayerXAgents"),
         ("/admin/playerx", "ReadAdminPlayerXProgress")),

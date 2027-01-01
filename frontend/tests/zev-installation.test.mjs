@@ -119,6 +119,30 @@ test('only article text goes into a private, explicitly scoped CMS draft and a r
   assert.equal(await saveNewsArticle(item,owner,signal(),()=>true),'existing');
   assert.equal(writes,1);
 });
+test('concurrent article saves serialize the recent-draft check across tabs and recheck the session',async t=>{
+  let next=Promise.resolve(),drafts=[],writes=0,live=true;
+  const locks={request(key,options,fn){
+    assert.equal(key,'zev-news-'+owner);
+    assert.equal(options.mode,'exclusive');
+    return next=next.then(fn);
+  }};
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'window');
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{navigator:{locks}}});
+  t.after(()=>{if(previous)Object.defineProperty(globalThis,'window',previous);else delete globalThis.window;});
+  setup(t,async request=>{
+    if(request.method==='GET')return send({organization_id:owner,drafts});
+    const {article}=await request.json();
+    writes++;
+    drafts=[{status:'draft',id:'draft_'+'a'.repeat(32),organization_id:owner,article,version:1}];
+    return send(drafts[0]);
+  });
+  const save=()=>saveNewsArticle(item,owner,signal(),()=>live);
+  assert.deepEqual(await Promise.all([save(),save()]),['created','existing']);
+  const queued=save();
+  live=false;
+  await assert.rejects(queued,AccessChanged);
+  assert.equal(writes,1);
+});
 test('never copy arbitrary creations, unsafe markup or a stale session into news',async t=>{
   for(const patch of [{title:'Review · FootVers · Speed'},{kind:'lesson'},{sources:[]},{body:'Unstructured'},
     {body:item.body.replace('both','<b>both</b>')}])assert.equal(newsArticle({...item,...patch}),null);

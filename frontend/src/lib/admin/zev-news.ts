@@ -1,9 +1,8 @@
 import type {components} from '../api/schema';
 import {createApiClient} from '../api/client.ts';
 import {AccessChanged} from './assistant-knowledge.ts';
-import {publicSource} from './zev-web.ts';
+import {publicSource,type WebResult} from './zev-web.ts';
 
-import type {WebResult} from './zev-web.ts';
 export type ArticleSource=Pick<components['schemas']['ZevCreation'],'kind'|'title'|'sources'|'body'>;
 type Article=components['schemas']['AdminNewsDraftEditable'];
 export type NewsOwner='lefteria_fc'|'lefteria_fc_academy';
@@ -26,12 +25,26 @@ export function requestedArticle(title:string,web:WebResult){
   return newsArticle(item)?item:undefined;
 }
 
+const pending=new Set<NewsOwner>();
 export async function saveNewsArticle(item:ArticleSource,owner:NewsOwner,signal:AbortSignal,isCurrent:()=>boolean){
   const article=newsArticle(item);
   if(!article||!['lefteria_fc','lefteria_fc_academy'].includes(owner))throw Error('Invalid article');
+  // Serialize the read and write across tabs without persisting draft text.
+  // The server exposes the latest 30 drafts. This cannot exclude concurrent
+  // writes from other devices or a match outside that window.
+  const active=AbortSignal.any([signal,AbortSignal.timeout(15000)]);
+  const save=()=>saveOnce(article,owner,active,isCurrent);
+  const locks=globalThis.window?.navigator.locks;
+  if(locks)return locks.request('zev-news-'+owner,{mode:'exclusive',signal:active},save);
+  if(pending.has(owner))throw Error('Save already in progress');
+  pending.add(owner);
+  try{return await save();}finally{pending.delete(owner);}
+}
+
+async function saveOnce(article:Article,owner:NewsOwner,signal:AbortSignal,isCurrent:()=>boolean){
   const api=createApiClient({baseUrl:location.origin});
   const options={params:{query:{organization_id:owner}},cache:'no-store' as const,credentials:'same-origin' as const,
-    redirect:'error' as const,signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])};
+    redirect:'error' as const,signal};
   const guard=(status?:number)=>{
     options.signal.throwIfAborted();
     if(!isCurrent()||document.hidden||status===401||status===403)throw new AccessChanged();

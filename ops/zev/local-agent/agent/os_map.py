@@ -207,8 +207,17 @@ def _ui(files, routes, findings):
         # A shared frame or session controller is not part of each page's
         # business workflow. Do not attribute its login operations to every tool.
         source = re.sub(r"\bimport\s+type\s+[^;]+;", "", source)
-        for dep in re.findall(r"""(?:\bfrom\s*|\bimport\s*\(\s*)['"](\.[^'"]+\.(?:svelte|ts))['"]""", source):
-            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), dep))
+        for dep in re.findall(r"""(?:\bfrom\s*|\bimport\s*\(\s*)['"]((?:\.\.?/|\$lib/)[\w./+-]+)['"]""", source):
+            root, suffix = ("frontend/src/lib", dep[5:]) if dep.startswith("$lib/") else (posixpath.dirname(path), dep)
+            target = posixpath.normpath(posixpath.join(root, suffix))
+            if not target.startswith("frontend/src/"):
+                continue
+            if target not in files:
+                # SvelteKit's server loaders routinely omit the .ts suffix.
+                candidates = [p for p in (target + ".ts", target + "/index.ts") if p in files]
+                if len(candidates) != 1:
+                    continue
+                target = candidates[0]
             if target in files and target not in (
                     "frontend/src/lib/admin/AdminFrame.svelte", "frontend/src/lib/admin/controller.ts",
                     "frontend/src/lib/admin/admin-inbox.svelte.ts", "frontend/src/lib/mobile/components/MobileShell.svelte"):
@@ -221,6 +230,16 @@ def _ui(files, routes, findings):
                 # Never store an undocumented literal: it may be a concrete
                 # identifier instead of a parameterized contract path.
                 findings.add(("unknown_call", verb, path))
+        # A direct fetch with a fixed query prefix and plain options can
+        # disambiguate a GET on a path that also has a POST. Ignore dynamic
+        # methods and spreads. Never store the parameters or option values.
+        for url, options in re.findall(
+                r"""\bfetch\(\s*['"](/api/[\w./-]+)\?[^;\n]{0,180}?,\s*\{([^{};]{0,360})\}\s*\)""", source):
+            if "..." in options or re.search(r"\bmethod\b", options):
+                continue
+            name = routes.get(("get", url))
+            if name:
+                calls[path].add(name)
         # A plain literal is unambiguous only for a single documented operation.
         for url in re.findall(r"""['"](/api/[\w./{}-]+)['"?]""", source):
             if len(by_path[url]) == 1:

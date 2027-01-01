@@ -42,6 +42,21 @@ def fixture():
     }
 
 
+def test_server_loader_extensionless_imports_and_plain_fetch_with_a_shared_url():
+    files = fixture()
+    files[inventory.ROUTES + "/news/+page.svelte"] = ""
+    loader = inventory.ROUTES + "/news/+page.server.ts"
+    files[loader] = "import {read} from '../../lib/server/news';"
+    files["frontend/src/lib/server/news.ts"] = "import {api} from '$lib/server/client';"
+    client = "frontend/src/lib/server/client.ts"
+    routes = {("get", "/api/news"): "ListNews", ("post", "/api/news"): "CreateNews"}
+    for opts, expected in [("cache:'no-store'", ["ListNews"]), ("...options", []), ("method:'POST'", [])]:
+        files[client] = "fetch('/api/news?org='+encodeURIComponent(key),{" + opts + "})"
+        assert inventory._ui(files, routes, set())[1]["/news"] == expected
+    files[loader] = "import type {Article} from '../../lib/server/news';"
+    assert not inventory._ui(files, routes, set())[1]["/news"]
+
+
 def test_native_inventory_keeps_only_paths_and_unambiguous_operation_names():
     files = fixture()
     path = inventory.NATIVE[0] + "Fixtures.kt"
@@ -142,6 +157,8 @@ def test_packaged_graph_contains_real_ef_sql_and_relocated_tables():
     assert "club.footvers_campaigns" not in data["tables"]
     assert all(a in data["tables"] and b in data["tables"] for a, b in data["relationships"])
     assert "/app/footvers/install" in data["pages"]  # SvelteKit layout reset.
+    assert "GetPublicNewsArticle" in data["pages"]["/news/[slug]"]
+    assert "ListAdminPolls" in data["pages"]["/admin/polls"]
 
 
 def test_catalog_gate_checks_identity_even_when_counts_match():
