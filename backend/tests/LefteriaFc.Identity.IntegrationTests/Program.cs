@@ -32,6 +32,20 @@ internal static class TestRunner
             await AdminSmsDownChecks.RunAsync(await FixtureConfiguration.LoadAsync(args[1]));
             return 0;
         }
+        if (args.SequenceEqual(["--zev-engineering-policy"], StringComparer.Ordinal))
+        {
+            await ZevEngineeringChecks.RunProviderChecksAsync();
+            Console.WriteLine("PASS ZEV engineering provider/model checks; synthetic HTTP only.");
+            return 0;
+        }
+        if (args is ["--zev-engineering-fixture", var zevPath])
+        {
+            var zevFixture=await FixtureConfiguration.LoadAsync(zevPath);
+            await zevFixture.VerifyServerAsync();
+            await ZevEngineeringChecks.RunAsync(zevFixture);
+            Console.WriteLine("PASS ZEV engineering evidence, authority and migration recovery on guarded disposable PostgreSQL.");
+            return 0;
+        }
         if (args.SequenceEqual(["--admin-assistant-policy"], StringComparer.Ordinal))
         {
             await AdminAssistantProviderChecks.RunAsync();
@@ -189,6 +203,21 @@ internal static class TestRunner
             catch (Exception error)
             {
                 Console.Error.WriteLine("FAIL web-admin session expiry checks: " + error.GetType().Name);
+                return 1;
+            }
+            try
+            {
+                await ZevMonitorChecks.RunAsync(fixture);
+                await ZevMonitorAdminChecks.RunAsync(fixture);
+                await ZevBrainChecks.RunAsync(fixture);
+                await ZevActionChecks.RunAsync(fixture);
+                await ZevResearchChecks.RunAsync(fixture);
+                await ZevEngineeringChecks.RunAsync(fixture);
+                Console.WriteLine("PASS ZEV durable monitor, curated knowledge, model budgets, typed execution receipts, bounded research, engineering inspection and live scope.");
+            }
+            catch(Exception error)
+            {
+                Console.Error.WriteLine("FAIL ZEV monitor checks: "+error.GetType().Name+": "+error.Message);
                 return 1;
             }
             try

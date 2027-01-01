@@ -215,6 +215,245 @@ that ID before the commands below; it must never identify the legacy database.
    requires a separate controlled recovery procedure. Never restore it into
    legacy production or alter its domain/services during this upgrade.
 
+
+## ZEV application-only preview release controller (default off)
+
+For separately approved application-only changes, the independently reviewed
+`ops/zev/run-preview-release.mjs` helper may be installed by the infrastructure
+operator on the isolated Linux preview host. This is **not** a fresh install,
+a database migration, or a production deploy. The existing upgrade procedure
+above remains mandatory when schema, grants, edge or imports change.
+
+The protected root-owned directory `/srv/lefteria-os-preview/release-control`
+(mode 0700) contains `host.json` (schema_version 1, exact SHA-256 pins
+`compose_sha256`, `operator_sha256`, `monitor_sha256`), distinct reviewed public
+keys `operator.der` and `monitor.der`, the signed `plan.json`, independently
+signed fresh `observation.json`, a repository-restricted read-only
+`github-read-token`, and the empty private `journal/` directory. All files
+must be root-only. The signed plan uses the preview-only signature domain and
+fixed target, names the exact candidate and previous locally loaded images and
+same schema, and binds the raw candidate manifest digest. The independently
+reviewed backup/restore and rollback evidence is still required. The helper
+does not generate approvals or fabricate observations.
+
+From trusted, independently installed code, the operator may explicitly run
+`node ops/zev/run-preview-release.mjs --prepare`, then `--deploy` only within
+the approved window. The root-only `enabled` file must contain exactly
+`enabled` followed by a newline for any application-changing operation.
+`--record` accepts a newer verified monitor sample and `--status` reads the
+current journal; `--rollback` requires the existing preapproved failure
+threshold, current signed failure evidence and a newer signed outbound-pause
+confirmation. Opt-in monitor timer units are supplied below; they are not installed or enabled by this source change. The
+helper invokes fixed preview-only Docker operations and never receives
+arbitrary command arguments. Do not delegate it or the Docker socket to
+the application, a model or untrusted code. Rehearse on an isolated host
+with the real monitor and compatible images before enabling it. An interrupted
+operation requires manual reconciliation; never delete journal/lock state to
+force a retry. Preserve all environment secrets and the original import pin.
+
+
+### Independent preview monitor
+
+The monitor uses a distinct root-only P-256 private key `monitor-key.pem` whose
+public DER matches the pinned `monitor.der`; never copy the operator signing
+key to the host. A root-only `preview-gate-authorization` file contains the
+existing preview Basic Authorization header. The monitor sends it only to
+local port 8443 under the configured preview TLS hostname. A separate
+`monitor-enabled` file must contain `enabled` plus newline. Before signing the
+plan, provision `baseline-target.json` with the exact previous release_id,
+source_sha and api/web image IDs and explicitly run
+`node ops/zev/run-preview-monitor.mjs --baseline`. Review the signed evidence
+and bind its payload SHA-256 and actual schema fingerprint into the plan.
+The monitor preserves `baseline-observation.json` separately from
+`observation.json`. A stale baseline requires a newly observed and signed plan.
+The schema-only dump excludes grants and data; all backup/restore and
+permission evidence remains mandatory.
+
+`--once` publishes a new independently signed sample for the approved release
+or fallback only. `--tick` records it and invokes the preapproved rollback
+only under the existing verified failure threshold and separate execution
+switch. The proposed opt-in units in `deploy/preview/zev-preview-monitor.*`
+and `zev-preview-release-tick.*` assume independently reviewed code installed
+at `/usr/local/lib/lefteria-zev` and Node at `/usr/bin/node`. Do not enable any
+timer or give either role's credentials to the application. First rehearse
+with isolated synthetic data, validate TLS and schema sampling time, confirm
+the rollback and journal on the actual preview host, and independently review
+the host-level permissions. These files are not installation or activation.
+
+### Signed ZEV release dashboard (optional, default off)
+
+Provision the dedicated NOINHERIT LOGIN
+`lefteria_os_preview_zev_release_status` on the existing preview database only;
+after the new migration, use `ops/postgres/zev-preview-release-status-grants.sql`
+with `zev_preview_release_status_role=lefteria_os_preview_zev_release_status`.
+Reapply the reviewed ZEV admin grants. The database role must have no direct
+table access or other SECURITY DEFINER functions. Do not expose a database
+port. The operator supplies a separately generated restricted password in
+the root-only `release-status-db-password` file. A third P-256 key
+`release-status-key.pem` is separate from the plan and monitor keys.
+`release-status-host.json` contains schema_version 1 and status_sha256 (the
+public DER SHA-256). Add the public key only to the API's reviewed configuration
+(`PREVIEW_ZEV_RELEASE_STATUS_ENABLED=true`, `PREVIEW_ZEV_RELEASE_STATUS_PUBLIC_KEY`
+in canonical base64 SPKI DER, `PREVIEW_ZEV_RELEASE_STATUS_SIGNER_SHA256`).
+This new migration and Compose configuration must be separately reviewed and
+provisioned before an application-only release; they are not applied by the
+release adapter. A root-only `release-status-enabled` file containing enabled
+plus newline explicitly opts in. Run
+`node ops/zev/run-preview-status.mjs --once` from trusted installed tooling;
+the proposed `zev-preview-status.service` and timer remain uninstalled.
+The signed plan must still be in its validity window. Never reuse/reset
+the sequence counter or delete journal/history to recover a failure.
+The Admin Panel reads and verifies the latest report and transition history.
+This does not authorize or execute deployment or rollback from the browser.
+
+### Owner release requests and independent review (optional, default off)
+
+The new migration creates a bounded preview-only request ledger. Reapply
+reviewed admin grants and configure `PREVIEW_ZEV_RELEASE_REQUESTS_ENABLED=true`
+only after isolated acceptance. The API needs the already pinned status
+verification public key. An owner may request deployment, pause or rollback
+against the exact verified report; one request remains pending at a time for
+up to five minutes. It can be cancelled until reviewed. The state reviewed
+only means independent acknowledgment; it does not mean execution.
+
+Provision a separate NOINHERIT login `lefteria_os_preview_zev_release_review`
+in the preview database with no ownership, direct table access, CREATE/TEMP
+rights or other privileged functions. Use
+`ops/postgres/zev-preview-release-review-grants.sql` as owner with
+`zev_preview_release_review_role=lefteria_os_preview_zev_release_review`.
+The private control directory contains its distinct
+`release-review-db-password` and the already pinned status public DER
+`release-status.der`. An explicit root-only `release-review-enabled` file
+containing enabled plus newline allows local reviews. After checking the
+exact request ID in the dashboard, the independent operator may run the
+trusted installed helper `node ops/zev/run-preview-release-review.mjs
+--inspect REQUEST_UUID`, followed by `--accept REQUEST_UUID` or
+`--decline REQUEST_UUID` for the reviewed request. It cannot run any release
+command. No timer is provided. If evidence, journal or requesting session
+changes, the review is refused. Rehearse with disposable data and independently
+review migration/grants, the UI and the host helper before enabling; keep all
+existing production and host execution gates unchanged.
+
+### Independent review evidence
+
+After the additive review-evidence migration, the original owner request,
+independent review decision and execution claim each retain the exact
+signed status sequence and payload digest. Existing reviewed requests that
+lack this receipt are refused by the executor; cancel and resubmit them
+rather than inventing historical evidence. Fresh operational samples may
+advance the sequence within the same eligible release/plan/revision/action;
+the reviewed sequence is never overwritten. Changed revision, plan, target,
+action, authorization, expiry or eligibility requires new evidence and
+approval. Do not edit the history or manually recreate a missing receipt.
+
+### Mandatory preview schema maintenance exclusion
+
+Before taking a baseline or enabling the monitor/release controller, the
+independent preview operator must exclude all concurrent schema migrations,
+imports, restores, DDL and grant changes for the entire approved release
+and rollback window. Reconcile any previously claimed or unconfirmed
+operation first. Only the operator may establish the protected root-only
+`release-control/schema-freeze` marker containing frozen plus newline.
+The monitor and both application mutation boundaries now refuse execution
+without this marker and independently re-read the actual bounded schema-only
+pg_dump fingerprint. Remove the marker and disable execution/monitor before
+any reviewed schema or privilege maintenance; refresh the baseline and signed
+plan after maintenance. Do not remove it mid-operation to try to cancel an
+effect. A marker is an explicit operator exclusion declaration, not a
+database lock or proof that another owner did not perform DDL. The schema
+snapshot cannot be made atomic with Docker, and grant evidence remains
+separate because pg_dump excludes privileges. A drift or ambiguous mutation
+requires independent reconciliation, never an automatic retry.
+
+### Authorized preview execution bridge (optional, default off)
+
+Provision the independent NOINHERIT login
+`lefteria_os_preview_zev_release_execution` in the preview database only;
+apply `ops/postgres/zev-preview-release-execution-grants.sql` as owner with
+`zev_preview_release_execution_role=lefteria_os_preview_zev_release_execution`.
+Keep its independent password in the root-only
+`release-execution-db-password` file. No role memberships, ownership,
+direct data grants or other privileged functions are permitted. After the
+migrations and independent review, a separate root-only
+`release-execution-bridge-enabled` file containing enabled plus newline
+opts in; the existing execution switch and signed plan must also be active.
+
+From independently reviewed installed tooling, use
+`node ops/zev/run-preview-release-execution.mjs --inspect REQUEST_UUID`.
+The explicit operator command is
+`node ops/zev/run-preview-release-execution.mjs --execute REQUEST_UUID ACTION PLAN_SHA256`,
+where ACTION is exactly deploy, pause or rollback and the full plan digest
+comes from the inspected signed evidence. Only a current independently
+reviewed, unclaimed request is eligible. Keep the existing deployment and
+rollback approval gates. The helper is not a general shell or a model tool.
+No timer invokes it. Never replay a claim or remove a journal, claim or
+unconfirmed execution to force a retry. The dashboard distinguishes
+execution receipts from verified runtime health. A pause disables only
+future controller actions and cannot stop an in-flight operation; it does
+not resume automatically. Independently rehearse on isolated disposable
+data before enabling. No production authorization or credentials are added.
+
+### Read-only end-to-end cycle lineage inspection (default off)
+
+After independent review and migrations, provision the dedicated NOINHERIT
+login `lefteria_os_preview_zev_cycle_lineage` with no ownership, direct data
+access, other privileged functions, or CREATE/TEMP rights. Apply
+`ops/postgres/zev-cycle-lineage-grants.sql` as owner with
+`zev_cycle_lineage_role=lefteria_os_preview_zev_cycle_lineage`. Keep its
+distinct password in root-only `cycle-lineage-db-password`. The control
+directory also contains `cycle-runner.der` (the independently trusted
+ordinary runner public key), `cycle-lineage-host.json` with schema_version 1,
+runner_sha256 (the exact DER digest) and reviewer_id (the independently
+selected GitHub human reviewer numeric account ID), and the root-only
+`cycle-lineage-enabled` file containing enabled plus newline. Use the existing
+read-only repository token, signed preview plan, candidate manifest and
+independent monitor. Never share private host or repository credentials.
+
+From independently reviewed installed tooling, run
+`node ops/zev/run-cycle-lineage.mjs --inspect CYCLE_UUID REVISION` (revision
+2 or 5). It only reads the exact scoped ordinary repair dossier, GitHub
+evidence, host journal and verified monitor; it performs no host mutations.
+It emits bounded stage/reason metadata. verified_preview requires current
+main CI, exact independently reviewed merges, unchanged tested file, exact
+image bundle and independently confirmed current healthy runtime.
+recovered_previous is not candidate certification. Non-preserved merge
+ancestry, missing reviewer/CI evidence, expired plans or stale health fail
+closed. No automated merge or approval, production authorization or
+deployment is created. This first profile does not certify stacked follow-up
+repair publications or squash/rebase merges; those need separate evidence
+handling. Run only on a provisioned isolated preview host with synthetic
+acceptance first.
+
+### Signed cycle history (optional, default off)
+
+After independent review, apply migrations and reviewed WebAdmin grants.
+Provision a separate NOINHERIT login `lefteria_os_preview_zev_cycle_history`
+with no ownership, direct data access, CREATE/TEMP or other privileged
+functions. Use `ops/postgres/zev-cycle-history-grants.sql` as owner with
+`zev_cycle_history_role=lefteria_os_preview_zev_cycle_history`. Keep its
+password in root-only `cycle-history-db-password`. Generate a distinct
+P-256 history signing key, separate from runner, release operator, monitor
+and release status keys. Its private PEM is `cycle-history-key.pem` in the
+protected control directory. `cycle-history-host.json` contains
+schema_version 1 and history_sha256, the public SPKI DER SHA-256 digest.
+Configure the API with `PREVIEW_ZEV_CYCLE_HISTORY_ENABLED=true`,
+`PREVIEW_ZEV_CYCLE_HISTORY_PUBLIC_KEY` (base64 SPKI DER) and
+`PREVIEW_ZEV_CYCLE_HISTORY_SIGNER_SHA256` after isolated acceptance.
+Never put the private key in API or browser configuration.
+
+With the existing lineage inspector configured, a root-only
+`cycle-history-enabled` file containing enabled plus newline permits
+`node ops/zev/run-cycle-lineage.mjs --publish CYCLE_UUID REVISION` using
+trusted installed tooling. This performs an actual inspection and signs
+only its result; it cannot sign an arbitrary imported report. No timer
+is provided. A blocked or waiting inspection may be stored even when the
+command exits nonzero; reconcile the durable report before another attempt.
+History is append-only, limited to 10,000 reports and 12 per cycle per hour.
+The dashboard independently verifies the latest 50 reports for the
+authenticated actor. It never asserts present availability or grants
+deployment/production authority. Keep all existing approvals and isolated
+host gates unchanged.
+
 ## Training Hub acceptance (isolated preview only)
 
 The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by

@@ -174,6 +174,42 @@ export const reviewedAdminEntries = [
   ['get','/api/admin/football/calendar'],
   ['get','/api/admin/health'],
   ['post','/api/admin/assistant/intent'],
+  // ZEV's fixed monitor only; backend rechecks live super-admin scope.
+  ['get','/api/admin/zev/monitor'],
+  ['get','/api/admin/zev/release-status'],
+  ['get','/api/admin/zev/cycle-history'],
+  ['get','/api/admin/zev/release-requests'],
+  ['post','/api/admin/zev/release-requests'],
+  ['post','/api/admin/zev/release-requests/cancel'],
+  ['put','/api/admin/zev/monitor/settings'],
+  ['post','/api/admin/zev/monitor/jobs'],
+  ['post','/api/admin/zev/monitor/jobs/{id}/cancel'],
+  ['get','/api/admin/zev/brain'],
+  ['put','/api/admin/zev/brain/knowledge'],
+  ['post','/api/admin/zev/brain/plans'],
+  ['get','/api/admin/zev/actions'],
+  ['post','/api/admin/zev/actions'],
+  ['get','/api/admin/zev/actions/debtors'],
+  ['get','/api/admin/zev/research'],
+  ['post','/api/admin/zev/research/search'],
+  ['post','/api/admin/zev/research/drafts'],
+  ['get','/api/admin/zev/research/schedule'],
+  ['put','/api/admin/zev/research/schedule'],
+  ['get','/api/admin/zev/engineering'],
+  ['get','/api/admin/zev/engineering/cycles'],
+  ['post','/api/admin/zev/engineering/cycles'],
+  ['get','/api/admin/zev/engineering/cycles/builds'],
+  ['post','/api/admin/zev/engineering/cycles/builds'],
+  ['post','/api/admin/zev/engineering/cycles/control'],
+  ['post','/api/admin/zev/engineering/cycles/dispatch'],
+  ['post','/api/admin/zev/engineering/cycles/follow-up'],
+  ['post','/api/admin/zev/engineering/cycles/publication-approvals'],
+  ['get','/api/admin/zev/engineering/cycles/publications'],
+  ['post','/api/admin/zev/engineering/cycles/publications'],
+  ['post','/api/admin/zev/engineering/diagnose'],
+  ['post','/api/admin/zev/engineering/inspect'],
+  ['post','/api/admin/zev/engineering/repair'],
+  ['post','/api/admin/zev/engineering/source'],
   ['put','/api/admin/football/coach-assignments'],
   ['get','/api/admin/football/coaches'],
   ['get','/api/admin/football/first-team-profiles/{teamId}/publication'],
@@ -484,6 +520,7 @@ function entryPattern(path,operation) {
         throw new Error('Unreviewed FootVers moderation parameter.');
       }
       if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
+      if(path==='/api/admin/zev/monitor/jobs/{id}/cancel'&&parameter==='id')return reelUuid;
       if(path.startsWith('/api/admin/playerx/learners/')&&parameter==='learner_id')return reelUuid;
       if(path.startsWith('/api/admin/playerx/agents/')&&parameter==='agent')
         return '(?:confidence|teamwork|resilience|learning|wellbeing|passing_decisions|passing_execution)';

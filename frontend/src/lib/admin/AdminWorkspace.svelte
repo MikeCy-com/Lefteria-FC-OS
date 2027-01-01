@@ -13,6 +13,7 @@
   import AdminRoleWorkboard from './AdminRoleWorkboard.svelte';
   import {adminOrganizationsFor} from './admin-organization.ts';
   import {workspaceDirectoryFor} from './workspace-directory.ts';
+  import {canOpenZev} from './zev-access.ts';
 
   let {session,busy=false,onLogout,onRefresh}:{
     session:WebAdminSession;busy?:boolean;onLogout:()=>void;onRefresh:()=>void;
@@ -47,6 +48,7 @@
     <nav class="admin-section-links" aria-label="Ενότητες επισκόπησης">
       {#if showCalendar}<a href="#overview-calendar">Ημερολόγιο</a>{/if}
       <a href="#overview-actions">Ενέργειες</a>
+      {#if canOpenZev(user)}<a href="/admin/zev" data-testid="admin-zev-entry">ZÆVROX (ZEV) · Κεντρική νοημοσύνη</a>{/if}
       {#if organizations.length}<a href="#overview-metrics">Στοιχεία</a>{/if}
     </nav>
     <div class="summary" class:paired={showCalendar}>

@@ -58,7 +58,7 @@ test('CMS me 401 clears identity, permissions, organizations and session expiry 
     Response.json({ detail: 'Session expired', code: 'not_authenticated' }, { status: 401 }));
   await controller.login('cms-fixture', 'fixture password', null);
   assert.equal(await controller.bootstrap(), false);
-  assert.deepEqual(controller.getState(), { status: 'anonymous', session: null, busy: false, error: null });
+  assert.deepEqual(controller.getState(), { status: 'anonymous', session: null, busy: false, error: null, sessionGeneration: 2 });
 });
 
 test('CMS 2FA accounts fail closed and never call a provider or create a substitute challenge', async () => {
@@ -162,6 +162,42 @@ test('unchanged authenticated recheck never emits or remounts workspace and conc
   assert.equal(await pending,true);
   assert.equal(seen.length,1);
   stop();
+});
+test('session generation follows observed renewal and authority changes, not unchanged background reads',async()=>{
+  let next=session();
+  const {controller}=setup(()=>Response.json(next));
+  await controller.bootstrap();
+  const original=controller.captureSessionGeneration();
+  assert.ok(Number.isSafeInteger(original));assert.equal(controller.isSessionCurrent(original),true);
+  await controller.bootstrap();
+  assert.equal(controller.captureSessionGeneration(),original);
+  next={...session(),expires_at:'2026-11-02T20:00:00Z'};
+  await controller.bootstrap();
+  const renewed=controller.captureSessionGeneration();
+  assert.ok(renewed>original);assert.equal(controller.isSessionCurrent(original),false);
+  next={...next,user:{...next.user,permissions:[]}};
+  await controller.bootstrap();
+  assert.equal(controller.isSessionCurrent(renewed),false);
+  const granted=controller.captureSessionGeneration();
+  controller.invalidateSession();
+  assert.equal(controller.captureSessionGeneration(),null);assert.equal(controller.isSessionCurrent(granted),false);
+});
+test('explicit same-user login invalidates old generation even when the returned session DTO is identical',async()=>{
+  const {controller}=setup(()=>Response.json(session()));
+  await controller.bootstrap();const before=controller.captureSessionGeneration();
+  const signingIn=controller.login('cms-fixture','fixture password',null);
+  assert.equal(controller.isSessionCurrent(before),false);
+  await signingIn;
+  assert.notEqual(controller.captureSessionGeneration(),before);
+  const renewed=controller.captureSessionGeneration();controller.dispose();
+  assert.equal(controller.isSessionCurrent(renewed),false);
+});
+test('a session generation cannot authorize work after absolute expiry before the timer emits',async()=>{
+  let time=NOW;
+  const controller=createAdminAuthController({baseUrl:'https://fixture.invalid',now:()=>time,fetch:async()=>Response.json(session())});
+  await controller.bootstrap();const generation=controller.captureSessionGeneration();
+  time+=86_400_000;
+  assert.equal(controller.isSessionCurrent(generation),false);assert.equal(controller.captureSessionGeneration(),null);
 });
 test('background recheck publishes changed grants once and clears access on denial',async()=>{
   let response=Response.json(session({permissions:['news:read']}));

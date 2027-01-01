@@ -1,0 +1,17 @@
+# Build only from independently reviewed package manifests/lockfiles.
+# Supply an approved Node 24 Debian-based image digest via NODE_BASE=...@sha256:...
+ARG NODE_BASE
+FROM ${NODE_BASE} AS warm
+WORKDIR /warm
+COPY frontend/package.json frontend/package-lock.json frontend/
+COPY tools/api-client/package.json tools/api-client/package-lock.json tools/api-client/
+RUN npm ci --prefix frontend --ignore-scripts --cache /opt/zev-cache/npm --no-audit --no-fund \
+    && npm ci --prefix tools/api-client --ignore-scripts --cache /opt/zev-cache/npm --no-audit --no-fund \
+    && test -d /opt/zev-cache/npm/_cacache
+
+FROM ${NODE_BASE}
+COPY --from=warm /opt/zev-cache/npm/ /opt/zev-cache/npm/
+RUN mkdir -p /work /inputs && chmod -R a+rX /opt/zev-cache \
+    && command -v node && command -v npm && command -v git && command -v tar && command -v sha256sum
+USER 65532:65532
+WORKDIR /work

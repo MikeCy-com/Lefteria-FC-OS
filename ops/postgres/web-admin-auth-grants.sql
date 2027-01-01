@@ -807,6 +807,26 @@ BEGIN
                   'hub.search_playerx_learners(text,text,text,text,text,integer,integer)'::regprocedure,
                   'hub.read_playerx_learner(text,text,uuid)'::regprocedure,
                   'hub.change_playerx_access(text,text,uuid,text,text,bigint)'::regprocedure,
+                  'zev.admin_read_monitor(text)'::regprocedure,
+                  'zev.admin_configure_monitor(text,boolean,integer,bigint)'::regprocedure,
+                  'zev.admin_enqueue_monitor(text,uuid)'::regprocedure,
+                  'zev.admin_cancel_monitor(text,uuid)'::regprocedure,
+                  'zev.admin_read_brain(text,text,text)'::regprocedure,
+                  'zev.admin_put_brain_knowledge(text,uuid,bigint,text,text,text,text,text,text,date)'::regprocedure,
+                  'zev.admin_create_brain_plan(text,uuid,text,text,text,text)'::regprocedure,
+                  'zev.admin_finish_brain_plan(text,uuid,text)'::regprocedure,
+                  'zev.admin_read_actions(text)'::regprocedure,
+                  'zev.admin_execute_action(text,uuid,uuid,text,date,text,bigint,boolean)'::regprocedure,
+                  'zev.admin_read_debtors(text,date,integer)'::regprocedure,
+                  'zev.admin_read_research(text)'::regprocedure,
+                  'zev.admin_reserve_research(text,uuid,text)'::regprocedure,
+                  'zev.admin_finish_research(text,uuid,integer,jsonb)'::regprocedure,
+                  'zev.admin_import_research(text,uuid,text)'::regprocedure,
+                  'zev.admin_read_research_schedule(text)'::regprocedure,
+                  'zev.admin_configure_research_schedule(text,bigint,boolean,text,integer)'::regprocedure,
+                  'zev.admin_read_engineering(text)'::regprocedure,
+                  'zev.admin_reserve_engineering(text,uuid)'::regprocedure,
+                  'zev.admin_finish_engineering(text,uuid,text,jsonb)'::regprocedure,
                   'hub.read_playerx_agents(text,text)'::regprocedure,
                   'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,
@@ -1038,3 +1058,4 @@ COMMIT;
 \ir fan-social-grants.sql
 \ir fan-advertising-grants.sql
 \ir playerx-manager-grants.sql
+\ir zev-admin-grants.sql

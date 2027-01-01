@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,235);
+  assert.equal(guarded.length,270);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,218);
+  assert.equal(reviewed.size,253);
   for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
     const path='/api/admin/footvers/finance/'+suffix;
     assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
@@ -52,9 +52,149 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,235);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,270);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
+});
+test('ZEV engineering exposes only the exact authenticated history, inspection, source, diagnosis and repair operations',()=>{
+  const base='/api/admin/zev/engineering';
+  for(const [method,path] of [['GET',base],['POST',base+'/inspect'],['POST',base+'/source'],['POST',base+'/diagnose'],['POST',base+'/repair']]){
+    assert.ok(permitted(method,path));
+    for(const wrong of ['GET','PUT','POST','DELETE','PATCH'].filter(verb=>verb!==method))
+      assert.equal(permitted(wrong,path),false);
+    assert.equal(permitted(method,path+'/extra'),false);
+    assert.equal(permitted(method,path.replace('/admin/','/mobile/')),false);
+  }
+  const changed=structuredClone(contract);changed.paths[base+'/inspect'].post.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+  const sourceChanged=structuredClone(contract);sourceChanged.paths[base+'/source'].post.security=[];
+  assert.throws(()=>entryRouteGroups(sourceChanged),/entry security changed/);
+  const diagnosticChanged=structuredClone(contract);diagnosticChanged.paths[base+'/diagnose'].post.security=[];
+  assert.throws(()=>entryRouteGroups(diagnosticChanged),/entry security changed/);
+  const repairChanged=structuredClone(contract);repairChanged.paths[base+'/repair'].post.security=[];
+  assert.throws(()=>entryRouteGroups(repairChanged),/entry security changed/);
+});
+test('ZEV engineering cycle queue exposes only exact authenticated operations',()=>{
+  const base='/api/admin/zev/engineering/cycles';
+  for(const [suffix,verbs] of [['',['GET','POST']],['/builds',['GET','POST']],['/control',['POST']],['/dispatch',['POST']],['/follow-up',['POST']],['/publication-approvals',['POST']],['/publications',['GET','POST']]]){
+    const path=base+suffix;
+    for(const verb of ['GET','POST','PUT','PATCH','DELETE'])assert.equal(permitted(verb,path),verbs.includes(verb));
+    for(const verb of verbs){
+      assert.equal(permitted(verb,path+'/extra'),false);
+      assert.equal(permitted(verb,path.replace('/admin/','/mobile/')),false);
+      const changed=structuredClone(contract);changed.paths[path][verb.toLowerCase()].security=[];
+      assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+    }
+  }
+});
+test('ZEV scheduled research has only the exact authenticated read and settings routes',()=>{
+  const path='/api/admin/zev/research/schedule';
+  for(const method of ['GET','PUT']){
+    assert.ok(permitted(method,path));
+    assert.equal(permitted(method,path+'/claim'),false);
+    assert.equal(permitted(method,path.replace('/admin/','/mobile/')),false);
+  }
+  for(const verb of ['POST','PATCH','DELETE'])assert.equal(permitted(verb,path),false);
+  const changed=structuredClone(contract);changed.paths[path].put.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
+test('ZEV research ingress is limited to exact authenticated operations',()=>{
+  const base='/api/admin/zev/research';
+  for(const [method,path] of [['GET',base],['POST',base+'/search'],['POST',base+'/drafts']]){
+    assert.ok(permitted(method,path));
+    for(const wrong of ['GET','PUT','POST','DELETE','PATCH'].filter(verb=>verb!==method))
+      assert.equal(permitted(wrong,path),false);
+    assert.equal(permitted(method,path+'/extra'),false);
+    assert.equal(permitted(method,path.replace('/admin/','/mobile/')),false);
+  }
+  const changed=structuredClone(contract);changed.paths[base+'/search'].post.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
+test('ZEV named debtor report is only available at its exact private GET route',()=>{
+  const path='/api/admin/zev/actions/debtors';
+  assert.ok(permitted('GET',path));
+  for(const verb of ['POST','PUT','PATCH','DELETE'])assert.equal(permitted(verb,path),false);
+  assert.equal(permitted('GET',path+'/extra'),false);
+  assert.equal(permitted('GET',path.replace('/admin/','/mobile/')),false);
+  const changed=structuredClone(contract);changed.paths[path].get.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
+test('ZEV execution accepts only its exact staff read and command routes',()=>{
+  const base='/api/admin/zev/actions';
+  for(const method of ['GET','POST']){
+    assert.ok(permitted(method,base));
+    assert.equal(permitted(method,base+'/shell'),false);
+    assert.equal(permitted(method,base.replace('/admin/','/mobile/')),false);
+  }
+  for(const verb of ['PUT','DELETE','PATCH'])assert.equal(permitted(verb,base),false);
+  const changed=structuredClone(contract);changed.paths[base].post.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
+test('ZEV brain ingress is limited to three exact authenticated operations',()=>{
+  const base='/api/admin/zev/brain';
+  for(const [method,path] of [['GET',base],['PUT',base+'/knowledge'],['POST',base+'/plans']]){
+    assert.ok(permitted(method,path));
+    for(const wrong of ['GET','PUT','POST','DELETE','PATCH'].filter(verb=>verb!==method))
+      assert.equal(permitted(wrong,path),false);
+    assert.equal(permitted(method,path+'/extra'),false);
+    assert.equal(permitted(method,path.replace('/admin/','/mobile/')),false);
+  }
+  assert.equal(permitted('POST',base+'/execute'),false);
+  const changed=structuredClone(contract);changed.paths[base].get.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
+test('ZEV monitor ingress is limited to four WebAdmin operations and canonical job IDs',()=>{
+  const base='/api/admin/zev/monitor';
+  const id='11111111-2222-4333-8444-555555555555';
+  const reviewed=[['GET',base],['PUT',base+'/settings'],['POST',base+'/jobs'],['POST',base+'/jobs/'+id+'/cancel']];
+  for(const [method,path] of reviewed){
+    assert.ok(permitted(method,path),method+' '+path);
+    for(const wrong of ['GET','PUT','POST','DELETE','PATCH'].filter(verb=>verb!==method))
+      assert.equal(permitted(wrong,path),false,wrong+' '+path);
+    assert.equal(permitted(method,path+'/extra'),false);
+  }
+  assert.equal(permitted('POST',base+'/jobs/not-a-uuid/cancel'),false);
+  assert.equal(permitted('POST',base+'/execute'),false);
+  assert.equal(permitted('POST',base.replace('/admin/','/mobile/')+'/jobs'),false);
+  const changed=structuredClone(contract);
+  changed.paths[base].get.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
+test('ZEV release requests expose only exact authenticated request and cancel routes',()=>{
+  const base='/api/admin/zev/release-requests';
+  const reviewed=[['GET',base],['POST',base],['POST',base+'/cancel']];
+  for(const [method,path] of reviewed){
+    assert.ok(permitted(method,path),method+' '+path);
+    assert.equal(permitted(method,path+'/extra'),false);
+    assert.equal(permitted(method,path.replace('/admin/','/mobile/')),false);
+  }
+  for(const method of ['GET','POST','PUT','PATCH','DELETE'])
+    for(const path of [base+'/deploy',base+'/execute',base+'/rollback',base+'/approve'])
+      assert.equal(permitted(method,path),false);
+  assert.equal(permitted('DELETE',base),false);
+  assert.equal(permitted('GET',base+'/cancel'),false);
+  const changed=structuredClone(contract);changed.paths[base].post.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
+test('ZEV signed cycle history permits only its exact WebAdmin GET',()=>{
+  const path='/api/admin/zev/cycle-history';
+  assert.equal(contract.paths[path].get.operationId,'ReadZevCycleHistory');
+  assert.ok(permitted('GET',path));
+  for(const method of ['POST','PUT','PATCH','DELETE'])assert.equal(permitted(method,path),false);
+  for(const bad of [path+'/',path+'/publish',path+'/execute',path.replace('/admin/','/mobile/')])
+    assert.equal(permitted('GET',bad),false);
+  const changed=structuredClone(contract);changed.paths[path].get.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+});
+test('ZEV preview release status allows only the exact authenticated GET',()=>{
+  const path='/api/admin/zev/release-status';
+  assert.equal(contract.paths[path].get.operationId,'ReadZevReleaseStatus');
+  assert.ok(permitted('GET',path));
+  for(const method of ['POST','PUT','PATCH','DELETE'])assert.equal(permitted(method,path),false);
+  for(const bad of [path+'/',path+'/deploy',path+'/rollback',path.replace('/admin/','/mobile/')])
+    assert.equal(permitted('GET',bad),false);
+  const changed=structuredClone(contract);changed.paths[path].get.security=[];
+  assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
 });
 test('PlayerX pricing stays on the exact WebAdmin plans endpoint and outside school and mobile ingress',()=>{
   const path='/api/admin/settings/providers/playerx/plans';

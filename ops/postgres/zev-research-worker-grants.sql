@@ -1,0 +1,48 @@
+\set ON_ERROR_STOP on
+\set ECHO none
+-- Explicit migration-owner operation. Use only a newly provisioned, dedicated
+-- NOINHERIT LOGIN role with no database CREATE/TEMP or other grants.
+-- This script does not create accounts, change passwords, or enable scheduling.
+\if :{?zev_research_role}
+\else
+\echo 'zev_research_role is required'
+\quit 1
+\endif
+BEGIN;
+SELECT set_config('lefteria.zev_research_role', :'zev_research_role',true);
+DO $guard$
+DECLARE role_name text:=current_setting('lefteria.zev_research_role'); r pg_roles%ROWTYPE;
+BEGIN
+  SELECT * INTO r FROM pg_roles WHERE rolname=role_name;
+  IF NOT FOUND OR NOT r.rolcanlogin OR r.rolsuper OR r.rolinherit OR r.rolcreatedb OR r.rolcreaterole
+    OR r.rolreplication OR r.rolbypassrls OR role_name=current_user
+    OR EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid)
+    OR EXISTS(SELECT 1 FROM pg_database d WHERE d.datdba=r.oid)
+    OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspowner=r.oid)
+    OR has_database_privilege(role_name,current_database(),'CREATE,TEMP')
+  THEN RAISE EXCEPTION 'ZEV requires an independent restricted LOGIN role'; END IF;
+END $guard$;
+GRANT USAGE ON SCHEMA zev TO :"zev_research_role";
+GRANT EXECUTE ON FUNCTION zev.research_schedule_claim(),zev.research_schedule_finish(uuid,uuid,integer,jsonb) TO :"zev_research_role";
+DO $verify$
+DECLARE role_name text:=current_setting('lefteria.zev_research_role');
+BEGIN
+  IF EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema'
+      AND has_schema_privilege(role_name,n.oid,'CREATE'))
+    OR EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema'
+        AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
+          has_table_privilege(role_name,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          OR has_any_column_privilege(role_name,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+        WHEN c.relkind='S' THEN has_sequence_privilege(role_name,c.oid,'USAGE,SELECT,UPDATE')
+        ELSE false END)
+    OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+      WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND p.prosecdef
+        AND p.oid NOT IN ('zev.research_schedule_claim()'::regprocedure,'zev.research_schedule_finish(uuid,uuid,integer,jsonb)'::regprocedure) AND has_schema_privilege(role_name,n.oid,'USAGE')
+        AND has_function_privilege(role_name,p.oid,'EXECUTE'))
+    OR NOT has_schema_privilege(role_name,'zev','USAGE')
+    OR NOT has_function_privilege(role_name,'zev.research_schedule_claim()','EXECUTE')
+    OR NOT has_function_privilege(role_name,'zev.research_schedule_finish(uuid,uuid,integer,jsonb)','EXECUTE')
+  THEN RAISE EXCEPTION 'Unsafe effective ZEV research worker grants'; END IF;
+END $verify$;
+COMMIT;

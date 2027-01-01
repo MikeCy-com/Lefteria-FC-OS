@@ -3,7 +3,14 @@
   import {get} from 'svelte/store';
   import {assistantScheduleIntents,type AssistantScheduleIntent} from './assistant-schedule.ts';
   import AdminAssistantSchedule from './AdminAssistantSchedule.svelte';
-  import type {WebAdminSession} from './controller.ts';
+  import type {AdminAuthController,WebAdminSession} from './controller.ts';
+  import ZevConversationAction from './ZevConversationAction.svelte';
+  import type {ZevConversationTool} from './zev-conversation.ts';
+  import ZevConversationBatch from './ZevConversationBatch.svelte';
+  import ZevVoicePanel from './ZevVoicePanel.svelte';
+  import type {VoiceReplyKind} from './zev-voice.ts';
+  import {routeConversation,type FinanceContext,type ReportTask} from './zev-conversation-context.ts';
+  import {canOpenZev} from './zev-access.ts';
   import {useAdminInbox} from './admin-inbox.svelte.ts';
   import {workspaceLinkReload} from './workspace-navigation.ts';
   import type {WorkspaceLink} from './workspace-directory.ts';
@@ -12,14 +19,17 @@
   import PublicIcon from '../public/PublicIcon.svelte';
   import ContextHint from '../ui/ContextHint.svelte';
 
-  let {user,onChange,onDenied,onSaving}:{
-    user:WebAdminSession['user'];onChange:()=>void;onDenied:()=>void;onSaving:(value:boolean)=>void
+  let {user,onChange,onDenied,onSaving,zevAuth}:{
+    user:WebAdminSession['user'];onChange:()=>void;onDenied:()=>void;onSaving:(value:boolean)=>void;
+    zevAuth?:AdminAuthController
   }=$props();
   const id=$props.id();
   const inbox=useAdminInbox();
   const tools=$derived(assistantScheduleIntents(user));
   const calendar=$derived(dashboardCalendarOwners(user).length>0);
+  const zevMode=$derived(!!zevAuth&&canOpenZev(user));
   const prompts=$derived([
+    ...(zevMode?[['Οφειλές','Ποιοι χρωστούν αυτόν τον μήνα;'],['Οικονομικά','Οικονομική αναφορά αυτού του μήνα'],['FootVers','Έλεγξε την ασφάλεια του FootVers'],['PlayerX','Δημιούργησε μάθημα PlayerX']]:[]),
     ...(calendar?[['Σήμερα','Τι έχω σήμερα;']]:[]),
     ...(tools.includes('match')?[['Νέος αγώνας','Δημιούργησε αγώνα']]:[]),
     ...(tools.includes('training')?[['Προπόνηση','Νέα προπόνηση']]:[]),
@@ -29,6 +39,10 @@
   let input=$state(''),waiting=$state(false),saving=$state(false);
   let entries=$state.raw<{question:string;answer:AssistantReply}[]>([]);
   let pending=$state.raw<{intent:AssistantScheduleIntent;prompt:string}>();
+  let zevPending=$state.raw<ZevConversationTool>();
+  let zevBatch=$state.raw<ReportTask[]>();
+  let finance=$state.raw<FinanceContext|null>(null);
+  let voicePanel=$state<{beginTurn:()=>void;reply:(text:string,kind?:VoiceReplyKind)=>void;stop:()=>void}>();
   let context=$state.raw<AssistantContext>({});
   let active:AbortController|undefined;
   let transcript=$state<HTMLDivElement>();
@@ -36,10 +50,11 @@
   onDestroy(()=>active?.abort());
 
   function clear(){
-    if(saving||pending)return;
+    if(saving||pending||zevPending||zevBatch)return;
     active?.abort();
     active=undefined;
-    input='';waiting=false;entries=[];context={};
+    voicePanel?.stop();
+    input='';waiting=false;entries=[];context={};finance=null;
     field?.focus({preventScroll:true});
   }
   async function scroll(){
@@ -47,11 +62,12 @@
     if(transcript)transcript.scrollTop=transcript.scrollHeight;
   }
   function finish(message:string,changed:boolean,link?:WorkspaceLink){
-    pending=undefined;
+    pending=undefined;zevPending=undefined;zevBatch=undefined;
     saving=false;
     onSaving(false);
     entries=[...entries.slice(0,-1),{question:entries.at(-1)?.question??'',answer:{text:message,links:link?[link]:[]}}];
     if(changed)onChange();
+    voicePanel?.reply(message,'result');
     void scroll();
     void tick().then(()=>field?.focus({preventScroll:true}));
   }
@@ -64,12 +80,41 @@
   }
   async function ask(value:string){
     const question=value.trim();
-    if(!question||waiting||pending||saving)return;
+    if(!question||waiting||pending||zevPending||zevBatch||saving)return;
+    voicePanel?.beginTurn();
     const controller=new AbortController();
     active=controller;
     waiting=true;input='';
     const timer=setTimeout(()=>controller.abort(),15000);
     try{
+      if(zevMode){
+        const routed=routeConversation(question,finance);
+        // A new task has no inherited authority. Only its verified result can
+        // establish the next finance context; unrelated turns clear it.
+        finance=null;
+        if(routed.kind!=='fallback'){
+          context={};
+          if(routed.kind==='batch'){
+            entries=[...entries.slice(-5),{question,answer:{text:routed.message}}];
+            zevBatch=routed.tasks;
+          }else if(routed.kind==='tool'){
+            entries=[...entries.slice(-5),{question,answer:{text:routed.message}}];
+            zevPending=routed.tool;
+          }else if(routed.kind==='schedule'){
+            if(!tools.includes(routed.intent)){
+              entries=[...entries.slice(-5),{question,answer:{text:'Η ενέργεια δεν επιτρέπεται για τον λογαριασμό σου.'}}];
+            }else{
+              context={owner:routed.owner};
+              entries=[...entries.slice(-5),{question,answer:{text:'Έλεγξε την ομάδα και τα στοιχεία πριν επιβεβαιώσεις.'}}];
+              pending={intent:routed.intent,prompt:routed.prompt};
+            }
+          }else entries=[...entries.slice(-5),{question,answer:{text:routed.message}}];
+          const review=!!(pending||zevPending||zevBatch);
+          const automatic=routed.kind==='tool'&&(routed.tool.kind==='safety'||routed.tool.kind==='fees'&&!!routed.tool.month);
+          voicePanel?.reply(entries.at(-1)?.answer.text??'',automatic?'progress':review?'review':'result');
+          return;
+        }
+      }
       const answer=await answerAssistant(user,question,context,controller.signal,readInbox);
       controller.signal.throwIfAborted();
       context=answer.context??{};
@@ -78,14 +123,16 @@
         const explicit=/(?:^|\s)[ukκ]\s*\d{1,2}/iu.test(question);
         pending={intent:answer.action,prompt:question+(!explicit&&context.group?' '+context.group:'')};
       }
+      voicePanel?.reply(answer.text,pending?'review':'result');
     }catch(error){
       if(active!==controller)return;
       if(error instanceof AccessChanged){
-        entries=[];context={};onDenied();
+        voicePanel?.stop();entries=[];context={};finance=null;onDenied();
       }
       entries=[...entries.slice(-5),{question,answer:{text:error instanceof AccessChanged
         ?'Η πρόσβαση άλλαξε. Έλεγξε τον λογαριασμό σου.'
         :'Δεν μπόρεσα να επαληθεύσω τα στοιχεία. Δοκίμασε ξανά.'}}];
+      if(!(error instanceof AccessChanged))voicePanel?.reply('','error');
     }finally{
       clearTimeout(timer);
       if(active===controller){
@@ -103,14 +150,17 @@
         <path d="M10 3c1.2 6.4 2.6 7.8 9 9-6.4 1.2-7.8 2.6-9 9-1.2-6.4-2.6-7.8-9-9 6.4-1.2 7.8-2.6 9-9Z"/>
         <path d="M19 1v6m-3-3h6"/>
       </svg>
-      Βοηθός συλλόγου
+      {zevMode?'ZEV · Κεντρικός βοηθός':'Βοηθός συλλόγου'}
     </h2>
-    {#if (entries.length||waiting) && !pending}
+    {#if (entries.length||waiting) && !pending && !zevPending && !zevBatch}
       <button type="button" class="quiet" onclick={clear} data-testid="assistant-clear">Καθαρισμός</button>
     {/if}
     <ContextHint label="Πώς λειτουργεί ο βοηθός" context={JSON.stringify([user.role,waiting,entries.length])}
       text="Χρησιμοποιώ τα στοιχεία που επιτρέπει ο ρόλος σου. Η συνομιλία μένει σε αυτή τη σελίδα. Για δυσνόητα αιτήματα, η προαιρετική υπηρεσία AI λαμβάνει μόνο λέξεις από προκαθορισμένο λεξιλόγιο. Μη γράφεις προσωπικά στοιχεία. Οι αλλαγές απαιτούν επιβεβαίωση."/>
   </header>
+  {#if zevMode}
+    <ZevVoicePanel bind:this={voicePanel} blocked={waiting||saving||!!pending||!!zevPending||!!zevBatch} onCommand={value=>void ask(value)}/>
+  {/if}
   {#if entries.length}
     <div bind:this={transcript} class="transcript" role="log" aria-label="Συνομιλία" data-testid="assistant-log">
       {#each entries as entry}
@@ -122,10 +172,22 @@
       {/each}
     </div>
   {/if}
-  {#if pending}
+  {#if zevBatch && zevAuth && zevMode}
+    <ZevConversationBatch auth={zevAuth} tasks={zevBatch} onDone={finish}
+      onDismiss={()=>finish('Η συνδυασμένη εργασία έκλεισε.',false)}
+      onFinanceObserved={value=>finance=value}
+      onDenied={()=>{voicePanel?.stop();zevBatch=undefined;entries=[];context={};finance=null;saving=false;onSaving(false);onDenied();}}
+      onBusyChange={value=>{saving=value;onSaving(value);}}/>
+  {:else if zevPending && zevAuth && zevMode}
+    <ZevConversationAction auth={zevAuth} tool={zevPending} onDone={finish}
+      onDismiss={()=>finish('Η ενέργεια έκλεισε.',false)}
+      onFinanceObserved={value=>finance=value}
+      onDenied={()=>{voicePanel?.stop();zevPending=undefined;entries=[];context={};finance=null;saving=false;onSaving(false);onDenied();}}
+      onBusyChange={value=>{saving=value;onSaving(value);}}/>
+  {:else if pending}
     <AdminAssistantSchedule {user} intent={pending.intent} prompt={pending.prompt} owner={context.owner}
       onDone={finish} onDismiss={()=>finish('Η ενέργεια έκλεισε.',false)}
-      onBusyChange={value=>{saving=value;onSaving(value);}} {onDenied}/>
+      onBusyChange={value=>{saving=value;onSaving(value);}} onDenied={()=>{voicePanel?.stop();finance=null;onDenied();}}/>
   {:else}
     <label for={id+'-prompt'}>Μήνυμα στον βοηθό</label>
     <form onsubmit={event=>{event.preventDefault();void ask(input);}}>

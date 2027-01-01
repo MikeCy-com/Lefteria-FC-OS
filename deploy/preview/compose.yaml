@@ -71,6 +71,14 @@ services:
       Database__Username: lefteria_os_preview_app
       Database__Password: ${PREVIEW_APP_PASSWORD:?Set a fresh runtime password}
       WebAdmin__Enabled: "${PREVIEW_WEB_ADMIN_ENABLED:-false}"
+      # Read-only signed release status: no private key or host permission.
+      Zev__CycleHistory__Enabled: "${PREVIEW_ZEV_CYCLE_HISTORY_ENABLED:-false}"
+      Zev__CycleHistory__PublicKey: "${PREVIEW_ZEV_CYCLE_HISTORY_PUBLIC_KEY:-}"
+      Zev__CycleHistory__SignerSha256: "${PREVIEW_ZEV_CYCLE_HISTORY_SIGNER_SHA256:-}"
+      Zev__Release__StatusEnabled: "${PREVIEW_ZEV_RELEASE_STATUS_ENABLED:-false}"
+      Zev__Release__RequestsEnabled: "${PREVIEW_ZEV_RELEASE_REQUESTS_ENABLED:-false}"
+      Zev__Release__StatusPublicKey: "${PREVIEW_ZEV_RELEASE_STATUS_PUBLIC_KEY:-}"
+      Zev__Release__StatusSignerSha256: "${PREVIEW_ZEV_RELEASE_STATUS_SIGNER_SHA256:-}"
       # Enable only after the installed fan worker and device acceptance pass.
       FanCommunity__VideoProcessingEnabled: "${PREVIEW_FAN_COMMUNITY_VIDEO_PROCESSING_ENABLED:-false}"
       # Preview-only opt-in; database release approvals remain mandatory.

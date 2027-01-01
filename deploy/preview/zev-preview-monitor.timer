@@ -1,0 +1,11 @@
+[Unit]
+Description=Observe isolated preview health
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=zev-preview-monitor.service
+
+[Install]
+WantedBy=timers.target
