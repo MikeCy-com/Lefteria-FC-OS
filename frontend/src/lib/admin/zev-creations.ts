@@ -68,6 +68,23 @@ export function recentCreations(items:Creation[],el:boolean){
   return lines.join(' ');
 }
 
+type Lab=components['schemas']['ZevLab'];
+const symptoms={
+  none:['',''],slow:['slow step','αργό βήμα'],research:['missing evidence','ελλιπή στοιχεία'],
+  conflict:['conflicting evidence','αντικρουόμενα στοιχεία'],unavailable:['unavailable','μη διαθεσιμότητα'],
+  interrupted:['interruption','διακοπή']
+} as const;
+export function labStatus(l:Lab,el:boolean){
+  const issue=symptoms[l.issue as keyof typeof symptoms][el?1:0];
+  const timing=(l.average_ms/1000).toLocaleString(el?'el-GR':'en-US',{maximumFractionDigits:2});
+  const score=l.verified+'/'+l.attempts;
+  return (l.attempts?(el?
+    `Επαληθευμένα βήματα ${score} · μέσος χρόνος ${timing} δ. · ${l.slow} με διάρκεια τουλάχιστον 30 δ.`:
+    `Verified steps ${score} · average ${timing} s · ${l.slow} lasting at least 30 s.`):
+    (el?'Δεν υπάρχουν ακόμη μετρήσεις.':'No steps measured yet.'))+
+    (issue?' '+creationLabel(l.issue_stage,el)+' · '+issue+'.':'');
+}
+
 export function cycleStatus(board:Creations,el:boolean){
   const heading=cycleHeadline(board,el),a=board.activity;
   if(!a||board.status==='off')return heading;
@@ -76,7 +93,8 @@ export function cycleStatus(board:Creations,el:boolean){
   return heading+'. '+(el?
     `Ανάγνωση πηγών · ${method}. Κύκλοι έρευνας ${a.rounds}, αρχειοθετημένα αποτελέσματα ${a.archived}, χρήσεις προηγούμενης έρευνας ${a.reused}. Ενεργοποιήσεις δοκιμασμένων ρυθμίσεων ${a.deployments}, επαναφορές ${a.rollbacks}.`:
     `Source reading · ${method}. Research rounds ${a.rounds}, archived results ${a.archived}, uses of prior research ${a.reused}. Activations of tested reader settings ${a.deployments}, rollbacks ${a.rollbacks}.`)+
-    (a.writing?' '+writingStatus(a.writing,el):'')+incomplete+(board.items.length?' '+recentCreations(board.items,el):'');
+    (a.writing?' '+writingStatus(a.writing,el):'')+(a.lab?' '+labStatus(a.lab,el):'')+
+    incomplete+(board.items.length?' '+recentCreations(board.items,el):'');
 }
 
 // Scheduling and PlayerX have their own flows. Only explicit requests for new material open a preview.
@@ -107,9 +125,21 @@ function validWriting(w:Writing){
     Array.isArray(w.active)&&w.active.length<=6&&new Set(w.active).size===w.active.length&&
     w.active.every(k=>validKind(k)&&k!=='custom'&&k!=='code')&&w.corrected>=2*(w.withdrawn+w.active.length);
 }
+function validLab(l:Lab){
+  return l&&typeof l==='object'&&Object.keys(l).length===21&&
+    [l.modules,l.pages,l.operations,l.tables].every(n=>counter(n)&&n>0)&&
+    [l.relationships,l.findings,l.attempts,l.verified,l.average_ms,l.slow,l.examples,l.evaluations,
+      l.baseline,l.candidate,l.trials,l.activations,l.withdrawals].every(counter)&&
+    typeof l.focus==='string'&&/^[A-Za-z0-9_-]{1,72}$/.test(l.focus)&&
+    typeof l.issue==='string'&&Object.hasOwn(symptoms,l.issue)&&validKind(l.issue_stage)&&l.issue_stage!=='custom'&&
+    l.attempts<=32&&l.verified<=l.attempts&&l.slow<=l.attempts&&l.baseline<=l.trials&&l.candidate<=l.trials&&
+    typeof l.active==='boolean'&&(!l.active||l.activations>0);
+}
 function validActivity(a:Creations['activity']){
   return a==null||typeof a==='object'&&!Array.isArray(a)&&
-    (Object.hasOwn(a,'writing')?Object.keys(a).length===9&&a.writing!=null&&validWriting(a.writing):Object.keys(a).length===8)&&
+    Object.keys(a).length===8+Number(Object.hasOwn(a,'writing'))+Number(Object.hasOwn(a,'lab'))&&
+    (!Object.hasOwn(a,'writing')||a.writing!=null&&validWriting(a.writing))&&
+    (!Object.hasOwn(a,'lab')||a.lab!=null&&validLab(a.lab))&&
     validKind(a.stage)&&a.stage!=='custom'&&typeof a.phase==='string'&&Object.hasOwn(phases,a.phase)&&
     typeof a.profile==='string'&&Object.hasOwn(profiles,a.profile)&&
     [a.deployments,a.rollbacks,a.archived,a.reused,a.rounds].every(counter);

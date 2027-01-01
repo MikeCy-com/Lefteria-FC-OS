@@ -107,6 +107,18 @@ test('activity shows current work, archived research, reuse and reader changes i
     assert.match(cycleStatus(updated,true),/Αρχικές παράγραφοι/);
   }
 });
+test('bounded lab metrics are optional and cannot carry arbitrary worker text',()=>{
+  const lab={modules:44,pages:98,operations:557,tables:475,relationships:830,findings:16,focus:'academy',
+    attempts:12,verified:11,average_ms:2200,slow:1,issue:'slow',issue_stage:'drill',examples:10,
+    evaluations:1,baseline:4,candidate:8,trials:8,activations:1,withdrawals:0,active:true};
+  const board={...legacy,activity:{...activity,lab}};
+  assert.equal(creationBoard(board),board);
+  assert.match(cycleStatus(board,false),/11\/12.*Drill.*slow step/);
+  assert.match(cycleStatus(board,true),/11\/12.*Άσκηση.*αργό βήμα/);
+  for(const patch of [{focus:'https://x'},{attempts:33},{verified:13},{slow:13},{average_ms:-1},{candidate:9},
+    {baseline:9},{activations:0},{issue:'error text'},{issue_stage:'custom'},{notes:'private'},{active:'true'}])
+    assert.equal(creationBoard({...legacy,activity:{...activity,lab:{...lab,...patch}}}),null);
+});
 test('rejects malformed or unknown activity even when the visible rows are valid',()=>{
   for(const invalid of [false,'',[],{},...[
     {stage:'custom'},{stage:'__proto__'},{phase:'constructor'},{phase:'published'},{profile:'model'},

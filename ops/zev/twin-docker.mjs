@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {assertPreviewImage,previewSchemaDigest} from './preview-host-adapter.mjs';
 import {checkedPair} from './twin-report.mjs';
+import {scenarioScript} from './twin-scenarios.mjs';
 
 export const POSTGRES='postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5';
 const database='zev_twin',restored='zev_twin_restored',owner='zev_twin_owner',role='zev_twin_app';
@@ -18,7 +19,7 @@ const probeScript=String.raw`
   for(const [url,code] of [['http://api:8080/api/health/live',200],['http://api:8080/api/health/ready',200],
       ['http://web:3000/',200],['http://api:8080/api/admin/auth/me',401]]){
     const r=await fetch(url,{signal:AbortSignal.timeout(6000),redirect:'manual'});
-    if(url.endsWith('/me')?[401,403,503].includes(r.status):r.status===code)continue;
+    if(r.status===code)continue;
     process.exit(1);
   }
   console.log('healthy');
@@ -40,6 +41,21 @@ function appGrants(){
     .replace(/\\ir (public-(?:sections-app|changelog|first-team-live-status)-grants)\.sql/g,(_,name)=>sql(name));
   if(/^\\i[r ]/m.test(grants))fail('twin_unexpected_grants_include');
   return grants;
+}
+
+// Each synthetic poll belongs to a different organization. Its author is disabled,
+// has no credential or grants and exists only to satisfy the poll's foreign key.
+function pollFixture(seq){
+  return `WITH inserted AS (
+    INSERT INTO engagement.polls(id,organization_id,question,audience,allowed_roles,is_active,multi_choice,created_by)
+    SELECT gen_random_uuid(),'${seq===1?'lefteria_fc':'lefteria_fc_academy'}','Twin kit '||r.marker,
+      'all','{}',true,false,a.id
+    FROM twin_control.records r CROSS JOIN identity.admin_accounts a
+    WHERE r.seq=${seq} AND a.username='zev-twin-polls' AND NOT a.is_active RETURNING id
+  )
+  INSERT INTO engagement.poll_options(id,poll_id,label,sort_order)
+  SELECT gen_random_uuid(),p.id,v.label,v.sort_order FROM inserted p
+  CROSS JOIN (VALUES ('Gold',0),('Black',1)) v(label,sort_order);`;
 }
 
 export function assertOwnedContainer(row,{container,nonce,image,network,db,volume}){
@@ -64,7 +80,7 @@ export async function withTwin(pair,exercise,docker=run){
   const nonce=randomBytes(16).toString('hex'),network='lf-zev-twin-'+nonce,mark=label+'='+nonce;
   const objects=new Map(),password=secret(),appPassword=secret(),signing=secret(),otp=secret();
   const before=randomBytes(16).toString('hex'),after=randomBytes(16).toString('hex');
-  let networkId,pg,volume,api,web,observer,active,failed=false,baseline,archive,schema;
+  let networkId,pg,volume,api,web,observer,active,failed=false,baseline,archive,schema,firstPolls,bothPolls;
   const inspect=(type,key)=>{
     const rows=JSON.parse(docker([type,'inspect',key]));
     if(rows.length!==1)fail('twin_ambiguous_inspection');
@@ -124,9 +140,9 @@ export async function withTwin(pair,exercise,docker=run){
     return docker(['exec','-i',pg,'psql','-X','--no-password','-qAt','-v','ON_ERROR_STOP=1','-v','app_role='+role,
       '-U',owner,'-d',name,'-f','-'],{input:statement+'\n',timeout:120000});
   }
-  function schemaDigest(){
+  function schemaDigest(name){
     const dump=docker(['exec',pg,'pg_dump','--no-password','--schema-only','--no-owner','--no-privileges',
-      '--lock-wait-timeout=5s','-U',owner,'-d',database],{timeout:45000,maxBuffer:32*1024*1024});
+      '--lock-wait-timeout=5s','-U',owner,'-d',name],{timeout:45000,maxBuffer:32*1024*1024});
     // The Docker runner strips trailing whitespace. Restore a final LF before
     // using the same PG18 restriction-key normalization as the host monitor.
     return previewSchemaDigest(dump+'\n');
@@ -137,6 +153,29 @@ export async function withTwin(pair,exercise,docker=run){
       "('pg_catalog','information_schema')) FROM public.\"__EFMigrationsHistory\";",name);
   }
   function markers(name){return sql("SELECT string_agg(marker,',' ORDER BY seq) FROM twin_control.records;",name);}
+  function pollSnapshot(name,count){
+    // Verify full poll and option rows, not just row counts or public projections.
+    const snapshot=sql(`SELECT encode(sha256(convert_to(jsonb_build_array(
+        (SELECT jsonb_agg(p ORDER BY p.id) FROM engagement.polls p),
+        (SELECT jsonb_agg(o ORDER BY o.id) FROM engagement.poll_options o)
+      )::text,'UTF8')),'hex')
+      WHERE (SELECT count(*) FROM engagement.polls)=${count}
+        AND (SELECT count(*) FROM engagement.poll_options)=${count*2}
+        AND NOT EXISTS (SELECT FROM engagement.poll_votes);`,name);
+    if(!id.test(snapshot))fail('twin_poll_snapshot_invalid');
+    return snapshot;
+  }
+  function journeys(stage,expected){
+    isolated();
+    if(!own(observer).State.Running)fail('twin_observer_unavailable');
+    const result=docker(['exec','-i',observer,'node','--input-type=module','-e',scenarioScript],
+      {input:JSON.stringify(expected),timeout:25000,maxBuffer:1024});
+    isolated();
+    if(result!=='verified'){
+      const reason=['home','install','club','academy','mobile','admin','slow'].includes(result)?result:'unconfirmed';
+      fail('twin_'+stage+'_journey_'+reason);
+    }
+  }
   function healthy(){
     return docker(['exec',observer,'node','-e',probeScript])==='healthy';
   }
@@ -181,19 +220,26 @@ export async function withTwin(pair,exercise,docker=run){
       probe(release);
     },
     seedAndBackup(){
-      sql("CREATE SCHEMA twin_control; CREATE TABLE twin_control.records(seq integer PRIMARY KEY,marker text NOT NULL);"+
-        "INSERT INTO twin_control.records VALUES(1,'"+before+"');");
+      sql("BEGIN; CREATE SCHEMA twin_control; CREATE TABLE twin_control.records(seq integer PRIMARY KEY,marker text NOT NULL);"+
+        "INSERT INTO twin_control.records VALUES(1,'"+before+"');"+
+        "INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,invite_pending,otp2fa_enabled) "+
+        "VALUES(gen_random_uuid(),'zev-twin-polls','Twin fixture','manager',false,false,false);"+pollFixture(1)+"COMMIT;");
       baseline=manifest(database);
-      schema=schemaDigest();
+      schema=schemaDigest(database);
+      firstPolls=pollSnapshot(database,1);
       if(!/^[1-9]\d*\|[^|]+\|\d+\|\d+\|\d+$/.test(baseline)||markers(database)!==before)fail('twin_seed_unconfirmed');
+      journeys('baseline',[before]);
       docker(['exec',pg,'pg_dump','--no-password','-U',owner,'-Fc','-f','/tmp/twin.dump',database],{timeout:120000});
       archive=docker(['exec',pg,'sha256sum','/tmp/twin.dump']).split(' ')[0];
       if(!id.test(archive))fail('twin_backup_unconfirmed');
       return archive;
     },
     writeAfterUpgrade(){
-      sql("INSERT INTO twin_control.records VALUES(2,'"+after+"');");
+      if(pollSnapshot(database,1)!==firstPolls)fail('twin_initial_poll_changed');
+      sql("BEGIN; INSERT INTO twin_control.records VALUES(2,'"+after+"');"+pollFixture(2)+"COMMIT;");
       if(markers(database)!==before+','+after)fail('twin_new_write_missing');
+      bothPolls=pollSnapshot(database,2);
+      journeys('candidate',[before,after]);
     },
     injectFailure(){
       if(!equal(active,candidate)||!probe(candidate))fail('twin_candidate_unconfirmed');
@@ -201,11 +247,15 @@ export async function withTwin(pair,exercise,docker=run){
       failed=true;
     },
     verifyRecovery(){
-      if(!probe(previous)||schemaDigest()!==schema||manifest(database)!==baseline||markers(database)!==before+','+after)return false;
+      if(!probe(previous)||schemaDigest(database)!==schema||manifest(database)!==baseline||
+        markers(database)!==before+','+after||pollSnapshot(database,2)!==bothPolls)return false;
       if(!archive||docker(['exec',pg,'sha256sum','/tmp/twin.dump']).split(' ')[0]!==archive)fail('twin_archive_changed');
       sql('CREATE DATABASE '+restored+' TEMPLATE template0;');
       docker(['exec',pg,'pg_restore','--exit-on-error','--no-password','-U',owner,'-d',restored,'/tmp/twin.dump'],{timeout:120000});
-      return manifest(restored)===baseline&&markers(restored)===before&&markers(database)===before+','+after&&probe(previous);
+      if(schemaDigest(restored)!==schema||manifest(restored)!==baseline||
+        markers(restored)!==before||pollSnapshot(restored,1)!==firstPolls||markers(database)!==before+','+after)return false;
+      journeys('recovery',[before,after]);
+      return pollSnapshot(database,2)===bothPolls&&probe(previous);
     }
   };
   try{

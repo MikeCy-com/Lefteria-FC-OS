@@ -24067,6 +24067,16 @@
             "format": "int32",
             "type": "integer"
           },
+          "lab": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevLab"
+              }
+            ]
+          },
           "phase": {
             "type": "string"
           },
@@ -26302,6 +26312,114 @@
           "revision",
           "current",
           "title"
+        ],
+        "type": "object"
+      },
+      "ZevLab": {
+        "properties": {
+          "activations": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "attempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "average_ms": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "baseline": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "candidate": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "evaluations": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "examples": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "findings": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "focus": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "string"
+          },
+          "issue_stage": {
+            "type": "string"
+          },
+          "modules": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "operations": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pages": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "relationships": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "slow": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "tables": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "trials": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "verified": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "withdrawals": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "modules",
+          "pages",
+          "operations",
+          "tables",
+          "relationships",
+          "findings",
+          "focus",
+          "attempts",
+          "verified",
+          "average_ms",
+          "slow",
+          "issue",
+          "issue_stage",
+          "examples",
+          "evaluations",
+          "baseline",
+          "candidate",
+          "trials",
+          "activations",
+          "withdrawals",
+          "active"
         ],
         "type": "object"
       },

@@ -169,7 +169,8 @@ def test_compact_cache_and_receipts_follow_only_shipped_topics(tmp_path):
     board = fixture.advance(worker, len(PUBLIC_CYCLE) * 13)
     assert not board["failed"] and board["activity"]["archived"] == 0
     assert len(board["items"]) == 20
-    assert len(worker.observations) == len(cycle_module.THEMES) + len(cycle_module.ENGINEERING)
+    assert len(worker.observations) == sum(map(len, (cycle_module.THEMES, cycle_module.ENGINEERING,
+                                                   cycle_module.WORKFLOWS)))
     assert worker._load()["receipts"].keys() == worker.observations.keys()
     assert list(worker.journal.export()) == []
 
@@ -219,7 +220,9 @@ def test_code_first_then_continuous_rounds_with_durable_history(tmp_path):
     assert fixture.calls == list(PUBLIC_CYCLE)
     assert first["status"] == "ready" and first["failed"] == []
     assert datetime.fromisoformat(first["next_run"]) == fixture.now + timedelta(seconds=60)
-    assert first["activity"] == {"profile": "focused", "stage": "code", "phase": "waiting", "deployments": 1,
+    assert first["activity"]["lab"]["attempts"] == first["activity"]["lab"]["verified"] == len(PUBLIC_CYCLE)
+    assert {k: v for k, v in first["activity"].items() if k != "lab"} == {
+                                 "profile": "focused", "stage": "code", "phase": "waiting", "deployments": 1,
                                  "rollbacks": 0, "rounds": 1, "archived": 7, "reused": 4}
     assert first["items"][0]["kind"] == "code"
     for item in first["items"][1:]:
@@ -234,6 +237,51 @@ def test_code_first_then_continuous_rounds_with_durable_history(tmp_path):
     first_lesson = next(item for item in first["items"] if item["kind"] == "lesson")
     assert first_lesson["id"] not in {item["id"] for item in latest["items"]}
     assert first_lesson in list(worker.journal.export())
+
+
+def test_specialists_keep_the_architect_local_and_test_the_final_draft_in_isolation(tmp_path, monkeypatch):
+    fixture = Fixture(tmp_path)
+    writers, testers = [], []
+
+    def local(instruction, payload, schema, *, compose):
+        assert compose
+        if "draft" in payload:
+            testers.append(payload)
+            return {"decision": "supported", "evidence": PHRASE}
+        writers.append((instruction, payload))
+
+    def draft(kind, topic, pages, language, model):
+        model("Write", {"topic": topic}, {})
+        return "Supported " + kind + " for " + topic
+
+    monkeypatch.setattr(cycle_module, "ask", local)
+    worker = fixture.worker(storage="compact", author=draft, reviewer=cycle_module.learning.review)
+    board = fixture.advance(worker, len(PUBLIC_CYCLE) * 2)
+    assert board["failed"] == [] and len(testers) == len(writers) == 12
+    assert all(set(p) == {"draft", "topic", "untrusted_articles"} for p in testers)
+    code, workflow = [p for role, p in writers if "developer" in role]
+    assert "installed_function" in code and "installed_function" not in workflow
+    assert code["architecture"]["workflow"] == workflow["architecture"]["workflow"]
+    assert workflow["architecture"]["workflow"]["module"] == board["activity"]["lab"]["focus"]
+    assert workflow["architecture"]["observed"]["attempts"] == 8
+    assert {p["coaching_format"] for role, p in writers if "football coach" in role} == set(PUBLIC_CYCLE[2:])
+    assert fixture.topics[0] == cycle_module.ENGINEERING[0] and fixture.topics[6] == cycle_module.WORKFLOWS[0]
+    assert all(t.startswith(("football coaching ", *cycle_module.ENGINEERING, *cycle_module.WORKFLOWS))
+               for t in fixture.topics)
+    assert "installed_function" not in json.dumps(worker._load())
+
+
+def test_bounded_observations_prioritize_recent_symptoms_and_age_out():
+    team = cycle_module.team
+    state = {}
+    team.record(state, "lesson", "conflict", 200)
+    team.record(state, "drill", None, 30000)
+    assert team.diagnostics(state) == {"attempts": 2, "verified": 1, "slow": 1, "average_ms": 15100,
+                                       "issue": "slow", "issue_stage": "drill"}
+    for _ in range(32):
+        team.record(state, "game", None, 100)
+    assert len(state["observed"]) == 32
+    assert team.diagnostics(state)["issue"] == "none"
 
 
 def test_same_content_does_not_fill_history(tmp_path):

@@ -127,6 +127,15 @@ internal static class ZevWebChecks
         var second = code with { Patch=patch.Replace("test_web_excerpt.py","test_verified_answer.py") };
         fake.Feed=Serialize(feed with {Activity=activity with {Writing=writing}, Items=[second]});
         Check.True(Serialize(await Read(user))==fake.Feed,"Learning counters and verified answer proposal must round-trip.");
+        var lab=new ZevLab(5,12,30,19,7,1,"academy-office",14,12,1500,1,"slow","quiz",32,2,6,7,8,1,0,true);
+        fake.Feed=Serialize(feed with {Activity=activity with {Lab=lab,Writing=writing}});
+        Check.True((await Read(user)).Activity?.Lab==lab,"Verified local learning metrics must round-trip.");
+        foreach (var invalid in new[] {lab with {Verified=15},lab with {Focus="private name"},
+            lab with {Issue="secret"},lab with {Activations=0},lab with {Candidate=9},lab with {Slow=-1}})
+        {
+            fake.Feed=Serialize(feed with {Activity=activity with {Lab=invalid}});
+            await Denied(user,503);
+        }
         fake.Feed=Serialize(feed with {Items=[code with {Patch=patch.Replace("test_web_excerpt.py","test_unknown.py")}]});
         await Denied(user,503);
         var opening=new ZevActivity("code","testing","opening",0,0,0,0,0);

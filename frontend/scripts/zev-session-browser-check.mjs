@@ -135,6 +135,9 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             return send(200,{status:phase==='waiting'?'ready':phase==='backoff'?'partial':'running',
               failed:phase==='backoff'?['game']:[],next_run:phase==='researching'?null:'2027-01-01T10:15:00Z',
               activity:{stage:'game',phase,profile:'focused',deployments:2,rollbacks:1,archived:57,reused:4,rounds:9,
+                lab:{modules:44,pages:98,operations:557,tables:475,relationships:830,findings:16,focus:'academy',
+                  attempts:12,verified:11,average_ms:2200,slow:1,issue:'slow',issue_stage:'drill',examples:10,
+                  evaluations:1,baseline:4,candidate:8,trials:8,activations:1,withdrawals:0,active:true},
                 writing:{corrected:4,withdrawn:1,active:['quiz']}},items:[
               {id:cycleId,kind:'code',title:'Review passage selection',created_at:'2027-01-01T10:00:00Z',
                 body:'Check retrieval.',patch:'--- a/ops/zev/local-agent/agent/brain.py\n+fixture',source_sha256:digest,sources:[]},
@@ -459,7 +462,10 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await panel.getByRole('heading',{name:'Αναμονή για το επόμενο βήμα · Παιχνίδι'}).waitFor();
             assert.deepEqual(await panel.locator('dl dd').allTextContents(),['9','57','4','2','1']);
             assert.equal(lessons.length,0);
-            await panel.locator('summary').click();
+            const lab=panel.getByTestId('zev-lab');
+            await lab.locator('summary').click();
+            assert.match(await lab.innerText(),/academy[\s\S]*11\/12[\s\S]*4\/8[\s\S]*8\/8/);
+            await panel.locator('article summary').click();
             assert.equal(await panel.locator('a[download]').getAttribute('download'),'zev-'+cycleId+'.patch');
             assert.ok(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Creations overflow');
             if(process.env.LEFTERIA_UI_ARTIFACTS)
@@ -476,7 +482,8 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             assert.equal(await panel.getByText('Έλεγχος στη βιβλιοθήκη').count(),1);
             await page.evaluate(()=>window.__zevResponses.splice(0).forEach(resolve=>resolve()));
             await panel.getByRole('heading',{name:'Αναμονή πριν από νέα προσπάθεια · Παιχνίδι'}).waitFor();
-            assert.equal(await panel.locator('details[open]').count(),1);
+            assert.equal(await panel.locator('article details[open]').count(),1);
+            assert.equal(await lab.getAttribute('open'),'');
             phase='researching';
             await page.clock.fastForward(31000);
             await panel.getByRole('heading',{name:'Αναζήτηση δημόσιων πηγών · Παιχνίδι'}).waitFor();

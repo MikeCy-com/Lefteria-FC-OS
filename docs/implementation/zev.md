@@ -731,6 +731,16 @@ specific format. A structural regression withdraws it. The optional
 `activity.writing` reports verified corrections, active formats and
 withdrawals. Interactive requests can use these methods without training them.
 
+The [local research team](../../ops/zev/local-agent/README.md#local-research-team)
+uses a versioned map of the checked-out OS. The developer alternates between
+the installed worker and mapped workflows. The owner can inspect
+`activity.lab` for structural coverage, the last 32 worker steps and
+held-out evidence retrieval at two excerpt lengths. Static findings need
+verification. These timings describe worker steps, not live API latency.
+Existing clients and bridges validate payload keys strictly. Roll out the
+new web client and API before the worker. On rollback restore the worker
+first. Older feeds without this optional field still work.
+
 Every second round also tests the local task planner's response to a
 rejected answer. ZEV can propose a bounded corrective pass and test that
 the original action runs once. Source changes still require reviewed

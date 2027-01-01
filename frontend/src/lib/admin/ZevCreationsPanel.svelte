@@ -3,7 +3,7 @@
   import {AccessChanged} from './assistant-knowledge.ts';
   import type {AdminAuthController} from './controller.ts';
   import type {KnowledgeCommand} from './zev-brain.ts';
-  import {creationDraft,creationLabel,cycleHeadline,nextStep,readingMethod,recentCreations,writingStatus,type Creations} from './zev-creations.ts';
+  import {creationDraft,creationLabel,cycleHeadline,labStatus,nextStep,readingMethod,recentCreations,writingStatus,type Creations} from './zev-creations.ts';
   import {readCreations,confirmConnection} from './zev-connected-api.ts';
 
   let {auth,onImported}:{auth:AdminAuthController;onImported:()=>void}=$props();
@@ -86,6 +86,20 @@
         <div><dt>Ενεργοποιήσεις δοκιμασμένων ρυθμίσεων</dt><dd>{a.deployments}</dd></div>
         <div><dt>Επαναφορές ρυθμίσεων</dt><dd>{a.rollbacks}</dd></div>
       </dl>
+      {#if a.lab}
+        {@const l=a.lab}
+        <details class="lab" data-testid="zev-lab">
+          <summary>Έλεγχος συστήματος · {l.modules} ενότητες · {l.findings} σημεία για έλεγχο</summary>
+          <p>Τρέχουσα ενότητα · <strong>{l.focus}</strong></p>
+          <p>Ο χάρτης κώδικα περιλαμβάνει {l.pages} σελίδες, {l.operations} λειτουργίες API, {l.tables} πίνακες και {l.relationships} σχέσεις. Τα σημεία για έλεγχο περιλαμβάνουν προγραμματισμένες λειτουργίες και συνδέσεις που χρειάζονται επιβεβαίωση.</p>
+          <p><strong>Πρόσφατη έρευνα</strong> · {labStatus(l,true)}</p>
+          <p><strong>Επιλογή αποσπασμάτων</strong> · Παραδείγματα εκπαίδευσης {l.examples} · Αξιολογήσεις {l.evaluations}</p>
+          {#if l.trials}
+            <p>Εντοπισμός στοιχείων στην τελευταία δοκιμή · αρχική μέθοδος {l.baseline}/{l.trials} · υποψήφια μέθοδος {l.candidate}/{l.trials}</p>
+          {/if}
+          <p>Τοπικό μοντέλο επιλογής · {l.active?'ενεργό':'ανενεργό'} · Ενεργοποιήσεις {l.activations} · Αποσύρσεις {l.withdrawals}</p>
+        </details>
+      {/if}
     {/if}
     {#if board.failed.length}<p>Δεν ολοκληρώθηκαν · {board.failed.map(kind=>creationLabel(kind,true)).join(', ')}</p>{/if}
     {#if board.status!=='off'}
@@ -146,6 +160,8 @@
   p,small,summary{line-height:1.55;color:var(--admin-muted)}
   small{display:block;margin:6px 0}
   summary{cursor:pointer;padding:9px 0}
+  .lab{border-block:1px solid var(--admin-line);font-variant-numeric:tabular-nums}
+  .lab summary,.lab strong{color:inherit;font-weight:650}
   .body,pre{white-space:pre-wrap}
   .sources{margin:10px 0 15px}
   pre{max-height:24rem;overflow:auto;padding:12px;border:1px solid var(--admin-line)}

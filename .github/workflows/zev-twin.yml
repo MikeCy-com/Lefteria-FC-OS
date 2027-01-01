@@ -2,9 +2,10 @@ name: ZEV disposable OS twin
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/zev-web-reasoning]
     paths:
       - 'backend/**'
+      - 'contracts/openapi.json'
       - 'frontend/**'
       - 'ops/zev/**'
       - 'ops/postgres/**'
@@ -19,6 +20,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  learning:
+    name: Verify the OS map and local research worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ops/zev/local-agent
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/worker"
+          source "$RUNNER_TEMP/worker/bin/activate"
+          python -m pip install -r requirements.txt
+          python -B -m agent.os_map --check
+          python -B -m pytest -q -p no:cacheprovider tests
+
   network:
     name: Verify the preview layout and private GitHub route
     runs-on: ubuntu-latest
