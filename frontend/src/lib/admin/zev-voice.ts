@@ -14,7 +14,7 @@ export interface VoiceHost {
   available:(lang:VoiceLanguage)=>Promise<VoicePack>;
   install:(lang:VoiceLanguage)=>Promise<boolean>;
   hasVoice:(lang:VoiceLanguage)=>boolean;
-  listen:(lang:VoiceLanguage,callbacks:CaptureCallbacks,continuous?:boolean)=>Handle;
+  listen:(lang:VoiceLanguage,callbacks:CaptureCallbacks,continuous?:boolean,wakeOnly?:boolean)=>Handle;
   stop?:()=>void;
   speak:(lang:VoiceLanguage,text:string,callbacks:SpeechCallbacks)=>Handle;
 }
@@ -89,6 +89,9 @@ export function browserVoiceHost(w:VoiceWindow):VoiceHost|null{
 export const stopVoicePhrase=(text:string)=>/^(?:stop|stop listening|stop voice|σταματα|σταματα να ακουσ|κλεισε τη φωνη|κλεισε το μικροφωνο)$/u
   .test(text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/ς/g,'σ').replace(/[^\p{L}\s]/gu,' ').replace(/\s+/g,' ').trim());
 
+export const isWakeWord=(text:string)=>/^(?:zev|ζεβ)[.!?,;…·]*$/u
+  .test(text.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,''));
+
 export function spokenResponse(text:string,kind:VoiceReplyKind,lang:VoiceLanguage,readAnswer:boolean,host:Pick<VoiceHost,'hasVoice'>):
   {lang:VoiceLanguage;text:string}{
   const language=/\p{Script=Greek}/u.test(text)?'el-GR':'en-US';
@@ -122,6 +125,9 @@ export class LocalVoiceSession {
   private sessionGeneration=0;
   private emptyTurns=0;
   private continuous=false;
+  private greeting='';
+  private wake:'armed'|'greeting'|'command'|'off'='off';
+  private commandTimer:ReturnType<typeof setTimeout>|undefined;
   private restartTimer:ReturnType<typeof setTimeout>|undefined;
   private deadline:ReturnType<typeof setTimeout>|undefined;
   private closeTimer:ReturnType<typeof setTimeout>|undefined;
@@ -129,26 +135,39 @@ export class LocalVoiceSession {
   private readonly host:VoiceHost;
   private readonly notify:(state:VoiceState)=>void;
   private readonly submit:(text:string)=>void;
-  constructor(host:VoiceHost,notify:(state:VoiceState)=>void,submit:(text:string)=>void){
+  private readonly onVoiceStop?:()=>void;
+  constructor(host:VoiceHost,notify:(state:VoiceState)=>void,submit:(text:string)=>void,onVoiceStop?:()=>void){
+    this.onVoiceStop=onVoiceStop;
     this.host=host;this.notify=notify;this.submit=submit;
     if(host.privateServer)host.interrupted=()=>this.stop('Η ιδιωτική φωνή διακόπηκε. Ξεκίνα ξανά αν θέλεις να συνεχίσεις.');
   }
 
   private phase(phase:VoicePhase,detail=''){this.notify({active:this.active,phase,detail});}
 
-  start(lang:VoiceLanguage,continuous=false){
+  start(lang:VoiceLanguage,continuous=false,wake?:{greetingName:string}){
     if(this.active||this.blocked)return;
     if(!this.host.hasVoice(lang)){this.phase('error','Δεν υπάρχει τοπική φωνή για αυτή τη γλώσσα.');return;}
+    if(wake&&!this.host.hasVoice('en-US')){this.phase('error','Χρειάζεται αγγλική φωνή για τον χαιρετισμό.');return;}
+    const name=wake?.greetingName.replace(/\s+/gu,' ').trim().slice(0,60);
+    this.greeting=name?`Hey ${name}, tell me what you need?`:'Hey, tell me what you need?';
+    this.wake=wake?'armed':'off';
     this.continuous=continuous;this.lang=lang;this.active=true;this.waiting=false;this.emptyTurns=0;
     const generation=++this.sessionGeneration;
     if(!continuous)this.deadline=setTimeout(()=>{if(generation===this.sessionGeneration)this.stop('Η συνεδρία φωνής ολοκληρώθηκε μετά από 5 λεπτά.');},300000);
     this.listen();
   }
 
+  private rearm(){
+    clearTimeout(this.commandTimer);this.commandTimer=undefined;
+    if(this.wake!=='off')this.wake='armed';
+  }
+
   setBlocked(blocked:boolean){
     this.blocked=blocked;
     if(!this.active)return;
     if(blocked){
+      if(this.wake==='greeting'){this.queued=null;this.cancelSpeech();}
+      this.rearm();
       clearTimeout(this.restartTimer);
       this.captured=null;
       this.closeCapture();
@@ -158,6 +177,7 @@ export class LocalVoiceSession {
 
   beginTurn(){
     if(!this.active)return;
+    this.rearm();
     this.waiting=true;this.captured=null;this.queued=null;
     clearTimeout(this.restartTimer);
     this.cancelSpeech();this.closeCapture();this.phase('processing');
@@ -165,6 +185,7 @@ export class LocalVoiceSession {
 
   reply(text:string,kind:VoiceReplyKind,readAnswer:boolean){
     if(!this.active)return;
+    this.rearm();
     // A pending review cannot be accepted by voice. A progress reply keeps
     // the mic closed until the authoritative result or review is returned.
     this.waiting=kind==='progress';
@@ -176,6 +197,7 @@ export class LocalVoiceSession {
   }
 
   stop(detail='',error=false){
+    this.rearm();
     this.active=false;this.waiting=false;this.captured=null;this.queued=null;this.closing=false;
     ++this.sessionGeneration;++this.captureGeneration;
     clearTimeout(this.deadline);clearTimeout(this.restartTimer);clearTimeout(this.closeTimer);
@@ -217,7 +239,9 @@ export class LocalVoiceSession {
         this.speech=this.host.speak(reply.lang,reply.text,{
           end:()=>{
             if(generation!==this.speechGeneration||!this.active)return;
-            ++this.speechGeneration;clearTimeout(this.speakTimer);this.speech=null;this.advance();
+            ++this.speechGeneration;clearTimeout(this.speakTimer);this.speech=null;
+            if(this.wake==='greeting')this.wake='command';
+            this.advance();
           },
           error:()=>{if(generation===this.speechGeneration)this.stop(this.host.privateServer?
             'Η εκφώνηση δεν ολοκληρώθηκε. Έλεγξε τον ήχο και τη σύνδεση στον διακομιστή.':'Η τοπική εκφώνηση δεν ολοκληρώθηκε.',true);}
@@ -235,15 +259,34 @@ export class LocalVoiceSession {
   private listen(){
     if(!this.active||this.blocked||this.waiting||this.capture||this.speech||this.queued)return;
     const generation=++this.captureGeneration;
+    let transcribing=false;
     this.closing=false;this.captured=null;
-    this.phase('listening');
+    this.phase('listening',this.wake==='armed'?'Πες μόνο «Zev» και περίμενε τον χαιρετισμό.':
+      this.wake==='command'?'Πες μου τι χρειάζεσαι.':'');
+    if(this.wake==='command'&&this.commandTimer===undefined){
+      this.commandTimer=setTimeout(()=>{this.rearm();this.closeCapture();},20000);
+    }
     try{
       this.capture=this.host.listen(this.lang,{
-        processing:()=>{if(this.active&&generation===this.captureGeneration&&!this.closing)this.phase('processing');},
+        processing:()=>{
+          if(!this.active||generation!==this.captureGeneration||this.closing)return;
+          // A complete clip met the deadline. Allow private transcription to finish.
+          transcribing=true;
+          clearTimeout(this.commandTimer);
+          this.phase('processing',this.wake==='armed'?'Ελέγχω αν είπες «Zev».':'');
+        },
         result:raw=>{
           if(!this.active||generation!==this.captureGeneration||this.closing||this.captured!==null||this.blocked||this.waiting)return;
           const text=raw.trim();
-          if(stopVoicePhrase(text)){this.stop('Η φωνητική συνεδρία σταμάτησε.');return;}
+          if(stopVoicePhrase(text)){this.stop('Η φωνητική συνεδρία σταμάτησε.');this.onVoiceStop?.();return;}
+          if(this.wake==='armed'||(this.wake==='command'&&isWakeWord(text))){
+            if(isWakeWord(text)){
+              this.rearm();this.wake='greeting';this.emptyTurns=0;
+              this.queued={lang:'en-US',text:this.greeting};
+            }
+            this.closeCapture();return;
+          }
+          this.rearm();
           if(!text||text.length>500||/[\x00-\x1f\x7f]/.test(text)){
             this.stop('Η εντολή δεν αναγνωρίστηκε καθαρά. Συνέχισε γραπτώς ή ξεκίνα νέα συνεδρία.',true);return;
           }
@@ -253,6 +296,7 @@ export class LocalVoiceSession {
         end:()=>{
           if(generation!==this.captureGeneration||!this.active)return;
           ++this.captureGeneration;clearTimeout(this.closeTimer);this.capture=null;this.closing=false;
+          if(transcribing&&this.wake==='command')this.rearm();
           const text=this.captured;this.captured=null;
           if(text!==null){
             if(this.blocked){this.waiting=false;this.advance();return;}
@@ -272,7 +316,7 @@ export class LocalVoiceSession {
               'Έλεγξε την άδεια μικροφώνου και τη σύνδεση στον διακομιστή. Μίλησε για λιγότερο από 20 δευτερόλεπτα και δοκίμασε ξανά.':
               'Η τοπική αναγνώριση σταμάτησε. Έλεγξε την άδεια μικροφώνου και τη γλώσσα.',true);
         }
-      },this.continuous);
+      },this.continuous,this.wake==='armed');
     }catch{this.stop('Δεν ξεκίνησε η τοπική αναγνώριση φωνής.',true);}
   }
 }

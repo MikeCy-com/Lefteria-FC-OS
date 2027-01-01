@@ -36,6 +36,9 @@ final class VoicePolicy {
     }
 
     static boolean validId(String id) { return id != null && ID.matcher(id).matches(); }
+    static boolean canResume(String user, String savedUser, boolean foreground, boolean permitted, String page) {
+        return validId(user) && user.equals(savedUser) && foreground && permitted && dashboard(page);
+    }
     static boolean language(String tag) { return "el-GR".equals(tag) || "en-US".equals(tag); }
     static boolean text(String text, int limit) {
         return text != null && !text.trim().isEmpty() && text.length() <= limit

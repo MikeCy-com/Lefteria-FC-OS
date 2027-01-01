@@ -331,7 +331,11 @@ export async function verifyZevNativeEvidence(browser,base,options){
       // declared unrelated-panel paths or its exact3-node SvelteKit data route,
       // never newly started native/auth/assets or other data routes.
       navigationReadWindow=page;
-      try{await page.goto(base+'/admin/zev');}finally{navigationReadWindow=null;}
+      try{await page.goto(base+'/admin/zev#zev-native-evidence-title');}finally{navigationReadWindow=null;}
+      if(!roleCase){
+        await page.locator('#zev-technical[open]').waitFor();
+        assert.equal(await page.locator('#zev-operations[open], #zev-knowledge[open]').count(),0);
+      }
       if(roleCase){
         await page.getByRole('heading',{name:'Δεν έχεις πρόσβαση στο ZÆVROX',exact:true}).waitFor();
         assert.equal(await panel.count(),0);

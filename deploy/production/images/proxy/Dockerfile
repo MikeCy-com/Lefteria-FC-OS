@@ -32,16 +32,23 @@ RUN mkdir -p /out \
     && ! grep -F 'github.com/go-jose/go-jose/v3' /out/caddy.buildinfo \
     && printf '%s\n' '0d98caea58f794f88e709b1bef2880996a471bca' > /out/source-commit
 
-# Minimal runtime: no Go compiler, git, curl or package manager cache.
-FROM alpine:3.25
-# Refresh packages inherited from the base image, including BusyBox and its applets.
-RUN apk upgrade --no-cache \
-    && apk add --no-cache ca-certificates mailcap tzdata \
-    && update-ca-certificates \
+# Clean runtime root with a POSIX shell and standalone utilities. No
+# BusyBox, dynamic TLS libraries, compiler, package manager or curl.
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS packages
+RUN mkdir -p /rootfs/etc/apk \
+    && cp -r /etc/apk/keys /etc/apk/repositories /rootfs/etc/apk/ \
+    && apk --root /rootfs --initdb --no-scripts --no-cache add \
+       alpine-release alpine-baselayout-data ca-certificates-bundle mailcap tzdata \
+       oils-for-unix-binsh uutils-coreutils grep '!busybox' '!libcrypto3' '!libssl3' \
     && addgroup -S -g 1000 caddy \
     && adduser -S -D -H -u 1000 -G caddy caddy \
-    && mkdir -p /etc/caddy /data /config /srv /licenses /usr/share/caddy \
-    && chown -R 1000:1000 /data /config /srv
+    && cp /etc/passwd /etc/group /rootfs/etc/ \
+    && mkdir -p /rootfs/etc/caddy /rootfs/data /rootfs/config /rootfs/srv /rootfs/tmp \
+    && chmod 1777 /rootfs/tmp \
+    && chown -R 1000:1000 /rootfs/data /rootfs/config
+
+FROM scratch
+COPY --from=packages /rootfs/ /
 COPY --from=build /out/caddy /usr/bin/caddy
 COPY --from=build /out/caddy.buildinfo /usr/share/caddy/buildinfo.txt
 COPY --from=build /out/source-commit /usr/share/caddy/source-commit

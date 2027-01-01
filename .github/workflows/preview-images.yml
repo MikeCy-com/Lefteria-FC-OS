@@ -82,6 +82,7 @@ jobs:
           docker build --platform linux/amd64 "${labels[@]}" --target roster-import \
             --tag "lefteria-fc-os-import:$SOURCE_SHA" backend
           docker build --platform linux/amd64 "${labels[@]}" \
+            --build-context runtime-tools=deploy/production/images/runtime \
             --tag "lefteria-fc-os-web:$SOURCE_SHA" frontend
       - name: Verify packaged API codec, offline owner tool and license notices
         shell: bash

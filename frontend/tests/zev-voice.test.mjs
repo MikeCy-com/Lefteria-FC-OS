@@ -34,6 +34,26 @@ test('local recognition and synthesis are required; never fall back to a remote 
   class RemoteRecognition{static available=async()=> 'available';static install=async()=>true;}
   assert.equal(browserVoiceHost({...w,SpeechRecognition:RemoteRecognition}),null);
 });
+test('on-device wake requires local English, waits for disconnect and honors stop while armed',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {host,capture,speech,commands,states}=fixture();
+  let stopped=0;
+  const session=new LocalVoiceSession(host,state=>states.push(state),text=>commands.push(text),()=>stopped++);
+  host.hasVoice=lang=>lang==='el-GR';
+  session.start('el-GR',true,{greetingName:''});
+  assert.equal(states.at(-1).phase,'error');assert.equal(capture.length,0);
+  host.hasVoice=()=>true;
+  session.start('el-GR',true,{greetingName:''});
+  capture[0].callbacks.result('Ζεβ');assert.equal(speech.length,0);
+  capture[0].callbacks.result('other speech');capture[0].callbacks.end();
+  assert.equal(speech[0].lang,'en-US');
+  session.setBlocked(true);speech[0].callbacks.end();session.setBlocked(false);
+  t.mock.timers.tick(300);
+  capture[1].callbacks.result('other speech');capture[1].callbacks.end();
+  t.mock.timers.tick(300);
+  capture[2].callbacks.result('Σταμάτα!');
+  assert.equal(stopped,1);assert.deepEqual(commands,[]);assert.equal(states.at(-1).active,false);
+});
 test('hands-free turn dispatches one final transcript only after the mic disconnects',async()=>{
   const {session,capture,speech,commands,states}=fixture();
   try{

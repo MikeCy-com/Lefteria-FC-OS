@@ -186,6 +186,7 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/zev/monitor/jobs'],
   ['post','/api/admin/zev/monitor/jobs/{id}/cancel'],
   ['get','/api/admin/zev/brain'],
+  ['get','/api/admin/zev/self-check'],
   ['post','/api/admin/zev/private-voice/transcribe'],
   ['post','/api/admin/zev/private-voice/answer'],
   ['post','/api/admin/zev/private-voice/speak'],

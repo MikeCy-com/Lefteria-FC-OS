@@ -291,6 +291,7 @@ app.MapZevCycleHistory();
 app.MapZevNativeEvidence();
 app.MapZevBrain();
 app.MapZevPrivateVoice();
+app.MapZevSelfCheck();
 app.MapZevActions();
 app.MapZevResearch();
 app.MapZevEngineering();

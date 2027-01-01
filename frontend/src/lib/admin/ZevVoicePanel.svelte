@@ -5,49 +5,122 @@
   import {browserVoiceHost,LocalVoiceSession,type VoiceHost,type VoiceLanguage,type VoicePack,
     type VoiceReplyKind,type VoiceState} from './zev-voice.ts';
 
-  import {privateVoiceHost} from './zev-private-voice.ts';
+  import {createApiClient} from '../api/client.ts';
+  import {canResumeVoice,preferenceKey,rememberedLanguage,rememberVoice,validVoiceSession} from './zev-auto-voice.ts';
+  import {forgetNativeVoice,privateVoiceHost} from './zev-private-voice.ts';
+  import {createWakeDetector,forgetWake} from './zev-wake.ts';
   import {privateTurn} from './zev-private-api.ts';
   import {AccessChanged} from './assistant-knowledge.ts';
 
-  let {blocked,onCommand,onDenied}:{blocked:boolean;onDenied:()=>void;onCommand:(text:string)=>void}=$props();
+  let {blocked,onCommand,onDenied,userId,expiresAt,greetingName=''}:{userId:string;expiresAt?:string;greetingName?:string;blocked:boolean;onDenied:()=>void;onCommand:(text:string)=>void}=$props();
   let lang=$state<VoiceLanguage>('el-GR'),pack=$state<VoicePack>('unavailable'),supported=$state(false),
       checking=$state(false),installing=$state(false),hasLocalVoice=$state(false),readAnswer=$state(false);
   let voiceState=$state<VoiceState>({active:false,phase:'idle',detail:''});
   let host:(VoiceHost & {dispose?:()=>void})|null=null,session:LocalVoiceSession|null=null;
   let serverSession:LocalVoiceSession|null=null;
   let usingServer=$state(false);
-  let privateError=$state('');
+  let privateError=$state(''),wakeHint=$state('');
   function current(){return usingServer?serverSession:session;}
-  function startPrivate(){
-    if(!alive||document.hidden||blocked||voiceState.active)return;
-    privateError='';
+  let automatic=$state(false),restoring=$state(false);
+  let restore:AbortController|undefined;
+  function live(){return alive&&!document.hidden&&!!userId&&Date.parse(expiresAt??'')>Date.now();}
+  function cancelRestore(){restore?.abort();restore=undefined;restoring=false;}
+  function forget(){
+    cancelRestore();
+    automatic=false;
+    privateError='';wakeHint='';
+    const cleared=rememberVoice(window,userId,null);
+    if(!forgetWake(window,userId)||!cleared)privateError='Η διαγραφή δεν επιβεβαιώθηκε. Καθάρισε τα δεδομένα του ιστοτόπου και ανάκλησε την άδεια μικροφώνου.';
+    forgetNativeVoice(window,userId);
+  }
+  function stopAndForget(){current()?.stop('Η φωνητική συνεδρία σταμάτησε.');forget();}
+  function toggleAuto(enabled:boolean){
+    if(!enabled){stopAndForget();return;}
+    if(!live()||blocked||voiceState.active)return;
+    automatic=true;
+    startPrivate(false,true);
+  }
+  async function resume(){
+    if(!live()||blocked||voiceState.active||restore)return;
+    const saved=rememberedLanguage(window,userId);
+    automatic=!!saved;
+    if(!saved)return;
+    lang=saved;
+    const controller=new AbortController();
+    restore=controller;restoring=true;
+    try{
+      const {data}=await createApiClient({baseUrl:location.origin}).GET('/api/admin/auth/me',{
+        credentials:'same-origin',cache:'no-store',redirect:'error',
+        signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
+      if(controller.signal.aborted)return;
+      if(!validVoiceSession(userId,data))throw Error('Session changed');
+      if(!await canResumeVoice(window))throw Error('No current microphone grant');
+      if(!controller.signal.aborted&&live()&&automatic&&saved===rememberedLanguage(window,userId))startPrivate(true);
+    }catch{
+      if(!controller.signal.aborted)privateError='Δεν ξεκίνησε η αυτόματη ακρόαση. Έλεγξε τη σύνδεση και την άδεια μικροφώνου ή πάτησε «Μίλησε στον ZEV».';
+    }finally{if(restore===controller)cancelRestore();}
+  }
+  function startPrivate(returning=false,enroll=false){
+    if(!live()||blocked||voiceState.active)return;
+    cancelRestore();
+    privateError='';wakeHint='';
+    const detector=automatic?createWakeDetector(window,userId,returning||!enroll||!!rememberedLanguage(window,userId),
+      message=>{wakeHint=message;}):undefined;
+    if(detector===null){
+      wakeHint='';
+      privateError='Δεν βρέθηκε έγκυρο μοτίβο για το «Zev». Κλείσε την αυτόματη ακρόαση και ενεργοποίησέ την ξανά για νέο δείγμα.';
+      return;
+    }
+    let confirmed=false;
+    const auto=automatic?{userId,restoring:returning,ready:()=>{
+      if(confirmed||!automatic||!live())return;
+      confirmed=true;
+      if(!returning&&!rememberVoice(window,userId,lang)){
+        stopAndForget();
+        if(!privateError)privateError='Δεν αποθηκεύτηκε η αυτόματη ακρόαση σε αυτή τη συσκευή.';
+      }
+    }}:undefined;
     const device=privateVoiceHost(window,async(op,body,signal)=>{
       try{return await privateTurn(op,body,signal);}
       catch(error){
         if(error instanceof AccessChanged){stop();onDenied();}
         throw error;
       }
-    });
+    },auto,detector);
     if(!device){
+      wakeHint='';
+      automatic=!!rememberedLanguage(window,userId);
       privateError='Χρειάζεται ασφαλής σύνδεση και υποστήριξη μικροφώνου. Άνοιξε τον πίνακα στο Chrome ή στην ενημερωμένη εφαρμογή.';
       return;
     }
-    current()?.stop();
+    const previous=current();
+    serverSession=null;
+    previous?.stop();
     usingServer=true;
     readAnswer=true;
-    serverSession=new LocalVoiceSession(device,value=>voiceState=value,text=>onCommand(text));
-    serverSession.start(lang,true);
+    const next:LocalVoiceSession=new LocalVoiceSession(device,value=>{
+      if(serverSession!==next)return;
+      voiceState=value;
+      if(!value.active&&value.phase!=='error')wakeHint='';
+      if(auto&&!confirmed&&!value.active){
+        wakeHint='';
+        automatic=!!rememberedLanguage(window,userId);
+        if(!document.hidden)privateError='Η αυτόματη ακρόαση διακόπηκε. Έλεγξε την άδεια μικροφώνου και πάτησε «Μίλησε στον ZEV» για ενεργοποίηση ήχου.';
+      }
+    },text=>onCommand(text),forget);
+    serverSession=next;
+    next.start(lang,true,{greetingName});
   }
   let generation=0,alive=false;
   let initialized=$state(false);
   let synthesis:SpeechSynthesis|undefined;
-  function voices(){if(host)hasLocalVoice=host.hasVoice(lang);}
+  function voices(){if(host)hasLocalVoice=host.hasVoice(lang)&&host.hasVoice('en-US');}
   function connect(device:typeof host){
     initialized=true;
     host=device;
     supported=!!host;
     if(!host)return;
-    session=new LocalVoiceSession(host,value=>voiceState=value,text=>onCommand(text));
+    session=new LocalVoiceSession(host,value=>voiceState=value,text=>onCommand(text),forget);
     session.setBlocked(blocked);
     void check();
   }
@@ -78,8 +151,9 @@
     checking=true;pack='unavailable';hasLocalVoice=false;
     try{
       const result=await host.available(language);
+      if(alive&&current===generation&&language!=='en-US')await host.available('en-US');
       if(alive&&current===generation){
-        pack=result;hasLocalVoice=host.hasVoice(language);
+        pack=result;voices();
       }
     }finally{if(alive&&current===generation)checking=false;}
   }
@@ -95,29 +169,59 @@
       }
     }finally{if(alive)installing=false;}
   }
-  function changeLanguage(){current()?.stop();void check();}
+  function changeLanguage(value:string){
+    lang=value==='en-US'?'en-US':'el-GR';
+    cancelRestore();
+    current()?.stop();
+    if(automatic&&!rememberVoice(window,userId,lang))forget();
+    void check();
+  }
   function start(handsFree=false){
-    if(!canStart||document.hidden)return;
+    if(!canStart||!live())return;
+    if(automatic)forget();
     current()?.stop();usingServer=false;privateError='';
     session?.setBlocked(blocked);
     readAnswer=handsFree;
-    session?.start(lang,handsFree);
+    session?.start(lang,handsFree,{greetingName});
   }
   export function beginTurn(){current()?.beginTurn();}
   export function reply(text:string,kind:VoiceReplyKind='result'){current()?.reply(text,kind,readAnswer);}
-  export function stop(){current()?.stop();}
+  export function stop(){cancelRestore();current()?.stop();wakeHint='';}
   $effect(()=>{const value=blocked;current()?.setBlocked(value);});
+  $effect(()=>{
+    const expiry=Date.parse(expiresAt??'');
+    let timer:ReturnType<typeof setTimeout>;
+    function checkExpiry(){
+      const delay=expiry-Date.now();
+      if(!Number.isFinite(delay)||delay<=0){stop();return;}
+      timer=setTimeout(checkExpiry,Math.min(delay,2_000_000_000));
+    }
+    checkExpiry();
+    return ()=>clearTimeout(timer);
+  });
   onMount(()=>{
     alive=true;
     const native=androidVoiceHost(window);
     if(native)connect(native);
-    const hide=()=>{if(document.hidden)current()?.stop('Η φωνή σταμάτησε επειδή άλλαξες καρτέλα.');};
-    const leave=()=>current()?.stop();
+    const hide=()=>{if(document.hidden)stop();else void resume();};
+    const show=(event:PageTransitionEvent)=>{if(event.persisted)void resume();};
+    const changed=(event:StorageEvent)=>{
+      if(event.key===null||event.key===preferenceKey(userId)||event.key==='zev.wake.v1.'+userId){
+        stop();
+        automatic=!!rememberedLanguage(window,userId);
+      }
+    };
     document.addEventListener('visibilitychange',hide);
-    window.addEventListener('pagehide',leave);
+    window.addEventListener('pagehide',stop);
+    window.addEventListener('pageshow',show);
+    window.addEventListener('storage',changed);
+    void resume();
     return()=>{
-      alive=false;++generation;current()?.stop();serverSession=null;session=null;host?.dispose?.();host=null;
-      document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',leave);
+      alive=false;++generation;stop();serverSession=null;session=null;host?.dispose?.();host=null;
+      document.removeEventListener('visibilitychange',hide);
+      window.removeEventListener('pagehide',stop);
+      window.removeEventListener('pageshow',show);
+      window.removeEventListener('storage',changed);
       synthesis?.removeEventListener('voiceschanged',voices);
     };
   });
@@ -129,19 +233,31 @@
     <div class="prompt">
       <strong role="status" class:live={voiceState.active}>{voiceState.active?labels[voiceState.phase]:checking?'Έλεγχος φωνής…':canStart?'Μίλησέ μου':'Μικρόφωνο κλειστό'}</strong>
       {#if voiceState.active}
-        <button class="admin-secondary" type="button" onclick={()=>current()?.stop('Η φωνητική συνεδρία σταμάτησε.')}>Διακοπή φωνής</button>
+        <button class="admin-secondary" type="button" onclick={stopAndForget}>Διακοπή φωνής</button>
       {:else}
-        <button class="admin-primary" type="button" disabled={blocked} onclick={startPrivate}>Μίλησε στον ZEV</button>
+        <button class="admin-primary" type="button" disabled={blocked||restoring} onclick={()=>startPrivate()}>{restoring?'Έλεγχος πρόσβασης…':'Μίλησε στον ZEV'}</button>
       {/if}
     </div>
   </div>
-  <p>Ο ήχος και οι απαντήσεις υποβάλλονται σε επεξεργασία στον ιδιωτικό διακομιστή του συλλόγου. Ακούω όσο μένεις εδώ και διαβάζω δυνατά ακόμη και ιδιωτικά στοιχεία. Πες «σταμάτα» για διακοπή.</p>
-  {#if privateError||voiceState.detail}<p role="status">{privateError||voiceState.detail}</p>{/if}
+  {#if wakeHint}
+    <strong class="live" role="status" data-testid="zev-wake-hint">{wakeHint}</strong>
+  {/if}
+  <label class="auto"><input type="checkbox" data-testid="zev-auto-voice" checked={automatic} aria-describedby="zev-wake-privacy"
+    disabled={!automatic&&(blocked||voiceState.active)} onchange={event=>toggleAuto(event.currentTarget.checked)}/>
+    Αυτόματη ακρόαση κάθε φορά που ανοίγω την Επισκόπηση σε αυτή τη συσκευή</label>
+  <p id="zev-wake-privacy">Για αυτόματη ακρόαση πες «Zev» μία φορά σε ήσυχο χώρο. Η συσκευή αποθηκεύει μόνο το ηχητικό μοτίβο για τον λογαριασμό σου και αναγνωρίζει το «Zev» τοπικά.</p>
+  {#if automatic}
+    <p>Μετά τον χαιρετισμό έχεις 20″ για μία ερώτηση. Για διαγραφή του μοτίβου κλείσε την αυτόματη ακρόαση ή πες «Zev» και μετά τον χαιρετισμό «σταμάτα».</p>
+  {:else}
+    <p>Με το «Μίλησε στον ZEV» ο ιδιωτικός διακομιστής λαμβάνει και σύντομα αποσπάσματα ήχου για αναγνώριση του «Zev». Περίμενε τον χαιρετισμό και κάνε μία ερώτηση μέσα σε 20″.</p>
+  {/if}
+  <p>Η ακρόαση λειτουργεί μόνο στην ορατή καρτέλα. Ο ιδιωτικός διακομιστής επεξεργάζεται την ερώτηση και εκφωνεί ακόμη και ιδιωτικές απαντήσεις.</p>
+  {#if privateError||(!wakeHint&&voiceState.detail)}<p role="status">{privateError||voiceState.detail}</p>{/if}
   {#if blocked&&!voiceState.active}<p>Ολοκλήρωσε πρώτα την ανοιχτή εργασία.</p>{/if}
   <details>
     <summary>Γλώσσα και φωνή συσκευής</summary>
     <div class="controls">
-      <label>Γλώσσα ακρόασης<select bind:value={lang} onchange={changeLanguage} disabled={voiceState.active||installing}>
+      <label>Γλώσσα ακρόασης<select value={lang} onchange={event=>changeLanguage(event.currentTarget.value)} disabled={voiceState.active||installing||restoring}>
         <option value="el-GR">Ελληνικά</option><option value="en-US">English</option>
       </select></label>
       {#if !initialized&&!voiceState.active}
@@ -156,7 +272,7 @@
         <button class="admin-secondary" type="button" disabled={!canStart} onclick={()=>start(true)}>Συνεχής συνομιλία στη συσκευή</button>
         <button class="admin-secondary" type="button" disabled={!canStart} onclick={()=>start()}>5 λεπτά · σύντομες ειδοποιήσεις</button>
         {#if !checking && (pack!=='available'||!hasLocalVoice)}
-          <p role="status">{packs[pack]}{hasLocalVoice?'':' · Χρειάζεται τοπική φωνή στη γλώσσα σου.'}</p>
+          <p role="status">{packs[pack]}{hasLocalVoice?'':' · Χρειάζεται τοπική φωνή στα αγγλικά και στη γλώσσα σου.'}</p>
         {/if}
       {/if}
     </div>
@@ -165,6 +281,8 @@
 </section>
 <style>
   .voice,.prompt,label{display:grid;gap:6px;min-width:0}
+  .auto{display:flex;align-items:center;min-height:44px;cursor:pointer}
+  .auto input{flex:none;height:20px;width:20px;accent-color:var(--admin-gold)}
   .voice{padding-block:6px 10px;border-block-end:1px solid var(--admin-line);margin-bottom:6px}
   .stage,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .stage{background:radial-gradient(ellipse at 18% 55%,var(--admin-tint),transparent 70%);padding:4px 0}

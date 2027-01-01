@@ -27610,6 +27610,129 @@
         ],
         "type": "object"
       },
+      "ZevSelfCheckReport": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ZevSourceCheck"
+            },
+            "type": "array"
+          },
+          "diagnostics_enabled": {
+            "type": "boolean"
+          },
+          "engineering_enabled": {
+            "type": "boolean"
+          },
+          "file_count": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "line_count": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "private_voice_enabled": {
+            "type": "boolean"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/ZevSourceProposal"
+            },
+            "type": "array"
+          },
+          "repair_enabled": {
+            "type": "boolean"
+          },
+          "research_enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "source_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "file_count",
+          "line_count",
+          "checks",
+          "proposals",
+          "engineering_enabled",
+          "source_enabled",
+          "diagnostics_enabled",
+          "repair_enabled",
+          "research_enabled",
+          "private_voice_enabled"
+        ],
+        "type": "object"
+      },
+      "ZevSourceCheck": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "passed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "file",
+          "line",
+          "passed"
+        ],
+        "type": "object"
+      },
+      "ZevSourceProposal": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "suggestion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "file",
+          "line",
+          "suggestion"
+        ],
+        "type": "object"
+      },
       "ZevTrainingSummary": {
         "properties": {
           "cancelled_cents": {
@@ -48434,6 +48557,71 @@
         ],
         "tags": [
           "ZEV Research"
+        ]
+      }
+    },
+    "/api/admin/zev/self-check": {
+      "get": {
+        "operationId": "ZevSelfCheck",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevSelfCheckReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV"
         ]
       }
     },
@@ -75854,6 +76042,9 @@
       "name": "Admin assistant"
     },
     {
+      "name": "ZEV"
+    },
+    {
       "name": "Payabl signed notifications"
     },
     {
@@ -75966,9 +76157,6 @@
     },
     {
       "name": "Official Reel administration"
-    },
-    {
-      "name": "ZEV"
     },
     {
       "name": "ZEV Brain"

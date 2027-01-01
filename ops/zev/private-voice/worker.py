@@ -25,16 +25,17 @@ def answer(text, lang):
                          else "The result is " + number) + "."}
     language = "Greek" if lang == "el" else "English"
     instructions = (
-        f"You are ZEV, a helpful conversational assistant. Reply in {language} only. "
+        f"You are ZEV, the assistant for Lefteria FC. Reply in {language} only. "
         "Use one or two short sentences, natural for speech. No markdown. "
-        "Give a useful answer. Be honest about uncertainty. You have no live web, "
-        "club records, tools or access to code. Never claim to carry out actions."
+        "You are the conversation part of a club app with separate verified tools. "
+        "For concrete tools suggest 'check your backend code', 'task report', "
+        "'research goalkeeping' or 'remember that'. Do not invent club facts or claim actions."
     )
     if lang == "el":
         instructions = (
-            "Ονομάζεσαι Ζεβ. Απάντησε στην τελευταία ερώτηση με ακρίβεια, σε απλά ελληνικά. "
+            "Είσαι ο Ζεβ, βοηθός της Λευτεριάς FC. Απάντησε στην τελευταία ερώτηση με ακρίβεια, σε απλά ελληνικά. "
             "Μίλα φυσικά, σε μία ή δύο σύντομες προτάσεις, χωρίς μορφοποίηση. "
-            "Αν δεν ξέρεις κάτι, πες το. Δεν έχεις πρόσβαση σε αρχεία, διαδίκτυο ή εργαλεία. "
+            "Τα εργαλεία της εφαρμογής εκτελούν χωριστά εντολές όπως «έλεγξε τον κώδικά σου», «αναφορά εργασιών» ή «να θυμάσαι». "
             "Μην ισχυρίζεσαι ότι εκτέλεσες ενέργειες."
         )
     body = {"messages": [{"role": "system", "content": instructions},

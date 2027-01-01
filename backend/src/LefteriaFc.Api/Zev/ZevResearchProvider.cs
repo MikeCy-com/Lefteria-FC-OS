@@ -8,6 +8,7 @@ namespace LefteriaFc.Api.Zev;
 public sealed class ZevResearchSettings(IConfiguration configuration)
 {
     public bool Enabled { get; }=string.Equals(configuration["Zev:Research:Enabled"],"true",StringComparison.OrdinalIgnoreCase);
+    public bool Relay { get; }=string.Equals(configuration["Zev:Research:Relay"],"true",StringComparison.OrdinalIgnoreCase);
 }
 
 public interface IZevResearchProvider

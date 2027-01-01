@@ -23,6 +23,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
       try {
         const page=await context.newPage();page.setDefaultTimeout(15000);
         const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
+        const voiceCalls=[];
         page.on('pageerror',error=>errors.push(error.message));
         page.on('console',message=>{
           if(message.type()!=='error')return;
@@ -35,6 +36,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:undefined});
           Object.defineProperty(window,'webkitSpeechRecognition',{configurable:true,value:undefined});
           if(scenario==='batch-identical-poll'){
+            Object.defineProperty(navigator,'permissions',{configurable:true,value:{query:async()=>({state:'granted'})}});
             window.__testMic=0;window.__played=0;
             const track={stop(){}};
             Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
@@ -45,10 +47,11 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
               async resume(){} async close(){}
               createMediaStreamSource(){return {connect(){},disconnect(){}};}
               createScriptProcessor(){return {disconnect(){},connect(){
-                if(window.__testMic!==1)return;
+                if(window.__testMic>3)return;
                 queueMicrotask(()=>{
                   for(let i=0;i<10;i++){
-                    const samples=new Float32Array(2048).fill(i<2?0.12:0);
+                    const samples=new Float32Array(2048);
+                    if(i<2)for(let j=0;j<samples.length;j++)samples[j]=0.12*Math.sin((2048*i+j)*(window.__testMic===3?1.8:0.19));
                     this.onaudioprocess?.({inputBuffer:{getChannelData:()=>samples}});
                   }
                 });
@@ -90,10 +93,19 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           if(scenario==='batch-identical-poll'&&pathname.startsWith('/api/admin/zev/private-voice/')){
             const body=request.postDataJSON();
             assert.equal(request.headers()['x-lefteria-admin'],'1');
+            voiceCalls.push(pathname.split('/').pop());
             if(pathname.endsWith('/transcribe')&&body.audio)return send(200,{text:'Πώς λειτουργεί το ουράνιο τόξο;'});
+            if(pathname.endsWith('/speak')&&body.language==='en-US'&&body.text==='Hey Δοκιμαστική, tell me what you need?')
+              return send(200,{audio:btoa('RIFF0000WAVE')});
             if(pathname.endsWith('/answer')&&body.text==='Πώς λειτουργεί το ουράνιο τόξο;')return send(200,{text:'Το φως διαθλάται στις σταγόνες.'});
             if(pathname.endsWith('/speak')&&body.text==='Το φως διαθλάται στις σταγόνες.')return send(200,{audio:btoa('RIFF0000WAVE')});
           }
+          if(pathname==='/api/admin/zev/self-check')return send(200,{
+            revision:'a'.repeat(40),file_count:3,line_count:402,
+            checks:[{code:'voice_role_before_worker',file:'ZevPrivateVoiceEndpoints.cs',line:15,passed:true}],
+            proposals:[{code:'voice_busy_retry_after',file:'ZevPrivateVoiceEndpoints.cs',line:34,suggestion:'Return Retry-After.'}],
+            engineering_enabled:false,source_enabled:false,diagnostics_enabled:false,repair_enabled:false,research_enabled:true,private_voice_enabled:true});
+          if(pathname==='/api/admin/zev/brain')return send(200,{knowledge_total:0,knowledge:[],plan_total:0,plans:[],economy_available:false,advanced_available:false});
           if(pathname==='/api/admin/auth/me'){
             authReads++;
             return send(200,{user:{id:'99999999-2222-4333-8444-555555555555',username:'synthetic-zev-owner',name:'Δοκιμαστική Διαχείριση',
@@ -130,10 +142,24 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           assert.equal(await page.getByTestId('admin-assistant').locator('.examples').count(),0);
           if(scenario==='batch-identical-poll'){
             assert.equal(await page.evaluate(()=>window.__testMic),0);
-            await voice.getByRole('button',{name:'Μίλησε στον ZEV'}).click();
+            const auto=voice.getByTestId('zev-auto-voice');
+            assert.equal(await auto.isChecked(),false);
+            await auto.check();
             await page.getByText('Το φως διαθλάται στις σταγόνες.',{exact:true}).waitFor();
-            await page.waitForFunction(()=>window.__played===1&&window.__testMic===2);
+            await page.waitForFunction(()=>window.__played===2&&window.__testMic===4);
+            assert.deepEqual(voiceCalls,['speak','transcribe','answer','speak']);
+            const enrolled=()=>page.evaluate(()=>!!localStorage.getItem('zev.wake.v1.99999999-2222-4333-8444-555555555555'));
+            assert.equal(await enrolled(),true);
+            await page.evaluate(()=>window.__zevVisibility(true));
+            await voice.locator('svg[data-phase="idle"]').waitFor();
+            await page.evaluate(()=>window.__zevVisibility(false));
+            await page.waitForFunction(()=>window.__testMic===5);
+            assert.equal(await enrolled(),true);
             await voice.getByRole('button',{name:'Διακοπή φωνής'}).click();
+            assert.equal(await auto.isChecked(),false);
+            await page.evaluate(()=>{window.__zevVisibility(true);window.__zevVisibility(false);});
+            assert.equal(await page.evaluate(()=>window.__testMic),5);
+            assert.equal(await enrolled(),false);
             await page.getByTestId('assistant-clear').click();
           }
           await voice.locator('summary').click();
@@ -142,7 +168,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           assert.equal(await page.getByTestId('admin-assistant').count(),1);
           assert.equal(await page.getByTestId('zev-control-center').count(),0);
         }else{
-          await page.goto(base+'/admin/zev');
+          await page.goto(base+'/admin/zev#zev-cycle-panel');
           await page.getByTestId('zev-control-center').waitFor().catch(async error=>{throw new Error(scenario+': '+error.message+'; browser='+JSON.stringify(errors)+'; authReads='+authReads+'; body='+(await page.locator('body').innerText()).slice(0,2000));});
           await page.locator('#zev-cycle-panel input[type="file"]').waitFor();
           assert.equal(await page.getByTestId('zev-voice-panel').count(),0);
@@ -157,6 +183,27 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         };
         if(scenario.startsWith('batch-')){
           await page.getByTestId('zev-keyboard').click();
+          if(scenario==='batch-identical-poll'){
+            const ask=async question=>{
+              await page.getByTestId('assistant-input').fill(question);
+              await page.getByTestId('assistant-send').click();
+            };
+            await ask('Tell me what you can do here!');
+            await page.getByTestId('assistant-log').getByText(/I’m ZEV/).waitFor();
+            await ask('Can you check your own backend code?');
+            await page.getByTestId('assistant-log').getByText(/I checked 3 ZEV backend/).waitFor();
+            await ask('Improve it');
+            const review=page.getByTestId('zev-reviewed-command');
+            await review.getByRole('button',{name:'Save plan'}).waitFor();
+            await review.getByRole('button',{name:'Cancel'}).click();
+            await ask('Remember that practice begins at six.');
+            await review.getByRole('button',{name:'Confirm and share note'}).waitFor();
+            await review.getByRole('button',{name:'Cancel'}).click();
+            await ask('New task: review kit tomorrow because we travel');
+            await review.getByRole('button',{name:'Record shared task'}).waitFor();
+            await review.getByRole('button',{name:'Cancel'}).click();
+            await page.getByTestId('assistant-clear').click();
+          }
           await page.getByTestId('assistant-input').fill('Financial report 2026-12 and FootVers safety report');
           await page.getByTestId('assistant-send').click();
           await page.evaluate(()=>{

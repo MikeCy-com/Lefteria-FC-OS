@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as flush} from 'node:timers/promises';
-import {privateVoiceHost} from '../src/lib/admin/zev-private-voice.ts';
+import {forgetNativeVoice,privateVoiceHost} from '../src/lib/admin/zev-private-voice.ts';
+import {createWakeDetector,forgetWake} from '../src/lib/admin/zev-wake.ts';
 import {LocalVoiceSession} from '../src/lib/admin/zev-voice.ts';
+import {canResumeVoice,rememberVoice,rememberedLanguage,validVoiceSession} from '../src/lib/admin/zev-auto-voice.ts';
 
 function fixture(){
   const track={stopped:false,stop(){this.stopped=true;}};
@@ -64,6 +66,43 @@ test('mono PCM16 LE speech followed by silence closes mic before a single reques
   assert.deepEqual(f.events,['permission','play']);assert.equal(f.processor.onaudioprocess,null);
   f.player.onended();await new Promise(resolve=>setTimeout(resolve,350));
   assert.deepEqual(f.events,['permission','play','stop','permission']);
+});
+
+test('only standalone Zev prompts by name, then one command before rearming',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture();t.after(()=>f.session.stop());
+  const texts=['Hey Zev','Zev update','Zevo','Zev!','my question','more speech'];
+  f.api.respond=async op=>op==='transcribe'?{text:texts.shift()}:{audio:btoa('RIFF0000WAVE')};
+  const say=async(n=5)=>{f.feed(.25,n);f.feed(0,20);await flush();};
+  const resume=async()=>{t.mock.timers.tick(300);await flush();};
+  f.session.start('en-US',true,{greetingName:' Malin '});await flush();
+  await say(70);assert.deepEqual(f.calls,[]);await resume();
+  for(let i=0;i<3;i++){await say();await resume();}
+  assert.deepEqual(f.events.filter(e=>e==='play'),[]);
+  await say();
+  assert.deepEqual(f.calls.at(-1).payload,{language:'en-US',text:'Hey Malin, tell me what you need?'});
+  assert.deepEqual(f.commands,[]);assert.equal(f.processor.onaudioprocess,null);
+  t.mock.timers.tick(21000);f.player.onended();await resume();
+  await say(70);assert.deepEqual(f.commands,['my question']);
+  f.session.reply('answer','result',true);await flush();f.player.onended();await resume();
+  await say();assert.deepEqual(f.commands,['my question']);assert.deepEqual(texts,[]);
+});
+
+test('Greek wake, unnamed greeting, timed rearm and hiding during delayed playback',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture();t.after(()=>f.session.stop());
+  const texts=['ΖΈΒ.','ignored','Ζεβ'];
+  f.api.respond=async op=>op==='transcribe'?{text:texts.shift()}:{audio:btoa('RIFF0000WAVE')};
+  const say=async()=>{f.feed(.25,5);f.feed(0,20);await flush();};
+  f.session.start('el-GR',true,{greetingName:''});await flush();await say();
+  assert.deepEqual(f.calls.at(-1).payload,{language:'en-US',text:'Hey, tell me what you need?'});
+  f.player.onended();t.mock.timers.tick(300);await flush();
+  t.mock.timers.tick(20000);t.mock.timers.tick(300);await flush();await say();
+  assert.deepEqual(f.commands,[]);t.mock.timers.tick(300);await flush();await say();
+  const late=f.player.onended;
+  f.w.document.hidden=true;f.w.document.dispatchEvent(new Event('visibilitychange'));
+  late();t.mock.timers.tick(300);await flush();
+  assert.equal(f.states.at(-1).active,false);assert.equal(f.events.at(-1),'close');
 });
 
 test('cancel while permission is pending releases late mic and never submits audio',async()=>{
@@ -130,4 +169,130 @@ test('stopping while native consent is pending ignores a late permission result'
   session.stop();
   receive({data:messages[0]});await flush();
   assert.deepEqual(f.events,['close']);assert.equal(f.calls.length,0);
+});
+
+test('only an explicitly saved language for the current authorized account can resume',async()=>{
+  const {w}=fixture(),store=new Map();
+  w.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  assert.equal(rememberedLanguage(w,'owner'),null);
+  assert.ok(rememberVoice(w,'owner','en-US'));
+  assert.equal(rememberedLanguage(w,'owner'),'en-US');
+  assert.equal(rememberedLanguage(w,'other'),null);
+  assert.ok(rememberVoice(w,'owner',null));
+  assert.equal(rememberedLanguage(w,'owner'),null);
+  Object.defineProperty(w,'localStorage',{get:()=>{throw Error('disabled');}});
+  assert.equal(rememberedLanguage(w,'owner'),null);
+  assert.equal(rememberVoice(w,'owner','el-GR'),false);
+  const session={expires_at:'2090-01-01T12:00:00Z',user:{id:'owner',role:'super_admin',permissions:['*:*'],
+    organizations:[{id:'lefteria_fc'},{id:'lefteria_fc_academy'}]}};
+  assert.ok(validVoiceSession('owner',session));
+  assert.equal(validVoiceSession('other',session),false);
+  assert.equal(validVoiceSession('owner',session,Date.parse(session.expires_at)),false);
+  session.user.permissions=[];
+  assert.equal(validVoiceSession('owner',session),false);
+});
+
+test('auto restore never asks for a fresh microphone grant',async()=>{
+  const {w,events}=fixture();
+  assert.equal(await canResumeVoice(w),false);
+  let state='prompt';
+  w.navigator.permissions={query:async()=>({state})};
+  assert.equal(await canResumeVoice(w),false);
+  state='denied';assert.equal(await canResumeVoice(w),false);
+  state='granted';assert.equal(await canResumeVoice(w),true);
+  w.document.hidden=true;assert.equal(await canResumeVoice(w),false);
+  w.document.hidden=false;w.LefteriaZev={};assert.equal(await canResumeVoice(w),false);
+  assert.deepEqual(events,[]);
+});
+
+test('spoken stop revokes remembered choice, backgrounding only pauses',async t=>{
+  const f=fixture(),messages=[];
+  f.w.crypto=crypto;
+  const bridge=f.w.LefteriaZevAuto={postMessage:value=>messages.push(value)};
+  const userId=crypto.randomUUID();
+  let saved=0;
+  function start(restoring){
+    const host=privateVoiceHost(f.w,f.call,{userId,restoring,ready:()=>saved++});
+    const session=new LocalVoiceSession(host,()=>{},()=>assert.fail('stop was dispatched'),()=>forgetNativeVoice(f.w,userId));
+    t.after(()=>session.stop());
+    session.start('en-US',true);
+    const [mode,user,id]=messages.at(-1).split(':');
+    assert.equal(mode,restoring?'resume':'remember');assert.equal(user,userId);
+    bridge.onmessage({data:id});
+  }
+  start(false);assert.equal(saved,0);await flush();assert.equal(saved,1);
+  f.w.document.hidden=true;f.w.document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(messages.at(-1),'stop');
+  f.w.document.hidden=false;start(true);await flush();
+  f.api.respond=async()=>({text:'Stop listening.'});
+  f.feed(.25,5);f.feed(0,20);await flush();
+  assert.equal(messages.at(-1),'forget:'+userId);
+});
+
+test('a suspended audio context times out promptly and releases the mic without saving consent',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture();
+  f.w.AudioContext=class extends f.w.AudioContext {state='suspended';resume(){return new Promise(()=>{});}};
+  const host=privateVoiceHost(f.w,f.call,{userId:'owner',restoring:true,ready:()=>assert.fail('silent capture')});
+  const session=new LocalVoiceSession(host,s=>f.states.push(s),()=>assert.fail('unexpected turn'));
+  session.start('en-US',true);await flush();t.mock.timers.tick(2500);
+  assert.equal(f.states.at(-1).phase,'error');assert.equal(f.track.stopped,true);
+  assert.equal(f.calls.length,0);
+});
+
+test('one local wake example persists only features for that account and is forgotten on disable',()=>{
+  const values=new Map();
+  const w={localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)}};
+  const hints=[],open=(user,restore)=>createWakeDetector(w,user,restore,s=>hints.push(s));
+  const tone=(frequency,volume)=>Float32Array.from({length:6400},(_,i)=>volume*Math.sin(i*frequency));
+  const train=open('a',false);
+  assert.equal(train(new Float32Array(4000),16000),false);
+  assert.equal(train(new Float32Array(40000).fill(.2),16000),false);
+  assert.equal(values.size,0);
+  assert.equal(train(tone(.19,.2),16000),true);
+  assert.equal(hints.at(-1),'');
+  assert.equal(values.size,1);
+  assert.equal(JSON.parse([...values.values()][0])[0].length,20);
+  assert.equal(open('b',true),null);
+  const match=open('a',true);
+  assert.equal(match(tone(1.8,.15),16000),false);
+  assert.equal(match(tone(.19,.08),16000),true);
+  assert.ok(forgetWake(w,'a'));
+  assert.equal(open('a',true),null);
+  values.set('zev.wake.v1.a','[{}]');
+  assert.equal(open('a',true),null);
+});
+
+test('waiting for the device wake pattern never transcribes nearby speech',async t=>{
+  const f=fixture();
+  let matched=false;
+  const host=privateVoiceHost(f.w,f.call,undefined,()=>matched);
+  const session=new LocalVoiceSession(host,()=>{},()=>assert.fail('pre-wake command'));
+  t.after(()=>session.stop());
+  session.start('el-GR',true,{greetingName:'Malin'});await flush();
+  f.feed(.25,7);f.feed(0,20);await flush();
+  assert.equal(f.calls.length,0);
+  session.stop();
+  matched=true;
+  const second=new LocalVoiceSession(privateVoiceHost(f.w,f.call,undefined,()=>matched),()=>{},()=>assert.fail('wake was dispatched'));
+  t.after(()=>second.stop());
+  second.start('el-GR',true,{greetingName:'Malin'});await flush();
+  f.feed(.25,7);f.feed(0,20);await flush();
+  assert.deepEqual(f.calls.map(x=>[x.op,x.payload.language,x.payload.text]),[['speak','en-US','Hey Malin, tell me what you need?']]);
+});
+
+test('a canceled first sample cannot arm automatic resumption',async t=>{
+  const f=fixture();
+  let granted=0;
+  const auto={userId:'owner',restoring:false,ready:()=>granted++};
+  const host=privateVoiceHost(f.w,f.call,auto,()=>true);
+  const session=new LocalVoiceSession(host,()=>{},()=>assert.fail('pre-wake command'));
+  t.after(()=>session.stop());
+  session.start('el-GR',true,{greetingName:'Malin'});await flush();
+  assert.equal(granted,0);
+  f.feed(.25,7);
+  f.w.document.hidden=true;f.w.document.dispatchEvent(new Event('visibilitychange'));
+  f.feed(0,20);await flush();
+  assert.equal(granted,0);
+  assert.equal(f.calls.length,0);
 });

@@ -1,0 +1,52 @@
+import type {Knowledge} from './zev-brain.ts';
+import type {ResearchTopic} from './zev-research.ts';
+
+export type Connection='capabilities'|'check'|'improve'|'engineering'|'research'|'memory'|'teach'|'health'|'assign'|'report'|'hello';
+export type Request={kind:Connection;el:boolean;note?:string;topic?:ResearchTopic;query?:string};
+const clean=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/ς/g,'σ')
+  .replace(/[^\p{L}\d]+/gu,' ').trim();
+const topicOf=(q:string):ResearchTopic|undefined=>{
+  if(/goalkeep|τερματοφυλακ/.test(q))return 'goalkeeping';
+  if(/decisions?|decision making|αποφασε|αποφασ/.test(q))return 'decision_making';
+  if(/injur|τραυματισ/.test(q))return 'injury_prevention';
+  if(/motiv|confidence|κινητρ|αυτοπεποιθησ/.test(q))return 'motivation';
+  if(/youth|academy|προπον|ακαδημ|παιδικ/.test(q))return 'youth_training';
+};
+
+// Routes describe intent only. No generated answer or stored note ever enters this function.
+export function connectedRequest(input:string,last?:Connection):Request|null{
+  const el=/\p{Script=Greek}/u.test(input);
+  const q=clean(input).replace(/^(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ) /,'');
+  if(/^(?:hey|hi|hello|hello zev|γεια|γεια σου|καλημερα|καλησπερα)$/.test(q))return {kind:'hello',el};
+  const assignment=input.trim().match(/^(?:(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ)[ ,:]+)?(?:assign (?:you )?(?:a )?task|new task|your task|remind me|add (?:a )?task|νέα εργασία|νέα ανάθεση|σου αναθέτω|θύμισέ μου|υπενθύμισέ μου)[: ,]+(.+)$/iu);
+  if(assignment)return {kind:'assign',el,note:assignment[1].trim()};
+  if(/task report|(?:my|your|pending|assigned|open) tasks|report (?:on |my )?tasks|αναφορα εργασιων|αναθεσεισ|εργασιεσ (?:μου|σου)|τι σου ανεθεσα/.test(q))return {kind:'report',el};
+  if(last==='research'&&topicOf(q)&&q.length<60)return {kind:'research',el,topic:topicOf(q)};
+  const teach=input.trim().match(/^(?:(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ)[ ,:]+)?(?:please )?(?:remember (?:that |this[: ,]+)?|learn that |save (?:a |this )?note[: ,]+|να θυμάσαι |θυμήσου |μάθε ότι |αποθήκευσε σημείωση[: ,]+)(.+)$/iu);
+  if(teach&&(!/^(?:me|what|when|who|how|where|why|our|the|my|τι|ποιοσ|ποτε|που) /.test(clean(teach[1])) ||
+      /remember that |μάθε ότι |να θυμάσαι |note[: ,]|σημείωση/iu.test(input))){
+    return {kind:'teach',el,note:teach[1].trim()};
+  }
+  if(/who are you|ποιοσ εισαι|what (?:else )?can you do|what you can do|your capabilities|what are your (?:skills|capabilities|abilities)|what do you do|how can you help|τι (?:αλλο )?μπορεισ να κανεισ|τι δυνατοτητεσ|πωσ μπορεισ να (?:με )?βοηθησεισ|^help$|^βοηθεια$/.test(q))return {kind:'capabilities',el};
+  if(/(?:git ?hub|pull request|continuous integration|ελεγχοσ pr|ελεγξε τα pr|open prs|failed checks)/.test(q))return {kind:'engineering',el};
+  if(/(?:research|search online|look up online|learn online|learn from (?:the )?(?:internet|web)|pubmed|europe pmc|μελετεσ|ερευν|ψαξε στο διαδικτυο|μαθε απο το διαδικτυο)/.test(q))return {kind:'research',el,topic:topicOf(q)};
+  if(/what (?:do you (?:know|remember)|have you (?:learnt|learned))|recall|your memory|my notes|knowledge library|can you learn|τι (?:θυμασαι|ξερεισ|εμαθεσ|γνωριζεισ)|μνημη σου|μπορεισ να μαθεισ|σημειωσεισ/.test(q)){
+    const query=q.split(/ (?:about|regarding|για|σχετικα με) /)[1]?.slice(0,80);
+    return {kind:'memory',el,query};
+  }
+  if(/system health|server status|check (?:the |your )?(?:server|api|services)|κατασταση συστηματοσ|υγεια συστηματοσ|ελεγξε τον διακομιστη/.test(q))return {kind:'health',el};
+  const source=/back ?end|source code|your (?:own )?code|yourself|own software|κωδικ|μπακ εντ|εαυτο σου|self check|self audit/.test(q);
+  const follow=last==='check'||last==='improve'||last==='engineering';
+  if(/(?:prepare|create|make|save) (?:an? )?(?:engineering|improvement|repair) plan|σχεδιο βελτιωσησ/.test(q))return {kind:'improve',el};
+  if((source||follow||/self improvement|self repair/.test(q))&&/fix|change|improv|evolve|upgrade|repair|proposal|patch|διορθ|βελτι|αλλαξε|εξελι|προτειν/.test(q))return {kind:'improve',el};
+  if(source&&(!/yourself|εαυτο σου/.test(q)||/check|audit|ελεγ/.test(q))||follow&&/^(?:check it|run it|do it|ελεγξε το|κανε το)$/.test(q))return {kind:'check',el};
+  return null;
+}
+
+export function relevantNote(notes:Knowledge[],question:string,today:string,explicit=false){
+  const words=new Set(clean(question).split(' ').filter(x=>x.length>2&&!/^(what|the|are|how|who|does|και|στο|στη|την|του|των|ειναι|ποιο|για|που|μια|μασ|σου)$/.test(x)));
+  return notes.filter(n=>n.state==='reviewed'&&(!n.expires_on||n.expires_on>=today))
+    .map(note=>({note,score:new Set(clean(note.title+' '+note.body).split(' ').filter(x=>words.has(x))).size}))
+    .filter(x=>explicit?(!question||x.score>0):x.score>=2)
+    .sort((a,b)=>b.score-a.score)[0]?.note;
+}

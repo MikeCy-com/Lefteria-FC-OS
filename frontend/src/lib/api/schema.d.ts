@@ -3618,6 +3618,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/self-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ZevSelfCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changelog": {
         parameters: {
             query?: never;
@@ -13883,6 +13899,35 @@ export interface components {
             unassigned: number | string;
             /** Format: int64 */
             urgent: number | string;
+        };
+        ZevSelfCheckReport: {
+            checks: components["schemas"]["ZevSourceCheck"][];
+            diagnostics_enabled: boolean;
+            engineering_enabled: boolean;
+            /** Format: int32 */
+            file_count: number | string;
+            /** Format: int32 */
+            line_count: number | string;
+            private_voice_enabled: boolean;
+            proposals: components["schemas"]["ZevSourceProposal"][];
+            repair_enabled: boolean;
+            research_enabled: boolean;
+            revision: string;
+            source_enabled: boolean;
+        };
+        ZevSourceCheck: {
+            code: string;
+            file: string;
+            /** Format: int32 */
+            line: number | string;
+            passed: boolean;
+        };
+        ZevSourceProposal: {
+            code: string;
+            file: string;
+            /** Format: int32 */
+            line: number | string;
+            suggestion: string;
         };
         ZevTrainingSummary: {
             /** Format: int64 */
@@ -29369,6 +29414,62 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ZevSelfCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevSelfCheckReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -30,6 +30,14 @@ public class VoicePolicyChecks {
         }
         require(VoicePolicy.validId("08cf48d0-14c5-471c-8101-95747304d612"));
         require(!VoicePolicy.validId("bad"));
+        String owner = "08cf48d0-14c5-471c-8101-95747304d612";
+        require(VoicePolicy.canResume(owner, owner, true, true, VoicePolicy.HOME));
+        require(!VoicePolicy.canResume(owner, null, true, true, VoicePolicy.HOME));
+        require(!VoicePolicy.canResume(owner, "08cf48d0-14c5-471c-8101-95747304d613", true, true, VoicePolicy.HOME));
+        require(!VoicePolicy.canResume(owner, owner, false, true, VoicePolicy.HOME));
+        require(!VoicePolicy.canResume(owner, owner, true, false, VoicePolicy.HOME));
+        require(!VoicePolicy.canResume(owner, owner, true, true, VoicePolicy.HOME + "/login"));
+        require(!VoicePolicy.canResume("bad", "bad", true, true, VoicePolicy.HOME));
         require(VoicePolicy.language("el-GR") && VoicePolicy.language("en-US"));
         require(!VoicePolicy.language("el") && !VoicePolicy.language(null));
         require(VoicePolicy.text("Γεια σου", 500));
