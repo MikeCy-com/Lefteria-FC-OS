@@ -79,7 +79,9 @@ class Cycle:
         activity.update(stage=state.get("stage", "code"), profile=self._profile(state),
                         phase="verifying" if self.verifying else state.get("phase", "waiting"),
                         archived=self.journal.count())
-        return {"status": state["status"], "items": state["items"], "activity": activity,
+        revision = learning.version(self.root)
+        current = [i for i in state["items"] if i["kind"] != "code" or state.get("patch_version") == revision]
+        return {"status": state["status"], "items": current, "activity": activity,
                 "failed": state["failed"], "next_run": state["next_run"]}
 
     def _write(self, kind, index, previous, instruction, payload, schema):
@@ -103,6 +105,7 @@ class Cycle:
         if not learning.passes_controls():
             raise ValueError("Retrieval controls failed.")
         state["tested"] = True
+        state["patch_version"] = revision
         if state.get("blocked") != revision:
             learning.activate(state, "focused", revision)
         return proposal
@@ -124,7 +127,7 @@ class Cycle:
         profile = self._profile(state)
         ranked = learning.select(pages, topic, profile, 1100)
         # Recheck uncertain results with a different search and the original passage method.
-        material = pages if state.get("gap") else ranked
+        material = learning.select(pages, topic, "opening", 1100) if state.get("gap") else ranked
         previous = learning.recall(state, topic, self.clock())
         writer = partial(self._write, kind, index, previous)
         body = self.author(kind, topic, material, "en-US", writer)
@@ -132,7 +135,7 @@ class Cycle:
         verified = self.reviewer(topic, body, material, partial(ask, compose=True))
         now = self.clock()
         identity = str(uuid.uuid5(uuid.NAMESPACE_URL, kind + "\n" + body.strip().casefold()))
-        if state.get("gap") and profile == "focused" and learning.regression(pages, ranked, verified):
+        if state.get("gap") and profile == "focused" and learning.regression(material, ranked, verified):
             # Keep the fallback until a different packaged version passes its own controls.
             state["blocked"] = learning.version(self.root)
             learning.activate(state, "opening", state["blocked"])
@@ -184,7 +187,15 @@ class Cycle:
             state["rounds"] = state.get("rounds", 0) + 1
             state["status"] = ("partial" if state["items"] else "failed") if state["failed"] else "ready"
         state["stage"] = state["remaining"][0] if state["remaining"] else "code"
-        state["next_run"] = (self.clock() + timedelta(seconds=delay)).isoformat()
+        due = self.clock() + timedelta(seconds=delay)
+        if kind == "code" and (resume := state.pop("resume", None)):
+            # Checking a new build must not consume a pending follow-up or bypass its backoff.
+            state.update(retry=resume["retry"], errors=resume["errors"], phase=resume["phase"])
+            if resume.get("gap"):
+                state["gap"] = resume["gap"]
+            if resume["next_run"]:
+                due = max(due, datetime.fromisoformat(resume["next_run"]))
+        state["next_run"] = due.isoformat()
         self.journal.save(state, item)
 
     def tick(self):
@@ -202,7 +213,10 @@ class Cycle:
                 state.update(continuous=True, next_run=None, retry=False, remaining=[], tested=False)
                 if pending:
                     state.update(remaining=["code", *(k for k in pending if k != "code")])
-            if state["next_run"] and datetime.fromisoformat(state["next_run"]) > now:
+            revision = learning.version(self.root)
+            changed = state.get("checkpoint") != revision
+            if (state["next_run"] and datetime.fromisoformat(state["next_run"]) > now
+                    and (not changed or state.get("inflight"))):
                 return False
             if not state["remaining"]:
                 state.update(remaining=list(KINDS), index=state["index"]+1)
@@ -211,10 +225,16 @@ class Cycle:
                 # An expired reservation is an uncertain outcome. Never replay it immediately.
                 self._finish(state, kind, None, "interrupted")
                 return True
-            if kind == "code" and state.get("checkpoint") != learning.version(self.root):
-                revision = learning.version(self.root)
+            if changed:
                 self.journal.checkpoint(revision)
                 state["checkpoint"] = revision
+                if kind != "code":
+                    state["resume"] = {"retry": state["retry"], "gap": state.pop("gap", None),
+                                       "errors": state.get("errors", 0), "next_run": state["next_run"],
+                                       "phase": state.get("phase", "waiting")}
+                    kind = "code"
+                    state["remaining"].insert(0, kind)
+                    state["retry"] = False
             state.update(status="running", stage=kind, inflight=True,
                          phase="testing" if kind == "code" else "researching",
                          next_run=(now + timedelta(minutes=5)).isoformat())

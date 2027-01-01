@@ -91,12 +91,14 @@ def select(pages, topic, profile, limit):
     return [{**p, "text": _excerpt(topic, p["text"], limit)} for p in pages]
 
 
-def regression(pages, focused, verified):
+def regression(opening, focused, verified):
     """Compare the same article on both paths. Network failure alone says nothing about ranking."""
-    for original, candidate in zip(pages, focused):
+    for original, candidate in zip(opening, focused, strict=True):
         if original["url"] != verified["source"]:
             continue
-        lead = " ".join(original["text"].split())[:1100]
-        ranked = " ".join(candidate["text"].split())[:1100]
+        if original["url"] != candidate["url"]:
+            return False
+        lead = _excerpts([original])[0]
+        ranked = _excerpts([candidate])[0]
         return verified["evidence"] in lead and verified["evidence"] not in ranked
     return False

@@ -114,9 +114,18 @@ class Journal:
     def __init__(self, folder):
         self.folder = Path(folder)
         self.path = self.folder / "cycle.sqlite3"
+        self.marker = self.folder / ".cycle-initialized"
+        self.opened = False
 
     def _initialize(self):
+        if self.opened:
+            raise ValueError("Creation journal disappeared while running.")
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if self.marker.exists() or any(self.folder.glob("before-*.sqlite3")):
+            # A concurrent initializer may have just published its complete database.
+            if self.path.exists():
+                return
+            raise ValueError("Missing creation journal. Verify the volume before recovery.")
         legacy = self.folder / "cycle.json"
         try:
             info = legacy.lstat()
@@ -167,6 +176,12 @@ class Journal:
             state = json.loads(row[1], object_pairs_hook=_object)
             _validate_state(state)
             state["_revision"] = row[0]
+            if not self.marker.exists():
+                with tempfile.TemporaryDirectory(dir=self.folder, prefix=".marker-") as temp:
+                    flag = Path(temp) / self.marker.name
+                    flag.touch(mode=0o600)
+                    _publish(flag, self.marker)
+            self.opened = True
             return state
 
     def save(self, state, item=None):

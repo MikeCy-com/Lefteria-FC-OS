@@ -309,6 +309,14 @@ def test_checked_profile_deploys_for_interactive_research_and_reverts_on_failed_
     assert first["items"][0] in list(worker.journal.export())
 
 
+def test_whitespace_normalization_never_creates_a_false_rollback(tmp_path):
+    pages = [{**ARTICLE, "text": "Soccer tactics.\n\n" * 64 + PHRASE + " A better approach."}]
+    focused = cycle_module.learning.select(pages, "goalkeeper positioning", "focused", 1100)
+    opening = cycle_module.learning.select(pages, "goalkeeper positioning", "opening", 1100)
+    assert opening == focused and PHRASE not in opening[0]["text"]
+    assert not cycle_module.learning.regression(opening, focused, {"source": ARTICLE["url"], "evidence": PHRASE})
+
+
 def test_confirmed_loss_on_same_article_rolls_back_without_looping(tmp_path):
     fixture = Fixture(tmp_path)
     article = {**ARTICLE, "text": ARTICLE["text"] + " passing" * 450 + cycle_module._brief("improvement", 0)}
@@ -393,6 +401,26 @@ def test_checkpoint_failure_blocks_testing_and_activation(tmp_path, monkeypatch)
     assert fixture.calls == [] and fixture.topics == []
     assert worker.board()["activity"]["profile"] == "opening"
     assert fixture.worker().tick()
+
+
+def test_new_reader_is_checked_before_resuming_a_pending_followup(tmp_path, monkeypatch):
+    fixture = Fixture(tmp_path)
+    worker = fixture.worker(fetch=lambda *_a, **_kw: [])
+    uncertain = fixture.advance(worker, 2)
+    assert uncertain["activity"]["phase"] == "retrying"
+    monkeypatch.setattr(cycle_module.learning, "version", lambda _: "c" * 64)
+    updated = fixture.worker()
+    before = updated.board()
+    assert before["items"] == [] and before["activity"]["profile"] == "opening"
+    assert updated.tick()
+    assert fixture.calls == ["code", "code"] and fixture.topics == []
+    assert (tmp_path / ("before-" + "c" * 64 + ".sqlite3")).is_file()
+    after = updated.board()
+    assert after["activity"]["phase"] == "retrying" and after["next_run"] == uncertain["next_run"]
+    assert after["items"][0]["kind"] == "code"
+    assert not updated.tick()
+    assert fixture.advance(updated, 1)["activity"]["stage"] == "lesson"
+    assert fixture.topics[0].endswith("practical examples technical guidelines")
 
 
 def test_failed_reservation_prevents_research_and_keeps_last_good_profile(tmp_path, monkeypatch):

@@ -190,6 +190,26 @@ def test_before_deployment_checkpoint_restores_separately_and_never_overwrites_l
     assert journal.load() == state and journal.count() == 21
 
 
+@pytest.mark.parametrize("with_legacy", [False, True])
+def test_missing_live_database_never_restarts_from_empty_or_old_json(tmp_path, with_legacy):
+    if with_legacy:
+        (tmp_path / "cycle.json").write_text(json.dumps(legacy()), encoding="utf-8")
+    journal = Journal(tmp_path)
+    state = journal.load()
+    journal.save(state, draft(500))
+    if with_legacy:
+        journal.checkpoint("c" * 64)
+        journal.marker.unlink()  # A checkpoint alone is also evidence of prior use.
+    saved = journal.path.rename(tmp_path / "saved.sqlite3")
+    with pytest.raises(ValueError):
+        Journal(tmp_path).load()
+    with pytest.raises(ValueError):
+        journal.load()
+    assert not journal.path.exists()
+    saved.rename(journal.path)
+    assert Journal(tmp_path).load() == state and list(journal.export())[-1] == draft(500)
+
+
 def test_read_only_offline_export(tmp_path):
     folder = tmp_path / "private"
     command = [sys.executable, "-B", "-m", "agent.journal", str(folder)]
@@ -201,4 +221,4 @@ def test_read_only_offline_export(tmp_path):
     before = journal.path.stat().st_mtime_ns
     result = subprocess.run(command, cwd=root, capture_output=True, check=True)
     assert [json.loads(line) for line in result.stdout.splitlines()] == [draft()]
-    assert journal.path.stat().st_mtime_ns == before and list(folder.iterdir()) == [journal.path]
+    assert journal.path.stat().st_mtime_ns == before and set(folder.iterdir()) == {journal.path, journal.marker}
