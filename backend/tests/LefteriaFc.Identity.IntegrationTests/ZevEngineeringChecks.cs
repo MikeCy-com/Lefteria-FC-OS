@@ -417,8 +417,8 @@ internal static class ZevEngineeringChecks
             await transaction.SaveAsync("ci_failure_intake_fixture");
             const string ciFailureFinish="SELECT zev.engineering_ci_finish_with_failure(@id,@lease,@state,@total,@success,@failure,@pending,@other,@target::jsonb)";
             var failureTarget=new ZevCiFailureTarget("17",drafted.Location.Path,12,13,"CS0029");
-            var failureArgs=finishArgs.Select(a=>a.Name=="success"?("success",(object)1):a.Name=="failure"?("failure",(object)1):a)
-                .Append(("target", (object)JsonSerializer.Serialize(failureTarget,Wire))).ToArray();
+            var failureArgs=finishArgs.Select(a=>a.Name=="success"?(Name:"success",Value:(object)1):a.Name=="failure"?(Name:"failure",Value:(object)1):a)
+                .Append((Name:"target", Value:(object)JsonSerializer.Serialize(failureTarget,Wire))).ToArray();
             await Refuse("22023",ciFailureFinish,failureArgs.Select(a=>a.Name=="target"?("target",(object)JsonSerializer.Serialize(failureTarget with{Path="backend/src/Other.cs"},Wire)):a).ToArray());
             await Refuse("22023",ciFailureFinish,failureArgs.Select(a=>a.Name=="target"?("target",(object)JsonSerializer.Serialize(failureTarget with{ErrorCode="TS2322"},Wire)):a).ToArray());
             await Refuse("22023",ciFailureFinish,failureArgs.Select(a=>a.Name=="failure"?("failure",(object)0):a.Name=="success"?("success",(object)2):a).ToArray());
