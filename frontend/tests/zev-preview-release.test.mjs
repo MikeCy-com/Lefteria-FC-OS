@@ -245,6 +245,25 @@ test('voice permits only the reviewed lazy runtime module beside its controller 
     const f=current();mutate(f);assert.throws(()=>checkWorkers(f),String(mutate));
   }
 });
+test('only the opted-in voice worker may mount the paired read-only Astra client and socket',()=>{
+  const overlay=()=>{
+    const f=withWorkers(),voice=f.workers[2];
+    voice.Config.Env=['ZEV_PUBLIC_ANSWERS=socket'];
+    for(const file of ['speech_runtime.py','public_questions.py'])
+      voice.Mounts.push({Type:'bind',Source:'/fixture/'+file,Destination:'/opt/'+file,RW:false});
+    voice.Mounts.push({Type:'volume',Name:'lf-zev-private_astra_socket',Destination:'/run/zev-astra',RW:false});
+    return f;
+  };
+  assert.doesNotThrow(()=>checkWorkers(overlay()));
+  for(const mutate of [v=>v.Config.Env.pop(),v=>v.Config.Env.push('ZEV_PUBLIC_ANSWERS=unknown'),
+    v=>v.Mounts.pop(),v=>v.Mounts.splice(-2,1),v=>v.Mounts.splice(-3,1),
+    v=>v.Mounts.at(-2).RW=true,v=>v.Mounts.at(-2).Source='/other/public_questions.py',
+    v=>v.Mounts.at(-1).RW=true,v=>v.Mounts.at(-1).Name='lf-zev-private_astra_state',
+    v=>v.Mounts.at(-1).Destination='/run',v=>v.Mounts.push(structuredClone(v.Mounts.at(-1))),
+    v=>v.NetworkSettings.Networks.outbound={}]) {
+    const f=overlay();mutate(f.workers[2]);assert.throws(()=>checkWorkers(f),String(mutate));
+  }
+});
 test('reject unpinned, cross-attached, spoofed, privileged or drifting interfaces on the private links',()=>{
   const reader=target+'_zev_reader';
   for(const mutate of [f=>delete f.pins.workers.zev_reader,f=>f.workers.pop(),

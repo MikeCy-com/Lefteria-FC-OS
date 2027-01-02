@@ -57,11 +57,11 @@ def response_style(text, lang):
                    "Use one or two short sentences."), 96
 
 
-def respond(text, lang, complete, clock=time.monotonic):
+def respond(text, lang, complete, clock=time.monotonic, *, budget=72):
     """One completion by default; requested review shares the same deadline."""
-    deadline = clock() + 72
+    deadline = clock() + budget
     instructions, limit = response_style(text, lang)
-    initial = complete(instructions, text, limit, 72)
+    initial = complete(instructions, text, limit, budget)
     remaining = deadline - clock()
     if not review_requested(text) or remaining < 12:
         return initial

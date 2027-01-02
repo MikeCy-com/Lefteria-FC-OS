@@ -61,6 +61,30 @@ jobs:
           node-version-file: .nvmrc
       - name: Verify the local capability deployment profile without providers
         run: node --test ops/zev/tests/local-profile.test.mjs
+      - name: Verify isolated Astra overlays without starting containers or reading a key
+        working-directory: ops/zev/private-voice
+        env:
+          ZEV_ASTRA_CAPPED_KEY: "2500"
+          ZEV_ASTRA_KEY_FILE: /fixture/missing
+        run: |
+          python3 -B - <<'PY'
+          import json, subprocess
+          for paid in (False, True):
+              cmd = ['docker', 'compose', '-f', 'compose.yaml', '-f', 'compose.astra-memory.yaml']
+              if paid:
+                  cmd += ['-f', 'compose.astra-paid.yaml']
+              services = json.loads(subprocess.check_output([*cmd, 'config', '--format', 'json']))['services']
+              voice, relay = services['zev-private'], services['zev-astra']
+              assert set(voice['networks']) == {'inference', 'preview'}
+              assert not relay.get('networks') and not relay.get('ports')
+              assert relay['network_mode'] == ('lf-zev-private_astra_outbound' if paid else 'none')
+              assert relay['user'] == '65533:65534' and relay['read_only'] and relay['cap_drop'] == ['ALL']
+              mounts = {v['target']: v for v in voice['volumes']}
+              assert mounts['/run/zev-astra']['read_only'] and mounts['/opt/public_questions.py']['read_only']
+              assert not any('/run/secrets' in k or '/state' in k for k in mounts)
+              secrets = [v for v in relay['volumes'] if v['target'] == '/run/secrets/zev_astra_token']
+              assert len(secrets) == int(paid) and all(v['read_only'] for v in secrets)
+          PY
       - name: Exercise the one-core reader image without network access
         env:
           SOURCE_SHA: ${{ github.event.pull_request.head.sha }}

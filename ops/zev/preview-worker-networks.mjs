@@ -74,18 +74,25 @@ function assertMounts(row,spec){
   const speech=spec.service==='zev-private'&&row.Mounts.some(m=>m?.Destination==='/opt/speech_runtime.py');
   const controller=speech?row.Mounts.find(m=>m?.Destination==='/opt/worker.py'):null;
   const binds=new Set([...spec.bind,...(metrics?Object.keys(hostMetrics):[]),...(speech?['/opt/speech_runtime.py']:[])]);
+  // Only the manual voice overlay gets a read-only socket and its matching client.
+  const mode=(row.Config.Env??[]).filter(value=>value.startsWith('ZEV_PUBLIC_ANSWERS='));
+  let socket=speech&&mode.length===1&&mode[0]==='ZEV_PUBLIC_ANSWERS=socket';
+  if(mode.length&&!socket)refuse();
+  if(socket)binds.add('/opt/public_questions.py');
   let journal=spec.service==='zev-reader';
   for(const m of row.Mounts){
     if(m.Type==='tmpfs'&&m.Destination==='/tmp')continue;
+    if(socket&&m.Type==='volume'&&m.Name===spec.project+'_astra_socket'&&m.RW===false&&
+      m.Destination==='/run/zev-astra'){socket=false;continue;}
     if(journal&&m.Type==='volume'&&m.Name===spec.project+'_creations'&&m.RW===true&&
       m.Destination==='/opt/zev/proposals'){journal=false;continue;}
     if(m.Type!=='bind'||m.RW!==false||!binds.delete(m.Destination)||typeof m.Source!=='string'||
       !m.Source.startsWith('/')||basename(m.Source)!==basename(m.Destination)||
       Object.hasOwn(hostMetrics,m.Destination)&&m.Source!==hostMetrics[m.Destination]||
-      m.Destination==='/opt/speech_runtime.py'&&(typeof controller?.Source!=='string'||
+      ['/opt/speech_runtime.py','/opt/public_questions.py'].includes(m.Destination)&&(typeof controller?.Source!=='string'||
         dirname(m.Source)!==dirname(controller.Source)))refuse();
   }
-  if(journal||binds.size)refuse();
+  if(journal||socket||binds.size)refuse();
 }
 function assertWorker(row,pin,spec,net){
   const host=row?.HostConfig,config=row?.Config,labels=config?.Labels,attached=row?.NetworkSettings?.Networks;

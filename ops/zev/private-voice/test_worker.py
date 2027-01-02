@@ -91,6 +91,19 @@ print(json.dumps({'counts':dict(counts), 'answer':result, 'status':runtime.statu
             self.call("/health?warm=true")
         self.assertEqual(failure.exception.code, 404)
 
+    def test_optional_public_answer_and_private_fallback_share_existing_http_boundary(self):
+        import public_questions
+        with patch.dict(os.environ, ZEV_PUBLIC_ANSWERS="socket"), \
+                patch.object(public_questions, "lookup", return_value="Astra · Public answer.") as lookup, \
+                patch.object(worker, "complete", return_value="Local answer.") as complete:
+            question = {"language": "en-US", "text": "What is gravity?"}
+            self.assertEqual(self.call("/answer", question), {"text": "Astra · Public answer."})
+            complete.assert_not_called()
+            lookup.side_effect = ConnectionRefusedError()
+            self.assertEqual(self.call("/answer", question), {"text": "Local answer."})
+            self.assertEqual(complete.call_args.args[1], question["text"])
+            self.assertEqual(lookup.call_count, 2)
+
     def test_text_answer_does_not_load_or_keep_speech_alive(self):
         with patch.object(self.runtime, "_start", side_effect=AssertionError("text woke speech")):
             self.assertEqual(self.call("/answer", {"language": "el-GR", "text": "6 * 7"}),
