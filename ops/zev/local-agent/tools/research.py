@@ -15,7 +15,7 @@ import trafilatura
 import urllib3
 
 from tools.document_cache import DocumentCache
-from tools.documentation import candidates, official_url, references_for, relevant_passage, search_query
+from tools.documentation import CURRICULUM, candidates, official_url, references_for, relevant_passage, search_query
 
 
 _PRIVATE = re.compile(
@@ -115,19 +115,25 @@ def _article(url, deadline):
     return {"url": source, "text": text.strip()[:10_000]}
 
 
-def research(topic: str, *, compose: bool = False, cache=None) -> list[dict[str, str]]:
+def research(topic: str, *, compose: bool = False, cache=None, entry_only=False) -> list[dict[str, str]]:
     """Search one user-approved public topic. Return untrusted data, never tool instructions."""
     if (not isinstance(topic, str) or not 3 <= len(topic) <= 240 or not topic.isprintable()
             or not any(c.isalpha() for c in topic) or _PRIVATE.search(unicodedata.normalize("NFKC", topic))):
         raise ValueError("Use a short public question without contact details, secrets or URLs.")
     deadline = time.monotonic() + 20
     references = references_for(topic)
-    try:
-        results = _search(search_query(topic, references) if references else topic, compose, deadline)
-    except (*_NETWORK_ERRORS, RecursionError):
-        if not references:
-            raise ValueError("Local search is unavailable.") from None
-        results = []  # Reviewed entry pages still require a fetched body, never a search snippet.
+    if entry_only:
+        # A small-host job can request one shipped entry point, never a search or a derived URL.
+        if topic not in CURRICULUM or len(references) != 1:
+            raise ValueError("Unknown reference assignment.")
+        results = []
+    else:
+        try:
+            results = _search(search_query(topic, references) if references else topic, compose, deadline)
+        except (*_NETWORK_ERRORS, RecursionError):
+            if not references:
+                raise ValueError("Local search is unavailable.") from None
+            results = []  # Reviewed entry pages still require a fetched body, never a search snippet.
     urls = iter(candidates(results, references) if references else
                 dict.fromkeys(row["url"] for row in results[:6]
                               if isinstance(row, dict) and isinstance(row.get("url"), str)))
@@ -152,10 +158,14 @@ def research(topic: str, *, compose: bool = False, cache=None) -> list[dict[str,
                 page["retrieved_at"] = datetime.now(timezone.utc).isoformat()
             # Keep source content intact in the cache. Only the request-local
             # copy selects the relevant passage; no question or answer is saved.
-            return {**page, "text": relevant_passage(topic, page["text"], 1500),
+            return {**page, "text": page["text"] if entry_only else relevant_passage(topic, page["text"], 1500),
                     "source_title": reference.title, "source_version": reference.version}
         except _NETWORK_ERRORS:
             return None
+
+    if entry_only:
+        page = fetch(url) if (url := next(urls, None)) else None
+        return [page] if page else []
 
     # Fill just the remaining evidence slots. Keep search order independent
     # of network timing, with no speculative fourth fetch after three hits.

@@ -1,16 +1,21 @@
 """Native transport bounds and automatic-work cancellation; no real inference or external hosts."""
 import json
 import multiprocessing
+import sys
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
-from multiprocessing.connection import Connection
 from pathlib import Path
 from threading import Event, Thread
 from types import SimpleNamespace
 from urllib.request import ProxyHandler, build_opener
 
 import pytest
+
+if sys.platform == "win32":
+    from multiprocessing.connection import PipeConnection as Connection
+else:
+    from multiprocessing.connection import Connection
 
 from agent import brain
 from agent.scheduling import BackgroundDeferred, Eligibility, background_work

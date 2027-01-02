@@ -6,11 +6,13 @@ import re
 import threading
 from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from socketserver import ThreadingMixIn
 
 from agent.brain import acquire, ask, summarize
 from agent.creation import create
 from agent.cycle import Cycle
+from agent.kvm1 import KvmCycle, SMALL_HOST
 from agent.load_signals import ActivityRegistry, HostResources, combined_snapshot
 from agent.scheduling import Eligibility, IdlePolicy, background_ongoing, evaluate_admission
 from tools.registry import DRAFT_FORMATS
@@ -85,7 +87,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/eligibility":
             if not self.authorized("/eligibility"):
                 return
-            decision = evaluate_admission(getattr(self.server, "admission", None))
+            # Other jobs (including scheduled PMC) cannot borrow the small reader's allowance.
+            decision = (Eligibility(False, "capacity_unconfigured")
+                        if isinstance(getattr(self.server, "cycle", None), KvmCycle)
+                        else evaluate_admission(getattr(self.server, "admission", None)))
             return self.reply({"allowed": decision.allowed, "reason": decision.reason,
                                "retry_after_seconds": decision.retry_seconds})
         if not self.authorized("/creations"):
@@ -126,7 +131,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(400)
             body = json.loads(self.rfile.read(size))
             cycle = getattr(self.server, "cycle", None)
-            result = run(body, select=cycle.select, guidance=cycle.guidance) if cycle and cycle.enabled else run(body)
+            if isinstance(cycle, KvmCycle):
+                result = cycle.lookup(body)
+            else:
+                result = run(body, select=cycle.select, guidance=cycle.guidance) if cycle and cycle.enabled else run(body)
         except Exception:
             return self.send_error(503)
         finally:
@@ -154,7 +162,7 @@ def unique_fields(pairs):
     return result
 
 
-def configure_admission(server, environment=os.environ):
+def configure_admission(server, environment=os.environ, *, small_host=False):
     """Unknown host capacity/source coverage holds background work without disabling manual work."""
     policy = None
     try:
@@ -172,6 +180,8 @@ def configure_admission(server, environment=os.environ):
             start_reserve_bytes=int(reserve) * 1024 ** 2)
     except (ValueError, TypeError, OverflowError):
         pass
+    if small_host:
+        policy = SMALL_HOST
     try:
         sources = environment.get("ZEV_ACTIVITY_SOURCES", "").split(",")
         server.activity = ActivityRegistry(sources, max_age=policy.max_signal_age_seconds if policy else 10)
@@ -185,10 +195,30 @@ def configure_admission(server, environment=os.environ):
             return Eligibility(False, "capacity_unconfigured")
         if server.activity is None:
             return Eligibility(False, "activity_unconfigured", policy.retry_seconds)
-        return policy.evaluate(combined_snapshot(server.activity, server.resources), ongoing=background_ongoing())
+        return policy.evaluate(combined_snapshot(server.activity, server.resources),
+                               ongoing=background_ongoing(reserve_children=small_host))
 
     server.admission = admission
     return server.resources
+
+
+def configure_worker(server, folder, environment=os.environ):
+    mode = environment.get("ZEV_READER_MODE", "full")
+    if mode not in ("full", "kvm1"):
+        raise ValueError("Invalid reader mode.")
+    small = mode == "kvm1"
+    configure_admission(server, environment, small_host=small)
+    web = environment.get("ZEV_WEB_ENABLED", "").lower() == "true"
+    auto = environment.get("ZEV_PUBLIC_CYCLE", "false" if small else "true").lower() == "true"
+    if small:
+        # Never consume a pending model assignment, migrate its history or replace its checkpoint.
+        server.cycle = KvmCycle(Path(folder) / "kvm1", enabled=web and auto, web=web,
+                                interval=300, admission=server.admission)
+    else:
+        server.cycle = Cycle(folder, enabled=web and auto,
+                             storage=environment.get("ZEV_RESEARCH_STORAGE", "compact"),
+                             interval=int(environment.get("ZEV_RESEARCH_INTERVAL_SECONDS", "60")),
+                             admission=server.admission)
 
 
 if __name__ == "__main__":
@@ -198,16 +228,11 @@ if __name__ == "__main__":
     # Only the internal app network interface accepts traffic. No host port is published.
     with ResearchServer(("zev-web", 8090), Handler) as server:
         server.authorization = ("Bearer " + token).encode()
-        resources = configure_admission(server)
-        auto = os.getenv("ZEV_PUBLIC_CYCLE", "true").lower() == "true"
-        server.cycle = Cycle("/opt/zev/proposals", enabled=auto and os.getenv("ZEV_WEB_ENABLED", "").lower() == "true",
-                             storage=os.getenv("ZEV_RESEARCH_STORAGE", "compact"),
-                             interval=int(os.getenv("ZEV_RESEARCH_INTERVAL_SECONDS", "60")),
-                             admission=server.admission)
-        resources.start()
+        configure_worker(server, "/opt/zev/proposals")
+        server.resources.start()
         server.cycle.start()
         try:
             server.serve_forever()
         finally:
             server.cycle.stop()
-            resources.stop()
+            server.resources.stop()

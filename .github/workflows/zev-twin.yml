@@ -61,6 +61,10 @@ jobs:
           node-version-file: .nvmrc
       - name: Verify the local capability deployment profile without providers
         run: node --test ops/zev/tests/local-profile.test.mjs
+      - name: Exercise the one-core reader image without network access
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash ops/zev/local-agent/build-kvm1.sh
       - name: Validate normalized Compose with placeholders only
         env:
           PREVIEW_API_IMAGE: example.invalid/api:test

@@ -55,7 +55,7 @@ def _run_checks(command, *, cwd, env, timeout=30):
     """Stop a background check and its process group when users or resource pressure return."""
     from agent.scheduling import background_active, checkpoint
 
-    checkpoint()
+    checkpoint(child=True)
     if not background_active():
         return subprocess.run(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

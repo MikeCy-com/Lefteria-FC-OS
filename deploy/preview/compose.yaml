@@ -52,7 +52,8 @@ services:
     cpus: 0.15
     pids_limit: 96
     healthcheck:
-      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      # The homepage fetches public data, so polling it would keep the API busy forever.
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/robots.txt',{redirect:'error'}).then(r=>process.exit(r.status===200&&r.headers.get('content-type')?.startsWith('text/plain')?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
