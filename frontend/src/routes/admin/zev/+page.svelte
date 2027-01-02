@@ -13,7 +13,7 @@
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
 </script>
 
-<svelte:head><title>ZÆVROX | ΛΕΥΤΕΡΙΑ FC</title><meta name="robots" content="noindex, nofollow"/></svelte:head>
+<svelte:head><title>Catreen | ΛΕΥΤΕΡΙΑ FC</title><meta name="robots" content="noindex, nofollow"/></svelte:head>
 {#if user&&canOpenZev(user)}
   {#key $auth.sessionGeneration}
     <AdminFrame {user} active="zev" busy={$auth.busy} onLogout={()=>void auth.logout()}>
