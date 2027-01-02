@@ -1,20 +1,18 @@
 """Private, stateless speech and chat. Only the authenticated API is exposed at the edge."""
 import base64
-import io
 import json
-import wave
+import select
+import signal
+import socket
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.request import Request, urlopen
 
-import numpy as np
-from faster_whisper import WhisperModel
-from piper_tts import PiperVoice
 from arithmetic import calculate
 from reasoning import respond
+from speech_runtime import OPERATION_SECONDS, SpeechRuntime
 
-recognizer = WhisperModel("/models/asr", device="cpu", compute_type="int8",
-                          cpu_threads=1, local_files_only=True)
-voices = {lang: PiperVoice.load(f"/models/{lang}.onnx") for lang in ("el", "en")}
+BODY_READ_SECONDS = 8
 
 
 def answer(text, lang):
@@ -46,19 +44,23 @@ def complete(instructions, text, limit, timeout):
     return result[:700]
 
 
-def handle(path, data):
+def handle(path, data, *, speech=None, cancelled=None, started=None):
+    if not isinstance(data, dict):
+        raise ValueError()
     lang = {"el-GR": "el", "en-US": "en"}[data["language"]]
     if path == "/transcribe":
+        if not isinstance(data.get("audio"), str) or len(data["audio"]) > 853336:
+            raise ValueError()
         audio = base64.b64decode(data["audio"], validate=True)
         if not 0 < len(audio) <= 640000 or len(audio) % 2:
             raise ValueError()
-        samples = np.frombuffer(audio, dtype="<i2").astype(np.float32) / 32768
-        segments, _ = recognizer.transcribe(samples, language=lang, beam_size=1,
-                                            temperature=0, condition_on_previous_text=False)
-        text = " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.75).strip()
-        if len(text) > 500:
+        if speech is None:
             raise ValueError()
-        return {"text": text}
+        deadline = (started if started is not None else time.monotonic()) + OPERATION_SECONDS[path]
+        return speech.run(path, {"language": data["language"], "audio": data["audio"]},
+                          deadline=deadline, cancelled=cancelled)
+    if not isinstance(data.get("text"), str):
+        raise ValueError()
     text = data["text"].strip()
     if not text or len(text) > 800:
         raise ValueError()
@@ -66,12 +68,26 @@ def handle(path, data):
         return answer(text, lang)
     if path != "/speak":
         raise ValueError()
-    output = io.BytesIO()
-    with wave.open(output, "wb") as wav:
-        voices[lang].synthesize_wav(text, wav)
-    if not 44 < output.tell() <= 4000000:
+    if speech is None:
         raise ValueError()
-    return {"audio": base64.b64encode(output.getvalue()).decode()}
+    deadline = (started if started is not None else time.monotonic()) + OPERATION_SECONDS[path]
+    return speech.run(path, {"language": data["language"], "text": text},
+                      deadline=deadline, cancelled=cancelled)
+
+
+class WorkerServer(HTTPServer):
+    def __init__(self, address, speech=None):
+        self.speech = speech if speech is not None else SpeechRuntime.from_environment()
+        super().__init__(address, Handler)
+
+    def service_actions(self):
+        self.speech.expire_idle()
+
+    def server_close(self):
+        try:
+            self.speech.close()
+        finally:
+            super().server_close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -83,15 +99,62 @@ class Handler(BaseHTTPRequestHandler):
         self.connection.settimeout(8)
 
     def do_POST(self):
+        started = time.monotonic()
         try:
             length = int(self.headers["Content-Length"])
             if not 0 < length <= 855000 or self.headers.get_content_type() != "application/json":
                 raise ValueError()
-            result = handle(self.path, json.loads(self.rfile.read(length)))
-            body = json.dumps(result, ensure_ascii=False).encode()
+            input_deadline = started + min(BODY_READ_SECONDS, OPERATION_SECONDS.get(self.path, BODY_READ_SECONDS))
+            data = json.loads(self.read_body(length, input_deadline))
+            if time.monotonic() >= input_deadline:
+                raise TimeoutError()
+            result = handle(self.path, data,
+                            speech=self.server.speech, cancelled=self.disconnected, started=started)
+            self.send_json(result)
         except Exception:
-            self.send_error(503)
+            try:
+                self.send_error(503)
+            except (ConnectionError, OSError):
+                pass
+
+    def read_body(self, length, deadline):
+        data = bytearray()
+        try:
+            while len(data) < length:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError()
+                self.connection.settimeout(remaining)
+                # read1 performs at most one socket read. read(length) can reset
+                # an inactivity timeout indefinitely while a peer trickles bytes.
+                chunk = self.rfile.read1(min(65536, length - len(data)))
+                if not chunk:
+                    raise ValueError()
+                data.extend(chunk)
+                if time.monotonic() >= deadline:
+                    raise TimeoutError()
+            return bytes(data)
+        finally:
+            # A timed-out BufferedReader is never retried; do_POST closes this
+            # HTTP/1.0 connection after its bounded error response.
+            self.connection.settimeout(8)
+
+    def disconnected(self):
+        # The sole caller is the private API, which closes its request on cancel.
+        try:
+            ready, _, _ = select.select([self.connection], [], [], 0)
+            return bool(ready) and self.connection.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b""
+        except (ConnectionError, OSError):
+            return True
+
+    def do_GET(self):
+        if self.path != "/health":
+            self.send_error(404)
             return
+        self.send_json(self.server.speech.status())
+
+    def send_json(self, result):
+        body = json.dumps(result, ensure_ascii=False).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
@@ -101,4 +164,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    HTTPServer(("0.0.0.0", 8090), Handler).serve_forever()
+    def stop(signum, frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    with WorkerServer(("0.0.0.0", 8090)) as server:
+        server.serve_forever(poll_interval=0.25)

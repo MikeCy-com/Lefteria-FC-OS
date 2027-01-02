@@ -13090,6 +13090,20 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        ZevCapabilityStatus: {
+            configured: null | boolean;
+            evidence_revision: null | string;
+            evidence_scope: string;
+            /** Format: date-time */
+            expires_at: null | string;
+            id: string;
+            /** Format: date-time */
+            observed_at: null | string;
+            reason_code: string;
+            requested: boolean;
+            runtime_state: string;
+            verification: string;
+        };
         ZevCiFailureTarget: {
             check_id: string;
             /** Format: int32 */
@@ -14012,7 +14026,9 @@ export interface components {
             urgent: number | string;
         };
         ZevSelfCheckReport: {
+            capabilities: components["schemas"]["ZevCapabilityStatus"][];
             checks: components["schemas"]["ZevSourceCheck"][];
+            deployment_profile: string;
             diagnostics_enabled: boolean;
             engineering_enabled: boolean;
             /** Format: int32 */

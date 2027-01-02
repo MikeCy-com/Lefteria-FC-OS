@@ -24215,6 +24215,67 @@
         ],
         "type": "object"
       },
+      "ZevCapabilityStatus": {
+        "properties": {
+          "configured": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "evidence_revision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "evidence_scope": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "boolean"
+          },
+          "runtime_state": {
+            "type": "string"
+          },
+          "verification": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "requested",
+          "configured",
+          "runtime_state",
+          "verification",
+          "reason_code",
+          "evidence_scope",
+          "evidence_revision",
+          "observed_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "ZevCiFailureTarget": {
         "properties": {
           "check_id": {
@@ -27889,11 +27950,20 @@
       },
       "ZevSelfCheckReport": {
         "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/ZevCapabilityStatus"
+            },
+            "type": "array"
+          },
           "checks": {
             "items": {
               "$ref": "#/components/schemas/ZevSourceCheck"
             },
             "type": "array"
+          },
+          "deployment_profile": {
+            "type": "string"
           },
           "diagnostics_enabled": {
             "type": "boolean"
@@ -27954,7 +28024,9 @@
           "repair_enabled",
           "research_enabled",
           "private_voice_enabled",
-          "web_search_enabled"
+          "web_search_enabled",
+          "deployment_profile",
+          "capabilities"
         ],
         "type": "object"
       },
