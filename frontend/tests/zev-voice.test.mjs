@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {browserVoiceHost,LocalVoiceSession,spokenResponse,stopVoicePhrase} from '../src/lib/admin/zev-voice.ts';
+import {browserVoiceHost,isWakeWord,LocalVoiceSession,spokenResponse,stopVoicePhrase} from '../src/lib/admin/zev-voice.ts';
 
 function fixture(){
   const capture=[],speech=[],commands=[],states=[];
@@ -10,6 +10,15 @@ function fixture(){
   const session=new LocalVoiceSession(host,s=>states.push(s),text=>commands.push(text));
   return {host,session,capture,speech,commands,states};
 }
+test('Catreen uses the selected Greek voice and live profile greeting while retaining Zev wake alias',()=>{
+  for(const name of ['Catreen','Κατρίν','Κατρήν','Zev','Ζεβ'])assert.equal(isWakeWord(name),true);
+  assert.equal(isWakeWord('Catreen do something'),false);
+  const f=fixture();f.host.hasVoice=lang=>lang==='el-GR';
+  f.session.start('el-GR',true,{greetingName:'Μαλίν',assistantName:'Catreen'});
+  f.capture[0].callbacks.result('Κατρίν');f.capture[0].callbacks.end();
+  assert.equal(f.speech[0].lang,'el-GR');assert.match(f.speech[0].text,/Γεια σου Μαλίν.*Catreen/u);
+  assert.deepEqual(f.commands,[]);f.session.stop();
+});
 test('local recognition and synthesis are required; never fall back to a remote voice',async()=>{
   let recognized,options,utterance;
   class LocalRecognition {

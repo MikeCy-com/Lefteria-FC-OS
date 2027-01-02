@@ -303,7 +303,7 @@
 <section class="assistant" class:zaevrox={zevMode} class:compact aria-labelledby={id+'-title'} data-testid="admin-assistant">
   <header>
     {#if compact}
-      <h2 id={id+'-title'}><a href="/admin" title="Άνοιγμα Zaevrox">Zaevrox</a></h2>
+      <h2 id={id+'-title'}><a href="/admin" title="Άνοιγμα Catreen">Catreen</a></h2>
     {:else if zevMode}
       <h1 id={id+'-title'}>
         <svg width="30" height="32" viewBox="0 0 32 34" fill="none" stroke="currentColor" aria-hidden="true">
@@ -311,7 +311,7 @@
           <path d="M9 11H22L10 23H23" stroke-width="2.6" stroke-linejoin="round"/>
           <circle cx="23" cy="23" r="2" fill="currentColor"/>
         </svg>
-        Zaevrox
+        Catreen
       </h1>
     {:else}
     <h2 id={id+'-title'}>
@@ -327,7 +327,7 @@
     {/if}
     {#if compact}
       <button id="zev-mini-close" type="button" class="control" data-testid="zev-mini-close"
-        aria-label="Κλείσιμο Zev και διακοπή ακρόασης" onclick={onClose}><PublicIcon name="close" size={20}/></button>
+        aria-label="Κλείσιμο Catreen και διακοπή ακρόασης" onclick={onClose}><PublicIcon name="close" size={20}/></button>
     {:else if zevMode}
       <a href="/admin/zev" class="control" aria-label="Ρυθμίσεις ZEV" title="Ρυθμίσεις ZEV" data-testid="zev-control-link">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
@@ -340,11 +340,9 @@
     {/if}
   </header>
   {#if zevMode&&(!compact||dock?.open)}
-    {#key compact}
       <ZevVoicePanel {compact} {activity} {greetingName} userId={user.id} expiresAt={zevAuth?.getState().session?.expires_at}
         bind:this={voicePanel} onDenied={onDenied} blocked={!!review||waiting||saving||!!pending||!!zevPending||!!zevBatch}
         onCommand={value=>void ask(value)}/>
-    {/key}
   {/if}
   <div class:conversation={zevMode}>
   {#if entries.length}
@@ -445,7 +443,7 @@
     <form onsubmit={event=>{event.preventDefault();void ask(input);}}>
       {#if zevMode}
         <textarea id={id+'-prompt'} aria-label="Γράψε στον ZEV" bind:this={field} bind:value={input} rows="2"
-          placeholder="Γράψε στον Zev…" autocomplete="off" disabled={waiting} data-testid="assistant-input"
+          placeholder="Γράψε στην Catreen…" autocomplete="off" disabled={waiting} data-testid="assistant-input"
           aria-describedby={id+'-input-help'} aria-invalid={inputMode(input)==='too-long'}
           onkeydown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();void ask(input);}}}></textarea>
       {:else}

@@ -1,5 +1,6 @@
 import type {VoiceHost,VoiceLanguage} from './zev-voice.ts';
 import {PcmCapture,speechChunks,speechRate as rate} from './zev-audio.ts';
+import {playbackJaw,type CatreenPlayback} from './catreen-speech.ts';
 
 type VoiceCall=(operation:'transcribe'|'speak',payload:{language:VoiceLanguage;text?:string;audio?:string},
   signal:AbortSignal)=>Promise<{text?:string|null;audio?:string|null}>;
@@ -13,7 +14,7 @@ export function forgetNativeVoice(w:Window,userId:string){
  * club API receives a spoken turn. No audio is stored between turns. */
 export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
     detector?:((samples:Float32Array,hz:number)=>boolean)|null,canListen:()=>boolean=()=>true,
-    canPlay:()=>boolean=()=>true):VoiceHost|null{
+    canPlay:()=>boolean=()=>true,onPlayback?:(value:CatreenPlayback)=>void):VoiceHost|null{
   const Audio=(w as Window & typeof globalThis).AudioContext;
   const media=w.navigator.mediaDevices;
   if(!w.isSecureContext||!media?.getUserMedia||!Audio||w.top!==w)return null;
@@ -173,10 +174,16 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
       const ctx=open(),controller=new AbortController(),signal=controller.signal;
       const chunks=speechChunks(text);
       let source:AudioBufferSourceNode|null=null,releasePlayback:(()=>void)|undefined;
+      let envelope:ReturnType<typeof setInterval>|undefined;
       const allowed=()=>!w.document.hidden&&canPlay();
+      function stopEnvelope(){
+        clearInterval(envelope);envelope=undefined;
+        onPlayback?.({speaking:false,jaw:0});
+      }
       function cancel(){
         if(signal.aborted)return;
         controller.abort();cancelCurrent=undefined;
+        stopEnvelope();
         if(source){
           source.onended=null;
           try{source.stop();}catch{/* Playback did not start. */}
@@ -211,11 +218,20 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
           const ended=new Promise<void>(resolve=>{releasePlayback=resolve;});
           source=ctx.createBufferSource();source.buffer=result.buffer;
           source.onended=()=>{
+            stopEnvelope();
             if(index===chunks.length-1&&!signal.aborted){cancel();callbacks.end();return;}
             source?.disconnect();source=null;
             releasePlayback?.();releasePlayback=undefined;
           };
           source.connect(ctx.destination);source.start();
+          if(onPlayback){
+            const started=ctx.currentTime;
+            onPlayback({speaking:true,jaw:0});
+            envelope=setInterval(()=>{
+              if(signal.aborted||!allowed()){stopEnvelope();return;}
+              onPlayback({speaking:true,jaw:playbackJaw(result.buffer,ctx.currentTime-started)});
+            },80);
+          }
           // Exactly one next request/buffer, only after playback has started.
           if(index+1<chunks.length)prepared=prepare(chunks[index+1]);
           await ended;

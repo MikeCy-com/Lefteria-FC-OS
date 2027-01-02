@@ -1,0 +1,6 @@
+{
+  "name": "Catreen.Editor",
+  "rootNamespace": "Catreen.Editor",
+  "references": ["Catreen.Presentation"],
+  "includePlatforms": ["Editor"]
+}

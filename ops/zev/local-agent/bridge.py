@@ -14,6 +14,7 @@ from agent.creation import create
 from agent.cycle import Cycle
 from agent.kvm1 import KvmCycle, SMALL_HOST
 from agent.load_signals import ActivityRegistry, HostResources, combined_snapshot
+from agent.meeting import run as run_meeting, valid_request as valid_meeting_request
 from agent.scheduling import Eligibility, IdlePolicy, background_ongoing, evaluate_admission
 from tools.registry import DRAFT_FORMATS
 
@@ -102,6 +103,8 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(snapshot)
 
     def do_POST(self):
+        if self.path == "/meeting":
+            return self.meeting()
         if self.path == "/activity":
             if not self.authorized("/activity"):
                 return
@@ -141,6 +144,52 @@ class Handler(BaseHTTPRequestHandler):
             self.interactive.release()
             if activity is not None:
                 activity.interactive(False)
+        self.reply(result)
+
+    def meeting(self):
+        """Explicit foreground work shares both the request and cycle locks.
+
+        The application owns the durable request reservation. A transport
+        failure must remain unconfirmed there, never automatically replayed.
+        """
+        if not self.authorized("/meeting"):
+            return
+        if not getattr(self.server, "meetings_enabled", False):
+            return self.send_error(503)
+        try:
+            lengths = self.headers.get_all("Content-Length", [])
+            if (len(lengths) != 1 or self.headers.get("Transfer-Encoding") is not None
+                    or not lengths[0].isascii() or not lengths[0].isdigit()
+                    or not 1 <= int(lengths[0]) <= 256
+                    or self.headers.get_content_type() != "application/json"):
+                return self.send_error(400)
+            body = json.loads(self.rfile.read(int(lengths[0])), object_pairs_hook=unique_fields)
+            if not valid_meeting_request(body):
+                return self.send_error(400)
+        except (ValueError, KeyError, TypeError, UnicodeError, OSError):
+            return self.send_error(400)
+        if not self.interactive.acquire(blocking=False):
+            return self.send_error(503)
+        activity = getattr(self.server, "activity", None)
+        cycle = getattr(self.server, "cycle", None)
+        locked = False
+        try:
+            if activity is not None:
+                activity.interactive(True)
+            # Running background inference sees the foreground signal and
+            # releases its existing lock. Never race it with a second model call.
+            if cycle is None or not cycle.lock.acquire(timeout=3):
+                return self.send_error(503)
+            locked = True
+            result = run_meeting(body)
+        except Exception:
+            return self.send_error(503)
+        finally:
+            if locked:
+                cycle.lock.release()
+            if activity is not None:
+                activity.interactive(False)
+            self.interactive.release()
         self.reply(result)
 
     def reply(self, result):
@@ -210,6 +259,9 @@ def configure_worker(server, folder, environment=os.environ):
     configure_admission(server, environment, small_host=small)
     web = environment.get("ZEV_WEB_ENABLED", "").lower() == "true"
     auto = environment.get("ZEV_PUBLIC_CYCLE", "false" if small else "true").lower() == "true"
+    # The small reader is deliberately model-free. A roster does not silently
+    # enable inference on a host configured for low-memory reference lookup.
+    server.meetings_enabled = web and not small
     if small:
         # Never consume a pending model assignment, migrate its history or replace its checkpoint.
         server.cycle = KvmCycle(Path(folder) / "kvm1", enabled=web and auto, web=web,

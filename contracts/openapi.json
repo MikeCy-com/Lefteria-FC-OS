@@ -25249,6 +25249,23 @@
         ],
         "type": "object"
       },
+      "ZevDepartment": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "ZevDraftResult": {
         "properties": {
           "age_max": {
@@ -26481,6 +26498,199 @@
           "activations",
           "withdrawals",
           "active"
+        ],
+        "type": "object"
+      },
+      "ZevMeeting": {
+        "properties": {
+          "department_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "department_name": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/ZevTeamMember"
+            },
+            "type": "array"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevMeetingResult"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "team_revision": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "topic": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "department_id",
+          "department_name",
+          "team_revision",
+          "topic",
+          "language",
+          "status",
+          "requested_at",
+          "finished_at",
+          "participants",
+          "result"
+        ],
+        "type": "object"
+      },
+      "ZevMeetingCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "department_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expected_revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "language": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_revision",
+          "department_id",
+          "topic",
+          "language"
+        ],
+        "type": "object"
+      },
+      "ZevMeetingResult": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "evidence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "next_step": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ZevMeetingSource"
+            },
+            "type": "array"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/ZevMeetingStage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome",
+          "draft",
+          "evidence",
+          "stages",
+          "sources",
+          "next_step"
+        ],
+        "type": "object"
+      },
+      "ZevMeetingSource": {
+        "additionalProperties": false,
+        "properties": {
+          "retrieved_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "version",
+          "retrieved_at"
+        ],
+        "type": "object"
+      },
+      "ZevMeetingStage": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "state",
+          "summary"
         ],
         "type": "object"
       },
@@ -28083,6 +28293,119 @@
           "file",
           "line",
           "suggestion"
+        ],
+        "type": "object"
+      },
+      "ZevTeamBoard": {
+        "properties": {
+          "meetings": {
+            "items": {
+              "$ref": "#/components/schemas/ZevMeeting"
+            },
+            "type": "array"
+          },
+          "provider_enabled": {
+            "type": "boolean"
+          },
+          "team": {
+            "$ref": "#/components/schemas/ZevTeamConfiguration"
+          }
+        },
+        "required": [
+          "provider_enabled",
+          "team",
+          "meetings"
+        ],
+        "type": "object"
+      },
+      "ZevTeamCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/ZevDepartment"
+            },
+            "type": "array"
+          },
+          "expected_revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/ZevTeamMember"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "departments",
+          "members"
+        ],
+        "type": "object"
+      },
+      "ZevTeamConfiguration": {
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/ZevDepartment"
+            },
+            "type": "array"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/ZevTeamMember"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "revision",
+          "departments",
+          "members"
+        ],
+        "type": "object"
+      },
+      "ZevTeamMember": {
+        "additionalProperties": false,
+        "properties": {
+          "appearance": {
+            "type": "string"
+          },
+          "department_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "department_id",
+          "name",
+          "role",
+          "appearance",
+          "enabled"
         ],
         "type": "object"
       },
@@ -49277,6 +49600,279 @@
         ],
         "tags": [
           "ZEV"
+        ]
+      }
+    },
+    "/api/admin/zev/team": {
+      "get": {
+        "operationId": "ReadZevTeam",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevTeamBoard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Team"
+        ]
+      },
+      "put": {
+        "operationId": "ConfigureZevTeam",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZevTeamCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevTeamConfiguration"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Team"
+        ]
+      }
+    },
+    "/api/admin/zev/team/meetings": {
+      "post": {
+        "operationId": "CreateZevMeeting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZevMeetingCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevMeeting"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV Team"
         ]
       }
     },
@@ -76815,6 +77411,9 @@
     },
     {
       "name": "ZEV Brain"
+    },
+    {
+      "name": "ZEV Team"
     },
     {
       "name": "ZEV Actions"

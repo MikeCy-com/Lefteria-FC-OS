@@ -247,7 +247,6 @@
       {#if workspaceName}<span class="admin-header-scope">{workspaceName}</span>{/if}
     </div>
     <div class="admin-actions">
-      {#if zevAllowed&&active!=='zaevrox'}<ZevMini/>{/if}
       <AdminToolSearch areas={workspaceAreas} location={navigationLocation.href} contextKey={searchContext} {busy}
         onOpen={()=>{profileMenu.open=false;}}/>
       {#if showHealth}<AdminHealthCenter onOpen={()=>{profileMenu.open=false;}}/>{/if}
@@ -288,7 +287,7 @@
            Group operations remain embedded inside the selected group. -->
       {#if zevAllowed}
         <a class="admin-nav-home" href="/admin" data-testid="admin-zev-entry" aria-current={active==='zaevrox'?'page':undefined}>
-          <PublicIcon name="zap" size={19}/> <span>Zaevrox</span>
+          <PublicIcon name="zap" size={19}/> <span>Catreen · ZEV</span>
         </a>
       {/if}
       <a class="admin-nav-home" href={overviewHref} data-testid="admin-overview-entry" aria-current={active==='account'?'page':undefined}>
@@ -489,9 +488,13 @@
           </button>
         </div>
         {@render workspaceNavigation()}
+        {#if zevAllowed&&navigationOpen}<ZevMini beforeOpen={()=>drawer?.close()}/>{/if}
       </dialog>
+      {#if zevAllowed&&!navigationOpen}<div class="catreen-mobile-anchor"><ZevMini/></div>{/if}
     {:else}
-      {@render workspaceNavigation()}
+      {#if zevAllowed}
+        <div class="admin-navigation-rail">{@render workspaceNavigation()}<ZevMini/></div>
+      {:else}{@render workspaceNavigation()}{/if}
     {/if}
     <main class="admin-content" id="admin-main" tabindex="-1">{@render children()}</main>
   </div>

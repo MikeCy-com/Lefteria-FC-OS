@@ -150,7 +150,14 @@ export async function runConnection(request:Request,signal:AbortSignal,user?:Web
     return lookupPlayers(request.lookup,user,signal,isCurrent);
   }
   if(kind==='evolution'||kind==='platform'||kind==='sites')return inspectInstallation(kind,el,signal);
-  if(kind==='hello')return {text:say('Hi, I’m ZEV. What should we work on for the club?', 'Γεια σου, είμαι ο Ζεβ. Τι θέλεις να κάνουμε για τον σύλλογο;')};
+  if(kind==='hello'){
+    signal.throwIfAborted();
+    if(user&&!isCurrent())throw new AccessChanged();
+    const name=user?[user.name.trim().split(/\s+/u)[0],user.username.trim()]
+      .find(value=>/^[\p{L}\p{N}][\p{L}\p{M}\p{N}_.’'-]{0,39}$/u.test(value))??'':'';
+    return {text:say(`Hello${name?' '+name:''}. I’m Catreen. What should we work on?`,
+      `Γεια σου${name?' '+name:''}. Είμαι η Catreen. Τι θέλεις να κάνουμε;`)};
+  }
   if(kind==='report')return {...await taskReport(el,signal),links:link('tasks',say('Tasks','Αναθέσεις'))};
   if(kind==='creations'){
     const board=await readCreations(signal);
@@ -225,12 +232,12 @@ export async function runConnection(request:Request,signal:AbortSignal,user?:Web
   if(kind==='capabilities'){
     const status=capabilityStatus(report,el);
     return {text:say(
-      'I’m ZEV. I can check my backend, suggest code changes, check the club API, show fees and schedules, prepare training, record tasks and save confirmed facts. '+
+      'I’m Catreen, powered by ZEV. I can check my backend, suggest code changes, check the club API, show fees and schedules, prepare training, record tasks and save confirmed facts. '+
       (report.private_voice_enabled?'Private chat is configured; its runtime still needs verification. ':'Private chat is off. ')+
       (report.web_search_enabled?'Try “Create a quiz about passing”, “Search the web for” a public question or “What have you created?” ':'Public web search is off. ')+
       (report.research_enabled?'I can find football studies on Europe PMC. ':'')+
       'Try “Check your backend code” or “What do you remember?” Changes need review.',
-      'Είμαι ο Ζεβ. Ελέγχω τον κώδικά μου και το API, προτείνω βελτιώσεις, βρίσκω οφειλές και πρόγραμμα, ετοιμάζω προπονήσεις, καταγράφω αναθέσεις και θυμάμαι όσα επιβεβαιώνεις. '+
+      'Είμαι η Catreen, με τον ZEV. Ελέγχω τον κώδικά μου και το API, προτείνω βελτιώσεις, βρίσκω οφειλές και πρόγραμμα, ετοιμάζω προπονήσεις, καταγράφω αναθέσεις και θυμάμαι όσα επιβεβαιώνεις. '+
       (report.private_voice_enabled?'Η ιδιωτική συνομιλία έχει ρυθμιστεί· η λειτουργία της χρειάζεται επαλήθευση. ':'Η ιδιωτική συνομιλία είναι κλειστή. ')+
       (report.web_search_enabled?'Πες «Φτιάξε ένα κουίζ για πάσες», «Ψάξε στο διαδίκτυο» ή «Τι έφτιαξες;» ':'Η αναζήτηση ιστού είναι κλειστή. ')+
       (report.research_enabled?'Βρίσκω και ποδοσφαιρικές μελέτες στο Europe PMC. ':'')+

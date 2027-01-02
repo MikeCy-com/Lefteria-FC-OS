@@ -1,6 +1,11 @@
 {
   "findings": [
     [
+      "missing_binding",
+      "MapZevTeam",
+      "backend/src/LefteriaFc.Api/Program.cs"
+    ],
+    [
       "planned",
       "app_media",
       "frontend/src/lib/admin/module-catalog.ts"
@@ -78,7 +83,7 @@
   ],
   "gaps": {
     "handlers_without_table_links": 40,
-    "operations_without_literal_handler": 3,
+    "operations_without_literal_handler": 6,
     "pages_without_literal_operations": 19
   },
   "handlers": {
@@ -1186,6 +1191,10 @@
       "PUT",
       "/api/admin/zev/research/schedule"
     ],
+    "ConfigureZevTeam": [
+      "PUT",
+      "/api/admin/zev/team"
+    ],
     "ControlZevEngineeringCycle": [
       "POST",
       "/api/admin/zev/engineering/cycles/control"
@@ -1285,6 +1294,10 @@
     "CreatePayablAdminPaymentRequest": [
       "POST",
       "/api/admin/finance/payabl/payment-requests"
+    ],
+    "CreateZevMeeting": [
+      "POST",
+      "/api/admin/zev/team/meetings"
     ],
     "CreateZevPlan": [
       "POST",
@@ -2601,6 +2614,10 @@
     "ReadZevResearchSchedule": [
       "GET",
       "/api/admin/zev/research/schedule"
+    ],
+    "ReadZevTeam": [
+      "GET",
+      "/api/admin/zev/team"
     ],
     "ReceiveAdminPosStock": [
       "POST",

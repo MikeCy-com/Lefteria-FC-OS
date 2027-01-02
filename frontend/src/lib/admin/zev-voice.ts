@@ -91,7 +91,7 @@ export function browserVoiceHost(w:VoiceWindow):VoiceHost|null{
 export const stopVoicePhrase=(text:string)=>/^(?:stop|stop listening|stop voice|σταματα|σταματα να ακουσ|κλεισε τη φωνη|κλεισε το μικροφωνο)$/u
   .test(text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/ς/g,'σ').replace(/[^\p{L}\s]/gu,' ').replace(/\s+/g,' ').trim());
 
-export const isWakeWord=(text:string)=>/^(?:zev|ζεβ)[.!?,;…·]*$/u
+export const isWakeWord=(text:string)=>/^(?:zev|ζεβ|catreen|κατριν|κατρην)[.!?,;…·]*$/u
   .test(text.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,''));
 
 export function spokenResponse(text:string,kind:VoiceReplyKind,lang:VoiceLanguage,readAnswer:boolean,host:Pick<VoiceHost,'hasVoice'>):
@@ -133,6 +133,7 @@ export class LocalVoiceSession {
   private emptyTurns=0;
   private continuous=false;
   private greeting='';
+  private greetingLanguage:VoiceLanguage='en-US';
   private wake:'armed'|'greeting'|'command'|'follow-up'|'off'='off';
   private last:VoiceState={active:false,phase:'idle',detail:''};
   private dispatchingVoice=false;
@@ -172,19 +173,23 @@ export class LocalVoiceSession {
       clearTimeout(this.followUps);this.followUps=undefined;
       if(this.wake==='follow-up'){
         this.rearm();this.closeCapture();
-        this.phase('listening','Πες μόνο «Zev» και περίμενε τον χαιρετισμό.');
+        this.phase('listening','Πες μόνο το αποθηκευμένο όνομα και περίμενε τον χαιρετισμό.');
         return;
       }
     }
     this.phase(this.last.phase,this.last.detail);
   }
 
-  start(lang:VoiceLanguage,continuous=false,wake?:{greetingName:string}){
+  start(lang:VoiceLanguage,continuous=false,wake?:{greetingName:string;assistantName?:'Catreen'}){
     if(this.active||this.blocked)return;
     if(!this.host.hasVoice(lang)){this.phase('error','Δεν υπάρχει τοπική φωνή για αυτή τη γλώσσα.');return;}
-    if(wake&&!this.host.hasVoice('en-US')){this.phase('error','Χρειάζεται αγγλική φωνή για τον χαιρετισμό.');return;}
+    this.greetingLanguage=wake?.assistantName?lang:'en-US';
+    if(wake&&!this.host.hasVoice(this.greetingLanguage)){this.phase('error','Δεν υπάρχει φωνή για τον χαιρετισμό.');return;}
     const name=wake?.greetingName.replace(/\s+/gu,' ').trim().slice(0,60);
-    this.greeting=name?`Hey ${name}, tell me what you need?`:'Hey, tell me what you need?';
+    this.greeting=wake?.assistantName?(lang==='el-GR'?
+      `Γεια σου${name?' '+name:''}. Είμαι η Catreen. Πώς μπορώ να σε βοηθήσω;`:
+      `Hello${name?' '+name:''}. I'm Catreen. How can I help?`):
+      name?`Hey ${name}, tell me what you need?`:'Hey, tell me what you need?';
     this.wake=wake?'armed':'off';
     this.continuous=continuous;this.lang=lang;this.active=true;this.waiting=false;this.emptyTurns=0;
     const generation=++this.sessionGeneration;
@@ -304,7 +309,7 @@ export class LocalVoiceSession {
     const replyBy=this.wake==='follow-up'?Math.min(this.followUntil,Date.now()+10000):0;
     let transcribing=false;
     this.closing=false;this.captured=null;
-    this.phase('listening',this.wake==='armed'?'Πες μόνο «Zev» και περίμενε τον χαιρετισμό.':
+    this.phase('listening',this.wake==='armed'?'Πες μόνο το αποθηκευμένο όνομα και περίμενε τον χαιρετισμό.':
       this.wake==='command'?'Πες μου τι χρειάζεσαι.':'');
     if(this.wake==='follow-up'){
       this.commandTimer=setTimeout(()=>this.setFollowUps(false),10000);
@@ -321,7 +326,7 @@ export class LocalVoiceSession {
           // A complete clip met the deadline. Allow private transcription to finish.
           transcribing=true;
           clearTimeout(this.commandTimer);
-          this.phase('processing',this.wake==='armed'?'Ελέγχω αν είπες «Zev».':'');
+          this.phase('processing',this.wake==='armed'?'Ελέγχω το όνομα ενεργοποίησης.':'');
         },
         result:raw=>{
           if(!this.active||generation!==this.captureGeneration||this.closing||this.captured!==null||this.blocked||this.waiting)return;
@@ -330,7 +335,7 @@ export class LocalVoiceSession {
           if(this.wake==='armed'||((this.wake==='command'||this.wake==='follow-up')&&isWakeWord(text))){
             if(isWakeWord(text)){
               this.rearm();this.wake='greeting';this.emptyTurns=0;
-              this.queued={lang:'en-US',text:this.greeting};
+              this.queued={lang:this.greetingLanguage,text:this.greeting};
             }
             this.closeCapture();return;
           }

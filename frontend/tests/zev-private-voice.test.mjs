@@ -50,6 +50,21 @@ test('private voice requires secure foreground and explicit start, with no recog
   assert.equal(await host.available('el-GR'),'available');
   assert.deepEqual(events,[]);
 });
+test('avatar envelope starts only with decoded playback and clears on cancel or ended',async t=>{
+  t.mock.timers.enable({apis:['setInterval']});
+  const f=fixture(),envelopes=[];let complete;
+  f.api.respond=()=>new Promise(resolve=>{complete=resolve;});
+  const host=privateVoiceHost(f.w,f.call,undefined,undefined,()=>true,()=>true,value=>envelopes.push(value));
+  const handle=host.speak('en-US','A real speech segment',{end(){},error(){}});
+  await flush();assert.deepEqual(envelopes,[]);
+  complete({audio:btoa('RIFF0000WAVE')});await flush();
+  assert.deepEqual(envelopes,[{speaking:true,jaw:0}]);assert.ok(f.events.includes('play'));
+  handle.cancel();assert.deepEqual(envelopes.at(-1),{speaking:false,jaw:0});
+  const count=envelopes.length;t.mock.timers.tick(1000);assert.equal(envelopes.length,count);
+  f.api.respond=async()=>({audio:btoa('RIFF0000WAVE')});
+  host.speak('en-US','Next actual speech',{end(){},error(){}});await flush();
+  f.player.onended();assert.deepEqual(envelopes.at(-1),{speaking:false,jaw:0});host.stop();
+});
 
 test('mono PCM16 LE speech followed by silence closes mic before a single request and WAV reply',async t=>{
   const f=fixture();t.after(()=>f.session.stop());
