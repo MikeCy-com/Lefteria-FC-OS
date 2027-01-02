@@ -54,6 +54,12 @@
 
 {#if dock}<section class="catreen" class:ready={status==='ready'} bind:this={host} aria-label="Catreen · προσωπική βοηθός" data-testid="catreen-host"
   data-phase={dock.phase} data-scene={brainScene(dock.phase,dock.activity)}>
+  <button class="catreen-text-fallback" type="button" aria-label="Άνοιγμα πεδίου κειμένου" aria-expanded={dock.open}
+    onclick={toggle} data-testid="catreen-text-fallback">
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h2m3 0h2m3 0h0M7 13h2m3 0h2m3 0h0M7 17h10"/>
+    </svg>
+  </button>
   <div class="stage" class:unavailable={status!=='ready'}>
     <canvas bind:this={canvas} width="240" height="220" aria-label="Εμφάνιση Catreen" data-testid="catreen-canvas" aria-hidden="true"></canvas>
     {#if status!=='ready'}<div class="identity" aria-hidden="true">C<span>CATREEN</span></div>{/if}
@@ -74,6 +80,7 @@
 </section>{/if}
 
 <style>
+  .catreen-text-fallback{display:none}
   .catreen{position:relative;display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;min-width:0;gap:8px;padding:10px;
     border-block-start:1px solid var(--admin-line);background:var(--admin-rail);color:var(--admin-text)}
   .catreen.ready{grid-template-columns:minmax(0,1fr);gap:0}
@@ -98,4 +105,17 @@
     .stage,.ready .stage{height:70px}.talk{min-height:44px}.model-status{max-width:22em}.retry{padding-block:3px}.unload{width:24px;height:24px;top:0;right:0}
     .identity{font-size:1.8rem}.identity span{font-size:.4rem}
   }
+
+  :global(body.catreen-immersive) .catreen-text-fallback {
+    position:fixed; z-index:100; top:16px; right:18px; width:42px; height:42px;
+    display:grid; place-items:center; border:1px solid #ffffff35; border-radius:50%;
+    color:#fff; background:#17191dcc; backdrop-filter:blur(12px); cursor:pointer;
+  }
+  :global(body.catreen-immersive) .catreen-text-fallback:focus-visible { outline:2px solid #d6b85b; outline-offset:3px; }
+  :global(body.catreen-immersive .catreen-mobile-anchor) { position:fixed !important; inset:0 !important; z-index:20 !important; display:block !important; padding:0 !important; margin:0 !important; }
+  :global(body.catreen-immersive .catreen-mobile-anchor > .catreen-slot) {
+    position:absolute !important; inset:0 !important; width:100% !important; height:100% !important;
+    min-height:100dvh !important; padding:0 !important; border:0 !important; border-radius:0 !important; background:#090a0b !important;
+  }
+  @media(max-width:1023px) { :global(body.catreen-immersive) .catreen-text-fallback { top:12px; right:12px; } }
 </style>
