@@ -16,6 +16,7 @@ from agent.self_review import propose_answer, propose_excerpt
 from agent.scheduling import (BackgroundDeferred, Eligibility, background_work, checkpoint,
                               evaluate_admission)
 from tools.registry import PUBLIC_CYCLE as KINDS
+from tools.documentation import CURRICULUM
 
 # Topics and follow-up queries contain only shipped public vocabulary, never model or page text.
 THEMES = (
@@ -28,7 +29,7 @@ ENGINEERING = (
     "software regression testing local language model applications",
     "reliable background job scheduling and idempotency",
     "timeouts and recovery for Python background processes",
-)
+) + CURRICULUM
 # Each group of three rounds reviews code, a product surface and an article.
 # Pairs follow the public, admin, mobile web and native inventory rotation.
 WORKFLOWS = (
@@ -170,10 +171,12 @@ class Cycle:
             brief, context = team.Coach.article(plan["target_project"])
         elif kind == "improvement":
             function = None
-            if index % 3 == 0:
-                target = (summarize, create, Cycle.tick, acquire)[index // 3 % len(ENGINEERING)]
+            study = index // 3 % len(ENGINEERING) if index % 3 == 0 else None
+            if study is not None and study < 4:
+                target = (summarize, create, Cycle.tick, acquire)[study]
                 function = {"function": target.__qualname__, "source": inspect.getsource(target)[:1800]}
-            brief, context = team.Developer.brief(plan, function)
+            brief, context = (team.Developer.reference(plan, ENGINEERING[study])
+                              if study is not None and study >= 4 else team.Developer.brief(plan, function))
         else:
             brief, context = team.Coach.brief(kind)
         return self._ask(brief + " " + instruction, {**payload, **context}, schema, compose=True)

@@ -406,3 +406,50 @@ test('loss of eligibility while recording closes the microphone before a private
   assert.deepEqual(f.calls,[]);
   assert.throws(()=>host.listen('en-US',{}));
 });
+
+test('sentence playback starts before preparing the whole response and has only one lookahead',async()=>{
+  const f=fixture(),done=[];
+  const sentence='This sentence explains the documented method with a complete and useful example.';
+  const text=Array(8).fill(sentence).join(' ');
+  const turn=f.host.speak('en-US',text,{end:()=>done.push('end'),error:()=>done.push('error')});
+  try{
+    await flush();
+    assert.equal(f.events.filter(x=>x==='play').length,1);
+    assert.equal(f.calls.length,2,'only the current and one following chunk are requested');
+    assert.ok(f.calls[0].payload.text.length<=220);
+    assert.ok(f.calls[0].payload.text.length<text.length);
+    assert.deepEqual(done,[]);
+    for(let i=0;i<10&&!done.length;i++){f.player.onended();await flush();}
+    assert.deepEqual(done,['end']);
+    assert.equal(f.calls.map(c=>c.payload.text).join(' '),text);
+    assert.equal(f.events.filter(x=>x==='play').length,f.calls.length);
+  }finally{turn.cancel();f.host.stop();}
+});
+
+test('cancel or hide aborts lookahead and late audio can never start another playback',async()=>{
+  for(const action of ['cancel','hide']){
+    const f=fixture(),pending=Promise.withResolvers(),done=[];
+    f.api.respond=async()=>f.calls.length===1?{audio:btoa('RIFF0000WAVE')}:pending.promise;
+    const turn=f.host.speak('en-US',('A complete sentence for the private voice to speak without clipping. ').repeat(8),
+      {end:()=>done.push('end'),error:()=>done.push('error')});
+    await flush();assert.equal(f.calls.length,2);assert.equal(f.events.filter(x=>x==='play').length,1);
+    if(action==='cancel')turn.cancel();
+    else{f.w.document.hidden=true;f.w.document.dispatchEvent(new Event('visibilitychange'));}
+    assert.ok(f.calls.every(c=>c.signal.aborted));
+    pending.resolve({audio:btoa('RIFF0000WAVE')});await flush();
+    assert.equal(f.events.filter(x=>x==='play').length,1);assert.deepEqual(done,[]);
+    f.host.stop();
+  }
+});
+
+test('review speech is allowed while capture is blocked, but expired session prevents prefetched playback',async()=>{
+  const f=fixture(),done=[];
+  let eligible=true;
+  const host=privateVoiceHost(f.w,f.call,undefined,undefined,()=>false,()=>eligible);
+  const turn=host.speak('en-US',('Please review the details before confirming the pending operation. ').repeat(8),
+    {end:()=>done.push('end'),error:()=>done.push('error')});
+  await flush();assert.equal(f.calls.length,2);assert.equal(f.events.filter(x=>x==='play').length,1);
+  eligible=false;f.player.onended();await flush();
+  assert.deepEqual(done,['error']);assert.equal(f.events.filter(x=>x==='play').length,1);
+  assert.ok(f.calls.every(c=>c.signal.aborted));turn.cancel();host.stop();
+});

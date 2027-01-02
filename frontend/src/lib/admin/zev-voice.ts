@@ -1,5 +1,6 @@
 /** The browser host is local-only. A separately selected private server
  * host can use the same turn lifecycle. Neither host confirms writes. */
+import {privateInputLimit} from './zev-chat-input.ts';
 export type VoiceLanguage='el-GR'|'en-US';
 export type VoicePack='available'|'downloadable'|'downloading'|'unavailable';
 export type VoicePhase='idle'|'listening'|'processing'|'speaking'|'review'|'error';
@@ -97,8 +98,13 @@ export function spokenResponse(text:string,kind:VoiceReplyKind,lang:VoiceLanguag
   {lang:VoiceLanguage;text:string}{
   const language=/\p{Script=Greek}/u.test(text)?'el-GR':'en-US';
   const compact=text.replace(/\s+/g,' ').trim();
-  if(readAnswer&&compact&&kind!=='error'&&host.hasVoice(language))
-    return {lang:language,text:compact.slice(0,800)};
+  if(readAnswer&&compact&&kind!=='error'&&host.hasVoice(language)){
+    if(compact.length<=800)return {lang:language,text:compact};
+    const continuation=language==='el-GR'?'Η συνέχεια βρίσκεται στην οθόνη.':'The rest is on the screen.';
+    const prefix=compact.slice(0,798-continuation.length);
+    const boundary=prefix.lastIndexOf(' ');
+    return {lang:language,text:(boundary>0?prefix.slice(0,boundary):prefix.replace(/[\uD800-\uDBFF]$/u,''))+'… '+continuation};
+  }
   const greek=lang==='el-GR';
   const messages:Record<VoiceReplyKind,string>={
     result:greek?'Η απάντηση είναι στην οθόνη.':'The answer is on the screen.',
@@ -329,7 +335,7 @@ export class LocalVoiceSession {
             this.closeCapture();return;
           }
           this.rearm();
-          if(!text||text.length>500||/[\x00-\x1f\x7f]/.test(text)){
+          if(!text||text.length>privateInputLimit||/[\x00-\x1f\x7f]/.test(text)){
             this.stop('Η εντολή δεν αναγνωρίστηκε καθαρά. Συνέχισε γραπτώς ή ξεκίνα νέα συνεδρία.',true);return;
           }
           this.captured=text;this.waiting=true;this.emptyTurns=0;

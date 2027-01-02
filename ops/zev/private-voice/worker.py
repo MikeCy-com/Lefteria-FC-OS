@@ -5,43 +5,134 @@ import select
 import signal
 import socket
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from arithmetic import calculate
 from reasoning import respond
-from speech_runtime import OPERATION_SECONDS, SpeechRuntime
+from speech_runtime import MAX_TEXT_UNITS, OPERATION_SECONDS, SpeechRuntime, text_units
 
 BODY_READ_SECONDS = 8
+MODEL_CONTEXT = 1536
+CONTEXT_RESERVE = 32
+
+
+class ContextLimit(ValueError):
+    pass
+
+
+class AnswerLimit(ValueError):
+    pass
+
+
+class NoRedirects(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise ValueError("unexpected model redirect")
+
+
+def model_json(path, body, deadline):
+    """Fixed private origin, bounded bytes and one shared completion deadline."""
+    if path not in ("/v1/chat/completions/input_tokens", "/v1/chat/completions"):
+        raise ValueError("model operation")
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError()
+    request = Request("http://model:8080" + path, json.dumps(body).encode(),
+                      {"Content-Type": "application/json"})
+    with build_opener(ProxyHandler({}), NoRedirects()).open(request, timeout=remaining) as response:
+        if response.status != 200 or response.headers.get_content_type() != "application/json":
+            raise ValueError("model response")
+        encoded = bytearray()
+        while len(encoded) <= 32768:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError()
+            if response.fp is None:
+                break
+            # CPython's HTTPResponse owns this socket through BufferedReader.
+            # read1 performs one read; read(n) can wait forever on a peer that
+            # trickles bytes below an inactivity timeout. The image pins Python 3.12.
+            response.fp.raw._sock.settimeout(remaining)
+            chunk = response.read1(min(4096, 32769 - len(encoded)))
+            if time.monotonic() >= deadline:
+                raise TimeoutError()
+            if not chunk:
+                break
+            encoded.extend(chunk)
+        if response.length not in (None, 0):
+            raise ValueError("incomplete model response")
+    if time.monotonic() >= deadline:
+        raise TimeoutError()
+    if not 0 < len(encoded) <= 32768:
+        raise ValueError("model response limit")
+    value = json.loads(encoded)
+    if not isinstance(value, dict):
+        raise ValueError("model response")
+    return value
 
 
 def answer(text, lang):
-    number = calculate(text.split("\nNow: ")[-1])
+    number = calculate(text)
     if number == "undefined":
         return {"text": "Δεν ορίζεται διαίρεση με το μηδέν." if lang == "el" else "Division by zero is undefined."}
     if number is not None:
         return {"text": ("Το αποτέλεσμα είναι " + number.replace(".", ",") if lang == "el"
                          else "The result is " + number) + "."}
-    return {"text": respond(text, lang, complete)}
+    try:
+        return {"text": respond(text, lang, complete)}
+    except ContextLimit:
+        return {"text": (
+            "Το πλήρες μήνυμα δεν χωρά μαζί με την απάντηση στο όριο του τοπικού μοντέλου. "
+            "Δεν έκοψα ούτε επεξεργάστηκα μέρος του. Στείλε ένα μικρότερο, αυτοτελές ερώτημα."
+            if lang == "el" else
+            "The complete message and answer do not fit the local model's context limit. "
+            "I did not truncate or process part of it. Please send a shorter, self-contained question.")}
+    except AnswerLimit:
+        return {"text": (
+            "Η απάντηση ξεπέρασε το όριο αυτής της συνομιλίας. Δεν εμφανίζω κομμένο κείμενο. "
+            "Ζήτησέ μου ένα συγκεκριμένο μέρος."
+            if lang == "el" else
+            "The answer exceeded this conversation's limit. I am not showing an incomplete answer. "
+            "Please ask about one specific part.")}
 
 
 def complete(instructions, text, limit, timeout):
+    deadline = time.monotonic() + timeout
     body = {"messages": [{"role": "system", "content": instructions},
                          {"role": "user", "content": text}],
             "max_tokens": limit, "temperature": 0.1, "stream": False,
-            "chat_template_kwargs": {"enable_thinking": False}}
-    request = Request("http://model:8080/v1/chat/completions", json.dumps(body).encode(),
-                      {"Content-Type": "application/json"})
-    with urlopen(request, timeout=timeout) as response:
-        result = json.loads(response.read(32768))["choices"][0]["message"]["content"]
+            "chat_template_kwargs": {"enable_thinking": False},
+            "n_keep": -1, "cache_prompt": False}
+    # b13880 counts the same chat template, kwargs, user-input tokenization and
+    # BOS/EOS used by inference. Counting raw rendered text would reinterpret
+    # special-token strings pasted as code. Never estimate from characters.
+    count = model_json("/v1/chat/completions/input_tokens", body, deadline).get("input_tokens")
+    if type(count) is not int or count <= 0:
+        raise ValueError("model token count")
+    if count + limit + CONTEXT_RESERVE > MODEL_CONTEXT:
+        raise ContextLimit()
+    reply = model_json("/v1/chat/completions", body, deadline)
+    usage = reply.get("usage", {})
+    if not isinstance(usage, dict) or type(usage.get("prompt_tokens")) is not int or usage["prompt_tokens"] != count:
+        raise ValueError("model prompt mismatch")
+    choices = reply.get("choices")
+    if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+        raise ValueError("model choice")
+    if choices[0].get("finish_reason") == "length":
+        raise AnswerLimit()
+    if choices[0].get("finish_reason") != "stop":
+        raise ValueError("model completion")
+    message = choices[0].get("message", {})
+    result = message.get("content") if isinstance(message, dict) else None
     if not isinstance(result, str) or not result.strip() or "<think>" in result or "</think>" in result:
         raise ValueError()
-    result = result.replace("**", "").strip()
-    if not result.endswith((".", "!", ";", "?", "…")) and ". " in result:
-        result = result.rsplit(". ", 1)[0] + "."
-    if not result or any(ord(c) < 32 and c not in "\r\n\t" for c in result):
+    result = result.strip()
+    if any(unicodedata.category(c) == "Cc" and c not in "\r\n\t" for c in result):
         raise ValueError()
-    return result[:700]
+    if text_units(result) > 800:
+        raise AnswerLimit()
+    return result
 
 
 def handle(path, data, *, speech=None, cancelled=None, started=None):
@@ -56,22 +147,27 @@ def handle(path, data, *, speech=None, cancelled=None, started=None):
             raise ValueError()
         if speech is None:
             raise ValueError()
+        # Exact digital silence only; no energy threshold that could discard
+        # a quiet voice. Avoid starting either the child or native models.
+        if not audio.strip(b"\0"):
+            return {"text": ""}
         deadline = (started if started is not None else time.monotonic()) + OPERATION_SECONDS[path]
         return speech.run(path, {"language": data["language"], "audio": data["audio"]},
                           deadline=deadline, cancelled=cancelled)
     if not isinstance(data.get("text"), str):
         raise ValueError()
-    text = data["text"].strip()
-    if not text or len(text) > 800:
+    text = data["text"]
+    if not text.strip() or text_units(text) > (MAX_TEXT_UNITS if path == "/answer" else 800) or any(
+            unicodedata.category(c) == "Cc" and c not in "\r\n\t" for c in text):
         raise ValueError()
-    if path == "/answer" and len(text) <= 500:
+    if path == "/answer":
         return answer(text, lang)
     if path != "/speak":
         raise ValueError()
     if speech is None:
         raise ValueError()
     deadline = (started if started is not None else time.monotonic()) + OPERATION_SECONDS[path]
-    return speech.run(path, {"language": data["language"], "text": text},
+    return speech.run(path, {"language": data["language"], "text": text.strip()},
                       deadline=deadline, cancelled=cancelled)
 
 

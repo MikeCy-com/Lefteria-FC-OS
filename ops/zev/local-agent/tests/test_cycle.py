@@ -173,7 +173,11 @@ def test_default_compact_learns_in_ram_and_recognizes_fresh_evidence_after_resta
 def test_compact_cache_and_receipts_follow_only_shipped_topics(tmp_path):
     fixture = Fixture(tmp_path)
     worker = fixture.worker(storage="compact")
-    board = fixture.advance(worker, len(PUBLIC_CYCLE) * 13)
+    # One engineering topic per three improvement rounds; cover the expanded
+    # fixed curriculum rather than assuming four engineering topics forever.
+    rounds = max(len(cycle_module.THEMES), 3 * len(cycle_module.ENGINEERING),
+                 3 * len(cycle_module.WORKFLOWS) // 2) + 1
+    board = fixture.advance(worker, len(PUBLIC_CYCLE) * rounds)
     assert not board["failed"] and board["activity"]["archived"] == 0
     assert len(board["items"]) == 20
     assert len(worker.observations) == sum(map(len, (cycle_module.THEMES, cycle_module.ENGINEERING,

@@ -8,6 +8,7 @@ COPY agent/learning.py agent/journal.py agent/storage.py ./agent/
 COPY agent/scheduling.py agent/load_signals.py ./agent/
 COPY agent/team.py agent/ranker.py agent/os_map.py agent/os-map.json ./agent/
 COPY tools/__init__.py tools/registry.py tools/research.py ./tools/
+COPY tools/documentation.py tools/document_cache.py ./tools/
 COPY bridge.py repair_bridge.py native_smoke.py ./
 RUN mkdir -m 700 proposals && chown 65534:65534 proposals
 USER 65534:65534

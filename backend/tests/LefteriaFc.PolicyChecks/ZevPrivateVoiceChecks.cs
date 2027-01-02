@@ -20,8 +20,16 @@ internal static class ZevPrivateVoiceChecks
         Require(!Valid("transcribe",pcm with {Language="el"}));
         Require(!Valid("answer",pcm));
         Require(!Valid("execute",pcm));
-        Require(Valid("answer",new("en-US",new string('a',500))));
-        Require(!Valid("answer",new("en-US",new string('a',501))));
+        Require(Valid("answer",new("en-US",new string('a',2_000))));
+        Require(!Valid("answer",new("en-US",new string('a',2_001))));
+        Require(Valid("answer",new("el-GR",string.Concat(Enumerable.Repeat("😀",1_000)))));
+        Require(!Valid("answer",new("el-GR",string.Concat(Enumerable.Repeat("😀",1_001)))));
+        Require(Valid("answer",new("en-US","Explain this code:\n\tvalue = 2 ** 3\r\n")));
+        Require(!Valid("answer",new("en-US","control\u007f")));
+        Require(ValidReply("transcribe",new(new string('α',2_000))));
+        Require(!ValidReply("transcribe",new(new string('α',2_001))));
+        Require(ValidReply("transcribe",new(string.Concat(Enumerable.Repeat("😀",1_000)))));
+        Require(!ValidReply("transcribe",new(string.Concat(Enumerable.Repeat("😀",1_001)))));
         Require(Valid("speak",new("el-GR",new string('α',800))));
         Require(!Valid("speak",new("el-GR",new string('α',801))));
         Require(!Valid("answer",new("el-GR","   ")));

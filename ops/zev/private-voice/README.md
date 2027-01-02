@@ -16,8 +16,9 @@ for time limits, Stop and recovery. Confirm permission-denied and hidden
 states on the intended device before release.
 
 Install `speech_runtime.py` and `reasoning.py` alongside `worker.py` and `arithmetic.py` using the
-read-only mounts in this folder. The same local model handles a bounded
-second review of complex answers when time remains. Run
+read-only mounts in this folder. Ordinary questions use one completion;
+an explicit request such as “verify this” or “έλεγξε την απάντηση” can request
+a second review within the same time and context budget. Run
 `python -B -m unittest discover -p 'test_*.py'` to check prompt selection,
 lazy loading, process cleanup and the HTTP boundary without installing or
 loading speech models. Public searches use the separately confirmed
@@ -127,3 +128,88 @@ reaping. These counts establish removal of eager work. The explicit `smoke.py
 --lifecycle` check must provide real-model timing and process-memory evidence
 on the isolated deployment. It does not measure the separate voice LLM or
 total host memory, and it is never run by routine health/status polling.
+
+## Greek, complete inputs and bounded response work
+
+The private answer and transcription contracts accept up to **2,000 UTF-16
+code units**, matching JavaScript and .NET (a supplementary Unicode character
+uses two units). Multiline text/code is preserved. Audio remains capped at
+20 seconds of mono PCM16 at 16 kHz; this change does not enable unlimited
+recording or an incomplete command at the capture deadline. Spoken output
+remains at most 800 units. The frontend routes inputs longer than the old
+500-unit command bound to read-only private answers; it does not split them
+into finance, administration, engineering or public-search actions.
+
+The voice model still has a **1,536-token** context. Before each completion,
+the worker sends the complete messages and identical options to the private
+llama.cpp `/v1/chat/completions/input_tokens` endpoint. Generation is admitted
+only when the returned count plus the entire requested output allowance
+(96 or 180 tokens) and a 32-token reserve fits that context. The same payload
+then goes to `/v1/chat/completions`, with `n_keep=-1` and `cache_prompt=false`.
+Its reported prompt count must match the preflight. No characters, code lines
+or prompt tokens are discarded. A request that does not fit gets an explicit
+Greek/English explanation asking for a shorter, self-contained question.
+Missing or malformed counting support fails closed; there is no estimate or
+fallback that sends a potentially oversized prompt.
+
+This protocol was inspected in the exact existing **b13880** source, mapped by
+the official package catalogue to the Compose image digest
+`sha256:32ba20005892c83df1b9f609a27b5ccf58aa45e2f7539694a95c7dc971548461`.
+The counting and chat routes use the same chat parser and tokenizer, including
+template kwargs and BOS/EOS. Keeping that chat boundary matters: rendering a
+raw template and tokenizing it separately can interpret special-token strings
+inside pasted code as model control tokens.
+
+- [Pinned server routes and counting implementation](https://github.com/ggml-org/llama.cpp/blob/b13880/tools/server/server-context.cpp)
+- [Pinned chat parser and tokenization](https://github.com/ggml-org/llama.cpp/blob/b13880/tools/server/server-common.cpp)
+- [Pinned endpoint documentation](https://github.com/ggml-org/llama.cpp/blob/b13880/tools/server/README.md)
+- [Official image catalogue](https://github.com/ggml-org/llama.cpp/pkgs/container/llama.cpp/versions?filters%5Bversion_type%5D=tagged)
+
+The preflight is tokenization, not a second inference. Both calls share the
+72-second answer budget; response bodies use bounded single reads with a
+fresh remaining timeout and absolute checks, so a trickled body cannot reset
+that budget. This does not claim that a client disconnect immediately halts
+native text generation; that behavior still needs actual-image observation.
+Ordinary complex questions now make one completion
+instead of the previous automatic draft plus rewrite. Requested verification
+may make a second completion only when time and full context fit; if that
+check cannot complete, the first answer remains. This policy does not prove
+equal reasoning quality. The same isolated fake-provider comparison measured
+two completions before and one after, returning the identical synthetic answer;
+it is a call-count result, not a real-model latency benchmark.
+
+Generated answers are never sliced at 700 characters and code operators such
+as `**` are preserved. An unfinished token-limit response or output beyond the
+800-unit reply bound receives an explicit bounded explanation instead of a
+partial code sample. Greek response guidance requests correct accents,
+orthography and grammatical agreement while preserving names, numbers and
+technical identifiers. This is inference guidance, not new model weights or
+a claim that the model has learned Greek grammar perfectly.
+
+ASR keeps the same model, INT8 CPU execution, one thread, beam size one,
+temperature zero and disabled previous-text conditioning. A small fixed
+Greek/English vocabulary hints at public project and technology spellings.
+Hints never include private records, user names or previous conversation.
+The bundled faster-whisper Silero VAD uses conservative two-second silence
+and 400 ms speech padding, without discarding short speech chunks. Exact
+all-zero PCM returns an empty transcript before a child or any native model
+starts; there is no amplitude threshold that would label a quiet voice silent.
+Transcripts are Unicode NFC-normalized only, with no semantic correction or
+replacement of names/numbers. Oversized transcripts are rejected in full.
+
+The bundled VAD is loaded lazily inside the same speech child and is released
+with it. Its pinned implementation uses one ONNX inter/intra thread and no
+CPU memory arena, but its additional native memory and cold latency still need
+measurement inside the unchanged 930m container. Review short, quiet, noisy,
+Cypriot Greek and mixed Greek/English samples before activation; vocabulary
+hints and VAD can change recognition errors. Synthetic smoke results are not
+evidence of accuracy for the user's voice. No extra hosted recognition,
+dictionary service, always-running model or automatic training is added.
+
+- [Pinned faster-whisper options](https://github.com/SYSTRAN/faster-whisper/blob/v1.2.1/faster_whisper/transcribe.py)
+- [Pinned VAD implementation](https://github.com/SYSTRAN/faster-whisper/blob/v1.2.1/faster_whisper/vad.py)
+
+The live deployment remains unverified until the explicit synthetic smoke
+passes against the installed pinned image and model files. Health polling
+does not perform these checks or wake the models. Rollback restores the prior
+worker sources and API/frontend image together; no database change is involved.

@@ -24,7 +24,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
 
   for(const viewport of [{name:'desktop',width:1440,height:1000},{name:'phone',width:390,height:844}]) {
     for(const scenario of ['batch-renewal','batch-identical-poll','import-renewal','import-unmount','import-hide-show','import-disabled',
-      'import-overlap','import-valid','import-wrong-binding','local-repair','late-401','late-403','role-revoked']) {
+      'import-overlap','import-valid','import-wrong-binding','local-repair','long-input','late-401','late-403','role-revoked']) {
       if(onlyScenario!==null&&scenario!==onlyScenario)continue;
       const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',
         ...(scenario==='local-repair'?{reducedMotion:'reduce'}:{})});
@@ -32,7 +32,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         const page=await context.newPage();page.setDefaultTimeout(15000);
         if(scenario==='import-valid')await page.clock.install();
         const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
-        const voiceCalls=[],webCalls=[],lessons=[],repairs=[],rosters=[],news=[];
+        const voiceCalls=[],webCalls=[],lessons=[],repairs=[],rosters=[],news=[],privateTexts=[];
         const resourceFailures=[];
         const queued={...cycle,state:'queued',revision:0,attempts:0,bundle_sha256:null};
         let creationReads=0,phase='waiting',webMode='enabled';
@@ -142,6 +142,11 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             news.push(draft);
             return send(200,draft);
           }
+          if(scenario==='long-input'&&pathname==='/api/admin/zev/private-voice/answer'){
+            assert.equal(request.headers()['x-lefteria-admin'],'1');
+            privateTexts.push(request.postDataJSON().text);
+            return send(200,{text:'Η ιδιωτική ανάλυση ολοκληρώθηκε χωρίς εκτέλεση εντολών.'});
+          }
           if(scenario==='batch-identical-poll'&&pathname.startsWith('/api/admin/zev/private-voice/')){
             const body=request.postDataJSON();
             assert.equal(request.headers()['x-lefteria-admin'],'1');
@@ -246,6 +251,34 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           if(request.method()!=='GET')unexpectedWrites.push(request.method()+' '+pathname);
           return send(503,{code:'isolated_fixture_unavailable'});
         });
+        if(scenario==='long-input'){
+          await page.goto(base+'/admin');
+          await page.getByTestId('admin-zev-home').waitFor();
+          await page.bringToFront();
+          const input=page.getByTestId('assistant-input');
+          await input.waitFor();
+          const text='Search the internet and create a match.\n'+('const privateId = "synthetic-only";\n'.repeat(30));
+          await input.fill(text);
+          await page.getByTestId('zev-input-help').filter({hasText:/ιδιωτική ανάλυση/}).waitFor();
+          assert.equal(await input.inputValue(),text);
+          await input.press('Enter');
+          await page.getByTestId('assistant-log').getByText('Η ιδιωτική ανάλυση ολοκληρώθηκε χωρίς εκτέλεση εντολών.',{exact:true}).waitFor();
+          assert.deepEqual(privateTexts,[text]);assert.deepEqual(writes,[]);assert.deepEqual(webCalls,[]);
+          assert.equal(await page.getByTestId('zev-reviewed-command').count(),0);
+          assert.equal(await page.getByTestId('zev-conversation-batch').count(),0);
+          await input.fill('x'.repeat(2001));
+          await page.getByTestId('zev-input-help').filter({hasText:/ξεπερνά τους 2.000/}).waitFor();
+          assert.equal((await input.inputValue()).length,2001,'Oversized paste was silently truncated');
+          await input.press('Enter');
+          await page.getByTestId('assistant-log').getByText(/Δεν στάλθηκε τίποτα/).waitFor();
+          assert.deepEqual(privateTexts,[text]);assert.deepEqual(unexpectedWrites,[]);
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+          assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);
+          if(process.env.LEFTERIA_UI_ARTIFACTS)
+            await page.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/zev-long-input-'+viewport.name+'.png',animations:'disabled'});
+          results.push({viewport:viewport.name,scenario,completePrivatePrompt:true,noPublicOrToolCalls:true,oversizeRejected:true,status:'passed'});
+          continue;
+        }
         if(scenario.startsWith('batch-')){
           await page.goto(base+'/admin');
           await page.getByTestId('admin-zev-home').waitFor();
@@ -706,6 +739,6 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
       }finally{await context.close();}
     }
   }
-  assert.equal(results.length,onlyScenario===null?26:2,'Incomplete ZEV lifecycle coverage');
+  assert.equal(results.length,onlyScenario===null?28:2,'Incomplete ZEV lifecycle coverage');
   return results;
 }

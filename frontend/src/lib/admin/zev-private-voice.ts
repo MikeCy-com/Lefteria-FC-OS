@@ -1,4 +1,5 @@
 import type {VoiceHost,VoiceLanguage} from './zev-voice.ts';
+import {PcmCapture,speechChunks,speechRate as rate} from './zev-audio.ts';
 
 type VoiceCall=(operation:'transcribe'|'speak',payload:{language:VoiceLanguage;text?:string;audio?:string},
   signal:AbortSignal)=>Promise<{text?:string|null;audio?:string|null}>;
@@ -8,30 +9,11 @@ type AutoVoice={userId:string;restoring:boolean;ready:()=>void};
 export function forgetNativeVoice(w:Window,userId:string){
   try{(w as NativeWindow).LefteriaZevAuto?.postMessage('forget:'+userId);}catch{/* Detached WebView. */}
 }
-const rate=16000;
-
-// Average each source interval into one 16 kHz sample. The hardware clock
-// is often 44.1 or 48 kHz, including when a mono mic was requested.
-function pcm(input:Float32Array,sampleRate:number){
-  const count=Math.floor(input.length*rate/sampleRate);
-  const bytes=new Uint8Array(count*2),view=new DataView(bytes.buffer);
-  let start=0;
-  for(let i=0;i<count;i++){
-    const end=Math.floor((i+1)*sampleRate/rate);
-    let sum=0;
-    for(let j=start;j<end;j++)sum+=input[j];
-    view.setInt16(i*2,Math.max(-32768,Math.min(32767,Math.round(sum*32768/(end-start)))),true);
-    start=end;
-  }
-  let binary='';
-  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-  return btoa(binary);
-}
-
 /** Select explicitly before starting a session. Only the injected, authenticated
  * club API receives a spoken turn. No audio is stored between turns. */
 export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
-    detector?:((samples:Float32Array,hz:number)=>boolean)|null,canListen:()=>boolean=()=>true):VoiceHost|null{
+    detector?:((samples:Float32Array,hz:number)=>boolean)|null,canListen:()=>boolean=()=>true,
+    canPlay:()=>boolean=()=>true):VoiceHost|null{
   const Audio=(w as Window & typeof globalThis).AudioContext;
   const media=w.navigator.mediaDevices;
   if(!w.isSecureContext||!media?.getUserMedia||!Audio||w.top!==w)return null;
@@ -85,7 +67,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
       if(!allowed())throw Error('Voice unavailable');
       const ctx=open(),controller=new AbortController(),signal=controller.signal;
       let stream:MediaStream|null=null,source:MediaStreamAudioSourceNode|null=null;
-      let processor:ScriptProcessorNode|null=null;
+      let processor:ScriptProcessorNode|null=null,capture:PcmCapture|null=null;
       let timer=setTimeout(fail,30000);
       function disconnect(){
         clearTimeout(timer);
@@ -95,7 +77,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
       }
       function finish(error=false){
         if(signal.aborted)return;
-        controller.abort();disconnect();cancelCurrent=undefined;
+        controller.abort();disconnect();capture?.clear();capture=null;cancelCurrent=undefined;
         if(error)callbacks.error();else callbacks.end();
       }
       function fail(){finish(true);}
@@ -126,8 +108,8 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
         const hz=ctx.sampleRate;
         if(!allowed()||hz<rate||hz>192000||!device.getAudioTracks().length)return fail();
         device.getAudioTracks().forEach(track=>track.onended=fail);
-        const data=new Float32Array(hz*20);
-        let length=0,start=-1,voiced=0,silence=0;
+        const data=capture=new PcmCapture(hz);
+        let start=-1,voiced=0,silence=0;
         // A zero-output monitor avoids relaying the microphone to speakers.
         // ScriptProcessor keeps capture in this bundle without blob worklets.
         source=ctx.createMediaStreamSource(device);
@@ -136,8 +118,8 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
           disconnect();
           if(wakeOnly&&detector){
             if(signal.aborted||!allowed())return fail();
-            const match=detector(data.subarray(start,length),hz);
-            data.fill(0);
+            const match=detector(data.floats(start),rate);
+            data.clear();
             if(match){
               // A new preference is only valid once a usable pattern exists.
               if(auto&&!auto.restoring)auto.ready();
@@ -148,7 +130,8 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
           callbacks.processing?.();
           if(signal.aborted||!allowed())return fail();
           timer=setTimeout(fail,60000);
-          const audio=pcm(data.subarray(start,length),hz);
+          const audio=data.base64(start);
+          data.clear();
           const {text}=await call('transcribe',{language,audio},signal);
           if(signal.aborted)return;
           if(!allowed()||typeof text!=='string')return fail();
@@ -159,8 +142,8 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
           if(signal.aborted||!processor)return;
           if(!allowed())return fail();
           const block=event.inputBuffer.getChannelData(0);
-          if(length+block.length>data.length)return finish(!wakeOnly&&start>=0);
-          data.set(block,length);length+=block.length;
+          if(!data.append(block))return finish(!wakeOnly&&start>=0);
+          const length=data.sourceLength;
           let power=0;
           for(const sample of block)power+=sample*sample;
           if(power/block.length>0.012**2){
@@ -188,7 +171,9 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
     },
     speak(language,text,callbacks){
       const ctx=open(),controller=new AbortController(),signal=controller.signal;
-      let source:AudioBufferSourceNode|null=null;
+      const chunks=speechChunks(text);
+      let source:AudioBufferSourceNode|null=null,releasePlayback:(()=>void)|undefined;
+      const allowed=()=>!w.document.hidden&&canPlay();
       function cancel(){
         if(signal.aborted)return;
         controller.abort();cancelCurrent=undefined;
@@ -197,21 +182,45 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
           try{source.stop();}catch{/* Playback did not start. */}
           source.disconnect();source=null;
         }
+        releasePlayback?.();releasePlayback=undefined;
       }
       cancelCurrent=cancel;
+      // A fulfilled result wrapper prevents an unhandled rejection when a
+      // lookahead fails while the current buffer is still playing.
+      async function prepare(chunk:string):Promise<{buffer:AudioBuffer}|{error:unknown}>{
+        try{
+          if(signal.aborted||!allowed())throw Error('Playback unavailable');
+          const {audio}=await call('speak',{language,text:chunk},signal);
+          if(signal.aborted||!allowed())throw Error('Playback unavailable');
+          if(!audio||audio.length>4*Math.ceil(4000000/3))throw Error('Invalid speech');
+          const binary=atob(audio);
+          if(!binary.startsWith('RIFF')||binary.slice(8,12)!=='WAVE')throw Error('Invalid WAV');
+          const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
+          const buffer=await ctx.decodeAudioData(bytes.buffer);
+          if(signal.aborted||!allowed()||buffer.duration>100)throw Error('Playback unavailable');
+          return {buffer};
+        }catch(error){return {error};}
+      }
       async function play(){
-        const {audio}=await call('speak',{language,text},signal);
-        if(signal.aborted)return;
-        if(!audio||audio.length>4*Math.ceil(4000000/3))throw Error('Invalid speech');
-        const binary=atob(audio);
-        if(!binary.startsWith('RIFF')||binary.slice(8,12)!=='WAVE')throw Error('Invalid WAV');
-        const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
-        const buffer=await ctx.decodeAudioData(bytes.buffer);
-        if(signal.aborted)return;
-        if(w.document.hidden||buffer.duration>100)throw Error('Playback unavailable');
-        source=ctx.createBufferSource();source.buffer=buffer;
-        source.onended=()=>{if(!signal.aborted){cancel();callbacks.end();}};
-        source.connect(ctx.destination);source.start();
+        let prepared=prepare(chunks[0]);
+        for(let index=0;index<chunks.length;index++){
+          const result=await prepared;
+          if(signal.aborted)return;
+          if('error' in result)throw result.error;
+          if(!allowed())throw Error('Playback unavailable');
+          const ended=new Promise<void>(resolve=>{releasePlayback=resolve;});
+          source=ctx.createBufferSource();source.buffer=result.buffer;
+          source.onended=()=>{
+            if(index===chunks.length-1&&!signal.aborted){cancel();callbacks.end();return;}
+            source?.disconnect();source=null;
+            releasePlayback?.();releasePlayback=undefined;
+          };
+          source.connect(ctx.destination);source.start();
+          // Exactly one next request/buffer, only after playback has started.
+          if(index+1<chunks.length)prepared=prepare(chunks[index+1]);
+          await ended;
+          if(signal.aborted)return;
+        }
       }
       void play().catch(()=>{if(!signal.aborted){cancel();callbacks.error();}});
       return {cancel};

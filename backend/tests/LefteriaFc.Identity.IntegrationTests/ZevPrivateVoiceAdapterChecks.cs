@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Text.Json;
 using LefteriaFc.Api.WebAdmin;
 using LefteriaFc.Api.Zev;
 using LefteriaFc.Application.WebAdmin;
@@ -46,6 +47,46 @@ internal static class ZevPrivateVoiceAdapterChecks
         Check.True(fake.Calls==45,"ZEV voice rate limit failed.");
         Console.WriteLine("PASS ZEV voice opt-in, scope, isolated worker and request budget.");
         await CheckHttpLimits(config,user,question);
+        await CheckLongText(config,user);
+    }
+
+    private static async Task CheckLongText(IConfiguration config,WebAdminIdentityDto user)
+    {
+        using var worker=new BoundedWorker();
+        var adapter=new ZevPrivateVoice(config,worker,new Clock());
+        var complete="Explain this code:\n\tvalue = 2 ** 3;\r\n"+new string('α',1900);
+        worker.ExpectedText=complete;
+        var request=new ZevPrivateVoiceRequest("el-GR",complete);
+        try
+        {
+            await adapter.RunAsync(user with {Organizations=[user.Organizations[0]]},"answer",request,CancellationToken.None);
+            throw new InvalidOperationException("Long answer bypassed organization authorization.");
+        }
+        catch(WebAdminException e) when(e.Status==403){}
+        Check.True(worker.Calls==0,"Denied long text reached worker.");
+        Check.True((await adapter.RunAsync(user,"answer",request,CancellationToken.None)).Text=="Complete reply",
+            "Long multiline read-only request failed.");
+        worker.ExpectedText=string.Concat(Enumerable.Repeat("😀",1000));
+        await adapter.RunAsync(user,"answer",new("el-GR",worker.ExpectedText),CancellationToken.None);
+        try
+        {
+            await adapter.RunAsync(user,"answer",new("el-GR",worker.ExpectedText+"x"),CancellationToken.None);
+            throw new InvalidOperationException("Long answer bypassed UTF-16 boundary.");
+        }
+        catch(WebAdminException e) when(e.Status==422){}
+        Check.True(worker.Calls==2,"Oversized text reached worker.");
+        worker.ExpectedText=null;
+        worker.ReplyText=string.Concat(Enumerable.Repeat("😀",1000));
+        var transcript=await adapter.RunAsync(user,"transcribe",new("el-GR",Audio:"AQA="),CancellationToken.None);
+        Check.True(transcript.Text==worker.ReplyText,"Complete long transcript was altered.");
+        worker.ReplyText+="x";
+        try
+        {
+            await adapter.RunAsync(user,"transcribe",new("el-GR",Audio:"AQA="),CancellationToken.None);
+            throw new InvalidOperationException("Oversized transcript was accepted.");
+        }
+        catch(WebAdminException e) when(e.Status==503){}
+        Console.WriteLine("PASS ZEV complete multiline requests and transcripts, UTF-16 bounds and denied long input.");
     }
 
     private static async Task CheckHttpLimits(IConfiguration config,WebAdminIdentityDto user,ZevPrivateVoiceRequest question)
@@ -127,6 +168,28 @@ internal static class ZevPrivateVoiceAdapterChecks
         public override long TimestampFrequency=>TimeSpan.TicksPerSecond;
         public override long GetTimestamp()=>Interlocked.Read(ref ticks);
         public void Advance(TimeSpan span)=>Interlocked.Add(ref ticks,span.Ticks);
+    }
+
+    private sealed class BoundedWorker:HttpMessageHandler,IHttpClientFactory
+    {
+        public int Calls {get;private set;}
+        public string? ExpectedText {get;set;}
+        public string ReplyText {get;set;}="Complete reply";
+        public HttpClient CreateClient(string name)=>name=="zev-private"?new HttpClient(this,false):throw new InvalidOperationException();
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            Calls++;
+            var operation=ExpectedText is null?"transcribe":"answer";
+            Check.True(request.Method==HttpMethod.Post&&request.RequestUri?.AbsoluteUri=="http://zev-private:8090/"+operation
+                &&request.Headers.Authorization is null&&!request.Headers.Contains("Cookie"),"Unexpected long-request target or credentials.");
+            using var json=JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            var body=json.RootElement;
+            Check.True(body.EnumerateObject().Count()==2&&body.GetProperty("language").GetString()=="el-GR",
+                "Long request contains extra fields.");
+            Check.True(ExpectedText is null?body.GetProperty("audio").GetString()=="AQA=":
+                body.GetProperty("text").GetString()==ExpectedText,"Worker received a partial long request.");
+            return new HttpResponseMessage(HttpStatusCode.OK){Content=JsonContent.Create(new{text=ReplyText})};
+        }
     }
 
     private sealed class Worker:HttpMessageHandler,IHttpClientFactory
