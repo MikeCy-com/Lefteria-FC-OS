@@ -1,10 +1,10 @@
 import {hasNativeVoiceBridge,nativeVoiceRoute} from './zev-native-route.ts';
 import type {VoiceHost,VoiceLanguage} from './zev-voice.ts';
 import {PcmCapture,speechChunks,speechRate as rate} from './zev-audio.ts';
-import {playbackJaw,type CatreenPlayback} from './catreen-speech.ts';
+import {playbackJaw,sampleVisemeTimeline,validateVisemeTimeline,type CatreenPlayback} from './catreen-speech.ts';
 
 type VoiceCall=(operation:'transcribe'|'speak',payload:{language:VoiceLanguage;text?:string;audio?:string},
-  signal:AbortSignal)=>Promise<{text?:string|null;audio?:string|null}>;
+  signal:AbortSignal)=>Promise<{text?:string|null;audio?:string|null;visemes?:unknown}>;
 type PrivateBridge={postMessage:(data:string)=>void;onmessage:((event:MessageEvent)=>void)|null};
 type NativeWindow=Window & {LefteriaZev?:unknown;LefteriaZevPrivate?:PrivateBridge;LefteriaZevAuto?:PrivateBridge};
 type AutoVoice={userId:string;restoring:boolean;ready:()=>void};
@@ -201,10 +201,10 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
       cancelCurrent=cancel;
       // A fulfilled result wrapper prevents an unhandled rejection when a
       // lookahead fails while the current buffer is still playing.
-      async function prepare(chunk:string):Promise<{buffer:AudioBuffer}|{error:unknown}>{
+      async function prepare(chunk:string):Promise<{buffer:AudioBuffer;visemes:ReturnType<typeof validateVisemeTimeline>}|{error:unknown}>{
         try{
           if(signal.aborted||!allowed())throw Error('Playback unavailable');
-          const {audio}=await call('speak',{language,text:chunk},signal);
+          const {audio,visemes:argumentsVisemes}=await call('speak',{language,text:chunk},signal);
           if(signal.aborted||!allowed())throw Error('Playback unavailable');
           if(!audio||audio.length>4*Math.ceil(4000000/3))throw Error('Invalid speech');
           const binary=atob(audio);
@@ -212,7 +212,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
           const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
           const buffer=await ctx.decodeAudioData(bytes.buffer);
           if(signal.aborted||!allowed()||buffer.duration>100)throw Error('Playback unavailable');
-          return {buffer};
+          return {buffer,visemes:validateVisemeTimeline(argumentsVisemes,buffer.duration)};
         }catch(error){return {error};}
       }
       async function play(){
@@ -236,7 +236,8 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
             onPlayback({speaking:true,jaw:0});
             envelope=setInterval(()=>{
               if(signal.aborted||!allowed()){stopEnvelope();return;}
-              onPlayback({speaking:true,jaw:playbackJaw(result.buffer,ctx.currentTime-started)});
+              onPlayback({speaking:true,jaw:playbackJaw(result.buffer,ctx.currentTime-started),
+                ...sampleVisemeTimeline(result.visemes,ctx.currentTime-started)});
             },80);
           }
           // Exactly one next request/buffer, only after playback has started.

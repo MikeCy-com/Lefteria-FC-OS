@@ -14,6 +14,7 @@ namespace Catreen.Presentation
         private Camera view;
         private SkinnedMeshRenderer mouth, eyes;
         private int jawIndex = -1, leftBlinkIndex = -1, rightBlinkIndex = -1;
+        private readonly int[] visemeIndices = new int[5];
         private float entryTime, jawWeight, nextBlink = 3.1f, blinkStarted = -1;
         private string animationState = "";
         private bool walking;
@@ -47,6 +48,11 @@ namespace Catreen.Presentation
             mouth = Definition.Renderer(avatar, Definition.JawRendererPath);
             eyes = Definition.Renderer(avatar, Definition.BlinkRendererPath);
             jawIndex = Index(mouth, Definition.JawBlendShape);
+            visemeIndices[0] = Index(mouth, Definition.VisemeA);
+            visemeIndices[1] = Index(mouth, Definition.VisemeE);
+            visemeIndices[2] = Index(mouth, Definition.VisemeI);
+            visemeIndices[3] = Index(mouth, Definition.VisemeO);
+            visemeIndices[4] = Index(mouth, Definition.VisemeU);
             leftBlinkIndex = Index(eyes, Definition.LeftBlinkBlendShape);
             rightBlinkIndex = Index(eyes, Definition.RightBlinkBlendShape);
             view = new GameObject("CatreenCamera").AddComponent<Camera>();
@@ -70,7 +76,7 @@ namespace Catreen.Presentation
             Visibility();
         }
 
-        // Unity SendMessage supports one string; the host sends this closed, bounded v1 projection.
+        // The host sends only bounded presentation state and timed viseme weights.
         public void ApplyState(string json)
         {
             if (string.IsNullOrEmpty(json) || json.Length > PresentationState.MaximumMessageCharacters) return;
@@ -86,7 +92,7 @@ namespace Catreen.Presentation
                 if (avatar) avatar.localPosition = Vector3.zero;
                 ResetFace();
             }
-            if (!state.Speaking && wasSpeaking) { jawWeight = 0; Set(mouth, jawIndex, 0); }
+            if (!state.Speaking && wasSpeaking) ResetMouth();
             if (wasVisible != state.Visible || wasReduced != state.ReducedMotion || wasSpeaking != state.Speaking)
                 Visibility();
         }
@@ -130,9 +136,7 @@ namespace Catreen.Presentation
                 if (progress >= 1) { walking = false; Visibility(); }
             }
             if (!state.ReducedMotion)
-            {
                 Play(walking ? "Walk" : state.Speaking ? "Talk" : "Idle");
-            }
         }
 
         private void LateUpdate()
@@ -140,10 +144,15 @@ namespace Catreen.Presentation
             if (!state.Visible || !avatar) return;
             float now = Time.unscaledTime;
             if (!state.ReducedMotion) Blink(now);
-            // Actual playback energy, not guessed words or phonemes. Stale input closes the mouth.
-            float target = state.Speaking && now - lastEnvelope <= .3f ? state.Jaw * 72 : 0;
+            bool freshSpeech = state.Speaking && now - lastEnvelope <= .3f;
+            float target = freshSpeech ? state.Jaw * 72 : 0;
             jawWeight = Mathf.MoveTowards(jawWeight, target, Time.unscaledDeltaTime * 700);
             Set(mouth, jawIndex, jawWeight);
+            Set(mouth, visemeIndices[0], freshSpeech ? state.VisemeA * 100 : 0);
+            Set(mouth, visemeIndices[1], freshSpeech ? state.VisemeE * 100 : 0);
+            Set(mouth, visemeIndices[2], freshSpeech ? state.VisemeI * 100 : 0);
+            Set(mouth, visemeIndices[3], freshSpeech ? state.VisemeO * 100 : 0);
+            Set(mouth, visemeIndices[4], freshSpeech ? state.VisemeU * 100 : 0);
         }
 
         private void Play(string target)
@@ -164,11 +173,17 @@ namespace Catreen.Presentation
             if (elapsed >= .22f) { blinkStarted = -1; nextBlink = now + 3.1f; }
         }
 
-        private void ResetFace()
+        private void ResetMouth()
         {
             jawWeight = 0;
-            blinkStarted = -1;
             Set(mouth, jawIndex, 0);
+            for (int i = 0; i < visemeIndices.Length; i++) Set(mouth, visemeIndices[i], 0);
+        }
+
+        private void ResetFace()
+        {
+            ResetMouth();
+            blinkStarted = -1;
             Set(eyes, leftBlinkIndex, 0);
             Set(eyes, rightBlinkIndex, 0);
         }

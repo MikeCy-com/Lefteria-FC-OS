@@ -36,7 +36,7 @@
     else dock.button?.focus({preventScroll:true});
   }
   $effect(()=>{
-    renderer?.setState({phase,visible,reducedMotion,speaking:dock?.playback.speaking===true,jaw:dock?.playback.jaw??0});
+    renderer?.setState({phase,visible,reducedMotion,speaking:dock?.playback.speaking===true,jaw:dock?.playback.jaw??0,\n      visemeA:dock?.playback.visemeA??0,visemeE:dock?.playback.visemeE??0,visemeI:dock?.playback.visemeI??0,\n      visemeO:dock?.playback.visemeO??0,visemeU:dock?.playback.visemeU??0});
   });
   onMount(()=>{
     if(!host||!canvas)return;

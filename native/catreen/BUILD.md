@@ -42,6 +42,11 @@ The complete uncompressed export must be at most **100 MiB**. A failed build, mi
 
 ## Runtime contract
 
+### Timed facial visemes
+
+The host may add five normalized, time-aligned display weights to the existing bounded v1 state: `visemeA`, `visemeE`, `visemeI`, `visemeO` and `visemeU`. Each value must be finite and between 0 and 1. The host remains responsible for deriving these values from the actual outgoing speech timeline; the Unity renderer does not infer phonemes from microphone input, text, timers or raw speaking state. All five weights and the jaw envelope are forced to zero when speech ends, the stage is hidden, the envelope becomes stale, or the state is rejected. The reviewed avatar must provide five distinct blend shapes on the configured mouth renderer, separate from `jawOpen`; the build validator refuses missing or aliased shapes. This is a presentation contract only: no speech provider or text is added to the Unity project, and the current host must not claim phoneme-accurate lip sync until it supplies real timed viseme events.
+
+
 The host calls `SendMessage('CatreenBridge', 'ApplyState', json)` with at most 512 characters:
 
 ```json
