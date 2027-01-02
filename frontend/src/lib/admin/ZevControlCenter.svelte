@@ -31,6 +31,7 @@
 
   let {user,auth}:{user:WebAdminSession['user'];auth:AdminAuthController}=$props();
   const dock=useZevDock();
+  const immersivePage=$derived(page.url.pathname==='/admin/zev');
   type Project=typeof zevProjects[number]['id'];
   type Reading={status:ZevProbe;detail:string};
   const empty=():Record<Project,Reading>=>({
@@ -139,15 +140,15 @@
     window.addEventListener('hashchange',followHash);
     sessionGeneration=auth.captureSessionGeneration();mounted=true;
     const unsubscribe=auth.subscribe(()=>{if(!auth.isSessionCurrent(sessionGeneration))stop();});
-    const visibility=()=>{if(document.hidden)stop();else void check();};
+    const visibility=()=>{if(document.hidden)stop();else if(!immersivePage)void check();};
     document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',stop);
-    void check();
+    if(!immersivePage)void check();
     return()=>{document.body.classList.remove('catreen-immersive');dock&&(dock.open=false);window.removeEventListener('hashchange',followHash);mounted=false;unsubscribe();document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',stop);stop();};
   });
 </script>
 
-<section class="zev" aria-labelledby="zev-title" data-testid="zev-control-center">
+{#if !immersivePage}\n<section class="zev" aria-labelledby="zev-title" data-testid="zev-control-center">
   <header class="hero">
     <div class="identity">
       <svg viewBox="0 0 96 96" width="48" height="48" fill="none" aria-hidden="true">
