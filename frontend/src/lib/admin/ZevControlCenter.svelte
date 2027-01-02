@@ -148,7 +148,8 @@
   });
 </script>
 
-{#if !immersivePage}\n<section class="zev" aria-labelledby="zev-title" data-testid="zev-control-center">
+{#if !immersivePage}
+<section class="zev" aria-labelledby="zev-title" data-testid="zev-control-center">
   <header class="hero">
     <div class="identity">
       <svg viewBox="0 0 96 96" width="48" height="48" fill="none" aria-hidden="true">
