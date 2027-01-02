@@ -199,6 +199,8 @@ def test_runtime_views_are_bounded_and_need_no_repository(monkeypatch):
         for issue in view["findings"]:
             assert issue["action"] and issue["link"] and issue["code"] in inventory.ACTIONS
     zev = next(view for view in views if view["module"] == "zev")
-    assert zev["page"] == "/admin/zev" and "ReadZevResearch" in zev["operations"]
+    assert zev["page"] == "/admin/zev/settings" and "ReadZevResearch" in zev["operations"]
+    # The character stage deliberately owns no operational workflow or polls.
+    assert inventory._load()["pages"]["/admin/zev"] == []
     assert ["zev.research_imports", "zev.brain_knowledge"] in zev["relationships"]
     assert any(issue["code"] == "planned" for view in views for issue in view["findings"])

@@ -21,6 +21,7 @@ agent/*
 !agent/os-map.json
 !agent/scheduling.py
 !agent/load_signals.py
+!agent/activity.py
 !agent/kvm1.py
 !tools/
 tools/*
@@ -29,3 +30,4 @@ tools/*
 !tools/research.py
 !tools/documentation.py
 !tools/document_cache.py
+!tools/astra_catalog.py

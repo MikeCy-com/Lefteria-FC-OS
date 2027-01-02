@@ -8,7 +8,7 @@ import unittest
 import subprocess
 import sys
 
-FILE = Path(__file__).resolve().parents[1] / "Tools" / "build_catreen.py"
+FILE = Path(__file__).resolve().parents[1] / "tools" / "build_catreen.py"
 SPEC = importlib.util.spec_from_file_location("build_catreen", FILE)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)

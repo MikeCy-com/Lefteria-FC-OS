@@ -17,7 +17,7 @@ test('Zaevrox is the authorized admin home while explicit overview and staff lin
   for(const path of ['/admin?view=overview','/admin?view=overview#admin-main','/admin#overview-actions',
     '/admin#overview-metrics','/admin#overview-calendar','/admin#tab=staff','/admin/zev','/admin?view=other'])
     assert.equal(destination(path),'account',path);
-  assert.deepEqual(results(areas,'Zaevrox').map(link=>link.href),['/admin/zev']);
+  assert.deepEqual(results(areas,'Zaevrox').map(link=>link.href),['/admin/zev/settings']);
   for(const actor of [user('manager'),user('school_manager'),user('footvers_manager'),user('super_admin',[]),
     user('super_admin',['*:*'],['lefteria_fc']),user('super_admin',['*:*'],['lefteria_fc_academy'])]){
     assert.equal(destination('/admin',actor),'account');

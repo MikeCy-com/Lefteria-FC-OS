@@ -1,3 +1,4 @@
+import {nativeVoiceRoute} from './zev-native-route.ts';
 import type {VoiceHost,VoiceLanguage,VoicePack} from './zev-voice.ts';
 
 type Bridge={
@@ -11,8 +12,7 @@ type Pending={probe?:boolean;receive:(reply:Reply)=>void;close:()=>void};
  * The native side separately validates the frame, URL and microphone consent. */
 export function androidVoiceHost(w:Window):(VoiceHost & {dispose:()=>void})|null{
   const bridge=(w as Window & {LefteriaZev?:Bridge}).LefteriaZev;
-  const overview=()=>w.isSecureContext && w.top===w &&
-    w.location.origin==='https://srv1649602.hstgr.cloud:8443' && /^\/admin\/?$/.test(w.location.pathname);
+  const overview=()=>nativeVoiceRoute(w);
   if(!bridge||typeof bridge.postMessage!=='function'||!overview())return null;
 
   const pending=new Map<string,Pending>();
@@ -38,7 +38,7 @@ export function androidVoiceHost(w:Window):(VoiceHost & {dispose:()=>void})|null
     // End native consent even between turns, when there is no mic handle.
     try{send(w.crypto.randomUUID(),'stop');}catch{/* Native teardown also ends consent. */}
   }
-  function turn(lang:VoiceLanguage,callbacks:{end:()=>void;error:()=>void;result?:(value:string)=>void},
+  function turn(lang:VoiceLanguage,callbacks:{start?:()=>void;end:()=>void;error:()=>void;result?:(value:string)=>void},
     text?:string,continuous?:boolean){
     if(disposed||!overview()||w.document.hidden||!voices.has(lang)||
       (text===undefined&&!capturePacks.has(lang)))throw Error('Local voice unavailable');
@@ -59,7 +59,10 @@ export function androidVoiceHost(w:Window):(VoiceHost & {dispose:()=>void})|null
     pending.set(id,{
       close:()=>{try{cancel();}finally{close();}},
       receive(reply){
-        if(reply.type===(capture?'listening':'speaking'))return;
+        if(reply.type===(capture?'listening':'speaking')){
+          if(!capture&&!cancelled&&overview()&&!w.document.hidden)callbacks.start?.();
+          return;
+        }
         close();
         if(!overview()||w.document.hidden){callbacks.error();return;}
         if(reply.type==='result'&&capture&&typeof reply.text==='string'){

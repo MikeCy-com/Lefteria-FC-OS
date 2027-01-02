@@ -1,11 +1,6 @@
 {
   "findings": [
     [
-      "missing_binding",
-      "MapZevTeam",
-      "backend/src/LefteriaFc.Api/Program.cs"
-    ],
-    [
       "planned",
       "app_media",
       "frontend/src/lib/admin/module-catalog.ts"
@@ -82,9 +77,9 @@
     ]
   ],
   "gaps": {
-    "handlers_without_table_links": 40,
-    "operations_without_literal_handler": 6,
-    "pages_without_literal_operations": 19
+    "handlers_without_table_links": 41,
+    "operations_without_literal_handler": 3,
+    "pages_without_literal_operations": 20
   },
   "handlers": {
     "AcceptVerifiedRecipientFamilyInvitation": "backend/src/LefteriaFc.Api/Family/ParentFamilyEndpoints.cs",
@@ -137,6 +132,7 @@
     "ConfigurePlayerXReading": "backend/src/LefteriaFc.Api/Hub/PlayerXReadingEndpoints.cs",
     "ConfigureZevMonitor": "backend/src/LefteriaFc.Api/Zev/ZevMonitorEndpoints.cs",
     "ConfigureZevResearchSchedule": "backend/src/LefteriaFc.Api/Zev/ZevResearchEndpoints.cs",
+    "ConfigureZevTeam": "backend/src/LefteriaFc.Api/Zev/ZevTeamEndpoints.cs",
     "ControlZevEngineeringCycle": "backend/src/LefteriaFc.Api/Zev/ZevEngineeringEndpoints.cs",
     "CreateAcademyInternalOrder": "backend/src/LefteriaFc.Api/Crm/AcademyOfficeEndpoints.cs",
     "CreateAcademyRegistration": "backend/src/LefteriaFc.Api/Crm/AcademyOfficeEndpoints.cs",
@@ -162,6 +158,7 @@
     "CreateFoundingAdmin": "backend/src/LefteriaFc.Api/WebAdmin/FoundingAdminEndpoints.cs",
     "CreateMobileCoachFeedbackDraft": "backend/src/LefteriaFc.Api/Messaging/MobileCoachFeedbackEndpoints.cs",
     "CreatePayablAdminPaymentRequest": "backend/src/LefteriaFc.Api/Payabl/PayablEndpoints.cs",
+    "CreateZevMeeting": "backend/src/LefteriaFc.Api/Zev/ZevTeamEndpoints.cs",
     "CreateZevPlan": "backend/src/LefteriaFc.Api/Zev/ZevBrainEndpoints.cs",
     "CreateZevReleaseRequest": "backend/src/LefteriaFc.Api/Zev/ZevReleaseRequestEndpoints.cs",
     "DecideFanProfileReview": "backend/src/LefteriaFc.Api/Identity/FanCommunityNetworkEndpoints.cs",
@@ -476,6 +473,7 @@
     "ReadPlayerXReading": "backend/src/LefteriaFc.Api/Hub/PlayerXReadingEndpoints.cs",
     "ReadStaffMatchday": "backend/src/LefteriaFc.Api/ClubCalendar/MobileMatchdayEndpoints.cs",
     "ReadZevActions": "backend/src/LefteriaFc.Api/Zev/ZevActionEndpoints.cs",
+    "ReadZevActivity": "backend/src/LefteriaFc.Api/Zev/ZevActivityEndpoints.cs",
     "ReadZevBrain": "backend/src/LefteriaFc.Api/Zev/ZevBrainEndpoints.cs",
     "ReadZevCreations": "backend/src/LefteriaFc.Api/Zev/ZevBrainEndpoints.cs",
     "ReadZevCycleHistory": "backend/src/LefteriaFc.Api/Zev/ZevCycleHistoryEndpoints.cs",
@@ -491,6 +489,7 @@
     "ReadZevReleaseStatus": "backend/src/LefteriaFc.Api/Zev/ZevReleaseStatusEndpoints.cs",
     "ReadZevResearch": "backend/src/LefteriaFc.Api/Zev/ZevResearchEndpoints.cs",
     "ReadZevResearchSchedule": "backend/src/LefteriaFc.Api/Zev/ZevResearchEndpoints.cs",
+    "ReadZevTeam": "backend/src/LefteriaFc.Api/Zev/ZevTeamEndpoints.cs",
     "ReceiveAdminPosStock": "backend/src/LefteriaFc.Api/Pos/AdminPosLocationEndpoints.cs",
     "ReceivePayablPaymentNotification": "backend/src/LefteriaFc.Api/Payabl/PayablEndpoints.cs",
     "RecordAdminAcademyTrainingAttendance": "backend/src/LefteriaFc.Api/Attendance/AdminAcademyAttendanceEndpoints.cs",
@@ -686,7 +685,7 @@
     "users": "/admin/users",
     "website_contact": "/admin/marketing/contact-inbox",
     "zaevrox": "/admin",
-    "zev": "/admin/zev"
+    "zev": "/admin/zev/settings"
   },
   "native": {
     "native/footvers/android/src/main/java/cy/lefteria/footvers/AdAccount.java": [],
@@ -2555,6 +2554,10 @@
       "GET",
       "/api/admin/zev/actions"
     ],
+    "ReadZevActivity": [
+      "GET",
+      "/api/admin/zev/activity"
+    ],
     "ReadZevBrain": [
       "GET",
       "/api/admin/zev/brain"
@@ -3328,6 +3331,7 @@
       "ReadAdminAcademyLeads",
       "ReadAdminPlayerXAgents",
       "ReadFootVersControls",
+      "ReadZevActivity",
       "ReadZevBrain",
       "ReadZevCreations",
       "ReadZevDebtors",
@@ -3544,15 +3548,18 @@
       "UpdateAdminClubProfile",
       "UploadAdminClubImage"
     ],
-    "/admin/zev": [
+    "/admin/zev": [],
+    "/admin/zev/settings": [
       "ApproveZevEngineeringPublicationDispatch",
       "CancelZevMonitor",
       "CancelZevReleaseRequest",
       "ClassifyAdminAssistantIntent",
       "ConfigureZevMonitor",
       "ConfigureZevResearchSchedule",
+      "ConfigureZevTeam",
       "ControlZevEngineeringCycle",
       "CreateAdminWebsiteNewsDraft",
+      "CreateZevMeeting",
       "CreateZevPlan",
       "CreateZevReleaseRequest",
       "DiagnoseZevEngineering",
@@ -3576,6 +3583,7 @@
       "ReadAdminPlayerXAgents",
       "ReadFootVersControls",
       "ReadZevActions",
+      "ReadZevActivity",
       "ReadZevBrain",
       "ReadZevCreations",
       "ReadZevCycleHistory",
@@ -3591,6 +3599,7 @@
       "ReadZevReleaseStatus",
       "ReadZevResearch",
       "ReadZevResearchSchedule",
+      "ReadZevTeam",
       "RecordZevEngineeringBuild",
       "RecordZevEngineeringPublication",
       "SearchZevResearch",
@@ -4750,6 +4759,7 @@
     "MapWebsiteContact": "backend/src/LefteriaFc.Api/Marketing/WebsiteContactEndpoints.cs",
     "MapWebsitePages": "backend/src/LefteriaFc.Api/PublicContent/WebsitePageEndpoints.cs",
     "MapZevActions": "backend/src/LefteriaFc.Api/Zev/ZevActionEndpoints.cs",
+    "MapZevActivity": "backend/src/LefteriaFc.Api/Zev/ZevActivityEndpoints.cs",
     "MapZevBrain": "backend/src/LefteriaFc.Api/Zev/ZevBrainEndpoints.cs",
     "MapZevCycleHistory": "backend/src/LefteriaFc.Api/Zev/ZevCycleHistoryEndpoints.cs",
     "MapZevEngineering": "backend/src/LefteriaFc.Api/Zev/ZevEngineeringEndpoints.cs",
@@ -4759,7 +4769,8 @@
     "MapZevReleaseRequests": "backend/src/LefteriaFc.Api/Zev/ZevReleaseRequestEndpoints.cs",
     "MapZevReleaseStatus": "backend/src/LefteriaFc.Api/Zev/ZevReleaseStatusEndpoints.cs",
     "MapZevResearch": "backend/src/LefteriaFc.Api/Zev/ZevResearchEndpoints.cs",
-    "MapZevSelfCheck": "backend/src/LefteriaFc.Api/Zev/ZevSelfCheckEndpoints.cs"
+    "MapZevSelfCheck": "backend/src/LefteriaFc.Api/Zev/ZevSelfCheckEndpoints.cs",
+    "MapZevTeam": "backend/src/LefteriaFc.Api/Zev/ZevTeamEndpoints.cs"
   },
   "relationships": [
     [
@@ -8245,6 +8256,14 @@
     [
       "zev.research_searches",
       "identity.admin_accounts"
+    ],
+    [
+      "zev.team_config_events",
+      "identity.admin_accounts"
+    ],
+    [
+      "zev.team_meetings",
+      "identity.admin_accounts"
     ]
   ],
   "table_references": {
@@ -9123,6 +9142,11 @@
       "zev.research_schedule",
       "zev.research_schedule_events",
       "zev.research_searches"
+    ],
+    "backend/src/LefteriaFc.Api/Zev/ZevTeamEndpoints.cs": [
+      "zev.team_config_events",
+      "zev.team_control",
+      "zev.team_meetings"
     ]
   },
   "tables": {
@@ -9625,7 +9649,10 @@
     "zev.research_imports": "20261231170000_ZevResearch.cs",
     "zev.research_schedule": "20261231180000_ZevScheduledResearch.cs",
     "zev.research_schedule_events": "20261231180000_ZevScheduledResearch.cs",
-    "zev.research_searches": "20261231170000_ZevResearch.cs"
+    "zev.research_searches": "20261231170000_ZevResearch.cs",
+    "zev.team_config_events": "20270102130000_ZevTeam.cs",
+    "zev.team_control": "20270102130000_ZevTeam.cs",
+    "zev.team_meetings": "20270102130000_ZevTeam.cs"
   },
   "version": 1
 }

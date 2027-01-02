@@ -13,11 +13,10 @@
   const scheduled=$derived(board&&!readFailed?nextStep(board):null);
   let saved=$state<string[]>([]);
   let generation:number|null=null,active:AbortController|undefined;
-  let timer:ReturnType<typeof setTimeout>|undefined;
   const date=new Intl.DateTimeFormat('el-CY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'});
   const current=()=>auth.isSessionCurrent(generation)&&!document.hidden;
   function hide(){
-    clearTimeout(timer);active?.abort();active=undefined;board=null;busy=false;message='';readFailed=false;
+    active?.abort();active=undefined;board=null;busy=false;message='';readFailed=false;
   }
   function reset(){
     hide();saved=[];
@@ -25,7 +24,6 @@
   async function load(draft?:KnowledgeCommand){
     if(!current()){reset();return;}
     if(busy)return;
-    clearTimeout(timer);
     const c=new AbortController();active=c;busy=true;
     try{
       if(draft){
@@ -47,7 +45,6 @@
       if(active===c){
         active=undefined;busy=false;
         if(!current())reset();
-        else if(readFailed||board?.activity||board?.status!=='off')timer=setTimeout(()=>void load(),30000);
       }
     }
   }
@@ -75,7 +72,8 @@
     </div>
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void load()}>Ανανέωση</button>
   </header>
-  {#if readFailed}<p role="alert">{board?'Βλέπεις την τελευταία διαθέσιμη ενημέρωση.':'Οι δημιουργίες δεν είναι διαθέσιμες.'} Θα δοκιμάσω ξανά αυτόματα.</p>{/if}
+  <small>Στιγμιότυπο τελευταίας ανάγνωσης. Πάτησε «Ανανέωση» για νέα στοιχεία. Η ζωντανή δραστηριότητα εμφανίζεται δίπλα στον εγκέφαλο.</small>
+  {#if readFailed}<p role="alert">{board?'Βλέπεις την τελευταία διαθέσιμη ενημέρωση.':'Οι δημιουργίες δεν είναι διαθέσιμες.'} Πάτησε «Ανανέωση» για νέα προσπάθεια.</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
   {#if board}
     {#if board.status!=='off'}

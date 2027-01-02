@@ -45,8 +45,7 @@
   }
   onMount(()=>{
     void refresh();
-    const timer=setInterval(()=>{if(!document.hidden&&!busy)void refresh();},60000);
-    return()=>{clearInterval(timer);active?.abort();active=undefined;};
+    return()=>{active?.abort();active=undefined;};
   });
 </script>
 
@@ -57,6 +56,7 @@
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση</button>
   </header>
   {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
+  <p>Ιστορικό τελευταίας ανάγνωσης. Πάτησε «Ανανέωση» για νεότερες αναφορές.</p>
   {#if !board}<p role="status">{busy?'Έλεγχος ιστορικού…':'Δεν υπάρχει επιβεβαιωμένο ιστορικό.'}</p>
   {:else if !board.configured}<p role="status">Ο ανεξάρτητος verifier ιστορικού δεν έχει ενεργοποιηθεί.</p>
   {:else if !board.reports.length}<p role="status">Δεν έχουν δημοσιευτεί υπογεγραμμένες επιθεωρήσεις για τους κύκλους σου.</p>

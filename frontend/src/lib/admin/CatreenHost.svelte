@@ -7,6 +7,7 @@
 
   const dock=useZevDock();
   let host=$state<HTMLElement>(),canvas=$state<HTMLCanvasElement>();
+  let keyboardButton=$state<HTMLButtonElement>(),talkButton=$state<HTMLButtonElement>();
   let status=$state<CatreenStatus>('waiting'),visible=$state(false),reducedMotion=$state(false);
   let renderer=$state.raw<ReturnType<typeof createCatreenRenderer>>();
   const phase=$derived<CatreenPhase>(dock?.phase!=='idle'&&dock?.phase?dock.phase:
@@ -19,6 +20,11 @@
     'Το μοντέλο δεν είναι ακόμη διαθέσιμο. Η συνομιλία λειτουργεί.':status==='unloaded'?
     'Η εμφάνιση 3D είναι κλειστή.':status==='reload-required'?
     'Η εμφάνιση 3D χρειάζεται επαναφόρτωση της σελίδας. Η συνομιλία λειτουργεί.':'Catreen · powered by ZEV');
+  $effect(()=>{
+    if(!dock)return;
+    dock.button=(dock.immersive?keyboardButton:talkButton)??null;
+    dock.rendererStatus=status;dock.rendererMessage=modelStatus;
+  });
   async function toggle(){
     if(!dock)return;
     dock.beforeOpen?.();
@@ -26,7 +32,8 @@
     if(dock.home){dock.home.querySelector<HTMLElement>('[data-testid="assistant-input"]')?.focus();return;}
     dock.open=!dock.open;
     await tick();
-    if(dock.open)document.getElementById('zev-mini-close')?.focus({preventScroll:true});
+    if(dock.open)document.querySelector<HTMLElement>('#zev-mini-panel [data-testid="assistant-input"]')?.focus({preventScroll:true});
+    else dock.button?.focus({preventScroll:true});
   }
   $effect(()=>{
     renderer?.setState({phase,visible,reducedMotion,speaking:dock?.playback.speaking===true,jaw:dock?.playback.jaw??0});
@@ -34,6 +41,7 @@
   onMount(()=>{
     if(!host||!canvas)return;
     renderer=createCatreenRenderer(window,canvas,value=>{status=value;});
+    if(dock)dock.retryRenderer=()=>{if(status==='reload-required')location.reload();else void renderer?.load();};
     const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
     let intersects=false;
     const sync=()=>{
@@ -48,13 +56,17 @@
     size.observe(host);
     document.addEventListener('visibilitychange',sync);motion.addEventListener('change',sync);sync();
     return ()=>{observer.disconnect();size.disconnect();document.removeEventListener('visibilitychange',sync);
-      motion.removeEventListener('change',sync);void renderer?.dispose();renderer=undefined;};
+      motion.removeEventListener('change',sync);void renderer?.dispose();renderer=undefined;
+      if(dock){dock.retryRenderer=undefined;dock.button=null;}
+    };
   });
 </script>
 
 {#if dock}<section class="catreen" class:ready={status==='ready'} bind:this={host} aria-label="Catreen · προσωπική βοηθός" data-testid="catreen-host"
   data-phase={dock.phase} data-scene={brainScene(dock.phase,dock.activity)}>
-  <button class="catreen-text-fallback" type="button" aria-label="Άνοιγμα πεδίου κειμένου" aria-expanded={dock.open}
+  <button class="catreen-text-fallback" type="button" bind:this={keyboardButton}
+    aria-label={dock.open?'Κλείσιμο πεδίου κειμένου':'Άνοιγμα πεδίου κειμένου'} aria-expanded={dock.open}
+    aria-controls="zev-mini-panel"
     onclick={toggle} data-testid="catreen-text-fallback">
     <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h2m3 0h2m3 0h0M7 13h2m3 0h2m3 0h0M7 17h10"/>
@@ -67,7 +79,7 @@
       onclick={()=>void renderer?.unload()}><PublicIcon name="close" size={14}/></button>{/if}
   </div>
   <div class="content">
-    <button class="talk" type="button" bind:this={dock.button} data-testid="catreen-toggle"
+    <button class="talk" type="button" bind:this={talkButton} data-testid="catreen-toggle"
       aria-controls={dock?.home?'overview-assistant':'zev-mini-panel'} aria-expanded={!!dock?.home||dock?.open}
       aria-label={dock?.open&&!dock.home?'Κλείσιμο Catreen και διακοπή ακρόασης':'Συνομιλία με την Catreen'} onclick={toggle}>
       <span><strong>Catreen</strong><small role="status">{activity}</small></span><PublicIcon name="mail" size={18}/>
@@ -75,7 +87,7 @@
     <p class="model-status" role="status" data-testid="catreen-model-status">{modelStatus}</p>
     {#if status==='unloaded'||status==='unavailable'}<button class="retry" type="button" onclick={()=>void renderer?.load()}>Φόρτωση 3D</button>{/if}
     {#if status==='reload-required'}<button class="retry" type="button" onclick={()=>location.reload()}>Επαναφόρτωση σελίδας</button>{/if}
-    <a class="team-link" href="/admin/zev#catreen-team">Η ομάδα μου</a>
+    <a class="team-link" href="/admin/zev/settings#catreen-team">Η ομάδα μου</a>
   </div>
 </section>{/if}
 

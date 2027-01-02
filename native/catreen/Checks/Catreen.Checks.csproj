@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Assets/Catreen/Runtime/CatreenProtocol.cs" Link="CatreenProtocol.cs" />
+    <Compile Include="../Assets/Catreen/Editor/CatreenAssetPolicy.cs" Link="CatreenAssetPolicy.cs" />
   </ItemGroup>
 </Project>

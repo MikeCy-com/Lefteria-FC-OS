@@ -1,4 +1,5 @@
 using Catreen.Presentation;
+using Catreen.Editor;
 
 static FrameMessage Frame(int sequence = 0, bool visible = true, string phase = "idle",
     bool speaking = false, float jaw = 0, bool reduced = false) => new()
@@ -36,4 +37,15 @@ var reduced = new PresentationState();
 Check(reduced.Accept(Frame(reduced: true)) && !reduced.Enter("1") && reduced.Entered,
     "Reduced motion skips and consumes walk-in without delaying it");
 Check(reduced.Accept(Frame(1)) && !reduced.Enter("1"), "Changing preference cannot replay walk-in");
-Console.WriteLine($"Catreen protocol: {checks} checks passed. Unity rendering was not exercised.");
+foreach (string allowed in new[] { "Assets/Catreen/Reviewed/Avatar.prefab", "Assets/Catreen/Reviewed/Face.FBX",
+    "Assets/Catreen/Reviewed/Skin.png", "Assets/Catreen/Runtime/CatreenBridge.cs",
+    "Assets/Catreen/Runtime/Catreen.Presentation.asmdef", "Resources/unity_builtin_extra", "Library/unity default resources" })
+    Check(CatreenAssetPolicy.Allows(allowed), "Reviewed dependency accepted: " + allowed);
+foreach (string denied in new[] { "Assets/PlayerX/Player.prefab", "Assets/Shared/Skin.mat", "Assets/CatreenClone/Avatar.prefab",
+    "Assets/Catreen/../PlayerX/Player.prefab", "Assets/Catreen/Resources/Secret.asset", "Assets/Catreen/resources/Secret.asset",
+    "Assets/Catreen/Runtime/Unreviewed.cs", "Assets/Catreen/Runtime/CatreenBridge.CS", "Assets/Catreen/Editor/CatreenBuild.cs",
+    "Assets/Catreen/Reviewed/Model.glb", "Assets\\Catreen\\Reviewed\\Model.fbx", "Packages/model.prefab", "", "/Assets/Catreen/Avatar.prefab" })
+    Check(!CatreenAssetPolicy.Allows(denied), "Unreviewed dependency denied: " + denied);
+Check(CatreenAssetPolicy.Allows("Assets/Catreen", true), "Dedicated source directory accepted");
+Check(!CatreenAssetPolicy.Allows("Assets/PlayerX", true), "Sibling product directory denied before staging");
+Console.WriteLine($"Catreen protocol and asset boundary: {checks} checks passed. Unity rendering was not exercised.");

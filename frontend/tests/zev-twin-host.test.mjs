@@ -56,7 +56,7 @@ test('cleanup refuses unrelated containers, a swapped disk or a published port',
 function daemon(fault=''){
   const rows=new Map(),sequence=[],journeys=[],networkId=digest('ephemeral');
   let net,serial=0,markers=[],stored=[],databaseId,stopped=false,restored=false,reference=false;
-  const calls=[];
+  const calls=[],preparation=[];
   function docker(args,opts={}){
     const [op,sub,value]=args,arg=name=>args[args.indexOf(name)+1];
     calls.push(args);
@@ -84,6 +84,12 @@ function daemon(fault=''){
       assert.ok(!Object.values(opts.env).some(v=>v.length>20&&args.includes(v)));
       const alias=arg('--network-alias'),db=alias==='postgres',id=digest(String(++serial));
       const row=container(id,args.find(s=>s.startsWith('sha256:')),net.Name,net.Labels[key],db);
+      if(alias==='migrate'){
+        assert.equal(args.at(-1),'--migrate');
+        assert.equal(opts.env.LEFTERIA_MIGRATION_DATABASE,'zev_twin');
+        assert.deepEqual(sequence,[]);
+        preparation.push(row.Image);
+      }
       if(alias==='api'||alias==='web')sequence.push(row.Image);
       if(db){assert.equal(databaseId,undefined);databaseId=id;}
       rows.set(id,row);
@@ -96,7 +102,10 @@ function daemon(fault=''){
       row.NetworkSettings.Networks[net.Name].NetworkID=networkId;
       net.Containers[sub]={};return sub;
     }
-    if(op==='wait')return '0';
+    if(op==='wait'){
+      assert.equal(opts.timeout,180000);
+      return fault==='candidate_schema'&&rows.get(sub).Image===pair.candidate.images.api?'1':'0';
+    }
     if(op==='stop'){
       assert.equal(rows.get(args.at(-1)).Image,pair.candidate.images.api);
       rows.get(args.at(-1)).State={Running:false,Status:'exited'};
@@ -127,6 +136,7 @@ function daemon(fault=''){
       assert.equal(value,databaseId);
       const sql=opts.input;
       if(sql.includes('CREATE ROLE')){
+        preparation.push('grants');
         assert.ok(sql.includes('REVOKE ALL ON SCHEMA media')&&!sql.includes('\\ir '));return '';
       }
       if(sql.includes('INSERT INTO twin_control')){
@@ -190,8 +200,21 @@ function daemon(fault=''){
     }
     throw Error('unexpected Docker operation');
   }
-  return {run:(input=pair,exercise=exerciseTwin)=>withTwin(input,exercise,docker),sequence,journeys,clean:()=>!net&&rows.size===0,finished:()=>!net&&rows.size===0&&restored&&stopped};
+  return {run:(input=pair,exercise=exerciseTwin,options)=>withTwin(input,exercise,docker,options),
+    sequence,journeys,preparation,clean:()=>!net&&rows.size===0,finished:()=>!net&&rows.size===0&&restored&&stopped};
 }
+test('only CI prepares both schemas before grants and checks old, new and recovered apps',async()=>{
+  const ci=daemon();
+  assert.deepEqual(await ci.run(pair,exerciseTwin,{prepareCiSchema:true}),result);
+  assert.deepEqual(ci.preparation,[pair.previous.images.api,pair.candidate.images.api,'grants']);
+  assert.deepEqual(ci.journeys,['baseline','candidate','recovery']);
+  assert.ok(ci.finished());
+  const failed=daemon('candidate_schema');
+  await assert.rejects(failed.run(pair,exerciseTwin,{prepareCiSchema:true}),/twin_candidate_schema_failed/);
+  assert.deepEqual(failed.preparation,[pair.previous.images.api,pair.candidate.images.api]);
+  assert.deepEqual(failed.sequence,[]);
+  assert.ok(failed.clean());
+});
 test('real adapter issues app-only changes, restores separately and detects loss of either copy',async()=>{
   for(const fault of ['','bad_restore','lost_write']){
     const host=daemon(fault);
@@ -201,6 +224,7 @@ test('real adapter issues app-only changes, restores separately and detects loss
       assert.deepEqual(host.journeys,['baseline','candidate','recovery']);
     }
     assert.deepEqual(host.sequence,[image('a'),image('b'),image('c'),image('d'),image('a'),image('b')]);
+    assert.deepEqual(host.preparation,[pair.previous.images.api,'grants']);
     assert.ok(host.finished());
   }
 });

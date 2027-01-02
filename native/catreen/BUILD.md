@@ -23,18 +23,18 @@ Use the existing pinned Unity **6000.3.31f1** with Web Build Support. Leave the 
 
 ## Build without the football simulator assets
 
-Unity includes every `Resources` asset in a normal project build. Building a Catreen-only scene directly from the PlayerX project would still include unrelated football data. This tooling first creates a temporary separate project containing only the reviewed definition's approved asset dependencies, the six Catreen source/assembly files and its linker preservation file. It does not change the PlayerX scene or its build commands.
+Unity includes every `Resources` asset in a normal project build. Building a Catreen-only scene directly from the PlayerX project would still include unrelated football data. This tooling first creates a temporary separate project containing only the reviewed definition's approved asset dependencies, the fixed Catreen source/assembly files and its linker preservation file. It does not change the PlayerX scene or its build commands.
 
-From the repository root, with the original project closed in Unity:
+From the repository root, with the dedicated Catreen project closed in Unity:
 
 ```bash
-python3 native/playerx-simulator/Tools/build_catreen.py \
+python3 native/catreen/tools/build_catreen.py \
   --unity "/path/to/6000.3.31f1/Editor/Unity" \
   --definition "Assets/Catreen/Reviewed/Catreen.asset" \
   --output "frontend/static/catreen"
 ```
 
-Use the appropriate Unity executable path on Windows or macOS. The tool launches the existing project only to validate and stage asset dependencies, then builds WebGL in the isolated temporary project. Logs remain in `native/playerx-simulator/Builds/CatreenLogs/`, which is ignored by Git. It never uploads or deploys anything.
+Use the appropriate Unity executable path on Windows or macOS. The tool launches the dedicated Catreen project only to validate and stage asset dependencies, then builds WebGL in the isolated temporary project. Logs remain in `native/catreen/Builds/CatreenLogs/`, which is ignored by Git. It never uploads or deploys anything.
 
 The export uses uncompressed Unity files, avoiding a new compressed-response header requirement in the existing server. A successful export contains four immutable files under `/catreen/Build/<buildId>/` and a small `/catreen/manifest.json`. Its fields are `version`, `buildId`, `loaderUrl`, `dataUrl`, `frameworkUrl`, `codeUrl`, `loaderIntegrity` and `totalBytes`. The ID is a SHA-256 content identity of all four named files; the loader also gets SHA-384 browser subresource integrity. These hashes are integrity identifiers, not a claim that the model or build was independently reviewed.
 
@@ -61,11 +61,11 @@ The build starts with a **32 MiB WebAssembly heap**, allowed to grow to **256 Mi
 The protocol and exporter can be checked without Unity:
 
 ```bash
-dotnet run --project native/playerx-simulator/CatreenChecks/Catreen.Checks.csproj --configuration Release
-python3 -B -m unittest discover -s native/playerx-simulator/CatreenChecks -p 'test_*.py'
+dotnet run --project native/catreen/Checks/Catreen.Checks.csproj --configuration Release
+python3 -B -m unittest discover -s native/catreen/Checks -p 'test_*.py'
 ```
 
-`CatreenChecks` intentionally sits beside the existing `Checks` directory. The PlayerX simulator project recursively compiles C# files below its own directory, so nesting another executable there would change the simulator build.
+`Checks` belongs to the dedicated Catreen project and compiles only the presentation protocol and staging policy. It neither imports nor changes the PlayerX simulator checks.
 
 Before a visual release, compare the actual Unity render side-by-side with the user-provided black zip-front dress reference and inspect the exact supplied body and sculpted face. Reject the asset if the head identity/shape is substituted, the body proportions change, or the garment differs materially from the reference. Inspect the head/neck seam from front, side and rear; dress opacity and fit under every clip; skirt deformation; entrance foot contact; facial shapes; Greek/English speaking and cancellation timing; quiet mouth while listening; reduced motion; route continuity; background behaviour; logout disposal and recovery after failed load. Measure first usable frame, total browser memory, GPU use and long-conversation stability on the same target devices. The source checks do not replace these observations.
 
@@ -91,13 +91,13 @@ The dress reference is **black**, not white: fitted sleeveless sports mini-dress
 
 The body GLB's accessor bounds use a centimetre-like scale (the full body extends to approximately 176 source units on its vertical axis), while the sculpt's accessor bounds use a different orientation and scale (approximately 6.8 units vertically). Do not apply a guessed scale/rotation or simply parent the head. Determine transforms from anatomical landmarks in the DCC viewport, inspect front/side/rear, then bridge and weight the neck. The sculpt contains 1,636,424 source triangles according to the asset inspection; it must be retopologised/decimated with silhouette and facial identity preserved before meeting the 120,000-triangle runtime ceiling.
 
-No final head alignment, retopology, garment mesh, facial rig, Unity prefab, or rendered acceptance image has been produced by this structural audit. Those remain real asset-production tasks, not documentation-only claims.
+That initial structural audit did not produce a combined asset. A subsequent reversible static study now supplies preliminary donor alignment, optimization, actual garment geometry and Blender review renders through the commands in [README.md](README.md). These outputs remain unapproved: there is no verified facial rig, neck/clothing deformation, Unity prefab, rendered Unity acceptance or runtime manifest.
 
 
 ## Product boundary: Catreen is the ZEV executive companion, not a PlayerX athlete
 
-Catreen is the persistent human presentation of the ZEV assistant inside **Lefteria FC OS**. She is not a PlayerX learner, footballer, athlete profile, simulator character, or part of PlayerX gameplay. The Unity code under the current `native/playerx-simulator/Assets/Catreen` path is a temporary reuse of the repository's pinned Unity 6000.3.31f1 toolchain only. The build staging code deliberately copies only the Catreen presentation assembly and explicitly reviewed Catreen dependencies into a separate temporary Unity project; it rejects `Assets/PlayerX` and every `Resources` directory. The resulting WebGL character is hosted by the Lefteria FC OS admin sidebar and talks to the existing ZEV session. It contains no PlayerX gameplay, player data, football controls, AI model, microphone or task executor.
+Catreen is the persistent human presentation of the ZEV assistant inside **Lefteria FC OS**. She is not a PlayerX learner, footballer, athlete profile, simulator character, or part of PlayerX gameplay. The Unity code lives under the dedicated `native/catreen/Assets/Catreen` project, which uses the repository's pinned Unity 6000.3.31f1 toolchain independently. The build staging code deliberately copies only the Catreen presentation assembly and explicitly reviewed Catreen dependencies into a separate temporary Unity project; it rejects `Assets/PlayerX` and every `Resources` directory. The resulting WebGL character is hosted by the Lefteria FC OS admin sidebar and talks to the existing ZEV session. It contains no PlayerX gameplay, player data, football controls, AI model, microphone or task executor.
 
-Before visual release, the Catreen Unity source/project should be relocated into a dedicated `native/catreen` product directory with its own minimal Unity project settings and package manifest. Keep the existing PlayerX simulator project and its scenes, assets, player builds and settings unchanged. The shared Unity version is a toolchain choice, not a product dependency. Update build workflow paths, checks, source inventory and documentation in the same reviewed change; do not make a half-move that leaves CI or PlayerX imports broken.
+The source relocation is complete: `native/catreen` owns its minimal Unity package manifest, version pin, ignore rules, checks and export command. PlayerX scenes, gameplay, assets and project settings remain unchanged. The shared Unity version is a toolchain choice, not a product dependency. The CI commands now target the independent Catreen checks.
 
-The two original GLBs remain user-owned Library inputs, not committed runtime assets. Their fingerprints above identify the inspected originals. A reviewed optimized FBX/prefab and source textures must be generated from those exact files, then included in the dedicated Catreen asset package under the agreed size ceilings. Do not copy the 126 MB and 60 MB source files into ordinary Git blobs or silently substitute another model. The exact attached black zip-front dress image is the garment reference. Until the DCC asset package, facial rig, clothing deformation, Unity build and visual comparison are complete, the character remains unavailable while the ZEV conversation works normally.
+The two original GLBs remain user-provided Library inputs, not committed runtime assets. Their fingerprints above identify the inspected originals. Preserve their embedded source attributions and license terms in derived asset packages. A reviewed optimized FBX/prefab and source textures must be generated from those exact files, then included in the dedicated Catreen asset package under the agreed size ceilings. Do not copy the 126 MB and 60 MB source files into ordinary Git blobs or silently substitute another model. The exact attached black zip-front dress image is the garment reference. Until the DCC asset package, facial rig, clothing deformation, Unity build and visual comparison are complete, the character remains unavailable while the ZEV conversation works normally.

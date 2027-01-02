@@ -1,15 +1,8 @@
 #!/usr/bin/env python3
-"""Non-destructive Blender staging for the exact Catreen source assets.
+"""Import the exact Catreen inputs into independent, non-destructive Blender review scenes.
 
-Run:
-  blender --background --python native/catreen/tools/prepare_assets.py -- \
-    --body /path/realistic_female.glb --head /path/sculpt_girl.glb \
-    --output /tmp/catreen-source-review.blend --report /tmp/catreen-source-review.json
-
-This deliberately does NOT guess head alignment, retopologise, transfer weights,
-or fabricate a dress. It creates a review scene with source assets isolated,
-measured bounds and a camera/light setup so a human can perform and inspect
-anatomical fitting before any destructive operation.
+Use Blender's --python-exit-code 1 so an import/script failure is not reported as
+successful by the shell. This operation does not align or join the source assets.
 """
 from __future__ import annotations
 
@@ -17,11 +10,18 @@ import argparse
 import hashlib
 import json
 import math
+import struct
 import sys
 from pathlib import Path
 
 import bpy
 from mathutils import Vector
+
+
+EXPECTED_INPUTS = {
+    "body": "a8179e2c23d579c718ef49e220a4be29ae3e9062f2328a1d1e79d2fc6358822b",
+    "head": "83c31aaa7929e73e95a0d8851ef3c0f07d7458eccf65a688d63ec519ae13a308",
+}
 
 
 def sha256(path: Path) -> str:
@@ -32,12 +32,23 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def asset_metadata(path: Path) -> dict:
+    with path.open("rb") as stream:
+        magic, version, length = struct.unpack("<III", stream.read(12))
+        chunk_size, chunk_type = struct.unpack("<II", stream.read(8))
+        if magic != 0x46546C67 or version != 2 or chunk_type != 0x4E4F534A:
+            raise ValueError(f"Expected a GLB 2.0 JSON first chunk: {path.name}")
+        if length != path.stat().st_size or chunk_size > length - 20:
+            raise ValueError(f"Invalid GLB length: {path.name}")
+        document = json.loads(stream.read(chunk_size))
+    return document.get("asset", {})
+
+
 def bounds_for(objects):
     points = []
     for obj in objects:
-        if obj.type != "MESH":
-            continue
-        points.extend(obj.matrix_world @ Vector(corner) for corner in obj.bound_box)
+        if obj.type == "MESH":
+            points.extend(obj.matrix_world @ Vector(corner) for corner in obj.bound_box)
     if not points:
         raise RuntimeError("Imported GLB contains no mesh geometry.")
     low = [min(p[i] for p in points) for i in range(3)]
@@ -46,117 +57,170 @@ def bounds_for(objects):
 
 
 def triangles(objects):
-    total = 0
-    for obj in objects:
-        if obj.type != "MESH":
-            continue
-        mesh = obj.data
-        total += sum(max(0, len(poly.vertices) - 2) for poly in mesh.polygons)
-    return total
+    return sum(max(0, len(poly.vertices) - 2)
+               for obj in objects if obj.type == "MESH" for poly in obj.data.polygons)
 
 
 def import_glb(path: Path, collection_name: str):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=str(path))
-    imported = list(set(bpy.data.objects) - before)
+    imported = sorted(set(bpy.data.objects) - before, key=lambda obj: obj.name)
+    # The glTF importer creates viewport-only bone shapes. Moving them out of
+    # its hidden collection would expose giant helper spheres in review renders.
+    helpers = {bone.custom_shape for obj in imported if obj.type == "ARMATURE"
+               for bone in obj.pose.bones if bone.custom_shape}
+    imported = [obj for obj in imported if obj not in helpers]
     collection = bpy.data.collections.new(collection_name)
     bpy.context.scene.collection.children.link(collection)
     for obj in imported:
         for parent in list(obj.users_collection):
             parent.objects.unlink(obj)
         collection.objects.link(obj)
+    bpy.context.view_layer.update()
     return collection, imported
 
 
-def setup_review_scene(body_objects, head_objects):
-    scene = bpy.context.scene
-    # Keep both originals in their original coordinate systems. Do not apply
-    # guessed scale/rotation to the donor sculpt.
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
-    scene.render.resolution_x = 1600
-    scene.render.resolution_y = 1200
+def point_camera(camera, center, distance, side=False, front_sign=-1):
+    camera.location = center + Vector((distance, 0, 0) if side else (0, front_sign * distance, 0))
+    camera.rotation_euler = (center - camera.location).to_track_quat("-Z", "Y").to_euler()
+
+
+def review_scene(collection, objects, role):
+    """One original per scene: framing uses its bounds; source transforms stay untouched."""
+    scene = bpy.data.scenes.new(f"Catreen_{role}_Review")
+    scene.collection.children.link(collection)
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 24
+    scene.cycles.use_denoising = False
+    scene.render.resolution_x = 800
+    scene.render.resolution_y = 1000
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.film_transparent = False
-    scene.world.color = (0.18, 0.18, 0.18)
+    scene.world = bpy.data.worlds.new(f"Catreen_{role}_World")
+    scene.world.use_nodes = True
+    scene.world.node_tree.nodes["Background"].inputs["Color"].default_value = (.14, .14, .14, 1)
+    scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = .35
+    scene.view_settings.view_transform = "AgX"
 
-    # Camera frames both source assets side-by-side for an initial proportion
-    # review. The review scene is diagnostic, not the final avatar composition.
-    camera_data = bpy.data.cameras.new("Catreen_SourceReview_Camera")
-    camera = bpy.data.objects.new("Catreen_SourceReview_Camera", camera_data)
+    bounds = bounds_for(objects)
+    center = (Vector(bounds["min"]) + Vector(bounds["max"])) / 2
+    span = max(bounds["size"])
+    camera_data = bpy.data.cameras.new(f"Catreen_{role}_Camera")
+    camera_data.type = "ORTHO"
+    # The width of a T-pose can exceed its height. Orthographic scale is height.
+    camera_data.ortho_scale = max(bounds["size"][2], bounds["size"][0] / .8) * 1.16
+    camera_data.clip_start = max(.0001, span / 10000)
+    camera_data.clip_end = span * 30
+    camera = bpy.data.objects.new(camera_data.name, camera_data)
     scene.collection.objects.link(camera)
-    camera.location = (4.8, -8.5, 3.1)
-    target = Vector((0.0, 0.0, 0.9))
-    direction = target - camera.location
-    camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
-    camera_data.lens = 48
+    front_sign = 1 if role == "Body" else -1
+    point_camera(camera, center, span * 3, front_sign=front_sign)
     scene.camera = camera
-
-    for name, location, energy, size in [
-        ("Key", (2.5, -4.0, 5.5), 1800, 4.0),
-        ("Fill", (-4.0, -2.0, 3.0), 950, 3.0),
-        ("Rim", (1.0, 4.0, 4.5), 1400, 2.5),
-    ]:
-        light_data = bpy.data.lights.new(name, "AREA")
-        light_data.energy = energy
+    for name, offset, energy, size in (
+        ("Key", (1.3, -1.6, 1.8), 500, 1.2),
+        ("Fill", (-1.6, -1, .6), 220, 1.4),
+        ("Rim", (.3, 1.5, 1.2), 650, .8),
+    ):
+        light_data = bpy.data.lights.new(f"Catreen_{role}_{name}", "AREA")
+        light_data.energy = energy * span * span
         light_data.shape = "DISK"
-        light_data.size = size
-        light = bpy.data.objects.new(name, light_data)
+        light_data.size = size * span
+        light = bpy.data.objects.new(light_data.name, light_data)
         scene.collection.objects.link(light)
-        light.location = location
-        light.rotation_euler = (Vector((0, 0, 0.9)) - light.location).to_track_quat("-Z", "Y").to_euler()
+        light.location = center + Vector((offset[0], offset[1] * -front_sign, offset[2])) * span
+        light.rotation_euler = (center - light.location).to_track_quat("-Z", "Y").to_euler()
+    return scene, center, span
 
-    # Place review labels as non-rendering viewport metadata, not on the mesh.
-    for obj in body_objects:
-        obj["catreen_source_role"] = "original_body_source"
-    for obj in head_objects:
-        obj["catreen_source_role"] = "original_head_donor_static_sculpt"
+
+def source_report(path, objects, fingerprint):
+    meshes = [obj for obj in objects if obj.type == "MESH"]
+    armatures = [obj for obj in objects if obj.type == "ARMATURE"]
+    return {
+        "name": path.name, "bytes": path.stat().st_size, "sha256": fingerprint,
+        "embedded_asset_metadata": asset_metadata(path),
+        "mesh_objects": len(meshes), "armatures": len(armatures),
+        "triangles": triangles(objects), "bounds": bounds_for(objects),
+        "meshes": [{"name": obj.name, "triangles": triangles([obj]), "bounds": bounds_for([obj]),
+                    "materials": [mat.name if mat else None for mat in obj.data.materials],
+                    "shape_keys": [key.name for key in obj.data.shape_keys.key_blocks]
+                    if obj.data.shape_keys else [],
+                    "vertex_groups": len(obj.vertex_groups)} for obj in meshes],
+        "skeletons": [{"name": obj.name, "bones": [bone.name for bone in obj.data.bones]}
+                      for obj in armatures],
+    }
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--body", required=True, type=Path)
     parser.add_argument("--head", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--render-directory", type=Path)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     body_path, head_path = args.body.resolve(), args.head.resolve()
-    for path in (body_path, head_path):
+    outputs = [args.output.resolve(), args.report.resolve()]
+    if args.render_directory:
+        outputs.extend((args.render_directory/f"source-{role}-{view}.png").resolve()
+                       for role in ("body", "head") for view in ("front", "side"))
+    if any(output == source or (output.exists() and source.exists() and output.samefile(source))
+           for output in outputs for source in (body_path, head_path)):
+        parser.error("Outputs must not overwrite original inputs")
+    fingerprints = {}
+    for role, path in (("body", body_path), ("head", head_path)):
         if not path.is_file() or path.suffix.lower() != ".glb":
             parser.error(f"Expected an existing GLB file: {path}")
+        fingerprints[role] = sha256(path)
+        if fingerprints[role] != EXPECTED_INPUTS[role]:
+            parser.error(f"{role} source does not match the approved input fingerprint")
+    if args.output.suffix.lower() != ".blend" or args.report.suffix.lower() != ".json":
+        parser.error("Use a .blend output and .json report")
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    archive_scene = bpy.context.scene
+    archive_scene.name = "Catreen_Original_Source_Archive"
     body_collection, body_objects = import_glb(body_path, "SOURCE_BODY__DO_NOT_EDIT")
     head_collection, head_objects = import_glb(head_path, "SOURCE_HEAD__DO_NOT_EDIT")
-    body_meshes = [o for o in body_objects if o.type == "MESH"]
-    head_meshes = [o for o in head_objects if o.type == "MESH"]
-    body_skeletons = [o for o in body_objects if o.type == "ARMATURE"]
-    head_skeletons = [o for o in head_objects if o.type == "ARMATURE"]
-    setup_review_scene(body_objects, head_objects)
-
+    for role, objects in (("original_body_source", body_objects),
+                          ("original_head_donor_static_sculpt", head_objects)):
+        for obj in objects:
+            obj["catreen_source_role"] = role
+    body_scene = review_scene(body_collection, body_objects, "Body")
+    head_scene = review_scene(head_collection, head_objects, "Head")
     report = {
-        "schema": 1,
-        "purpose": "non_destructive_source_review_only",
-        "inputs": {
-            "body": {"name": body_path.name, "bytes": body_path.stat().st_size, "sha256": sha256(body_path),
-                     "mesh_objects": len(body_meshes), "armatures": len(body_skeletons),
-                     "triangles": triangles(body_objects), "bounds": bounds_for(body_objects)},
-            "head": {"name": head_path.name, "bytes": head_path.stat().st_size, "sha256": sha256(head_path),
-                     "mesh_objects": len(head_meshes), "armatures": len(head_skeletons),
-                     "triangles": triangles(head_objects), "bounds": bounds_for(head_objects)},
-        },
-        "operations_performed": ["import exact source GLBs", "isolate source collections", "measure world bounds",
-                                  "create neutral review camera and lights"],
+        "schema": 2, "purpose": "non_destructive_source_review_only",
+        "inputs": {"body": source_report(body_path, body_objects, fingerprints["body"]),
+                   "head": source_report(head_path, head_objects, fingerprints["head"])},
+        "operations_performed": ["verify exact source fingerprints", "import source GLBs",
+                                 "isolate source collections", "measure world bounds",
+                                 "preserve source attribution", "frame separate original-source review scenes"],
         "operations_not_performed": ["head alignment", "mesh joining", "neck retopology", "weight transfer",
                                      "facial rigging", "dress creation", "Unity export"],
-        "approval": "not_reviewed",
+        "rendered_views": [], "approval": "not_reviewed",
     }
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    bpy.context.window.scene = body_scene[0]
+    bpy.ops.wm.save_as_mainfile(filepath=str(args.output), compress=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    bpy.ops.wm.save_as_mainfile(filepath=str(args.output))
-    print(json.dumps(report, indent=2))
+    if args.render_directory:
+        args.render_directory.mkdir(parents=True, exist_ok=True)
+        for role, (scene, center, span) in (("body", body_scene), ("head", head_scene)):
+            for side in (False, True):
+                point_camera(scene.camera, center, span * 3, side, front_sign=1 if role == "body" else -1)
+                view = "side" if side else "front"
+                scene.render.filepath = str(args.render_directory / f"source-{role}-{view}.png")
+                bpy.ops.render.render(write_still=True, scene=scene.name)
+                report["rendered_views"].append({"source": role, "view": view,
+                                                 "path": scene.render.filepath})
+            point_camera(scene.camera, center, span * 3, front_sign=1 if role == "body" else -1)
+    args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"output": str(args.output), "report": str(args.report),
+                      "body_triangles": report["inputs"]["body"]["triangles"],
+                      "head_triangles": report["inputs"]["head"]["triangles"],
+                      "rendered_views": report["rendered_views"]}, indent=2))
 
 
 if __name__ == "__main__":

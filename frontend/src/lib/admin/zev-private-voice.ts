@@ -1,3 +1,4 @@
+import {hasNativeVoiceBridge,nativeVoiceRoute} from './zev-native-route.ts';
 import type {VoiceHost,VoiceLanguage} from './zev-voice.ts';
 import {PcmCapture,speechChunks,speechRate as rate} from './zev-audio.ts';
 import {playbackJaw,type CatreenPlayback} from './catreen-speech.ts';
@@ -20,7 +21,9 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
   if(!w.isSecureContext||!media?.getUserMedia||!Audio||w.top!==w)return null;
   const native=w as NativeWindow;
   const bridge=auto?native.LefteriaZevAuto:native.LefteriaZevPrivate;
-  if(native.LefteriaZev&&!bridge)return null; // Earlier preview APK cannot grant WebView capture.
+  // An injected native surface must never fall back to unmediated web capture.
+  const nativeAllowed=()=>!hasNativeVoiceBridge(w)||nativeVoiceRoute(w)&&typeof bridge?.postMessage==='function';
+  if(!nativeAllowed())return null;
   let permission:Promise<void>|null=null;
   let deny:(()=>void)|undefined;
   function authorize(channel:PrivateBridge){
@@ -52,7 +55,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
   function interrupt(){if(host.interrupted)host.interrupted();else stop();}
   function hide(){if(w.document.hidden)interrupt();}
   function open(){
-    if(w.document.hidden||cancelCurrent)throw Error('Voice unavailable');
+    if(w.document.hidden||!nativeAllowed()||cancelCurrent)throw Error('Voice unavailable');
     if(!context){
       context=new Audio();
       w.document.addEventListener('visibilitychange',hide);
@@ -64,7 +67,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
     privateServer:true,localWake:!!detector,stop,
     available:async()=>'available',hasVoice:()=>true,install:async()=>false,
     listen(language,callbacks,_continuous,wakeOnly=false){
-      const allowed=()=>!w.document.hidden&&canListen();
+      const allowed=()=>!w.document.hidden&&nativeAllowed()&&canListen();
       if(!allowed())throw Error('Voice unavailable');
       const ctx=open(),controller=new AbortController(),signal=controller.signal;
       let stream:MediaStream|null=null,source:MediaStreamAudioSourceNode|null=null;
@@ -159,6 +162,10 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
               void transcribe().catch(fail);
             }
           }
+          // Only the last 300 ms precedes the existing speech gate in the
+          // submitted clip. Keep 500 ms plus the oldest partial page while
+          // waiting; once speech starts, retain the complete utterance.
+          if(start<0)data.retainFrom(Math.max(0,length-hz*.5));
         };
         source.connect(processor);processor.connect(ctx.destination);
         if(!detector||auto?.restoring)auto?.ready();
@@ -175,7 +182,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
       const chunks=speechChunks(text);
       let source:AudioBufferSourceNode|null=null,releasePlayback:(()=>void)|undefined;
       let envelope:ReturnType<typeof setInterval>|undefined;
-      const allowed=()=>!w.document.hidden&&canPlay();
+      const allowed=()=>!w.document.hidden&&nativeAllowed()&&canPlay();
       function stopEnvelope(){
         clearInterval(envelope);envelope=undefined;
         onPlayback?.({speaking:false,jaw:0});

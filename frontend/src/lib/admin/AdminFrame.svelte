@@ -286,7 +286,7 @@
            reveals one flat level of real, permission-scoped destinations.
            Group operations remain embedded inside the selected group. -->
       {#if zevAllowed}
-        <a class="admin-nav-home" href="/admin" data-testid="admin-zev-entry" aria-current={active==='zaevrox'?'page':undefined}>
+        <a class="admin-nav-home" href="/admin/zev" data-testid="admin-zev-entry" aria-current={active==='zev'?'page':undefined}>
           <PublicIcon name="zap" size={19}/> <span>Catreen · ZEV</span>
         </a>
       {/if}

@@ -67,7 +67,7 @@
     <nav class="admin-section-links" aria-label="Ενότητες επισκόπησης">
       {#if showCalendar}<a href="#overview-calendar">Ημερολόγιο</a>{/if}
       <a href="#overview-actions">Ενέργειες</a>
-      {#if zevAllowed}<a href="/admin/zev">Ρυθμίσεις ZEV</a>{/if}
+      {#if zevAllowed}<a href="/admin/zev/settings">Ρυθμίσεις ZEV</a>{/if}
       {#if organizations.length}<a href="#overview-metrics">Στοιχεία</a>{/if}
     </nav>
     <div class="summary" class:paired={showCalendar}>

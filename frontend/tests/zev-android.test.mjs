@@ -142,3 +142,26 @@ test('denial, hidden overview and disposal fail closed without restarting the mi
     assert.equal(sent.filter(x=>x.action==='listen').length,2);
   }finally{session.stop();host.dispose();}
 });
+
+test('Android presentation starts only on a validated live native speaking event',async()=>{
+  const f=fixture();let started=0;
+  try{
+    await f.probe();
+    const speech=f.host.speak('el-GR','δοκιμή',{start:()=>started++,end(){},error(){}});
+    assert.equal(started,0);
+    f.reply('speaking');assert.equal(started,1);
+    speech.cancel();f.reply('speaking');assert.equal(started,1);
+    f.host.speak('el-GR','δοκιμή',{start:()=>started++,end(){},error(){}});
+    f.w.document.hidden=true;f.reply('speaking');assert.equal(started,1);
+  }finally{f.host.dispose();}
+});
+
+test('native voice allows only the pinned overview and Catreen stage routes',()=>{
+  const allowed=['/admin','/admin/','/admin/zev','/admin/zev/'];
+  const denied=['/admin/zev/settings','/admin/zev/settings/','/administrator','/admin/zev-extra','/admin/zev/child','/admin//zev','/admin/%7Aev','/admin/login','/app'];
+  for(const path of [...allowed,...denied]){
+    const f=fixture();f.host.dispose();f.w.location.pathname=path;
+    const host=androidVoiceHost(f.w);
+    assert.equal(!!host,allowed.includes(path),path);host?.dispose();
+  }
+});

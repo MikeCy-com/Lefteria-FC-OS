@@ -1,10 +1,14 @@
 <script lang="ts">
   import {flushSync,onMount,untrack} from 'svelte';
+  import {page} from '$app/state';
   import {lockPageScroll} from '../public/dialog-scroll.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
+  import ZevActivity from './ZevActivity.svelte';
+  import type {AdminAuthController} from './controller.ts';
   import {useZevDock} from './ZevMini.svelte';
   import {brainScene,type Activity} from './zev-neural.ts';
   import {androidVoiceHost} from './zev-android.ts';
+  import {hasNativeVoiceBridge,nativeVoiceRoute} from './zev-native-route.ts';
   import {browserVoiceHost,LocalVoiceSession,type VoiceHost,type VoiceLanguage,type VoicePack,
     type VoiceReplyKind,type VoiceState} from './zev-voice.ts';
 
@@ -15,8 +19,9 @@
   import {privateTurn,VoiceBusy} from './zev-private-api.ts';
   import {AccessChanged} from './assistant-knowledge.ts';
 
-  let {blocked,onCommand,onDenied,userId,expiresAt,greetingName='',activity='idle',compact=false}:{
-    userId:string;expiresAt?:string;greetingName?:string;activity?:Activity;compact?:boolean;
+  let {blocked,onCommand,onDenied,userId,expiresAt,greetingName='',activity='idle',compact=false,immersive=false,auth}:{
+    userId:string;expiresAt?:string;greetingName?:string;activity?:Activity;compact?:boolean;immersive?:boolean;
+    auth?:AdminAuthController;
     blocked:boolean;onDenied:()=>void;onCommand:(text:string)=>void
   }=$props();
   let lang=$state<VoiceLanguage>('el-GR'),pack=$state<VoicePack>('unavailable'),supported=$state(false),
@@ -45,7 +50,7 @@
   }
   let restore:AbortController|undefined,pendingResume=false;
   function live(){
-    return alive&&!nativeBlocked&&!document.hidden&&(!compact||dock?.open===true)&&!!userId&&Date.parse(expiresAt??'')>Date.now();
+    return alive&&!nativeBlocked&&!document.hidden&&(!compact||immersive||dock?.open===true)&&!!userId&&Date.parse(expiresAt??'')>Date.now();
   }
   function cancelRestore(){restore?.abort();restore=undefined;restoring=false;pendingResume=false;}
   function forget(){
@@ -60,12 +65,12 @@
   function toggleVoice(){
     if(voiceState.active)stopAndForget();
     else if(automatic)startPrivate();
-    else showVoice(!compact);
+    else showVoice(!compact||immersive);
   }
   function toggleAuto(enabled:boolean){
     dialog.close();
     if(!enabled){stopAndForget();return;}
-    if(compact||!live()||blocked||voiceState.active)return;
+    if(compact&&!immersive||!live()||blocked||voiceState.active)return;
     automatic=true;
     startPrivate(false,true);
   }
@@ -161,6 +166,7 @@
     next.start(lang,true,{greetingName,assistantName:'Catreen'});
   }
   let generation=0,alive=false;
+  let nativeAllowed:boolean|undefined;
   let initialized=$state(false);
   let synthesis:SpeechSynthesis|undefined;
   function voices(){if(host)hasLocalVoice=host.hasVoice(lang)&&host.hasVoice('en-US');}
@@ -169,14 +175,15 @@
     host=device;
     supported=!!host;
     if(!host)return;
-    session=new LocalVoiceSession(host,value=>voiceState=value,text=>onCommand(text),forget);
+    session=new LocalVoiceSession(host,value=>voiceState=value,text=>onCommand(text),forget,
+      speaking=>{if(dock)dock.playback={speaking,jaw:0};});
     session.setBlocked(blocked);
     void check();
   }
   function enableBrowser(){
     // Some browsers expose speech APIs without a working OS speech service.
     // Never initialize browser recognition on an ordinary dashboard visit.
-    if(!alive||initialized||document.hidden)return;
+    if(!alive||initialized||document.hidden||hasNativeVoiceBridge(window))return;
     const browser=browserVoiceHost(window);
     if(browser){
       synthesis=window.speechSynthesis;
@@ -184,6 +191,30 @@
     }
     connect(browser);
   }
+  function syncNativeRoute(){
+    if(!alive||!hasNativeVoiceBridge(window))return;
+    const allowed=nativeVoiceRoute(window),previous=nativeAllowed;
+    nativeBlocked=!allowed;
+    // Both approved routes share this owner. An allowed route change must
+    // not reprobe, restart a microphone or replay a greeting.
+    if(previous===allowed)return;
+    nativeAllowed=allowed;
+    if(!allowed){
+      dialog.close();stop();++generation;
+      serverSession=null;session=null;host?.dispose?.();host=null;
+      usingServer=false;initialized=true;supported=false;checking=false;installing=false;
+      pack='unavailable';hasLocalVoice=false;
+      voiceState={active:false,phase:'idle',detail:''};
+      if(dock)dock.playback={speaking:false,jaw:0};
+      return;
+    }
+    connect(androidVoiceHost(window));
+    if(previous===false)void resume();
+  }
+  $effect(()=>{
+    page.url.pathname;
+    untrack(syncNativeRoute);
+  });
   const listening=$derived(voiceState.active&&voiceState.phase==='listening');
   const status=$derived.by(()=>{
     switch(brainScene(voiceState.phase,activity)){
@@ -272,11 +303,9 @@
   });
   onMount(()=>{
     alive=true;
-    const native=androidVoiceHost(window);
-    nativeBlocked=compact&&!native&&('LefteriaZev' in window||'LefteriaZevAuto' in window||'LefteriaZevPrivate' in window);
-    if(native)connect(native);
-    const hide=()=>{if(document.hidden){dialog.close();stop();}else if(!compact)void resume();};
-    const show=(event:PageTransitionEvent)=>{if(event.persisted&&!compact)void resume();};
+    syncNativeRoute();
+    const hide=()=>{if(document.hidden){dialog.close();stop();}else if(!compact||immersive)void resume();};
+    const show=(event:PageTransitionEvent)=>{if(event.persisted&&(!compact||immersive))void resume();};
     const changed=(event:StorageEvent)=>{
       if(event.key===null||event.key===preferenceKey(userId)||event.key==='zev.wake.v1.'+userId){
         stop();
@@ -301,9 +330,12 @@
 </script>
 
 <section class="voice" aria-label="Φωνητική συνομιλία Catreen" data-testid="zev-voice-panel" data-phase={voiceState.phase}>
+  {#if !compact&&!immersive&&auth}
+    <ZevActivity {auth} phase={voiceState.phase} {activity} showBrain={false}/>
+  {/if}
   <div class="controls">
     {#if nativeBlocked}
-      <a href="/admin">Άνοιξε την Catreen για φωνητική συνομιλία</a>
+      <a href="/admin/zev">Άνοιξε την Catreen για φωνητική συνομιλία</a>
     {:else}
     <button type="button" class="icon" class:mic={!voiceState.active} class:stop={voiceState.active}
       data-testid={voiceState.active?'zev-voice-stop':'zev-voice-start'} disabled={!voiceState.active&&(blocked||restoring||installing)}
@@ -349,15 +381,15 @@
             <button type="button" onclick={()=>{dialog.close();stopAndForget();}}>Διακοπή</button>
           </div>
         {/if}
-        {#if compact&&!automatic}
-          <a href="/admin">Ενεργοποίησε την αυτόματη ακρόαση στην Catreen</a>
+        {#if compact&&!immersive&&!automatic}
+          <a href="/admin/zev">Ενεργοποίησε την αυτόματη ακρόαση στην Catreen</a>
         {:else}
           <label><input type="checkbox" data-testid="zev-auto-voice" checked={automatic} aria-describedby="zev-wake-privacy"
             disabled={!automatic&&(blocked||voiceState.active||installing)} onchange={event=>toggleAuto(event.currentTarget.checked)}/>
             Αυτόματη ακρόαση με το αποθηκευμένο όνομα</label>
         {/if}
       {/if}
-      <p id="zev-wake-privacy">Η συσκευή αποθηκεύει το μοτίβο του ονόματος που θα πεις και το αναγνωρίζει τοπικά. Αν είχες ήδη εκπαιδεύσει το «Zev», συνέχισε με αυτό ή πάτησε «Διακοπή» και εκπαίδευσε το «Catreen». Το κλείσιμο της συνομιλίας σταματά την ακρόαση. Η «Διακοπή» διαγράφει το μοτίβο.</p>
+      <p id="zev-wake-privacy">Η συσκευή αποθηκεύει το μοτίβο του ονόματος που θα πεις και το αναγνωρίζει τοπικά. Αν είχες ήδη εκπαιδεύσει το «Zev», συνέχισε με αυτό ή πάτησε «Διακοπή» και εκπαίδευσε το «Catreen». {immersive?'Το κλείσιμο του πεδίου κειμένου διατηρεί την ενεργή ακρόαση.':'Το κλείσιμο της συνομιλίας σταματά την ακρόαση.'} Η «Διακοπή» διαγράφει το μοτίβο.</p>
       <p id="zev-server-privacy">Ακρόαση μόνο στην ορατή καρτέλα. Ο ιδιωτικός διακομιστής λαμβάνει την ερώτηση και εκφωνεί ακόμη και ιδιωτικές απαντήσεις.</p>
       {#if setup}
         <button class="admin-primary" type="button" data-testid="zev-enroll" disabled={blocked||restoring||voiceState.active}

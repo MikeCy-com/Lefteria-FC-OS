@@ -1,3 +1,4 @@
+import {hasNativeVoiceBridge,nativeVoiceRoute} from './zev-native-route.ts';
 import {canOpenZev,type ZevUser} from './zev-access.ts';
 import type {VoiceLanguage} from './zev-voice.ts';
 
@@ -29,8 +30,10 @@ export function validVoiceSession(userId:string,session:Session|null|undefined,n
  * Android bridge independently checks the saved grant and current OS state. */
 export async function canResumeVoice(w:Window):Promise<boolean>{
   if(w.document.hidden||w.top!==w||!w.isSecureContext)return false;
-  if('LefteriaZevAuto' in w)return true;
-  if('LefteriaZev' in w)return false;
+  if(hasNativeVoiceBridge(w)){
+    const bridge=(w as Window & {LefteriaZevAuto?:{postMessage?:unknown}}).LefteriaZevAuto;
+    return nativeVoiceRoute(w)&&typeof bridge?.postMessage==='function';
+  }
   try{
     const mic=await w.navigator.permissions.query({name:'microphone' as PermissionName});
     return mic.state==='granted'&&!w.document.hidden;

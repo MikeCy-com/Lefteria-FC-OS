@@ -15,21 +15,38 @@ The two user-supplied GLBs are retained in the user's Library and are not copied
 - `sculpt_girl.glb`: required original face/head donor.
 - The supplied 2000×2000 reference is a black sleeveless collared fitted sports mini-dress with a short mid-thigh hem and centre-front zipper.
 
-The current branch's `native/playerx-simulator/Assets/Catreen` code is a temporary reuse of the pinned Unity 6000.3.31f1 toolchain. The build staging step creates a separate temporary Unity project and rejects PlayerX assets and Resources folders. A full source relocation into this dedicated product directory is the next source-organization step; do not make a partial move that breaks CI.
+The Unity source is now an independent project in `native/catreen`, pinned to Unity **6000.3.31f1**. Open this directory in Unity Hub. Its own minimal package manifest contains only the animation, image-conversion and JSON modules. The build stage admits only reviewed `Assets/Catreen` dependencies and the fixed presentation scripts; PlayerX and all Resources folders are rejected before copying. The character build and checks are described in [BUILD.md](BUILD.md).
 
 ## First asset-production operation
 
 Install Blender 4.x with the glTF 2.0 importer, then run:
 
 ```bash
-blender --background --python native/catreen/tools/prepare_assets.py -- \
+blender --background --python-exit-code 1 --python native/catreen/tools/prepare_assets.py -- \
   --body /path/to/realistic_female.glb \
   --head /path/to/sculpt_girl.glb \
   --output /tmp/catreen-source-review.blend \
-  --report /tmp/catreen-source-review.json
+  --report /tmp/catreen-source-review.json \
+  --render-directory /tmp/catreen-source-renders
 ```
 
 This first operation is intentionally non-destructive. It imports the exact originals into separate collections, measures geometry and world-space bounds, fingerprints the inputs and creates a neutral review scene. It does not guess anatomical alignment, join meshes, retopologise, transfer weights, fabricate the dress or claim a finished character.
+
+## Reversible static fitting study
+
+Source preparation has been executed with Blender 4.3.2 against the two verified originals. The following separate operation produces an editable static study, a compact GLB, measured JSON report and actual Blender review renders:
+
+```bash
+blender --background --python-exit-code 1 --python native/catreen/tools/prepare_static_fit.py -- \
+  --source-review /tmp/catreen-source-review.blend \
+  --source-report /tmp/catreen-source-review.json \
+  --output-directory /tmp/catreen-static-study \
+  --render
+```
+
+The study uses a snapshot of the source body's first animation frame, a measured uniform transform of the actual donor head, and separate black dress, polo collar and zipper geometry. It preserves the original GLBs and source-review file. Its visible body proportions are retained; hidden surfaces beneath opaque clothing are removed only on the review copy. The optimized donor, preliminary materials, garment and neck junction remain subject to visual review.
+
+The exported study has no skinning or animation. It is not a Unity prefab and cannot be placed in the runtime manifest. The JSON report records `static_fitting_study_only`, `not_reviewed`, input fingerprints, source attributions, measured geometry and omitted production work. Keep both source licenses/attributions with derived files. Final facial rigging, weighted clothing, neck deformation, natural motion and Unity acceptance still require the gates below.
 
 ## Required asset-production gates
 

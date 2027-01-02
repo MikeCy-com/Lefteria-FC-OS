@@ -7,6 +7,7 @@ from agent import learning, team
 from agent.creation import _unsafe_text
 from agent.cycle import Cycle, _assignment
 from agent.scheduling import IdlePolicy, checkpoint
+from tools import astra_catalog
 from tools.document_cache import DocumentCache, TTL_SECONDS
 from tools.documentation import CURRICULUM, candidates, normalized, references_for
 
@@ -41,13 +42,38 @@ def _terms(text, terms):
     return [term for term in terms if re.search(r"(?<!\w)" + normalized(term) + r"(?!\w)", words)]
 
 
+def reviewed_exercises(receipt):
+    # Accept only versioned identifiers from the operator. Never accept generated
+    # instructions, provider keys or URLs. A bad receipt leaves the local plan intact.
+    if not isinstance(receipt, str) or not 0 < len(receipt) <= 512:
+        return {}
+    version, _, rows = receipt.partition(":")
+    if version != astra_catalog.VERSION:
+        return {}
+    exercises = {}
+    for row in rows.split(","):
+        scope, _, choice = row.partition("=")
+        project, _, topic = scope.partition(".")
+        if project not in astra_catalog.PROJECTS or topic not in astra_catalog.KEYS:
+            return {}
+        key = (astra_catalog.PROJECTS[project], topic)
+        if key in exercises or choice not in astra_catalog.CHOICES:
+            return {}
+        text = astra_catalog.exercise(topic, choice)
+        if not text:
+            return {}
+        exercises[key] = text
+    return exercises
+
+
 class KvmCycle(Cycle):
     check_both = True
 
-    def __init__(self, folder, *, web, **kwargs):
+    def __init__(self, folder, *, web, review="", **kwargs):
         super().__init__(folder, **kwargs)
         self.web = web
         self.cache = DocumentCache()
+        self.exercises = reviewed_exercises(review)
 
     def stages(self, state):
         # Cycle.tick forces a new code reservation whenever the packaged revision changes.
@@ -105,6 +131,8 @@ class KvmCycle(Cycle):
             records[ref.key] = {"key": key, "terms": matched}
         checkpoint()
         route = plan["static_links"][project]
+        if (project, ref.key) in self.exercises:
+            test = "Earlier verified exercise · " + self.exercises[project, ref.key]
         target = route["gaps"][0] if route["gaps"] else f"{page} · {operation}"
         title = f"Review draft · {project} · {ref.title}"
         body = team.annotate(

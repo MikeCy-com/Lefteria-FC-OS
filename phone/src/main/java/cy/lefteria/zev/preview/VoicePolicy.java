@@ -21,7 +21,8 @@ final class VoicePolicy {
     static boolean dashboard(String url) {
         if (!sameOrigin(url)) return false;
         String path = URI.create(url).getRawPath();
-        return "/admin".equals(path) || "/admin/".equals(path);
+        return "/admin".equals(path) || "/admin/".equals(path)
+            || "/admin/zev".equals(path) || "/admin/zev/".equals(path);
     }
 
     static boolean allows(boolean mainFrame, String source, String page) {
@@ -36,6 +37,9 @@ final class VoicePolicy {
     }
 
     static boolean validId(String id) { return id != null && ID.matcher(id).matches(); }
+    static boolean speechStart(String id, String currentId, boolean speechTurn, boolean alreadyStarted) {
+        return speechTurn && !alreadyStarted && validId(id) && id.equals(currentId);
+    }
     static boolean canResume(String user, String savedUser, boolean foreground, boolean permitted, String page) {
         return validId(user) && user.equals(savedUser) && foreground && permitted && dashboard(page);
     }

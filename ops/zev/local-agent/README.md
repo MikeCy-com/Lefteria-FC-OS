@@ -113,7 +113,63 @@ Automatic drafting can recover from a repeated quiz question, inconsistent phase
 
 Run one reader per installation. Set `PREVIEW_ZEV_RESEARCH_INTERVAL_SECONDS` on the worker to 15–3600 seconds, default 60. This is the delay after an attempt; it never bypasses idle admission. Each round permits six automatic searches plus one retry per failed stage, separate from the interactive budget. A resource deferral preserves the current assignment and does not count as a failed draft or consume another stage. Deferred work is checked again after at least 30 seconds; it must still satisfy fresh activity and resource observations before resuming. Stop the worker to pause immediately. Setting `PREVIEW_ZEV_PUBLIC_CYCLE=false` and recreating it pauses automatic work and hides the board while preserving the volume.
 
-The API publishes a recent, authenticated aggregate of in-flight ordinary requests and the time since that traffic was last busy. Set `PREVIEW_ZEV_ACTIVITY_SOURCE` on each API; `PREVIEW_ZEV_ACTIVITY_SOURCES` on the reader lists every expected API instance ID (both single-instance preview defaults are `api`). Missing, stale, conflicting or incomplete coverage holds automatic work. Configure distinct source IDs and all expected instances before scaling the API. This measures observed request activity, not the number of people logged in. Only exact GET/HEAD liveness and readiness probes are excluded; admin refreshes, public API reads and failed requests restart the quiet period. The workload signal itself does not keep the app artificially busy. The reader also reads host CPU and available-memory counters through the two narrow read-only `/proc` mounts; its own container memory is not a substitute for host headroom.
+The API publishes a recent, authenticated aggregate of in-flight ordinary requests and the time since that traffic was last busy. Set `PREVIEW_ZEV_ACTIVITY_SOURCE` on each API; `PREVIEW_ZEV_ACTIVITY_SOURCES` on the reader lists every expected API instance ID (both single-instance preview defaults are `api`). Missing, stale, conflicting or incomplete coverage holds automatic work. Configure distinct source IDs and all expected instances before scaling the API. This measures observed request activity, not the number of people logged in. Exact GET/HEAD liveness and readiness probes are excluded. The narrowly scoped, authenticated activity-cache observation described below can downgrade its provisional request lease; ordinary admin refreshes, public API reads and failed requests still restart the quiet period. The workload signal itself does not keep the app artificially busy. The reader also reads host CPU and available-memory counters through the two narrow read-only `/proc` mounts; its own container memory is not a substitute for host headroom.
+
+### Observed activity, targeted checks and external review
+
+`GET /api/admin/zev/activity` is the version-1 compact observation contract. It
+requires the existing current owner session, both organization scopes and ZEV
+permissions, rejects query parameters, and returns `private, no-store`. It reads
+only an in-process cache. It never loads a model, searches, enqueues a task, reads
+the full creation journal, or approves an update. Session-scoped engineering and
+release rows are not placed in this process-wide cache.
+
+The reader attaches an optional snapshot to its existing authenticated
+`POST /activity` acknowledgement, which the API already sends every two seconds.
+Snapshots are limited to 8,192 bytes at the API boundary. Only fixed stage, check
+and pause labels, opaque operation/proposal IDs, timestamps and source
+fingerprints cross this boundary. No prompts, source text, patch contents,
+private records, model rationale or hidden reasoning are returned. The Python
+projection updates at actual reservation, verification, test completion,
+committed-proposal and deferral boundaries; observation itself does no work.
+
+`source_id` identifies this reader process and changes after restart. `revision`
+changes only when the projected state changes. Identical heartbeats update
+`source_observed_at` without manufacturing events. The API reports `fresh` for
+less than ten seconds, `stale` for the retained older observation, and
+`unavailable` or `off` when no applicable observation can be trusted. Missing,
+malformed or oversized optional metadata invalidates the activity view without
+authorizing background work or changing the existing admission protocol. The
+UI shows last-observed state; polling can miss intermediate transitions. During
+active stages, `next_run` is a recovery deadline, not the next scheduled task.
+
+Only the exact server-tagged GET can use a provisional observation lease.
+Authentication and scope checks count as active requests. After the cached
+endpoint validates the session, it downgrades that lease without restarting the
+quiet timer. Rejection, failure, cancellation and unverified requests count as
+ordinary activity. No old quiet timestamp is restored over concurrent real
+traffic. A sample taken during authentication can briefly pause work, but
+successful passive polls do not restart the 300-second quiet period. Full
+canonical boards keep initial/manual reads and local freshness/expiry clocks;
+their reads retain normal activity accounting.
+
+The code receipt names exactly the packaged checks that completed successfully:
+`reader_excerpt` covers the excerpt selection used by `brain.summarize`,
+`answer_verification` covers the bounded correction workflow in `brain.solve`,
+and `retrieval_controls` covers the fixed retrieval controls. Checks may run on
+current **or proposed** source copies. `passed` means these targeted checks ran;
+it is neither full repository CI nor proof that a proposed fix is installed.
+An interrupted or unconfirmed check is not a pass. The source fingerprint is the
+existing installed worker source-bundle/model-configuration fingerprint, with
+the observation module included; it is not a Git commit or an all-files audit.
+
+`proposal_id` identifies a committed code creation whose patch can be reviewed
+in the existing creations panel. Its `proposal_source_sha256` identifies the
+patch's source basis. `external_review_required` never means release approval
+or installation. Code changes still need human review/merge and the existing
+publication/release confirmations. The four installed-function research
+inspections and the fixed documentation curriculum remain bounded coverage,
+not continuous inspection of every file or model-weight training.
 
 | Worker setting | Default | Meaning |
 | --- | --- | --- |

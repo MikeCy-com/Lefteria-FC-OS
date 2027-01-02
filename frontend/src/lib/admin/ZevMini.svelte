@@ -3,13 +3,15 @@
   import type {Activity} from './zev-neural.ts';
   import type {VoicePhase} from './zev-voice.ts';
   import type {CatreenPlayback} from './catreen-speech.ts';
+  import type {CatreenStatus} from './catreen-runtime.ts';
 
   const workspace=Symbol('zev-workspace');
   // One instance per authenticated session. Only the assistant owns conversation data.
   export function provideZevDock(){
     const dock=$state({
       home:null as HTMLElement|null,avatarHome:null as HTMLElement|null,button:null as HTMLButtonElement|null,
-      open:false,phase:'idle' as VoicePhase,activity:'idle' as Activity,revision:0,
+      open:false,immersive:false,phase:'idle' as VoicePhase,activity:'idle' as Activity,revision:0,
+      rendererStatus:'waiting' as CatreenStatus,rendererMessage:'',retryRenderer:undefined as (()=>void)|undefined,
       playback:{speaking:false,jaw:0} as CatreenPlayback,voiceActive:false,height:116,
       beforeOpen:undefined as (()=>void)|undefined
     });

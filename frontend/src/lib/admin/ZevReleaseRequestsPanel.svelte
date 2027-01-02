@@ -79,8 +79,7 @@
   }
   onMount(()=>{
     void refresh();
-    const timer=setInterval(()=>{if(!document.hidden&&!busy&&!chosen)void refresh();},30000);
-    return()=>{clearInterval(timer);active?.abort();active=undefined;};
+    return()=>{active?.abort();active=undefined;};
   });
 </script>
 
@@ -90,6 +89,7 @@
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση αιτημάτων</button></header>
   {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
+  <p>Στιγμιότυπο τελευταίας ανάγνωσης. Ανανέωσε πριν από νέο αίτημα· οι χρόνοι λήξης εξακολουθούν να ελέγχονται.</p>
   {#if requests}
     {#if !requests.enabled}<p role="status">Η υποβολή αιτημάτων δεν έχει ενεργοποιηθεί. Τα υπάρχοντα αιτήματα παραμένουν διαθέσιμα για έλεγχο και ακύρωση.</p>{/if}
     <div class="actions">

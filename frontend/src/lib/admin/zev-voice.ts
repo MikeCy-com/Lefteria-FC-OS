@@ -8,7 +8,7 @@ export type VoiceReplyKind='result'|'review'|'progress'|'error';
 export type VoiceState={active:boolean;phase:VoicePhase;detail:string;followUps?:boolean;following?:boolean};
 type Handle={cancel:()=>void};
 type CaptureCallbacks={result:(text:string)=>void;end:()=>void;error:()=>void;processing?:()=>void};
-type SpeechCallbacks={end:()=>void;error:()=>void};
+type SpeechCallbacks={start?:()=>void;end:()=>void;error:()=>void};
 export interface VoiceHost {
   privateServer?:boolean;
   localWake?:boolean;
@@ -81,6 +81,7 @@ export function browserVoiceHost(w:VoiceWindow):VoiceHost|null{
       if(!voice||voice.localService!==true)throw Error('Local voice unavailable');
       const utterance=new Utterance(text);
       utterance.voice=voice;utterance.lang=voice.lang;
+      utterance.onstart=()=>callbacks.start?.();
       utterance.onend=()=>callbacks.end();utterance.onerror=()=>callbacks.error();
       w.speechSynthesis.speak(utterance);
       return {cancel:()=>w.speechSynthesis.cancel()};
@@ -149,7 +150,10 @@ export class LocalVoiceSession {
   private readonly notify:(state:VoiceState)=>void;
   private readonly submit:(text:string)=>void;
   private readonly onVoiceStop?:()=>void;
-  constructor(host:VoiceHost,notify:(state:VoiceState)=>void,submit:(text:string)=>void,onVoiceStop?:()=>void){
+  private readonly onSpeech?:(speaking:boolean)=>void;
+  constructor(host:VoiceHost,notify:(state:VoiceState)=>void,submit:(text:string)=>void,onVoiceStop?:()=>void,
+    onSpeech?:(speaking:boolean)=>void){
+    this.onSpeech=onSpeech;
     this.onVoiceStop=onVoiceStop;
     this.host=host;this.notify=notify;this.submit=submit;
     if(host.privateServer)host.interrupted=()=>this.stop('Η ιδιωτική φωνή διακόπηκε. Ξεκίνα ξανά αν θέλεις να συνεχίσεις.');
@@ -256,6 +260,7 @@ export class LocalVoiceSession {
   private cancelSpeech(){
     ++this.speechGeneration;clearTimeout(this.speakTimer);
     const speech=this.speech;this.speech=null;
+    this.onSpeech?.(false);
     try{speech?.cancel();}catch{/* Already disconnected. */}
   }
 
@@ -282,9 +287,12 @@ export class LocalVoiceSession {
       },this.host.privateServer?120000:45000);
       try{
         this.speech=this.host.speak(reply.lang,reply.text,{
+          start:()=>{
+            if(generation===this.speechGeneration&&this.active)this.onSpeech?.(true);
+          },
           end:()=>{
             if(generation!==this.speechGeneration||!this.active)return;
-            ++this.speechGeneration;clearTimeout(this.speakTimer);this.speech=null;
+            ++this.speechGeneration;clearTimeout(this.speakTimer);this.speech=null;this.onSpeech?.(false);
             if(this.wake==='greeting')this.wake='command';
             else if(reply.spokenAnswer&&this.followUps!==undefined&&!this.blocked)this.wake='follow-up';
             this.advance();

@@ -24121,6 +24121,103 @@
         ],
         "type": "object"
       },
+      "ZevActivityAdmission": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "start_allowed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "start_allowed",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ZevActivityBoard": {
+        "properties": {
+          "admission": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevActivityAdmission"
+              }
+            ]
+          },
+          "changed_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevCodeActivity"
+              }
+            ]
+          },
+          "cycle": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZevCycleActivity"
+              }
+            ]
+          },
+          "freshness": {
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "source_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_observed_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "observed_at",
+          "freshness",
+          "source_id",
+          "source_observed_at",
+          "revision",
+          "changed_at",
+          "cycle",
+          "admission",
+          "code"
+        ],
+        "type": "object"
+      },
       "ZevBrainBoard": {
         "properties": {
           "advanced_available": {
@@ -24313,6 +24410,58 @@
         ],
         "type": "object"
       },
+      "ZevCodeActivity": {
+        "properties": {
+          "approval": {
+            "type": "string"
+          },
+          "check_state": {
+            "type": "string"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checked_targets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proposal_id": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "proposal_source_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "source_sha256",
+          "checked_at",
+          "check_state",
+          "checked_targets",
+          "proposal_id",
+          "proposal_source_sha256",
+          "approval"
+        ],
+        "type": "object"
+      },
       "ZevCreation": {
         "properties": {
           "body": {
@@ -24403,6 +24552,50 @@
           "next_run",
           "items",
           "failed"
+        ],
+        "type": "object"
+      },
+      "ZevCycleActivity": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "next_run": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "operation_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pause_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phase": {
+            "type": "string"
+          },
+          "stage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "operation_id",
+          "stage",
+          "phase",
+          "pause_reason",
+          "next_run"
         ],
         "type": "object"
       },
@@ -45998,6 +46191,71 @@
         ],
         "tags": [
           "ZEV Actions"
+        ]
+      }
+    },
+    "/api/admin/zev/activity": {
+      "get": {
+        "operationId": "ReadZevActivity",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZevActivityBoard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAdminError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "ZEV"
         ]
       }
     },

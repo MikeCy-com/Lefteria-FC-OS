@@ -176,6 +176,7 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/assistant/intent'],
   // ZEV's fixed monitor only; backend rechecks live super-admin scope.
   ['get','/api/admin/zev/monitor'],
+  ['get','/api/admin/zev/activity'],
   ['get','/api/admin/zev/release-status'],
   ['get','/api/admin/zev/cycle-history'],
   ['get','/api/admin/zev/native-evidence'],

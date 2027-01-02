@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Catreen.Editor
 {
-    // Export into an isolated project. Unity otherwise includes every PlayerX Resources asset.
+    // The dedicated source project stages only reviewed Catreen dependencies for export.
     public static class CatreenBuild
     {
         private const string SourceFolder = "Assets/Catreen";
@@ -48,7 +48,8 @@ namespace Catreen.Editor
             foreach (string file in new[]
             {
                 "Runtime/CatreenProtocol.cs", "Runtime/CatreenAvatarDefinition.cs", "Runtime/CatreenBridge.cs",
-                "Runtime/Catreen.Presentation.asmdef", "Runtime/link.xml", "Editor/CatreenBuild.cs", "Editor/Catreen.Editor.asmdef"
+                "Runtime/Catreen.Presentation.asmdef", "Runtime/link.xml", "Editor/CatreenBuild.cs",
+                "Editor/CatreenAssetPolicy.cs", "Editor/Catreen.Editor.asmdef"
             })
             {
                 // Only these reviewed source files. Unrelated avatar scripts never enter the export.
@@ -197,22 +198,10 @@ namespace Catreen.Editor
 
         private static void ValidateDependency(string path)
         {
+            if (!CatreenAssetPolicy.Allows(path, Directory.Exists(path)))
+                throw new BuildFailedException("Only reviewed Catreen assets and the fixed presentation scripts may enter the export.");
             if (path == "Resources/unity_builtin_extra" || path == "Library/unity default resources") return;
-            if (!path.StartsWith("Assets/", StringComparison.Ordinal) || path.Contains("..") ||
-                path.Split('/').Contains("Resources"))
-                throw new BuildFailedException("Catreen dependencies must be local reviewed Assets, outside Resources.");
             if (Directory.Exists(path)) return;
-            string extension = Path.GetExtension(path).ToLowerInvariant();
-            if (path == SourceFolder + "/Runtime/Catreen.Presentation.asmdef") return;
-            if (extension == ".cs")
-            {
-                if (!path.StartsWith(SourceFolder + "/Runtime/", StringComparison.Ordinal))
-                    throw new BuildFailedException("Avatar dependencies may not import external scripts.");
-                return;
-            }
-            var allowed = new HashSet<string> { ".asset", ".prefab", ".fbx", ".anim", ".mat", ".shader", ".cginc", ".hlsl", ".png", ".jpg", ".jpeg", ".tga" };
-            if (!allowed.Contains(extension))
-                throw new BuildFailedException("Unsupported reviewed dependency: " + extension);
             var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             if (texture && (texture.width > 2048 || texture.height > 2048 || texture.isReadable))
                 throw new BuildFailedException("Use non-readable avatar textures no larger than 2048 × 2048.");

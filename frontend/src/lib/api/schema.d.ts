@@ -3122,6 +3122,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadZevActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/zev/brain": {
         parameters: {
             query?: never;
@@ -13098,6 +13114,25 @@ export interface components {
             stage: string;
             writing?: null | components["schemas"]["ZevWriting"];
         };
+        ZevActivityAdmission: {
+            reason: string;
+            start_allowed: boolean;
+        };
+        ZevActivityBoard: {
+            admission: null | components["schemas"]["ZevActivityAdmission"];
+            /** Format: date-time */
+            changed_at: null | string;
+            code: null | components["schemas"]["ZevCodeActivity"];
+            cycle: null | components["schemas"]["ZevCycleActivity"];
+            freshness: string;
+            /** Format: date-time */
+            observed_at: string;
+            /** Format: int64 */
+            revision: null | number | string;
+            source_id: null | string;
+            /** Format: date-time */
+            source_observed_at: null | string;
+        };
         ZevBrainBoard: {
             advanced_available: boolean;
             economy_available: boolean;
@@ -13145,6 +13180,17 @@ export interface components {
             /** Format: int32 */
             start_line: number | string;
         };
+        ZevCodeActivity: {
+            approval: string;
+            check_state: string;
+            /** Format: date-time */
+            checked_at: null | string;
+            checked_targets: string[];
+            /** Format: uuid */
+            proposal_id: null | string;
+            proposal_source_sha256: null | string;
+            source_sha256: null | string;
+        };
         ZevCreation: {
             body: string;
             /** Format: date-time */
@@ -13164,6 +13210,15 @@ export interface components {
             /** Format: date-time */
             next_run: null | string;
             status: string;
+        };
+        ZevCycleActivity: {
+            enabled: boolean;
+            /** Format: date-time */
+            next_run: null | string;
+            operation_id: null | string;
+            pause_reason: null | string;
+            phase: string;
+            stage: null | string;
         };
         ZevCycleBoard: {
             cycles: components["schemas"]["ZevEngineeringCycle"][];
@@ -26887,6 +26942,62 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadZevActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevActivityBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

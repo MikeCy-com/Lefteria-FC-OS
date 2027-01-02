@@ -45,6 +45,7 @@ final class LocalSpeech {
     private static final class Turn {
         final String id, language;
         final JavaScriptReplyProxy reply;
+        boolean speech, started;
         Turn(String id, String language, JavaScriptReplyProxy reply) {
             this.id = id;
             this.language = language;
@@ -69,7 +70,7 @@ final class LocalSpeech {
                 ready = status == TextToSpeech.SUCCESS && tts != null;
                 if (ready) {
                     tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                        public void onStart(String id) {}
+                        public void onStart(String id) { ui.post(() -> started(id)); }
                         public void onDone(String id) { ui.post(() -> spoken(id, true)); }
                         public void onError(String id) { ui.post(() -> spoken(id, false)); }
                     });
@@ -144,11 +145,11 @@ final class LocalSpeech {
                 else beginListening(turn);
             } else if ("speak".equals(action) && SystemClock.elapsedRealtime() < consentUntil
                     && request.opt("text") instanceof String text && VoicePolicy.text(text, 800)) {
+                turn.speech = true;
                 Voice voice = localVoice(language);
                 if (voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS || !voice.equals(tts.getVoice())
                         || tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS)
                     finish(turn, "error", "unavailable");
-                else turn.send("speaking", null);
             } else finish(turn, "error", "unavailable");
         } catch (RuntimeException problem) { finish(turn, "error", "unavailable"); }
     }
@@ -156,8 +157,8 @@ final class LocalSpeech {
     private void requestConsent(Turn turn, boolean continuous) {
         clearConsent();
         String scope = continuous
-            ? "Το μικρόφωνο θα ανοίγει ξανά μετά από κάθε απάντηση ή σιωπή μέχρι να πατήσεις Διακοπή ή να φύγεις από την Επισκόπηση. "
-            : "Το μικρόφωνο θα ανοίγει ξανά μετά από κάθε απάντηση για έως 5 λεπτά στην Επισκόπηση. ";
+            ? "Το μικρόφωνο θα ανοίγει ξανά μετά από κάθε απάντηση ή σιωπή μέχρι να πατήσεις Διακοπή ή να ανοίξεις σελίδα εκτός Επισκόπησης και Catreen. "
+            : "Το μικρόφωνο θα ανοίγει ξανά μετά από κάθε απάντηση για έως 5 λεπτά στην Επισκόπηση ή στη σελίδα Catreen. ";
         consent = new AlertDialog.Builder(host)
             .setTitle(continuous ? "Συνεχής συνομιλία με ZEV" : "Συνομιλία με ZEV")
             .setMessage(scope
@@ -230,6 +231,17 @@ final class LocalSpeech {
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1));
         } catch (RuntimeException ex) { finish(turn, "error", "unavailable"); }
+    }
+
+    private void started(String id) {
+        Turn turn = current;
+        if (turn == null || !VoicePolicy.speechStart(id, turn.id, turn.speech, turn.started)) return;
+        if (destroyed || !foreground || !overview.getAsBoolean() || SystemClock.elapsedRealtime() >= consentUntil) {
+            finish(turn, "error", "interrupted");
+            return;
+        }
+        turn.started = true;
+        turn.send("speaking", null);
     }
 
     private void spoken(String id, boolean ok) {

@@ -120,7 +120,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_error(409)
             except (ValueError, KeyError, TypeError):
                 return self.send_error(400)
-            return self.reply({"accepted": True})
+            # Piggyback on the existing aggregate heartbeat. This reads only a
+            # bounded in-memory projection and already sampled admission data.
+            cycle = getattr(self.server, "cycle", None)
+            snapshot = cycle.activity.snapshot(evaluate_admission(getattr(self.server, "admission", None))) if cycle else None
+            return self.reply({"accepted": True, "snapshot": snapshot})
         if not self.authorized("/research"):
             return
         if not self.interactive.acquire(blocking=False):
@@ -265,6 +269,7 @@ def configure_worker(server, folder, environment=os.environ):
     if small:
         # Never consume a pending model assignment, migrate its history or replace its checkpoint.
         server.cycle = KvmCycle(Path(folder) / "kvm1", enabled=web and auto, web=web,
+                                review=environment.get("ZEV_REVIEW_CHOICES", ""),
                                 interval=300, admission=server.admission)
     else:
         server.cycle = Cycle(folder, enabled=web and auto,

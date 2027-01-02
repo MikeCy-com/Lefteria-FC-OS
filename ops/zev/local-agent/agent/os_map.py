@@ -182,7 +182,7 @@ def _api(files, tables, routines, findings):
 def _ui(files, routes, findings):
     # Keep planned work separate from a broken live destination. The catalog
     # omits the dedicated consoles and public/mobile route families.
-    modules = {"zev": "/admin/zev", "zaevrox": "/admin", "playerx": "/admin/playerx",
+    modules = {"zev": "/admin/zev/settings", "zaevrox": "/admin", "playerx": "/admin/playerx",
                "footvers_console": "/footvers-admin", "member_app": "/app/[...path]", "public_site": "/"}
     for row in files[CATALOG].splitlines():
         item = re.search(r"\bid:\s*'(\w+)'.*?\bstatus:\s*'(live|planned)'", row)

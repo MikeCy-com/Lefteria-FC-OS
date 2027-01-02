@@ -174,3 +174,30 @@ test('complete long voice transcript reaches only the caller and over 2000 UTF-1
     f.session.stop();
   }
 });
+
+test('speech presentation waits for observed playback and rejects cancelled callbacks',()=>{
+  const f=fixture(),playback=[];
+  const session=new LocalVoiceSession(f.host,()=>{},()=>{},undefined,value=>playback.push(value));
+  session.start('en-US');
+  session.beginTurn();session.reply('Verified answer','result',true);
+  f.capture[0].callbacks.end();
+  assert.equal(playback.includes(true),false,'Scheduling synthesis must not claim audible playback');
+  const speech=f.speech[0];speech.callbacks.start();
+  assert.equal(playback.at(-1),true);
+  speech.callbacks.end();assert.equal(playback.at(-1),false);
+  session.stop();
+  const count=playback.length;
+  speech.callbacks.start();speech.callbacks.end();
+  assert.equal(playback.length,count,'Retired speech events must not animate the current character');
+});
+
+test('local synthesis forwards the browser start event without inventing jaw movement',()=>{
+  let utterance,started=0,ended=0;
+  class Recognition{processLocally=false;static available=async()=> 'available';static install=async()=>true;}
+  class Utterance{constructor(text){this.text=text;}}
+  const host=browserVoiceHost({isSecureContext:true,SpeechRecognition:Recognition,SpeechSynthesisUtterance:Utterance,
+    speechSynthesis:{getVoices:()=>[{lang:'en-US',localService:true}],speak:value=>utterance=value,cancel(){}}});
+  host.speak('en-US','Hello',{start:()=>started++,end:()=>ended++,error(){}});
+  assert.equal(started,0);utterance.onstart();assert.equal(started,1);
+  utterance.onend();assert.equal(ended,1);
+});

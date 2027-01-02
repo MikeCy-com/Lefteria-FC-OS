@@ -47,4 +47,4 @@ The migration adds team-control, configuration-event and meeting tables. Direct 
 
 ## Character dependency
 
-The [Catreen character build guide](../../native/playerx-simulator/CatreenREADME.md) records the separate model, rig, animation, Unity export and device acceptance requirements. Team configuration and text/voice conversation remain usable while no approved character manifest exists. A synthetic browser Unity provider proves lifecycle behavior only. It is not a rendered-human test.
+The [Catreen character build guide](../../native/catreen/BUILD.md) records the separate model, rig, animation, Unity export and device acceptance requirements. Team configuration and text/voice conversation remain usable while no approved character manifest exists. A synthetic browser Unity provider proves lifecycle behavior only. It is not a rendered-human test.
