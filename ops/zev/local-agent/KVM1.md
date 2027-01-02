@@ -2,6 +2,11 @@
 
 The [standalone Compose file](compose.kvm1.yaml) runs one private reader. Voice and ordinary chat keep their existing separate worker. The reader runs one task at a time even when nobody has the admin page open.
 
+An optional [operator review](../astra/README.md) can supply verified exercise
+IDs for later studies. Only local, versioned catalog entries can appear in
+the reader. Leave `PREVIEW_ZEV_KVM1_REVIEW` empty to use the original study
+plans. The reader has no hosted inference client, paid subscription or key.
+
 ## What appears in the owner panel
 
 - The first idle step checks the installed reader and answer retry logic in disposable test directories. An applicable tested patch can appear for human review. The board keeps one current code proposal. The existing retrieval controls check early and late matches, Greek, short text and missing terms before activating the bundled focused selector. A changed build must be checked again.

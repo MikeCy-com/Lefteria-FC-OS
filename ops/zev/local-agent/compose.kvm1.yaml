@@ -27,6 +27,7 @@ services:
       ZEV_WEB_ENABLED: ${PREVIEW_ZEV_WEB_ENABLED:-false}
       ZEV_PUBLIC_CYCLE: ${PREVIEW_ZEV_PUBLIC_CYCLE:-false}
       ZEV_ACTIVITY_SOURCES: ${PREVIEW_ZEV_ACTIVITY_SOURCES:-api}
+      ZEV_REVIEW_CHOICES: ${PREVIEW_ZEV_KVM1_REVIEW:-}
     networks:
       reader:
         aliases: [zev-web]

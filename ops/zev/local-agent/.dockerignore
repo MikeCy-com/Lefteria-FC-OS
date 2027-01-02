@@ -28,3 +28,4 @@ tools/*
 !tools/research.py
 !tools/documentation.py
 !tools/document_cache.py
+!tools/astra_catalog.py

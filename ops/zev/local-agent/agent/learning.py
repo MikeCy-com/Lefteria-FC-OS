@@ -103,7 +103,7 @@ def version(root):
     for name in ("brain.py", "self_review.py", "learning.py", "creation.py", "cycle.py", "journal.py",
                  "team.py", "ranker.py", "os_map.py", "os-map.json", "kvm1.py"):
         digest.update((root / "agent" / name).read_bytes())
-    for name in ("research.py", "documentation.py", "document_cache.py"):
+    for name in ("research.py", "documentation.py", "document_cache.py", "astra_catalog.py"):
         digest.update((root / "tools" / name).read_bytes())
     return digest.hexdigest()
 

@@ -52,3 +52,20 @@ stops the trial before the switch.
 This tests backward compatibility on the prepared schema. It does not roll
 back the migration or produce release evidence. The host's `--once` path
 still prepares only the previous schema and refuses an incompatible release.
+
+## Optional Astra reviews and disconnection
+
+The owner subsequently requested a connection to Hostinger AI Router and
+local reuse after disconnecting it. Engineering and Delivery agreed to keep
+the [operator tool](../../../ops/zev/astra/README.md) outside the local reader.
+Engineering owns the fixed prompts, catalog and provider adapter. The
+coordinator owns the operator ledger, offline handoff, tests and instructions.
+The monthly provider cap and a separate lifetime request allowance serve
+different purposes. The application cannot issue a paid call.
+
+Only a person with the local evidence can attest a successful regression
+for one project, exercise and tested revision. The offline handoff carries
+fixed catalog identifiers only. No raw model answer becomes an instruction.
+The existing KVM 1 build and documentation checks still run independently.
+An authorized synthetic connection test does not authorize applying the
+migration, deploying this PR or routing club data to an external service.
