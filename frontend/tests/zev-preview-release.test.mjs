@@ -226,6 +226,25 @@ test('reader permits only the complete exact read-only host metrics pair or the 
     const f=current();mutate(f);assert.throws(()=>checkWorkers(f),String(mutate));
   }
 });
+test('voice permits only the reviewed lazy runtime module beside its controller or the legacy layout',()=>{
+  const runtime={Type:'bind',Source:'/fixture/speech_runtime.py',Destination:'/opt/speech_runtime.py',RW:false};
+  const compose=readFileSync(new URL('../../ops/zev/private-voice/compose.yaml',import.meta.url),'utf8');
+  assert.ok(compose.includes('./speech_runtime.py:/opt/speech_runtime.py:ro'));
+  const current=()=>{
+    const f=withWorkers();f.workers[2].Mounts.push(structuredClone(runtime));return f;
+  };
+  assert.doesNotThrow(()=>checkWorkers(current()),'the installed lazy speech worker must pass preflight');
+  assert.doesNotThrow(()=>checkWorkers(withWorkers()),'the exact legacy voice worker remains valid for rollback');
+  for(const mutate of [f=>f.workers[2].Mounts.at(-1).RW=true,
+    f=>f.workers[2].Mounts.at(-1).Source='/different/speech_runtime.py',
+    f=>f.workers[2].Mounts.at(-1).Source='/fixture/other.py',
+    f=>f.workers[2].Mounts.at(-1).Destination='/opt/other.py',
+    f=>f.workers[2].Mounts.push(structuredClone(runtime)),
+    f=>f.workers[2].Mounts.push({Type:'bind',Source:'/fixture',Destination:'/opt',RW:false}),
+    f=>f.workers[0].Mounts.push(structuredClone(runtime))]){
+    const f=current();mutate(f);assert.throws(()=>checkWorkers(f),String(mutate));
+  }
+});
 test('reject unpinned, cross-attached, spoofed, privileged or drifting interfaces on the private links',()=>{
   const reader=target+'_zev_reader';
   for(const mutate of [f=>delete f.pins.workers.zev_reader,f=>f.workers.pop(),

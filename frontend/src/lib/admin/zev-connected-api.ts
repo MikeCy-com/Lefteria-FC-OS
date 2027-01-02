@@ -13,6 +13,7 @@ import {agentBoard} from './playerx-agents.ts';
 import {enabledFootVersFeatures} from './zev-access.ts';
 import {zevMonitorBoard} from './zev-monitor.ts';
 import {relevantNote,type Request} from './zev-connected.ts';
+import {capabilityStatus} from './zev-capability-status.ts';
 
 export type Review={el:boolean;id:string}&(
   {kind:'teach'|'assign';note:string}|{kind:'improve'}|{kind:'research';topic:ResearchTopic}|
@@ -134,6 +135,8 @@ async function inspectInstallation(kind:'platform'|'sites'|'evolution',el:boolea
     links.push(...link('monitor',say('Background jobs','Αυτόνομες εργασίες')));
   }
   if(inspected&&/^[a-f0-9]{40}$/.test(report.revision))details.push(say('Build ','Έκδοση ')+report.revision.slice(0,8));
+  const capabilities=capabilityStatus(report,el);
+  if(capabilities)details.push(capabilities.summary,capabilities.details);
   if(board?.status==='off')details.push(say('Automatic work is disabled on this server.','Η αυτόματη εργασία είναι κλειστή στον διακομιστή.'));
   return {text,links,details:details.join('\n')};
 }
@@ -220,17 +223,20 @@ export async function runConnection(request:Request,signal:AbortSignal,user?:Web
       review:{kind,el,id:crypto.randomUUID(),query:request.query??'',format:request.format}};
   }
   if(kind==='capabilities'){
+    const status=capabilityStatus(report,el);
     return {text:say(
       'I’m ZEV. I can check my backend, suggest code changes, check the club API, show fees and schedules, prepare training, record tasks and save confirmed facts. '+
-      (report.private_voice_enabled?'I can compare options, plan steps and suggest ways to test a possible cause. ':'Private chat is off. ')+
+      (report.private_voice_enabled?'Private chat is configured; its runtime still needs verification. ':'Private chat is off. ')+
       (report.web_search_enabled?'Try “Create a quiz about passing”, “Search the web for” a public question or “What have you created?” ':'Public web search is off. ')+
       (report.research_enabled?'I can find football studies on Europe PMC. ':'')+
       'Try “Check your backend code” or “What do you remember?” Changes need review.',
       'Είμαι ο Ζεβ. Ελέγχω τον κώδικά μου και το API, προτείνω βελτιώσεις, βρίσκω οφειλές και πρόγραμμα, ετοιμάζω προπονήσεις, καταγράφω αναθέσεις και θυμάμαι όσα επιβεβαιώνεις. '+
-      (report.private_voice_enabled?'Συγκρίνω επιλογές, οργανώνω βήματα και προτείνω ελέγχους για πιθανά αίτια. ':'Η ιδιωτική συνομιλία είναι κλειστή. ')+
+      (report.private_voice_enabled?'Η ιδιωτική συνομιλία έχει ρυθμιστεί· η λειτουργία της χρειάζεται επαλήθευση. ':'Η ιδιωτική συνομιλία είναι κλειστή. ')+
       (report.web_search_enabled?'Πες «Φτιάξε ένα κουίζ για πάσες», «Ψάξε στο διαδίκτυο» ή «Τι έφτιαξες;» ':'Η αναζήτηση ιστού είναι κλειστή. ')+
       (report.research_enabled?'Βρίσκω και ποδοσφαιρικές μελέτες στο Europe PMC. ':'')+
-      'Πες «έλεγξε τον κώδικά σου» ή «τι θυμάσαι;». Οι αλλαγές θέλουν έγκριση.'),links};
+      'Πες «έλεγξε τον κώδικά σου» ή «τι θυμάσαι;». Οι αλλαγές θέλουν έγκριση.'),links,
+      details:status?status.summary+'\n'+status.details:
+        say('Capability configuration could not be verified.','Δεν επιβεβαιώθηκαν οι ρυθμίσεις δυνατοτήτων.')};
   }
   const rev=/^[0-9a-f]{40}$/.test(report.revision)?report.revision.slice(0,8):say('unidentified build','άγνωστη έκδοση');
   const passed=report.checks.filter(c=>c.passed).length,n=report.checks.length;

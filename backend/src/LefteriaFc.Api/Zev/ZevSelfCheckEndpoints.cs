@@ -7,7 +7,8 @@ public sealed record ZevSourceCheck(string Code, string File, int Line, bool Pas
 public sealed record ZevSourceProposal(string Code, string File, int Line, string Suggestion);
 public sealed record ZevSelfCheckReport(string Revision, int FileCount, int LineCount,
     ZevSourceCheck[] Checks, ZevSourceProposal[] Proposals, bool EngineeringEnabled, bool SourceEnabled,
-    bool DiagnosticsEnabled, bool RepairEnabled, bool ResearchEnabled, bool PrivateVoiceEnabled, bool WebSearchEnabled);
+    bool DiagnosticsEnabled, bool RepairEnabled, bool ResearchEnabled, bool PrivateVoiceEnabled, bool WebSearchEnabled,
+    string DeploymentProfile, ZevCapabilityStatus[] Capabilities);
 
 public static class ZevSelfCheckEndpoints
 {
@@ -25,7 +26,7 @@ public static class ZevSelfCheckEndpoints
             if (http.Request.QueryString.HasValue)
                 throw new WebAdminException(400, "zev_invalid", "Unexpected self-check query.");
 
-            return TypedResults.Ok(Inspect(config["Zev:PreviewRevision"], engineering, repair, research, voice, web.Enabled));
+            return TypedResults.Ok(Inspect(config["Zev:PreviewRevision"], config, engineering, repair, research, voice, web.Enabled));
         }).RequireAuthorization(WebAdminServices.Policy).WithTags("ZEV").WithName("ZevSelfCheck")
             .Produces<ZevSelfCheckReport>().Produces<WebAdminError>(400).Produces<WebAdminError>(401)
             .Produces<WebAdminError>(403).Produces<WebAdminError>(503);
@@ -33,14 +34,16 @@ public static class ZevSelfCheckEndpoints
 
     // These are static indicators in the compiled release, not a proof of runtime safety.
     // No HTTP input selects code, patterns, filenames, URLs or proposed edits.
-    public static ZevSelfCheckReport Inspect(string? revision, ZevEngineeringSettings engineering,
+    public static ZevSelfCheckReport Inspect(string? revision, IConfiguration configuration, ZevEngineeringSettings engineering,
         ZevEngineeringRepairModel repair, ZevResearchSettings research, ZevPrivateVoice voice, bool webEnabled = false)
     {
         var source = Snapshot.Value;
         return new(revision is { Length: 40 } && revision.All(char.IsAsciiHexDigitLower) ? revision : "",
             source.FileCount, source.LineCount, source.Checks, source.Proposals,
             engineering.Enabled, engineering.SourceEnabled, engineering.DiagnosticsEnabled,
-            engineering.SourceEnabled && engineering.DiagnosticsEnabled && repair.Available, research.Enabled, voice.Enabled, webEnabled);
+            engineering.SourceEnabled && engineering.DiagnosticsEnabled && repair.Available, research.Enabled, voice.Enabled, webEnabled,
+            ZevCapabilityReadiness.Profile(configuration),
+            ZevCapabilityReadiness.Inspect(configuration, engineering, repair, research, voice.Enabled, webEnabled));
     }
 
     private sealed record SourceSnapshot(int FileCount, int LineCount, ZevSourceCheck[] Checks, ZevSourceProposal[] Proposals);

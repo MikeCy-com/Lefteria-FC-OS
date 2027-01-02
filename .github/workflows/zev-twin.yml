@@ -43,6 +43,9 @@ jobs:
           python -B -m pytest -q -p no:cacheprovider tests
           cd ../training
           python -B -m pytest -q -p no:cacheprovider -rs test_train.py
+      - name: Verify private speech lifecycle without models or audio devices
+        working-directory: ops/zev/private-voice
+        run: python3 -B -m unittest discover -p 'test_*.py'
 
   network:
     name: Verify the preview layout and private GitHub route
@@ -56,6 +59,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+      - name: Verify the local capability deployment profile without providers
+        run: node --test ops/zev/tests/local-profile.test.mjs
       - name: Validate normalized Compose with placeholders only
         env:
           PREVIEW_API_IMAGE: example.invalid/api:test

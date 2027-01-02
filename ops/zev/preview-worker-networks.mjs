@@ -1,7 +1,7 @@
 // Only the preview API may share a private link with each reviewed interface.
 // The operator pins identities independently. Never infer trust from Docker names.
 import {createHash} from 'node:crypto';
-import {basename} from 'node:path/posix';
+import {basename,dirname} from 'node:path/posix';
 import {PREVIEW_TARGET} from './release-control.mjs';
 
 const proxy=['/usr/local/etc/haproxy/haproxy.cfg'];
@@ -71,7 +71,9 @@ function assertMounts(row,spec){
   // Keep the exact older pinned reader layout available for rollback. If either
   // host metric is installed, require the complete reviewed read-only pair.
   const metrics=spec.service==='zev-reader'&&row.Mounts.some(m=>m&&Object.hasOwn(hostMetrics,m.Destination));
-  const binds=new Set([...spec.bind,...(metrics?Object.keys(hostMetrics):[])]);
+  const speech=spec.service==='zev-private'&&row.Mounts.some(m=>m?.Destination==='/opt/speech_runtime.py');
+  const controller=speech?row.Mounts.find(m=>m?.Destination==='/opt/worker.py'):null;
+  const binds=new Set([...spec.bind,...(metrics?Object.keys(hostMetrics):[]),...(speech?['/opt/speech_runtime.py']:[])]);
   let journal=spec.service==='zev-reader';
   for(const m of row.Mounts){
     if(m.Type==='tmpfs'&&m.Destination==='/tmp')continue;
@@ -79,7 +81,9 @@ function assertMounts(row,spec){
       m.Destination==='/opt/zev/proposals'){journal=false;continue;}
     if(m.Type!=='bind'||m.RW!==false||!binds.delete(m.Destination)||typeof m.Source!=='string'||
       !m.Source.startsWith('/')||basename(m.Source)!==basename(m.Destination)||
-      Object.hasOwn(hostMetrics,m.Destination)&&m.Source!==hostMetrics[m.Destination])refuse();
+      Object.hasOwn(hostMetrics,m.Destination)&&m.Source!==hostMetrics[m.Destination]||
+      m.Destination==='/opt/speech_runtime.py'&&(typeof controller?.Source!=='string'||
+        dirname(m.Source)!==dirname(controller.Source)))refuse();
   }
   if(journal||binds.size)refuse();
 }

@@ -4,6 +4,7 @@ import {AccessChanged} from '../src/lib/admin/assistant-knowledge.ts';
 import {connectedRequest} from '../src/lib/admin/zev-connected.ts';
 import {runConnection,confirmConnection} from '../src/lib/admin/zev-connected-api.ts';
 import {newsArticle,saveNewsArticle} from '../src/lib/admin/zev-news.ts';
+import {capabilityStatus} from '../src/lib/admin/zev-capability-status.ts';
 
 const question='Have you inspect you code, and fix it and evolve it to be better?';
 const host='Do you have access to my vpn and can you controll it?';
@@ -61,6 +62,55 @@ test('inspection distinguishes current source checks, available patches and depl
   assert.match(result.text,/3 backend files.*1 of 2.*no verified patch.*reviewed release/);
   assert.match(result.details,/disabled on this server/);
   assert.equal(result.review,undefined);
+});
+
+const capabilityIds=['private_voice','web_research','public_cycle','engineering','source_inspection','diagnostics',
+  'local_repair','engineering_cycles','pmc_research','scheduled_research','schema_monitor','hosted_models'];
+function configuredProfile(){
+  return {deployment_profile:'full-local',capabilities:capabilityIds.map(id=>({id,requested:id!=='hosted_models',
+    configured:id==='public_cycle'?null:!['local_repair','hosted_models'].includes(id),
+    runtime_state:id==='local_repair'?'blocked':'unknown',verification:'unverified',
+    reason_code:id==='hosted_models'?'hosted_not_selected':id==='local_repair'?'configuration_missing':
+      id==='public_cycle'?'worker_configuration_unverified':'runtime_unverified',
+    evidence_scope:'configuration_only',evidence_revision:null,observed_at:null,expires_at:null}))};
+}
+test('configuration presentation separates requested, blocked and unverified capabilities in both languages',()=>{
+  const report=configuredProfile(),en=capabilityStatus(report,false),el=capabilityStatus(report,true);
+  assert.match(en.summary,/Full local profile.*9 of 11.*Runtime is unverified/);
+  assert.match(en.details,/Local code repair · Blocked: Required settings are missing/);
+  assert.match(en.details,/Idle research and improvement · Worker configuration is unverified/);
+  assert.match(en.details,/Hosted models · Not selected/);
+  assert.match(el.summary,/Πλήρες τοπικό προφίλ.*9 από 11/);
+  assert.match(el.details,/Τοπική διόρθωση κώδικα · Δεν ενεργοποιείται/);
+  assert.doesNotMatch(en.summary+en.details,/\bready\b|\bverified\b/i);
+});
+test('missing, forged or partial evidence never becomes runtime readiness',()=>{
+  assert.equal(capabilityStatus({},false),null);
+  for(const mutate of [v=>v.capabilities.pop(),v=>v.capabilities[1]=v.capabilities[0],
+    v=>v.capabilities[0].runtime_state='ready',v=>v.capabilities[0].verification='verified',
+    v=>v.capabilities[0].observed_at='2027-01-02T00:00:00Z',v=>v.capabilities[0].evidence_revision='a'.repeat(40),
+    v=>v.capabilities[0].evidence_scope='runtime',v=>v.capabilities[0].reason_code='private-token-value',
+    v=>v.capabilities[0].requested=false,v=>v.capabilities.at(-1).requested=true,
+    v=>v.deployment_profile=['full-local']]){
+    const report=configuredProfile();mutate(report);assert.equal(capabilityStatus(report,false),null,String(mutate));
+  }
+});
+test('capability questions read configuration only and do not wake a model or dispatch work',async t=>{
+  let calls=0;
+  setup(t,async request=>{
+    calls++;
+    assert.equal(request.method,'GET');
+    assert.equal(new URL(request.url).pathname,'/api/admin/zev/self-check');
+    return send({...configuredProfile(),revision:'a'.repeat(40),file_count:3,line_count:130,
+      checks:[{file:'Test.cs',code:'test',passed:true}],proposals:[],research_enabled:true,
+      repair_enabled:false,private_voice_enabled:true,web_search_enabled:true});
+  });
+  for(const question of ['What can you do?','Τι μπορείς να κάνεις;']){
+    const reply=await runConnection(connectedRequest(question),signal());
+    assert.match(reply.details,/9 (of|από) 11/);
+    assert.equal(reply.review,undefined);
+  }
+  assert.equal(calls,2);
 });
 
 test('one denied project read suppresses all other results',async t=>{

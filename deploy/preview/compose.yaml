@@ -72,6 +72,13 @@ services:
       Database__Username: lefteria_os_preview_app
       Database__Password: ${PREVIEW_APP_PASSWORD:?Set a fresh runtime password}
       WebAdmin__Enabled: "${PREVIEW_WEB_ADMIN_ENABLED:-false}"
+      # Profile selection describes intent; the reviewed preparer supplies the flags.
+      Zev__DeploymentProfile: "${PREVIEW_ZEV_DEPLOYMENT_PROFILE:-manual}"
+      Zev__MonitorEnabled: "${PREVIEW_ZEV_MONITOR_ENABLED:-false}"
+      Zev__MonitorConnection: "${PREVIEW_ZEV_MONITOR_CONNECTION:-}"
+      # Hosted inference remains a separate, unselected choice in full-local.
+      Zev__Brain__Enabled: "${PREVIEW_ZEV_BRAIN_ENABLED:-false}"
+      Zev__Engineering__AiReviewEnabled: "${PREVIEW_ZEV_AI_REVIEW_ENABLED:-false}"
       # Read-only signed release status: no private key or host permission.
       Zev__CycleHistory__Enabled: "${PREVIEW_ZEV_CYCLE_HISTORY_ENABLED:-false}"
       Zev__CycleHistory__PublicKey: "${PREVIEW_ZEV_CYCLE_HISTORY_PUBLIC_KEY:-}"
@@ -81,6 +88,8 @@ services:
       Zev__PreviewRevision: "${PREVIEW_SOURCE_SHA:-}"
       Zev__Research__Enabled: "${PREVIEW_ZEV_RESEARCH_ENABLED:-false}"
       Zev__Research__Relay: "${PREVIEW_ZEV_RESEARCH_RELAY:-false}"
+      Zev__Research__WorkerEnabled: "${PREVIEW_ZEV_RESEARCH_WORKER_ENABLED:-false}"
+      Zev__Research__WorkerConnection: "${PREVIEW_ZEV_RESEARCH_WORKER_CONNECTION:-}"
       Zev__Web__Enabled: "${PREVIEW_ZEV_WEB_ENABLED:-false}"
       Zev__Web__BridgeToken: "${PREVIEW_ZEV_WEB_BRIDGE_TOKEN:-}"
       Zev__Background__ActivitySource: "${PREVIEW_ZEV_ACTIVITY_SOURCE:-api}"

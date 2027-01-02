@@ -440,6 +440,234 @@ and never join app or data. No new public ports are needed.
    active release and rollback windows. The previous three-network
    configuration remains valid only with its original detached workers.
 
+### Select and prepare the full-local ZEV profile
+
+`PREVIEW_ZEV_DEPLOYMENT_PROFILE=manual` remains the default. Selecting
+`full-local` records the intended capabilities; the selector alone does not
+enable their individual settings. The explicit local-profile preparer writes
+the existing API flags and worker environment needed for that selection. It
+does not deploy, generate credentials, grant database access, unpause schedules,
+download models, build images or run inference.
+
+The profile selects private voice, web research, the idle public research cycle,
+engineering/source/diagnostics, local repair, engineering cycles, Europe PMC
+research and its scheduler, and the schema monitor. It writes
+`PREVIEW_ZEV_BRAIN_ENABLED=false` and `PREVIEW_ZEV_AI_REVIEW_ENABLED=false`;
+an already enabled hosted selection blocks preparation for operator review.
+Local repair uses the existing fixed `RepairProvider=local` and requires no
+hosted Brain key. Existing build, publication, release, signing and deployment
+authorities are preserved. Selecting a capability cannot grant those powers.
+
+Prepare this only after the isolated worker acceptance described above and in
+the [local-agent](../../ops/zev/local-agent/README.md) and
+[private-voice](../../ops/zev/private-voice/README.md) guides. The operator must
+supply reviewed local images and model files, a real capacity measurement for
+the selected stack, and existing restricted credentials. Missing inputs block
+the preparation; there are no substitute model, image or capacity values.
+
+#### Protected inputs
+
+Run the reviewed installed tool as root on the isolated Linux preview host.
+The existing environment and control files must be root-owned regular files
+with one link and mode `0600`. Their parent directories must be root-owned,
+protected against other writers and free of symlinks; `config` and
+`release-control` are private directories. Do not copy their values to logs,
+the repository, the browser or a support transcript.
+
+| Fixed file | Required content |
+| --- | --- |
+| `/srv/lefteria-os-preview/config/.env` | Existing preview environment, exact source/API/web image pins, enabled admin configuration, separate bridge tokens and engineering read credential, two dedicated DB connections, and explicit activity source |
+| `/srv/lefteria-os-preview/config/zev-workers.env` | Explicit native image/model/limit/alias, search image/configuration, expected activity sources, and any reviewed workload overrides |
+| `/srv/lefteria-os-preview/release-control/local-profile.json` | Compact JSON with the exact fields below and one trailing LF |
+| `/srv/lefteria-os-preview/release-control/local-capacity-evidence.json` | Private operator measurement record whose SHA-256 matches `capacity.evidence_sha256` |
+| `/srv/lefteria-os-preview/release-control/worker-pins.json` | Existing separately reviewed identities for all five worker bridges; required by the installed preflight |
+
+Keep the four reviewed worker directories beneath the explicit `worker_root`:
+`local-agent`, `private-voice`, `pmc` and `github`. For example, an operator may
+choose `/srv/lefteria-os-preview/workers/zev`. Keep their reviewed configuration
+files and voice controller modules root-owned and non-writable by other users.
+The private-voice `models` directory must contain the nine files pinned by its
+reviewed `download.sh`; the helper checks those existing files without running
+the downloader. It also checks installed `worker.py`, `speech_runtime.py`,
+`arithmetic.py` and `reasoning.py` against the reviewed tooling source.
+
+The API inputs are `PREVIEW_ZEV_WEB_BRIDGE_TOKEN` and
+`PREVIEW_ZEV_REPAIR_BRIDGE_TOKEN` (distinct existing 32–128-character bridge
+tokens), `PREVIEW_ZEV_ENGINEERING_TOKEN` (the existing read-only GitHub token),
+`PREVIEW_ZEV_MONITOR_CONNECTION`, and
+`PREVIEW_ZEV_RESEARCH_WORKER_CONNECTION`. The connections must name distinct
+restricted roles and passwords, with neither an application, admin nor owner
+identity. A role-name prefix is not required. Reuse an existing correctly
+delegated role rather than renaming it for this profile.
+
+For this fixed preview layout, the preparer accepts the deliberately narrow
+unquoted Npgsql form
+`Host=postgres;Database=lefteria_os_preview;Username=EXISTING_ROLE;Password=EXISTING_SECRET`,
+optionally followed by `;Port=5432`. Keys may have different letter case.
+Role names use 1–63 ASCII letters, digits, underscores, dots, dollar signs or
+hyphens, beginning with a letter or underscore. Passwords are 1–128 printable
+non-space ASCII characters, excluding semicolons, quotes and backslashes.
+Other connection options, aliases and Npgsql quoted-value forms are outside
+this helper's accepted syntax; a refusal does not establish that the database
+credential itself is invalid. No password is generated or replaced. Apply and
+verify the existing `zev-monitor-grants.sql` and
+`zev-research-worker-grants.sql` through their authorized owner procedure.
+The helper does not establish effective grants or current database scheduling
+approval. The two workers retain their independent database pause controls.
+
+Set `PREVIEW_ZEV_ACTIVITY_SOURCE` explicitly in the API environment, and set
+`PREVIEW_ZEV_ACTIVITY_SOURCES` to that exact value in the worker environment.
+This profile accepts the reviewed one-API topology only. The source must match
+`^[a-z][a-z0-9-]{0,31}$`; it is not inferred from the default `api` value.
+Adding replicas requires a separately reviewed identity/coverage configuration.
+A missing or stale instance signal holds automatic work.
+
+The worker inputs also require `ZEV_LLAMA_IMAGE` and `ZEV_SEARXNG_IMAGE` as
+reviewed immutable references with `@sha256:` digests matching the preloaded
+images' canonical repository digests; `ZEV_LLAMA_MODEL_FILE` and
+`ZEV_SEARXNG_CONFIG` as absolute protected paths beneath the preview root;
+`ZEV_LLAMA_MEMORY_LIMIT` as an explicit integer `m` or `g` value; and
+`ZEV_LOCAL_MODEL` as an explicitly reviewed supported alias. The search path
+contains the pinned `settings.yml`. Selecting an alias does not provision its
+weights or establish their quality.
+
+The JSON input has exactly this shape. Replace every placeholder with the
+reviewed value, then serialize as compact JSON plus one LF; this displayed
+template is not an accepted input or a measurement:
+
+```json
+{
+  "schema_version": 1,
+  "profile": "full-local",
+  "source_sha": "<40 lowercase hex>",
+  "worker_root": "/srv/lefteria-os-preview/workers/zev",
+  "compose_sha256": {
+    "preview": "<64 lowercase hex>",
+    "reader": "<64 lowercase hex>",
+    "voice": "<64 lowercase hex>",
+    "pmc": "<64 lowercase hex>",
+    "github": "<64 lowercase hex>"
+  },
+  "reader_image_id": "sha256:<64 lowercase hex>",
+  "voice_image_id": "sha256:<64 lowercase hex>",
+  "native_model_sha256": "<64 lowercase hex>",
+  "search_config_sha256": "<64 lowercase hex>",
+  "capacity": {
+    "measured_at": "<UTC ISO timestamp with milliseconds>",
+    "valid_until": "<UTC ISO timestamp with milliseconds>",
+    "native_peak_mb": "<measured positive integer MiB, encoded as a number>",
+    "background_start_reserve_mb": "<measured positive integer MiB, encoded as a number>",
+    "evidence_sha256": "<SHA-256 of the private measurement record>"
+  }
+}
+```
+
+Measure the selected model, context, concurrency, command, CPU limit and full
+stack on the intended host. Record those identities and conditions alongside
+the native peak and startup reserve; account for API/database workload and the
+independent voice LLM. The native peak must fit the supplied native memory cap.
+The measurement input must not be future-dated or expired, and its validity
+window is at most 24 hours. The helper validates the record's supplied digest
+and input bounds; it does not certify the measurement methodology or measure
+current host headroom. The running idle policy separately requires fresh host
+signals and the measured startup reserve before admitting automatic work.
+
+#### Prepare, review and install
+
+```sh
+node /srv/lefteria-os-preview/source/ops/zev/run-local-profile.mjs --prepare full-local
+```
+
+This checks the supplied files and writes a new private
+`config/zev-full-local-candidate` directory containing `api.env`, `workers.env`
+and `plan.json`. The environment candidates contain the actual flag changes;
+the plan lists the following existing Compose selections. Images must already
+be present; the helper never pulls or builds them.
+
+| Project | Directory under `worker_root` | Selection |
+| --- | --- | --- |
+| `lf-zev-research-local` | `local-agent` | `repair` profile; `zev-reader`, `zev-code`, `zev-inference`, `zev-search` |
+| `lf-zev-private` | `private-voice` | `model`, `zev-private` |
+| `lf-zev-research` | `pmc` | `zev-pmc` |
+| `lf-zev-github` | `github` | `zev-github` |
+
+Review the candidate privately against the current files. Apply it only
+through the existing approved configuration/topology deployment procedure:
+the API candidate replaces the protected `.env`, the worker candidate replaces
+the protected `zev-workers.env`, and the reviewed projects use that worker
+environment and the indicated profiles. This is outside the image-only release
+controller. Preserve all original volumes, secrets and operational authorities,
+stop the old reader before replacing it, and verify the replacement identities
+before updating worker pins. Do not leave an old model-manager container
+resident beside the native server. Reconcile any existing DB schedule pause
+through its separate authorized control; the profile does not unpause it.
+
+The candidate directory is created exclusively and is never overwritten.
+`plan.json` is written last. An interrupted or existing directory is not a
+successful new preparation: inspect and archive it privately through the
+operator procedure before preparing again. Changing only the selector to
+`manual` does not undo individual flags or stop a worker; use their existing
+disable/pause controls for containment.
+
+#### Explicit installed preflight and model acceptance
+
+After the reviewed configuration is installed, an operator may run:
+
+```sh
+node /srv/lefteria-os-preview/source/ops/zev/run-local-profile.mjs --preflight full-local
+```
+
+This invocation has a 120-second overall limit, at most ten seconds for each
+Docker inspection, and one bounded local probe each for voice residency and
+background admission. It validates the existing pinned preview topology and
+images, actual selected API/worker settings, native command and CPU/memory
+limits, exact checked voice model/module mounts, and stable container/network
+identities before and after the probes. The native command comparison includes
+context, parallelism and the idle-sleep argument. It does not start, restart,
+load, wake or test a model, invoke a provider, change grants, or mutate Docker.
+The fixed local probes use only `/health` and authenticated `/eligibility`.
+
+The report's scope is configuration layout and local control-plane observation.
+It binds its observations to the source, image/model/configuration digests and
+observed deployment identities, with timestamps and a maximum ten-second
+observation window. A replaced deployment, expired observation or unavailable
+voice controller cannot become ready. A cold speech controller can report
+`cold`; active users or resource pressure can report `paused`; missing required
+configuration can report `blocked`; timeout, missing or stale evidence stays
+`unknown`. A busy serial voice controller may time out without any model fault.
+Every report keeps `deployment_ready=false`, model functionality, database
+delegation and provider access unverified. It is an operator artifact, not
+imported health proof for the ordinary UI self-check; those polls remain
+zero-network and cannot wake models.
+
+Real-model acceptance is separate and explicit. On the isolated acceptance
+installation, keep the automatic public cycle disabled and DB schedules paused
+while running the existing synthetic smokes. With the example `worker_root`
+above and the reviewed environment, the commands are:
+
+```sh
+docker compose --project-name lf-zev-research-local \
+  --project-directory /srv/lefteria-os-preview/workers/zev/local-agent \
+  --env-file /srv/lefteria-os-preview/config/zev-workers.env \
+  --file /srv/lefteria-os-preview/workers/zev/local-agent/compose.yaml \
+  --profile repair exec -T zev-reader python native_smoke.py
+
+docker compose --project-name lf-zev-private \
+  --project-directory /srv/lefteria-os-preview/workers/zev/private-voice \
+  --env-file /srv/lefteria-os-preview/config/zev-workers.env \
+  --file /srv/lefteria-os-preview/workers/zev/private-voice/compose.yaml \
+  exec -T zev-private python - --lifecycle \
+  < /srv/lefteria-os-preview/workers/zev/private-voice/smoke.py
+```
+
+These commands really exercise the provisioned local models and may take the
+configured idle interval plus cold-start time. Retain the actual result and
+latency/memory evidence for the selected deployment; a failed or inconclusive
+smoke blocks that runtime configuration. The speech smoke measures the speech
+child's lifecycle, not total-stack memory savings. The separate voice LLM stays
+resident under its existing limit. A passed configuration preflight or a
+synthetic unit test is not a model-quality or capacity result.
+
 ### Disposable OS twin
 
 For affected PRs, **ZEV disposable OS twin** builds base and head API/web

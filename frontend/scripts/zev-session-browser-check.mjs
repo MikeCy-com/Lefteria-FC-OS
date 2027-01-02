@@ -9,6 +9,13 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
     head_sha:'a'.repeat(40),check_id:'2',location_index:0,location:{path:'backend/src/Foo.cs',start_line:12,end_line:13,level:'failure'},
     priority:0,state:'awaiting_build',revision:2,attempts:1,created_at:'2026-12-31T12:00:00Z',updated_at:'2026-12-31T12:00:00Z',lease_until:null,bundle_sha256:digest};
   const envelope=JSON.stringify({payload:JSON.stringify({cycle_id:cycleId,revision:2,bundle_sha256:digest}),signature:'A'.repeat(86)+'=='});
+  const capabilities=['private_voice','web_research','public_cycle','engineering','source_inspection','diagnostics',
+    'local_repair','engineering_cycles','pmc_research','scheduled_research','schema_monitor','hosted_models'].map(id=>({
+      id,requested:id!=='hosted_models',configured:id==='public_cycle'?null:!['scheduled_research','hosted_models'].includes(id),
+      runtime_state:id==='scheduled_research'?'blocked':'unknown',verification:'unverified',
+      reason_code:id==='hosted_models'?'hosted_not_selected':id==='scheduled_research'?'configuration_missing':
+        id==='public_cycle'?'worker_configuration_unverified':'runtime_unverified',
+      evidence_scope:'configuration_only',evidence_revision:null,observed_at:null,expires_at:null}));
   const receipt=command=>({id:command.request_id,plan_id:null,action:command.action,month:command.month,agent:null,expected_revision:null,
     created_at:'2027-01-01T10:00:00Z',fees:command.action==='academy_fee_report'?{currency:'EUR',
       training:{issued_count:1,cancelled_count:0,cancelled_cents:0,issued_cents:6000,paid_cents:6000,open_cents:0,review_cents:0},
@@ -157,7 +164,8 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             checks:[{code:'voice_role_before_worker',file:'ZevPrivateVoiceEndpoints.cs',line:15,passed:true}],
             proposals:[],
             engineering_enabled:false,source_enabled:false,diagnostics_enabled:false,repair_enabled:false,research_enabled:true,private_voice_enabled:true,
-            web_search_enabled:webMode==='legacy'?undefined:webMode!=='disabled'});
+            web_search_enabled:webMode==='legacy'?undefined:webMode!=='disabled',
+            ...(scenario==='local-repair'?{deployment_profile:'full-local',capabilities}:{})});
           if(pathname==='/api/admin/zev/brain/creations'){
             assert.equal(request.method(),'GET');
             creationReads++;
@@ -520,6 +528,64 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
           if(process.env.LEFTERIA_UI_ARTIFACTS)
             await creations.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/idle-creations-'+viewport.name+'.png',animations:'disabled',timeout:30000});
+          await page.goto(base+'/admin');
+          await page.getByTestId('admin-zev-home').waitFor();
+          await page.getByTestId('assistant-input').fill('Τι μπορείς να κάνεις;');
+          await page.getByTestId('assistant-send').click();
+          const log=page.getByTestId('assistant-log');
+          await log.getByText(/Η ιδιωτική συνομιλία έχει ρυθμιστεί/).waitFor();
+          const evidence=log.locator('details.evidence');
+          // Focus the newly navigated page; keep normal actionability checks.
+          await page.bringToFront();
+          try{await evidence.locator('summary').click({timeout:30000});}
+          catch(error){
+            if(process.env.LEFTERIA_UI_ARTIFACTS)
+              await page.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/capability-click-failure-'+viewport.name+'.png',animations:'disabled',timeout:30000});
+            const geometry=await evidence.locator('summary').evaluate(node=>{
+              const rows=[];
+              for(let n=node;n&&rows.length<6;n=n.parentElement){
+                const r=n.getBoundingClientRect(),s=getComputedStyle(n);
+                rows.push({tag:n.tagName,class:n.className,x:r.x,y:r.y,width:r.width,height:r.height,
+                  display:s.display,visibility:s.visibility,overflow:s.overflow,scrollTop:n.scrollTop,scrollHeight:n.scrollHeight});
+              }
+              return rows;
+            });
+            throw new Error(error.message+'; capability geometry='+JSON.stringify(geometry));
+          }
+          await evidence.getByText(/Πλήρες τοπικό προφίλ · 9 από 11/).waitFor();
+          const status=await evidence.innerText();
+          assert.match(status,/Προγραμματισμένη έρευνα μεταδεδομένων · Δεν ενεργοποιείται: Λείπουν απαιτούμενες ρυθμίσεις/);
+          assert.match(status,/Μοντέλα εξωτερικού παρόχου · Δεν έχει επιλεγεί/);
+          assert.match(status,/Η λειτουργία δεν έχει επαληθευτεί/);
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+          assert.ok(await evidence.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Capability details overflow');
+          assert.equal(voiceCalls.length,0);assert.equal(webCalls.length,0);
+          assert.equal(repairs.length,1,'Reading capability status dispatched another repair');
+          if(process.env.LEFTERIA_UI_ARTIFACTS)
+            await page.getByTestId('admin-assistant').screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/capabilities-'+viewport.name+'.png',animations:'disabled',timeout:30000});
+          await log.hover({timeout:30000});
+          await page.mouse.wheel(0,3000);
+          await page.waitForFunction(()=>{
+            const node=document.querySelector('[data-testid="assistant-log"]');
+            return node&&node.scrollTop+node.clientHeight>=node.scrollHeight-2;
+          });
+          const reachable=await evidence.locator('p').evaluate(node=>{
+            const log=node.closest('[data-testid="assistant-log"]'),clip=log.getBoundingClientRect();
+            return ['Προγραμματισμένη έρευνα μεταδεδομένων','Δεν ενεργοποιείται: Λείπουν απαιτούμενες ρυθμίσεις.',
+              'Μοντέλα εξωτερικού παρόχου · Δεν έχει επιλεγεί.'].map(text=>{
+              const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+              for(let leaf=walker.nextNode();leaf;leaf=walker.nextNode()){
+                const start=leaf.textContent.indexOf(text);if(start<0)continue;
+                const range=document.createRange();range.setStart(leaf,start);range.setEnd(leaf,start+text.length);
+                const box=range.getBoundingClientRect();
+                return {text,visible:box.top>=Math.max(clip.top,0)-1&&box.bottom<=Math.min(clip.bottom,innerHeight)+1};
+              }
+              return {text,visible:false};
+            });
+          });
+          assert.ok(reachable.every(row=>row.visible),'Capability rows are not reachable: '+JSON.stringify(reachable));
+          if(process.env.LEFTERIA_UI_ARTIFACTS)
+            await log.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/capabilities-bottom-'+viewport.name+'.png',animations:'disabled',timeout:30000});
         }else if(scenario.startsWith('import-')){
           if(scenario==='import-valid'){
             await page.evaluate(()=>{location.hash='zev-creations-title';});
@@ -635,7 +701,8 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         assert.deepEqual(consoleErrors,[],'Unexpected console error');
         assert.deepEqual(unexpectedWrites,[],'Unexpected fixture write');
         results.push({viewport:viewport.name,scenario,actions:writes.length,buildImports:buildWrites.length,expectedResourceErrors,
-          ...(scenario==='local-repair'?{resourceFailures,idlePolicyExplained:true,noOllamaLabel:true}:{}),status:'passed'});
+          ...(scenario==='local-repair'?{resourceFailures,idlePolicyExplained:true,noOllamaLabel:true,
+            capabilitiesConfiguredOnly:true,capabilityReadHasNoModelCall:true,capabilityRowsReachable:true}:{}),status:'passed'});
       }finally{await context.close();}
     }
   }
