@@ -1,0 +1,46 @@
+# Standalone alternative to compose.yaml. Never run two writers against the creations volume.
+name: lf-zev-research-local
+services:
+  zev-reader:
+    image: lf-zev-reader:kvm1-${PREVIEW_ZEV_KVM1_REVISION:?Set the verified preview revision}
+    pull_policy: never
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: none
+    mem_limit: 160m
+    memswap_limit: 160m
+    cpus: 0.20
+    cpu_shares: 64
+    pids_limit: 16
+    tmpfs: ["/tmp:size=16m,noexec,nosuid"]
+    volumes:
+      - creations:/opt/zev/proposals
+      - /proc/meminfo:/run/zev-host/meminfo:ro
+      - /proc/stat:/run/zev-host/stat:ro
+    environment:
+      ZEV_BRIDGE_TOKEN: ${PREVIEW_ZEV_WEB_BRIDGE_TOKEN:?Set the private preview bridge token}
+      ZEV_READER_MODE: kvm1
+      ZEV_WEB_ENABLED: ${PREVIEW_ZEV_WEB_ENABLED:-false}
+      ZEV_PUBLIC_CYCLE: ${PREVIEW_ZEV_PUBLIC_CYCLE:-false}
+      ZEV_ACTIVITY_SOURCES: ${PREVIEW_ZEV_ACTIVITY_SOURCES:-api}
+    networks:
+      reader:
+        aliases: [zev-web]
+      # Empty internal network retained for the preview worker identity checks.
+      inference: {}
+      outbound: {}
+
+networks:
+  reader:
+    external: true
+    name: lefteria-os-preview_zev_reader
+  inference:
+    internal: true
+  outbound: {}
+
+volumes:
+  creations: {}

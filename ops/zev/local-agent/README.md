@@ -2,6 +2,8 @@
 
 The existing dashboard assistant accepts speech and text. The existing Control Center at `/admin/zev` owns the shared knowledge library. This directory contains the optional public research worker and offline maintenance utilities for that installation. No second user account, UI, public port or remote shell is involved.
 
+For a shared one-core preview VPS, see the [KVM 1 reader](KVM1.md). It can check the installed reader, trace mapped workflows and study official references without starting a second model. The full model-backed workflow below remains the default.
+
 ## App workflow
 
 1. Ask ZEV to compare options, diagnose a problem or plan steps. The existing private voice worker handles general questions in English or Greek. Ordinary replies use one model completion. Explicit verification/review requests can use a second pass when the context and response budget allow. A second model pass can still be wrong.
