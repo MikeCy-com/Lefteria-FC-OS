@@ -25,12 +25,17 @@ test('manifest body is bounded by bytes even when response length is absent',asy
 });
 test('avatar state is a closed non-secret projection and hidden playback is zeroed',()=>{
   const wire=JSON.parse(catreenStateMessage({phase:'speaking',visible:true,reducedMotion:false,speaking:true,jaw:4,
-    text:'private answer',token:'secret'},8));
-  assert.deepEqual(wire,{version:1,sequence:8,phase:'speaking',visible:true,reducedMotion:false,speaking:true,jaw:1});
-  assert.deepEqual(JSON.parse(catreenStateMessage({...wire,visible:false},9)),{...wire,sequence:9,visible:false,speaking:false,jaw:0});
+    visemeA:.2,visemeE:.4,visemeI:.6,visemeO:.8,visemeU:1,text:'private answer',token:'secret'},8));
+  assert.deepEqual(wire,{version:1,sequence:8,phase:'speaking',visible:true,reducedMotion:false,speaking:true,jaw:1,
+    visemeA:.2,visemeE:.4,visemeI:.6,visemeO:.8,visemeU:1});
+  assert.deepEqual(JSON.parse(catreenStateMessage({...wire,visible:false},9)),{...wire,sequence:9,visible:false,speaking:false,jaw:0,
+    visemeA:0,visemeE:0,visemeI:0,visemeO:0,visemeU:0});
   // A late playback callback cannot emit an invalid Unity protocol packet
   // after the session has already moved to another phase.
-  assert.deepEqual(JSON.parse(catreenStateMessage({...wire,phase:'processing'},10)),{...wire,sequence:10,phase:'processing',speaking:false,jaw:0});
+  assert.deepEqual(JSON.parse(catreenStateMessage({...wire,phase:'processing'},10)),{...wire,sequence:10,phase:'processing',speaking:false,jaw:0,
+    visemeA:0,visemeE:0,visemeI:0,visemeO:0,visemeU:0});
+  const malformed=JSON.parse(catreenStateMessage({...wire,visemeA:NaN,visemeE:-2,visemeI:4},11));
+  assert.deepEqual([malformed.visemeA,malformed.visemeE,malformed.visemeI],[0,0,1]);
 });
 function fixture(factory){
   const messages=[],statuses=[];let loads=0,quits=0;
