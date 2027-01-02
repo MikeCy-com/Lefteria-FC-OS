@@ -268,29 +268,45 @@ def make_dress(body, collection, cloth, zipper):
     solid.offset = 0
     set_active(dress)
     bpy.ops.object.modifier_apply(modifier=solid.name)
-    # Two real polo collar flaps; no painted-on collar or branded texture.
+    # Compact athletic polo collar: narrower leaves, a defined stand and no
+    # oversized lapels. Keep every piece separate for later skinning/weights.
     collar_verts, collar_faces = [], []
     for sign in (-1, 1):
         off=len(collar_verts)
-        collar_verts.extend([(sign*.013,-.022,1.448),(sign*.045,.020,1.451),
-                             (sign*.078,-.041,1.405),(sign*.035,-.081,1.411)])
+        collar_verts.extend([(sign*.012,-.024,1.448),(sign*.034,.004,1.451),
+                             (sign*.057,-.039,1.414),(sign*.026,-.071,1.416)])
         collar_faces.append(tuple(off+i for i in range(4)))
     collar = mesh_object('Catreen_Polo_Collar', collar_verts, collar_faces, collection, (cloth,))
-    solid=collar.modifiers.new('Collar thickness','SOLIDIFY');solid.thickness=.002
+    solid=collar.modifiers.new('Collar thickness','SOLIDIFY');solid.thickness=.0018
     set_active(collar);bpy.ops.object.modifier_apply(modifier=solid.name)
-    # Separate center zipper tape, teeth and pull are inspectable meshes.
+    # Low-profile collar stand follows the neck base; it remains separate so
+    # a later deformation pass can weight it to neck/clavicle bones.
+    stand_vertices, stand_faces = [], []
+    stand_segments=48
+    for z,rx,ry in [(1.430,.049,.043),(1.449,.046,.041)]:
+        for j in range(stand_segments):
+            theta=math.tau*j/stand_segments
+            stand_vertices.append((center.x+math.sin(theta)*rx,.025-math.cos(theta)*ry,z))
+    for j in range(stand_segments):
+        a=j;b=(j+1)%stand_segments
+        stand_faces.append((a,b,b+stand_segments,a+stand_segments))
+    stand=mesh_object('Catreen_Collar_Stand',stand_vertices,stand_faces,collection,(cloth,))
+    solid=stand.modifiers.new('Stand fabric thickness','SOLIDIFY');solid.thickness=.0015
+    set_active(stand);bpy.ops.object.modifier_apply(modifier=solid.name)
+    # Separate low-profile centre zipper tape, teeth and pull are inspectable.
     vertices, faces = [], []
-    for z in [1.17+i*.0022 for i in range(58)]:
+    for index in range(96):
+        z=1.145+index*.00235
         p=radius_point(0,z);p.y-=.002
         off=len(vertices)
-        vertices.extend([(p.x-.0026,p.y,z-.0006),(p.x+.0026,p.y,z-.0006),
-                         (p.x+.0026,p.y,z+.0006),(p.x-.0026,p.y,z+.0006)])
+        vertices.extend([(p.x-.0022,p.y,z-.00055),(p.x+.0022,p.y,z-.00055),
+                         (p.x+.0022,p.y,z+.00055),(p.x-.0022,p.y,z+.00055)])
         faces.append(tuple(off+i for i in range(4)))
     zip_mesh=mesh_object('Catreen_Center_Zipper_Teeth',vertices,faces,collection,(zipper,))
-    p=radius_point(0,1.296);p.y-=.004
-    pull=mesh_object('Catreen_Zipper_Pull',[(p.x-.002,p.y,1.294),(p.x+.002,p.y,1.294),
-                                         (p.x+.0025,p.y-.002,1.281),(p.x-.0025,p.y-.002,1.281)],[(0,1,2,3)],collection,(zipper,))
-    return [dress, collar, zip_mesh, pull]
+    p=radius_point(0,1.371);p.y-=.004
+    pull=mesh_object('Catreen_Zipper_Pull',[(p.x-.0018,p.y,1.369),(p.x+.0018,p.y,1.369),
+                                         (p.x+.0022,p.y-.0015,1.354),(p.x-.0022,p.y-.0015,1.354)],[(0,1,2,3)],collection,(zipper,))
+    return [dress, collar, stand, zip_mesh, pull]
 
 
 
