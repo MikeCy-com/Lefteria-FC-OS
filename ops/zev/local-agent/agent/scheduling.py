@@ -115,7 +115,7 @@ class BackgroundDeferred(RuntimeError):
 
 
 _guard = ContextVar("zev_background_admission", default=None)
-_starting = ContextVar("zev_background_starting", default=False)
+_starting = ContextVar("zev_background_starting", default=None)
 
 
 def evaluate_admission(check):
@@ -133,9 +133,10 @@ def background_active():
     return _guard.get() is not None
 
 
-def background_ongoing():
-    """Admission providers use the cold-start budget only for a verified upcoming model wake."""
-    return background_active() and not _starting.get()
+def background_ongoing(*, reserve_children=False):
+    """The full reader reserves for a model wake. The small reader reserves for each new child."""
+    phase = _starting.get()
+    return background_active() and phase != "model" and not (reserve_children and phase == "child")
 
 
 @contextmanager
@@ -147,13 +148,13 @@ def background_work(check):
         _guard.reset(token)
 
 
-def checkpoint(*, starting=False):
+def checkpoint(*, starting=False, child=False):
     """Called before stages/model calls and by the cancellable model client while work is running."""
-    if type(starting) is not bool:
+    if type(starting) is not bool or type(child) is not bool or (starting and child):
         raise ValueError("Invalid background checkpoint phase.")
     check = _guard.get()
     if check is not None:
-        token = _starting.set(starting)
+        token = _starting.set("model" if starting else "child" if child else None)
         try:
             decision = evaluate_admission(check)
         finally:

@@ -74,6 +74,14 @@ def _assignment(state, kind):
 class Cycle:
     """One bounded step at a time. Persist the reservation, then commit the result and next step."""
 
+    check_both = False
+
+    def stages(self, state):
+        return KINDS
+
+    def step_delay(self, state):
+        return self.interval
+
     def __init__(self, folder, *, enabled=False, clock=_utc, fetch=acquire, author=create,
                  inspect=None, reviewer=learning.review, interval=60, storage="compact", admission=None):
         if not 15 <= interval <= 3600:
@@ -193,7 +201,7 @@ class Cycle:
         proposal = (self.inspect or propose_excerpt)(self.root, now)
         if self.inspect is None:
             self.activity.checked("reader_excerpt")
-        if self.inspect is None and state["index"] % 2:
+        if self.inspect is None and (self.check_both or state["index"] % 2):
             checkpoint()
             proposal = propose_answer(self.root, now) or proposal
             self.activity.checked("answer_verification")
@@ -203,7 +211,6 @@ class Cycle:
             raise ValueError("Retrieval controls failed.")
         self.activity.checked("retrieval_controls")
         checkpoint()
-        self.activity.finish_check("passed" if self.inspect is None else "unconfirmed")
         state["tested"] = True
         state["patch_version"] = revision
         if state.get("blocked") != revision:
@@ -281,7 +288,7 @@ class Cycle:
     def _finish(self, state, kind, item, failure):
         index = _assignment(state, kind)
         state["inflight"] = False
-        delay = self.interval
+        delay = self.step_delay(state)
         state["phase"] = "waiting"
         if failure is None:
             state["errors"] = 0
@@ -325,7 +332,7 @@ class Cycle:
         if not state["remaining"]:
             state["rounds"] = state.get("rounds", 0) + 1
             state["status"] = ("partial" if state["items"] else "failed") if state["failed"] else "ready"
-        state["stage"] = state["remaining"][0] if state["remaining"] else "code"
+        state["stage"] = state["remaining"][0] if state["remaining"] else self.stages(state)[0]
         due = self.clock() + timedelta(seconds=delay)
         if kind == "code" and (resume := state.pop("resume", None)):
             # Checking a new build must not consume a pending follow-up or bypass its backoff.
@@ -335,7 +342,14 @@ class Cycle:
             if resume["next_run"]:
                 due = max(due, datetime.fromisoformat(resume["next_run"]))
         state["next_run"] = due.isoformat()
-        self.journal.save(state, item)
+        # A final load check or journal failure can still discard a completed test.
+        try:
+            self.journal.save(state, item)
+        except Exception:
+            self.activity.finish_check("unconfirmed")
+            raise
+        if kind == "code" and failure is None:
+            self.activity.finish_check("passed" if self.inspect is None else "unconfirmed")
         self.activity.committed(state)
         self.activity.transition(state)
 
@@ -371,7 +385,7 @@ class Cycle:
                     and (not changed or state.get("inflight"))):
                 return False
             if not state["remaining"]:
-                state.update(remaining=list(KINDS), index=state["index"]+1)
+                state.update(remaining=list(self.stages(state)), index=state["index"]+1)
             kind = state["remaining"][0]
             if state.get("inflight"):
                 # An expired reservation is an uncertain outcome. Never replay it immediately.

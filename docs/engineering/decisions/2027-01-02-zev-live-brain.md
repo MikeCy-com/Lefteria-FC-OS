@@ -158,3 +158,30 @@ latency, VPS capacity or production installation. No model weights, provider,
 deployment credentials or production data were changed. Repository CI and
 independent exact-head acceptance remain release gates; merging alone does not
 activate the installed service.
+
+## PR 1090 integration with KVM 1
+
+The owner requested repair and merge of #1090. The coordinator resumed
+`a66a1dee17` on main `e479c10521`, which includes #1089 and #1091.
+The only other open PR was #1092 at `5bce042fea`. Its review and optional
+inference changes remain separate. No rollout is part of this repair.
+
+The engineering and delivery managers both approved the integration after
+checking the failed browser job and challenging the timing of the final
+worker result. The coordinator owns the browser fixture, the cycle and
+fingerprint reconciliation, the reader build context and the KVM 1 regressions.
+
+- Job 164975308644 matched two recent local processing observations. The same
+  failure reproduced in Chromium with the original fixture. Keep recent events
+  visible and require a newer processing observation than the review the user
+  just confirmed. Both report scenarios passed on desktop and phone after
+  the change. The 41 audio, private voice and activity checks also passed.
+- Package and fingerprint the activity and KVM 1 modules together. The reader
+  still checks both code paths on its first idle step. Publish success only
+  after the final resource check and the journal transaction. A paused or
+  uncommitted check cannot become a pass. A fresh process cannot claim a
+  check it did not observe. The private heartbeat reports the small reader's
+  admission decision without authorizing unrelated background jobs.
+
+Independent release review and CI apply to the reconciled commit. The tests
+use synthetic fixtures and do not deploy the proposed update.

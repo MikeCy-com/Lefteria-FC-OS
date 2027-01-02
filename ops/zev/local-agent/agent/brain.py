@@ -207,10 +207,10 @@ def ask(instruction, payload, output_schema, *, compose=False):
     return value
 
 
-def _fetch(pipe, topic, compose):
+def _fetch(pipe, topic, compose, *, entry_only=False):
     try:
         from tools.research import research
-        pipe.send(research(topic, compose=compose))
+        pipe.send(research(topic, compose=compose, entry_only=entry_only))
     except Exception:
         pipe.send(None)
     finally:
@@ -221,14 +221,15 @@ class NoEvidence(ValueError):
     """Search completed but there was no readable article for this wording."""
 
 
-def acquire(topic, compose=False):
+def acquire(topic, compose=False, *, entry_only=False):
     """Bound even DNS resolution and extraction in a short-lived child process."""
     from agent.scheduling import checkpoint
 
-    checkpoint()
+    checkpoint(child=True)
     context = multiprocessing.get_context("spawn")
     reader, writer = context.Pipe(duplex=False)
-    process = context.Process(target=_fetch, args=(writer, topic, compose))
+    process = context.Process(target=_fetch, args=(writer, topic, compose),
+                              kwargs={"entry_only": True} if entry_only else {})
     started = False
     deadline = time.monotonic() + 25
     try:

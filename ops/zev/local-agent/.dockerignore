@@ -2,6 +2,7 @@
 !Dockerfile
 !bridge.py
 !repair_bridge.py
+!native_smoke.py
 !requirements.txt
 !agent/
 agent/*
@@ -17,8 +18,14 @@ agent/*
 !agent/ranker.py
 !agent/os_map.py
 !agent/os-map.json
+!agent/scheduling.py
+!agent/load_signals.py
+!agent/activity.py
+!agent/kvm1.py
 !tools/
 tools/*
 !tools/__init__.py
 !tools/registry.py
 !tools/research.py
+!tools/documentation.py
+!tools/document_cache.py

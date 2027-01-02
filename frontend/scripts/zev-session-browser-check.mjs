@@ -1,5 +1,19 @@
 import assert from 'node:assert/strict';
 
+// Signals are newest first. An earlier request can still be visible
+// when a review ends and the confirmed request starts.
+async function waitForLocal(page,title,after=0){
+  const selector='[data-testid="zev-voice-panel"] [data-testid="zev-activity-signal"][data-source="local"]';
+  const observation=await page.waitForFunction(({selector,title,after})=>{
+    const latest=document.querySelector(selector);
+    const id=Number(latest?.dataset.observation?.match(/^local:(\d+)$/)?.[1]);
+    return id>after&&latest.querySelector('strong')?.textContent===title?id:false;
+  },{selector,title,after});
+  const id=await observation.jsonValue();
+  await page.locator(selector+'[data-observation="local:'+id+'"]').waitFor({state:'visible'});
+  return id;
+}
+
 // Runs in the existing isolated Playwright/Vite audit. Only synthetic sessions,
 // HTTP responses and build envelopes are used; no real API or signer is called.
 export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null) {
@@ -429,7 +443,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await voice.getByTestId('zev-enroll').click();
             await page.waitForFunction(()=>window.__played===1);
             assert.equal(await brain.getAttribute('data-scene'),'speaking');
-            await voice.locator('[data-testid="zev-activity-signal"][data-source="local"]').filter({hasText:'Η απάντηση εκφωνείται'}).waitFor();
+            await waitForLocal(page,'Η απάντηση εκφωνείται');
             await voice.getByTestId('zev-voice-settings').click();
             assert.equal(await auto.isChecked(),true);
             const follow=voice.getByTestId('zev-follow-ups');
@@ -632,14 +646,14 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           }
           await page.getByTestId('assistant-input').fill('Financial report 2026-12 and FootVers safety report');
           await page.getByTestId('assistant-send').click();
-          await page.locator('[data-testid="zev-activity-signal"][data-source="local"]').filter({hasText:'Αναμονή δικού σου ελέγχου'}).waitFor();
+          const reviewId=await waitForLocal(page,'Αναμονή δικού σου ελέγχου');
           await page.evaluate(()=>{
             window.__zevBatchIds=[];const random=crypto.randomUUID.bind(crypto);
             crypto.randomUUID=()=>{const id=random();window.__zevBatchIds.push(id);return id;};
           });
           await page.getByRole('button',{name:'Εκτέλεση δύο αναφορών',exact:true}).click();
           await page.waitForFunction(()=>window.__zevResponses.length===1);
-          await page.locator('[data-testid="zev-activity-signal"][data-source="local"]').filter({hasText:'Το αίτημά σου επεξεργάζεται'}).waitFor();
+          await waitForLocal(page,'Το αίτημά σου επεξεργάζεται',reviewId);
           assert.equal(writes.length,1);
           const ids=await page.evaluate(()=>window.__zevBatchIds);assert.equal(ids.length,2);
           const firstId=writes[0].request_id,originalHealthReads=healthReads;assert.equal(firstId,ids[0]);

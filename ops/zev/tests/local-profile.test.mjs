@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {API_FLAGS,API_SETTINGS,CAPABILITIES,PROFILE_ROOT,admissionObservation,assertRuntimeConfiguration,
   inspectLocalProfile,prepareLocalProfile,profilePath,readEnvironment,voiceObservation} from '../local-profile.mjs';
@@ -214,6 +215,15 @@ test('voice artifact pin catalog reuses exactly the reviewed provisioning checks
   assert.throws(()=>voiceModelPins(source+'\n'+sha('a')+'  models/unexpected.bin\n'));
 });
 
+test('preview web liveness does not render the homepage and restart the API quiet period',()=>{
+  const compose=readFileSync(new URL('../../../deploy/preview/compose.yaml',import.meta.url),'utf8');
+  const web=compose.split('\n  web:')[1].split('\n  api:')[0];
+  assert.ok(web.includes("fetch('http://127.0.0.1:3000/robots.txt',{redirect:'error'})"));
+  const route=readFileSync(new URL('../../../frontend/src/routes/robots.txt/+server.ts',import.meta.url),'utf8');
+  assert.match(route,/text\/plain/);
+  assert.doesNotMatch(route,/\bfetch\b|\/api\//);
+});
+
 test('every API profile setting is wired through preview Compose and defaults remain explicit',()=>{
   const compose=readFileSync(new URL('../../../deploy/preview/compose.yaml',import.meta.url),'utf8');
   for(const [key,target] of Object.entries(API_SETTINGS))assert.ok(compose.includes(target+': "${'+key+':'),target);
@@ -353,7 +363,7 @@ test('unknown CLI arguments are rejected before private reads and never echoed',
     await assert.rejects(executeLocalProfile(args,{load:()=>assert.fail('unexpected read')}),
       error=>error.code==='invalid_profile_arguments'&&!error.message.includes('private-value'));
   }
-  const result=spawnSync(process.execPath,[new URL('../run-local-profile.mjs',import.meta.url).pathname,'--unknown','private-value'],
+  const result=spawnSync(process.execPath,[fileURLToPath(new URL('../run-local-profile.mjs',import.meta.url)),'--unknown','private-value'],
     {encoding:'utf8',timeout:5000});
   assert.equal(result.status,1);assert.equal(result.stdout,'');
   assert.ok(!result.stderr.includes('private-value'));assert.match(result.stderr,/No deployment performed/);
