@@ -75,3 +75,20 @@ Official references used for this integration:
 - [Unity 6.3 Web performance considerations](https://docs.unity.com/en-us/engine/6000.3/manual/platform-specific/webgl/develop/performance)
 - [Unity 6.3 Web memory](https://docs.unity.com/en-us/engine/6000.3/manual/platform-specific/webgl/develop/memory)
 - [Unity 6.3 Web Player settings](https://docs.unity.com/en-us/engine/6000.3/manual/platform-specific/webgl/develop/class-player-settings-web-gl)
+
+
+## Verified source and reference fingerprints (2027-01-02)
+
+The actual uploaded files were re-read from their original bytes for this implementation pass. The following SHA-256 values identify the exact inputs used for structural inspection; preserve the originals and verify these hashes before any DCC import:
+
+| Input | Bytes | SHA-256 | Verified structure |
+|---|---:|---|---|
+| `realistic_female.glb` | 132,067,592 | `a8179e2c23d579c718ef49e220a4be29ae3e9062f2328a1d1e79d2fc6358822b` | GLB 2; 173 nodes; 28 meshes; 2 skins (4 and 102 joints); 1 animation; 28 materials; 17 primitive groups with morph targets |
+| `sculpt_girl.glb` | 62,277,860 | `83c31aaa7929e73e95a0d8851ef3c0f07d7458eccf65a688d63ec519ae13a308` | GLB 2; 21 nodes; 17 meshes; no skin; no animation; no morph targets |
+| User's exact dress reference | 60,038 | `cb6049c221517be778046661fe8fe9fb788d7e972ae597208bf604a3e016e365` | 2000×2000 RGB image supplied in this conversation |
+
+The dress reference is **black**, not white: fitted sleeveless sports mini-dress, structured polo-style collar, short centre-front zipper, short mid-thigh hem and minimal matte/stretch athletic finish. The reference image hash is a provenance fingerprint only; it is not embedded as a model texture or a garment mesh.
+
+The body GLB's accessor bounds use a centimetre-like scale (the full body extends to approximately 176 source units on its vertical axis), while the sculpt's accessor bounds use a different orientation and scale (approximately 6.8 units vertically). Do not apply a guessed scale/rotation or simply parent the head. Determine transforms from anatomical landmarks in the DCC viewport, inspect front/side/rear, then bridge and weight the neck. The sculpt contains 1,636,424 source triangles according to the asset inspection; it must be retopologised/decimated with silhouette and facial identity preserved before meeting the 120,000-triangle runtime ceiling.
+
+No final head alignment, retopology, garment mesh, facial rig, Unity prefab, or rendered acceptance image has been produced by this structural audit. Those remain real asset-production tasks, not documentation-only claims.
