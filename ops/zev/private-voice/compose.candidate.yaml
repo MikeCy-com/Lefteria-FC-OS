@@ -1,0 +1,81 @@
+# Isolated, operator-invoked text trial. model_trial.py supplies an ephemeral
+# project name, checks local image identities and stops both services afterward.
+x-trial: &trial
+  pull_policy: never
+  restart: "no"
+  read_only: true
+  user: "65534:65534"
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 64
+  cpu_shares: 128
+  tmpfs: ["/tmp:size=8m,noexec,nosuid"]
+  networks: [inference]
+  logging:
+    driver: none
+
+services:
+  model:
+    <<: *trial
+    image: ${TRIAL_SERVER_IMAGE:?Use the reviewed local server digest}
+    # 64 KiB page alignment. This cap applies to the model alone.
+    mem_limit: 1499987968
+    memswap_limit: 1499987968
+    cpus: 0.70
+    command:
+      - -m
+      - /chat.gguf
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "1536"
+      - --parallel
+      - "1"
+      - -b
+      - "128"
+      - -ub
+      - "64"
+      - -t
+      - "1"
+      - --threads-batch
+      - "1"
+      - --poll
+      - "0"
+      - --cache-ram
+      - "0"
+      - --sleep-idle-seconds
+      - "30"
+      - --no-warmup
+      - --no-mmap
+      - --offline
+      - --n-gpu-layers
+      - "${TRIAL_GPU_LAYERS:-0}"
+      - --chat-template-kwargs
+      - '{"enable_thinking":false}'
+    volumes:
+      - type: bind
+        source: ./models/chat.gguf
+        target: /chat.gguf
+        read_only: true
+        bind:
+          create_host_path: false
+  probe:
+    <<: *trial
+    image: ${TRIAL_WORKER_IMAGE_ID:?Use the reviewed local voice image ID}
+    mem_limit: 67108864
+    memswap_limit: 67108864
+    cpus: 0.20
+    # No listening server, speech weights, operator environment or Docker socket.
+    command: ["python", "-B", "-c", "import signal; signal.signal(signal.SIGTERM, lambda *_: exit(0)); signal.pause()"]
+    volumes:
+      - ./model_trial.py:/opt/model_trial.py:ro
+      - ./worker.py:/opt/worker.py:ro
+      - ./speech_runtime.py:/opt/speech_runtime.py:ro
+      - ./arithmetic.py:/opt/arithmetic.py:ro
+      - ./reasoning.py:/opt/reasoning.py:ro
+
+networks:
+  inference:
+    internal: true

@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using LefteriaFc.Api.Zev;
 using LefteriaFc.Application.WebAdmin;
+using LefteriaFc.Infrastructure.Persistence.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
@@ -62,6 +64,74 @@ internal static class ZevBrainChecks
         async Task<ZevPlanIntake> Plan(string digest,Guid id,string goal="football_research",
             string priority="balanced",string mode="assisted",string tier="economy")=>
             await Read<ZevPlanIntake>(createSql,("digest",digest),("id",id),("goal",goal),("priority",priority),("mode",mode),("tier",tier));
+        async Task CheckNoteCreates(string owner,string second,string manager,string narrow)
+        {
+            const string sql="""
+                SELECT zev.admin_put_brain_knowledge(@digest,@id,@revision,@scope,'note',@title,@body,
+                  nullif(@source,''),@state,nullif(@expiry,'')::date)::text
+                """;
+            (string,object)[] Input(Guid id,string? actor=null,long revision=0,string scope="general",
+                string title="Compact lesson",string body="Έλεγχος πριν την αλλαγή.",string source="",
+                string state="draft",string expiry="") =>
+                [("digest",actor??owner),("id",id),("revision",revision),("scope",scope),("title",title),
+                 ("body",body),("source",source),("state",state),("expiry",expiry)];
+            async Task Put((string Name,object Value)[] args)
+            {
+                var row=await Read<ZevKnowledge>(sql,args);
+                var input=args.ToDictionary(a=>a.Name,a=>a.Value);
+                Check.True(row.Id==(Guid)input["id"]&&row.Revision==(long)input["revision"]+1,
+                    "Note identity or revision was substituted.");
+            }
+            var first=Guid.NewGuid();
+            const string version="SELECT xmin::text FROM zev.brain_control WHERE singleton";
+            var before=await Run(version);
+            await Put(Input(first));
+            Check.True(before is string&&!Equals(before,await Run(version)),
+                "A repeatable-read writer could still use the old control snapshot.");
+            // A second transaction cannot pass the control lock while the create is uncommitted.
+            await using(var contender=new NpgsqlConnection(fixture.AdminConnectionString))
+            {
+                await contender.OpenAsync();
+                await using var probe=new NpgsqlCommand("SELECT singleton FROM zev.brain_control WHERE singleton FOR UPDATE NOWAIT",contender);
+                try{await probe.ExecuteScalarAsync();throw new InvalidOperationException("Note create did not serialize writers.");}
+                catch(PostgresException error) when(error.SqlState=="55P03"){}
+            }
+            await Refuse("42501",sql,Input(Guid.NewGuid(),manager));
+            await Refuse("42501",sql,Input(Guid.NewGuid(),narrow));
+            await Refuse("40001",sql,Input(first));
+            await Refuse("23505",sql,Input(Guid.NewGuid()));
+            Check.True(await Run("""
+                SELECT (SELECT count(*) FROM zev.brain_knowledge WHERE kind='note')=1
+                  AND (SELECT count(*) FROM zev.brain_knowledge_events WHERE knowledge_id=@id)=1
+                """,("id",first)) is true,"Duplicate created a note or audit revision.");
+
+            // Exercise just this migration in the disposable transaction. The old schema
+            // allows a duplicate, and reapplying must preserve both identities and events.
+            var migration=new ZevKnowledgeNoteDuplicates();
+            await Run(((SqlOperation)migration.DownOperations.Single()).Sql);
+            var historical=Guid.NewGuid();
+            await Put(Input(historical));
+            await Run(((SqlOperation)migration.UpOperations.Single()).Sql);
+            await Refuse("23505",sql,Input(Guid.NewGuid()));
+            Check.True(await Run("""
+                SELECT count(*)=2 FROM zev.brain_knowledge k
+                JOIN zev.brain_knowledge_events e ON e.knowledge_id=k.id AND e.revision=k.revision
+                WHERE k.id IN (@first,@historical) AND k.revision=1 AND k.state='draft'
+                """,("first",first),("historical",historical)) is true,"Migration changed existing notes or audit events.");
+
+            await Put(Input(Guid.NewGuid(),second));
+            await Put(Input(Guid.NewGuid(),scope:"playerx"));
+            await Put(Input(Guid.NewGuid(),title:"Another lesson"));
+            await Put(Input(Guid.NewGuid(),body:"Έλεγχος μετά την αλλαγή."));
+            await Put(Input(Guid.NewGuid(),source:"https://example.org/lesson"));
+            await Put(Input(Guid.NewGuid(),expiry:"2099-01-01"));
+            await Refuse("23505",sql,Input(Guid.NewGuid(),expiry:"2099-01-01"));
+            await Put(Input(Guid.NewGuid(),state:"reviewed"));
+            await Refuse("23505",sql,Input(Guid.NewGuid(),state:"reviewed"));
+            await Put(Input(first,revision:1,state:"reviewed"));
+            await Put(Input(first,revision:2,state:"archived"));
+            for(var i=0;i<2;i++)await Put(Input(Guid.NewGuid(),scope:"platform",title:"[ZEV Task] Repeat"));
+        }
         try
         {
             var owner=await Seed("super_admin",true);
@@ -72,6 +142,11 @@ internal static class ZevBrainChecks
             await Refuse("42501",boardSql,("digest",manager.Digest));
             await Refuse("42501",boardSql,("digest",narrow.Digest));
             await Refuse("22023","SELECT zev.admin_read_brain(@digest,'foreign',NULL)",("digest",owner.Digest));
+
+            await transaction.SaveAsync("new_note_checks");
+            await CheckNoteCreates(owner.Digest,second.Digest,manager.Digest,narrow.Digest);
+            await transaction.RollbackAsync("new_note_checks");
+            await transaction.ReleaseAsync("new_note_checks");
 
             var id=Guid.NewGuid();var draftId=Guid.NewGuid();var otherId=Guid.NewGuid();
             async Task<ZevKnowledge> Note(Guid noteId,long revision,string scope,string state)=>
@@ -119,6 +194,7 @@ internal static class ZevBrainChecks
             Check.True(await Run("""
                 SELECT NOT has_schema_privilege(@role,'zev','USAGE') AND
                   NOT has_function_privilege(@role,'zev.admin_read_brain(text,text,text)','EXECUTE') AND
+                  NOT has_function_privilege(@role,'zev.guard_new_note()','EXECUTE') AND
                   NOT has_table_privilege(@role,'zev.brain_knowledge','SELECT')
                 """,("role",fixture.AppUsername)) is true,"Mobile role gained knowledge authority.");
         }
