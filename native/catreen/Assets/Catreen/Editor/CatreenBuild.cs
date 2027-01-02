@@ -169,7 +169,13 @@ namespace Catreen.Editor
                 if (filter.sharedMesh) triangles += Triangles(filter.sharedMesh);
             if (triangles < 1000 || triangles > 120000)
                 throw new BuildFailedException("Optimize the complete sidebar avatar to 1,000–120,000 triangles, including clothing and hair.");
-            Binding(definition.Renderer(root.transform, definition.JawRendererPath), definition.JawBlendShape);
+            var mouth = definition.Renderer(root.transform, definition.JawRendererPath);
+            Binding(mouth, definition.JawBlendShape);
+            var visemes = new[] { definition.VisemeA, definition.VisemeE, definition.VisemeI,
+                definition.VisemeO, definition.VisemeU };
+            if (visemes.Distinct().Count() != visemes.Length || visemes.Contains(definition.JawBlendShape))
+                throw new BuildFailedException("Use five distinct viseme shapes separate from jawOpen.");
+            foreach (string viseme in visemes) Binding(mouth, viseme);
             var eyes = definition.Renderer(root.transform, definition.BlinkRendererPath);
             Binding(eyes, definition.LeftBlinkBlendShape);
             Binding(eyes, definition.RightBlinkBlendShape);
