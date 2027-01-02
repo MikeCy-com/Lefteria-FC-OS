@@ -83,6 +83,7 @@ services:
       Zev__Research__Relay: "${PREVIEW_ZEV_RESEARCH_RELAY:-false}"
       Zev__Web__Enabled: "${PREVIEW_ZEV_WEB_ENABLED:-false}"
       Zev__Web__BridgeToken: "${PREVIEW_ZEV_WEB_BRIDGE_TOKEN:-}"
+      Zev__Background__ActivitySource: "${PREVIEW_ZEV_ACTIVITY_SOURCE:-api}"
       Zev__Engineering__Enabled: "${PREVIEW_ZEV_ENGINEERING_ENABLED:-false}"
       Zev__Engineering__GitHubRelay: "${PREVIEW_ZEV_GITHUB_RELAY:-false}"
       Zev__Engineering__Token: "${PREVIEW_ZEV_ENGINEERING_TOKEN:-}"

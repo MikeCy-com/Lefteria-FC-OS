@@ -70,7 +70,7 @@
     <div>
       <h2 aria-live="polite">{readFailed?'Η ανανέωση απέτυχε':board?cycleHeadline(board,true):busy?'Ανάκτηση δημιουργιών…':'Δημιουργίες ZEV'}</h2>
       {#if scheduled}
-        <small>Επόμενο βήμα · <time datetime={scheduled}>{date.format(new Date(scheduled))}</time> (Κύπρος)</small>
+        <small>Επόμενος έλεγχος διαθεσιμότητας · <time datetime={scheduled}>{date.format(new Date(scheduled))}</time> (Κύπρος)</small>
       {/if}
     </div>
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void load()}>Ανανέωση</button>
@@ -78,6 +78,9 @@
   {#if readFailed}<p role="alert">{board?'Βλέπεις την τελευταία διαθέσιμη ενημέρωση.':'Οι δημιουργίες δεν είναι διαθέσιμες.'} Θα δοκιμάσω ξανά αυτόματα.</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
   {#if board}
+    {#if board.status!=='off'}
+      <p>Η αυτόματη έρευνα και βελτίωση εκτελούνται όταν δεν υπάρχει δραστηριότητα χρηστών και υπάρχουν διαθέσιμοι πόροι. Παύουν όταν το σύστημα είναι απασχολημένο και συνεχίζουν αργότερα.</p>
+    {/if}
     {#if board.activity&&board.status!=='off'}
       {@const a=board.activity}
       <p>Ανάγνωση πηγών · <strong>{readingMethod(a.profile,true)}</strong></p>

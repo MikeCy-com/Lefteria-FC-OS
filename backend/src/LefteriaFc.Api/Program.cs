@@ -182,6 +182,7 @@ builder.Services.AddZevBrain();
 builder.Services.AddZevPrivateVoice();
 builder.Services.AddZevResearch();
 builder.Services.AddZevEngineering();
+builder.Services.AddZevBackgroundActivity();
 builder.Services.AddSingleton<ZevMonitorSettings>();
 builder.Services.AddSingleton<ZevReleaseStatusVerifier>();
 builder.Services.AddSingleton<ZevCycleHistoryVerifier>();
@@ -211,6 +212,7 @@ builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.P
 var app = builder.Build();
 app.UseExceptionHandler();
 app.UseForwardedHeaders();
+app.UseZevBackgroundActivity();
 if (AcademyMvpBoundary.Disabled(academyMvpMode))
 {
     // Preserve routes and API contracts for a later, independently approved

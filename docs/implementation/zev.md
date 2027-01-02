@@ -150,7 +150,7 @@ The economy adapter has a seven-second timeout, 128 maximum output tokens, six r
 
 The disabled-by-default `Zev__Engineering__RepairEnabled=true` setting requires a configured repair model, enabled read-only source preview and the existing explicit Actions diagnostics capability. A separate exact authenticated POST accepts only an inspection ID, PR number, failed check ID, recorded annotation index and affirmative consent. The server resolves the caller's authorized history, verifies the exact completed failing GitHub Actions check and matching file/range/failure annotation, and accepts only known C# or TypeScript codes relevant to that file. It reads the source at the recorded immutable commit using the same regular-file metadata and byte limits. The selected range is at most five lines in one file. This is a conservative application/test source allowlist, excluding sensitive-named, authorization, security, payment, migration, generated, schema and ZEV files. The heuristic text filter rejects common credential forms and control characters but is not comprehensive secret detection.
 
-The UI explicitly explains that up to 31 lines of private source (at most 8,000 characters), recognized codes, language and relative edit indices will be sent to the selected model, local Ollama or legacy OpenAI. The user must check consent and submit. The server rejects missing or false consent. Paths, repository identifiers, full files, raw logs, annotation prose, credentials and execution tools are not included in the prompt. Source is untrusted data. The structured response may replace only the selected lines with at most ten bounded lines or return inconclusive. The server supplies the original lines from verified evidence and validates the response, target and live authorization again. The UI shows original and proposed text separately and labels it untested. No change is applied. No source or draft is persisted by this application. The preview clears on close, refresh, visibility loss, exit and denial. On the legacy OpenAI path, store=false does not promise zero retention.
+The UI explicitly explains that up to 31 lines of private source (at most 8,000 characters), recognized codes, language and relative edit indices will be sent to the selected model, local llama.cpp or legacy OpenAI. The user must check consent and submit. The server rejects missing or false consent. Paths, repository identifiers, full files, raw logs, annotation prose, credentials and execution tools are not included in the prompt. Source is untrusted data. The structured response may replace only the selected lines with at most ten bounded lines or return inconclusive. The server supplies the original lines from verified evidence and validates the response, target and live authorization again. The UI shows original and proposed text separately and labels it untested. No change is applied. No source or draft is persisted by this application. The preview clears on close, refresh, visibility loss, exit and denial. On the legacy OpenAI path, store=false does not promise zero retention.
 
 The private preview configuration pins `Zev__Engineering__RepairProvider=local` and uses an independent `Zev__Engineering__RepairBridgeToken` with the internal `zev-code` service. Local repairs never fall back to another provider. The board and cycle list disclose `repair_provider` when available. Repair, dispatch and follow-up bind the operator's consent through `X-ZEV-Repair-Provider`. Missing provider headers are accepted only for legacy OpenAI requests. A direct local draft and its fresh review share a 100-second deadline. Queued local repairs and follow-ups get at most 80 seconds, reduced by time already used on their 90-second reservation. This leaves ten seconds for final checks and completion. Review can reject a draft but cannot approve a build, merge or deployment. See [local setup and constraints](../../ops/zev/local-agent/README.md#local-repairs-for-the-os-engineering-queue).
 
@@ -726,9 +726,10 @@ improvement proposal or another written draft. The local worker checks
 structure, a matching source phrase, distinct quiz questions and timing
 where applicable. A person still needs to check factual accuracy and suitability.
 
-On startup the enabled worker checks the installed reader in a disposable
-copy. It repeats the research loop with a configurable pause between steps
-(default 60 seconds). A second local model call checks the evidence before
+After fresh idle/resource admission, the enabled worker checks the installed
+reader in a disposable copy. It repeats the research loop with a configurable
+pause between steps (default 60 seconds), subject to the same admission policy.
+A second local model call checks the evidence before
 saving. An unresolved claim triggers one differently worded search, then
 the worker continues to the next task. Recent source observations inform
 new drafts and must be checked against fresh articles. Reviewed private
@@ -785,6 +786,90 @@ for the VPS network boundary, limits, rollback and offline tests. The
 maintenance console cannot access app conversations or automatically install
 new tools. The public research worker cannot run console tasks. No new
 database schema, automatic model retraining or live activation is included.
+
+## Idle research and native inference
+
+Automatic research and self-improvement now depend on observed application
+load, at any time of day. There is no night window. The API tracks ordinary
+requests from entry through completion and publishes only aggregate counts,
+timestamps and a process identity to the private reader every two seconds.
+The reader combines every configured API source with host CPU and available
+memory from two read-only proc-file mounts. Missing, stale, malformed or
+conflicting observations hold work. Restart or interrupted signal coverage
+requires another complete quiet period. Cached static files do not pass through
+this API tracker; this is a request-activity policy, not a count of people online.
+
+| Condition | Initial default |
+| --- | --- |
+| Ordinary API activity | No in-flight requests and a continuous 300-second quiet period |
+| CPU before admission | Below 40% of aggregate host CPU |
+| CPU during a running step | Below 80%; separate ceiling avoids cancelling on permitted worker use alone |
+| Available host RAM | At least the larger of 2 GiB and 25% of total RAM |
+| Cold-model reserve | Additional measured peak, explicitly configured; missing configuration holds automatic work |
+| Activity and resource evidence | Fresh observations, younger than 10 seconds |
+| Deferred check | At least 30 seconds later, with fresh admission again |
+
+The API settings are `Zev:Web:Enabled`, the existing `Zev:Web:BridgeToken`, and
+`Zev:Background:ActivitySource`. Preview Compose supplies the last setting from
+`PREVIEW_ZEV_ACTIVITY_SOURCE` (default `api`). The reader's
+`PREVIEW_ZEV_ACTIVITY_SOURCES` must list every API source. Adding an API replica
+requires a distinct source and an updated expected-source list. Exact GET/HEAD
+liveness and readiness probes are excluded; dashboard polls, public API reads,
+failed requests and long-lived requests count. Continuous ordinary traffic can
+therefore keep discretionary work paused indefinitely.
+
+Automatic model, web-search and self-check processes check eligibility during execution.
+Returning activity or resource pressure cancels their bounded client process
+and preserves the Python cycle's current durable assignment, retry count and
+reviewed settings. No partial generated answer is committed as a completed
+draft. Fresh signals are sampled and transported periodically, so this is not
+an instantaneous interlock. The existing public board phase remains `waiting`;
+its next time is an availability check rather than a promise to execute then.
+
+The separate .NET Europe PMC metadata schedule also checks admission before
+claiming, before querying, during the query and before finishing. A hold before
+claiming leaves the job due. Once claimed, interruption preserves its existing
+at-most-once lease policy: the interrupted lease expires as failed and the next
+scheduled occurrence remains scheduled. It does not resume the same metadata
+dispatch. No schema migration or new public API contract is involved.
+This changes scheduled-metadata configuration: deployments with only the
+Europe PMC research/worker flags enabled now defer until web research, its
+valid bridge token/source and the reader's configured idle/resource policy
+are also available. Explicit user-requested metadata queries retain their
+existing behavior.
+
+The research and repair service uses direct private llama.cpp inference.
+The previous model-manager service and HTTP client are removed. A reviewed,
+preloaded native image and a local GGUF of the intended model are required.
+The default 7B alias, 4,096-token context, 650-token output cap, structured
+responses and separate evidence-review pass remain. Model identity is not a
+substitute for validating the exact supplied weights and quantization.
+One inference slot, CPU limits, an explicit measured memory limit and a
+60-second idle sleep policy bound residency. Sleep unloads model/context
+memory but introduces cold-start latency; changing the runtime alone does not
+eliminate the model's RAM requirement. The existing private voice stack and
+optional isolated training workflow remain separate. No weight training is
+automatically enabled by this change.
+The native server can load the model at process startup before its first idle
+sleep. Provisioning therefore requires a verified quiet window and enough
+startup capacity; `--no-warmup` does not mean an initially unloaded model.
+
+An automatic call checks the native server's non-waking `/props` residency
+state. Sleeping weights require fresh cold-start headroom; already loaded
+weights use the ongoing reserve. Unknown residency defers automatic calls.
+The caller closes the inference stream when eligibility is lost. The exact
+native binary must demonstrate bounded slot release after disconnect and sleep/wake behavior in the
+synthetic `native_smoke.py` check; a current computation batch may finish before
+the server notices disconnection. Resource observations do not atomically
+reserve RAM, and these defaults are not a measured capacity guarantee.
+
+See the [configuration and native migration procedure](../../ops/zev/local-agent/README.md#native-inference-migration-and-validation).
+The authorized deployment must stop the previous model-manager container,
+retain its model files and the existing `creations` volume, replace the paired
+reader/repair images, and verify signals and the measured model budget on the
+isolated installation. Merging code does not perform those host actions.
+No production container, provider account, role grant or data was changed
+while preparing this implementation.
 
 ## Next increment: durable, bounded server core expansion
 

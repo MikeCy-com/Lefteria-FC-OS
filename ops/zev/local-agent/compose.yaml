@@ -17,7 +17,10 @@ services:
     pids_limit: 32
     cpus: 0.6
     tmpfs: ["/tmp:size=24m,noexec,nosuid"]
-    volumes: [creations:/opt/zev/proposals]
+    volumes:
+      - creations:/opt/zev/proposals
+      - /proc/meminfo:/run/zev-host/meminfo:ro
+      - /proc/stat:/run/zev-host/stat:ro
     environment:
       ZEV_BRIDGE_TOKEN: ${PREVIEW_ZEV_WEB_BRIDGE_TOKEN:?Set the private preview bridge token}
       ZEV_LOCAL_MODEL: ${ZEV_LOCAL_MODEL:-qwen2.5-coder:7b}
@@ -25,6 +28,16 @@ services:
       ZEV_PUBLIC_CYCLE: ${PREVIEW_ZEV_PUBLIC_CYCLE:-true}
       ZEV_RESEARCH_INTERVAL_SECONDS: ${PREVIEW_ZEV_RESEARCH_INTERVAL_SECONDS:-60}
       ZEV_RESEARCH_STORAGE: ${PREVIEW_ZEV_RESEARCH_STORAGE:-compact}
+      ZEV_LLAMA_IDLE_SECONDS: ${ZEV_LLAMA_IDLE_SECONDS:-60}
+      ZEV_ACTIVITY_SOURCES: ${PREVIEW_ZEV_ACTIVITY_SOURCES:-api}
+      ZEV_BACKGROUND_QUIET_SECONDS: ${ZEV_BACKGROUND_QUIET_SECONDS:-300}
+      ZEV_BACKGROUND_MAX_SIGNAL_AGE_SECONDS: ${ZEV_BACKGROUND_MAX_SIGNAL_AGE_SECONDS:-10}
+      ZEV_BACKGROUND_MIN_AVAILABLE_MEMORY_MB: ${ZEV_BACKGROUND_MIN_AVAILABLE_MEMORY_MB:-2048}
+      ZEV_BACKGROUND_MIN_AVAILABLE_MEMORY_PERCENT: ${ZEV_BACKGROUND_MIN_AVAILABLE_MEMORY_PERCENT:-25}
+      ZEV_BACKGROUND_START_RESERVE_MB: ${ZEV_BACKGROUND_START_RESERVE_MB:-}
+      ZEV_BACKGROUND_MAX_CPU_PERCENT: ${ZEV_BACKGROUND_MAX_CPU_PERCENT:-40}
+      ZEV_BACKGROUND_RUNNING_MAX_CPU_PERCENT: ${ZEV_BACKGROUND_RUNNING_MAX_CPU_PERCENT:-80}
+      ZEV_BACKGROUND_RETRY_SECONDS: ${ZEV_BACKGROUND_RETRY_SECONDS:-30}
     networks:
       reader:
         aliases: [zev-web]
@@ -51,16 +64,58 @@ services:
         aliases: [zev-repair]
       inference: {}
 
-  zev-ollama:
+  zev-inference:
     <<: *private
-    image: ${ZEV_OLLAMA_IMAGE:?Set a reviewed local Ollama image digest}
+    image: ${ZEV_LLAMA_IMAGE:?Set a reviewed preloaded llama.cpp server image digest with idle sleep support}
     pull_policy: never
-    environment:
-      OLLAMA_NO_CLOUD: "1"
-      OLLAMA_NUM_PARALLEL: "1"
-      OLLAMA_MAX_LOADED_MODELS: "1"
+    read_only: true
+    user: "65534:65534"
+    mem_limit: ${ZEV_LLAMA_MEMORY_LIMIT:?Size the native model memory limit after measuring weights and context}
+    memswap_limit: ${ZEV_LLAMA_MEMORY_LIMIT:?Size the native model memory limit after measuring weights and context}
+    cpus: ${ZEV_LLAMA_CPU_LIMIT:-1.0}
+    cpu_shares: 128
+    pids_limit: 64
+    tmpfs: ["/tmp:size=16m,noexec,nosuid"]
+    command:
+      - --model
+      - /models/chat.gguf
+      - --alias
+      - ${ZEV_LOCAL_MODEL:-qwen2.5-coder:7b}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "4096"
+      - --batch-size
+      - "128"
+      - --ubatch-size
+      - "64"
+      - --threads
+      - "1"
+      - --threads-batch
+      - "1"
+      - --parallel
+      - "1"
+      - --poll
+      - "0"
+      - --poll-batch
+      - "0"
+      - --cache-ram
+      - "0"
+      - --slots
+      - --sleep-idle-seconds
+      - ${ZEV_LLAMA_IDLE_SECONDS:-60}
+      - --offline
+      - --no-warmup
+      - --log-disable
     volumes:
-      - ${ZEV_OLLAMA_MODELS:?Use a pre-provisioned Ollama models directory}:/root/.ollama/models:ro
+      - type: bind
+        source: ${ZEV_LLAMA_MODEL_FILE:?Use a reviewed local GGUF model file}
+        target: /models/chat.gguf
+        read_only: true
+        bind:
+          create_host_path: false
     networks: [inference]
 
   zev-search:

@@ -172,20 +172,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(400)
         if not self.server.busy.acquire(blocking=False):
             return self.send_error(503)
+        error = None
         try:
             try:
                 data = self.rfile.read(int(sizes[0]))
                 body = json.loads(data.decode("utf-8"), object_pairs_hook=_unique)
                 if len(data) != int(sizes[0]) or not _valid_request(body):
-                    return self.send_error(400)
+                    error = 400
             except (ValueError, RecursionError, OSError):
-                return self.send_error(400)
-            try:
-                wire = json.dumps(run(body), ensure_ascii=False).encode("utf-8")
-            except Exception:
-                return self.send_error(503)
+                error = 400
+            if error is None:
+                try:
+                    wire = json.dumps(run(body), ensure_ascii=False).encode("utf-8")
+                except Exception:
+                    error = 503
         finally:
             self.server.busy.release()
+        if error is not None:
+            return self.send_error(error)
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
