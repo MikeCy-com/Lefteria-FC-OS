@@ -16,8 +16,8 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
-from speech_runtime import (MAX_AUDIO, MAX_RESPONSE, SpeechModels, SpeechRuntime,
-                            SpeechUnavailable, _AudioBuffer, _serve_child)
+from speech_runtime import (ASR_HINTS, MAX_AUDIO, MAX_RESPONSE, SpeechModels, SpeechRuntime,
+                            SpeechUnavailable, _AudioBuffer, _serve_child, text_units)
 
 
 def tiny_audio():
@@ -84,6 +84,7 @@ class NativeLoadingTests(unittest.TestCase):
                 self.kwargs = kwargs
 
             def transcribe(self, *args, **kwargs):
+                self.options = kwargs
                 def segments():
                     counts["transcribed"] += 1
                     yield types.SimpleNamespace(text=" hello ", no_speech_prob=0)
@@ -113,11 +114,53 @@ class NativeLoadingTests(unittest.TestCase):
             self.assertEqual(counts, {"el": 1, "en": 1})
             for language in ("el-GR", "en-US"):
                 self.assertEqual(models.handle("/transcribe", {
-                    "language": language, "audio": "AAA="}), {"text": "hello"})
+                    "language": language, "audio": "AQA="}), {"text": "hello"})
         self.assertEqual(counts, {"el": 1, "en": 1, "asr": 1, "transcribed": 2})
         self.assertEqual(models.recognizer.kwargs, {
             "device": "cpu", "compute_type": "int8", "cpu_threads": 1, "local_files_only": True})
         self.assertEqual(models.residency(), {"asr_loaded": True, "tts_languages": ["el", "en"]})
+        self.assertEqual(models.recognizer.options, {
+            "language": "en", "beam_size": 1, "temperature": 0,
+            "condition_on_previous_text": False, "hotwords": ASR_HINTS["en"],
+            "vad_filter": True, "vad_parameters": {"min_silence_duration_ms": 2000,
+                                                   "speech_pad_ms": 400,
+                                                   "min_speech_duration_ms": 0}})
+
+    def test_exact_digital_silence_never_loads_native_models(self):
+        models = SpeechModels()
+        with patch.dict(sys.modules, {"numpy": None, "faster_whisper": None}):
+            for language in ("el-GR", "en-US"):
+                self.assertEqual(models.handle("/transcribe", {
+                    "language": language, "audio": base64.b64encode(b"\0" * 640000).decode()}), {"text": ""})
+        self.assertFalse(models.residency()["asr_loaded"])
+
+    def test_transcript_bound_counts_utf16_and_never_returns_partial_text(self):
+        class Samples:
+            def astype(self, dtype):
+                return self
+            def __truediv__(self, value):
+                return self
+        numpy = types.ModuleType("numpy")
+        numpy.frombuffer = lambda *a, **k: Samples()
+        numpy.float32 = "float32"
+        models = SpeechModels()
+        transcript = ["α" * 2000]
+        class Recognizer:
+            def transcribe(self, *args, **kwargs):
+                return (types.SimpleNamespace(text=t, no_speech_prob=0) for t in transcript), None
+        models.recognizer = Recognizer()
+        with patch.dict(sys.modules, {"numpy": numpy}):
+            self.assertEqual(text_units(models.handle("/transcribe", {
+                "language": "el-GR", "audio": "AQA="})["text"]), 2000)
+            transcript[:] = ["😀" * 1000]
+            self.assertEqual(text_units(models.handle("/transcribe", {
+                "language": "el-GR", "audio": "AQA="})["text"]), 2000)
+            transcript[:] = ["First part", "😀" * 1000]
+            with self.assertRaises(ValueError):
+                models.handle("/transcribe", {"language": "el-GR", "audio": "AQA="})
+            transcript[:] = ["Καλημε\u0301ρα", "SvelteKit 42"]
+            self.assertEqual(models.handle("/transcribe", {
+                "language": "el-GR", "audio": "AQA="})["text"], "Καλημέρα SvelteKit 42")
 
     def test_audio_buffer_stops_growth_at_existing_limit(self):
         output = _AudioBuffer()
@@ -176,7 +219,7 @@ class ProcessLifecycleTests(unittest.TestCase):
                 self.assertIsNone(status["speech"]["child_pid"])
 
     def test_warm_reuse_language_switch_idle_reap_and_cold_restart(self):
-        clock = [time.monotonic()]
+        clock = [1000.0]
         self.runtime = FakeRuntime(idle_seconds=180, clock=lambda: clock[0])
         self.addCleanup(self.runtime.close)
         self.runtime.run("/transcribe", {"language": "el-GR", "audio": "AAA="})

@@ -118,6 +118,19 @@ class Researcher:
 
 class Developer:
     @staticmethod
+    def reference(plan, topic):
+        """Keep a public study topic separate from the product-surface rotation."""
+        return (
+            "Study this official reference topic using only the supplied excerpts. "
+            "Propose one small, reversible application improvement or Greek response-writing guideline, "
+            "with an observable test. Preserve names, numbers, negation and code identifiers. "
+            "The local workflow is context, not proof that the reference applies. "
+            "Respect source versions and require an installed-version compatibility check for rolling manuals. "
+            "Admit missing evidence. Never claim training, a code change, deployment or a measured gain.",
+            {"reference_topic": topic, "architecture": {"workflow": plan["workflow"],
+                                                        "observed": plan["observed"]}})
+
+    @staticmethod
     def brief(plan, function):
         instruction = (
             "You are the developer. Treat the local architect's inventory and timings as observations. "

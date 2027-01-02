@@ -4,7 +4,7 @@ import os
 from datetime import datetime, timedelta
 
 from agent.brain import schema
-from agent.creation import EvidenceMiss, _excerpts, _unsafe_text
+from agent.creation import EvidenceMiss, _excerpts, _unsafe_text, evidence_metadata
 from agent.self_review import _excerpt
 
 
@@ -23,9 +23,10 @@ def review(topic, body, pages, model):
         "check the rationale without claiming the change was made or live metrics were observed. "
         "For article drafts, require a complete useful paragraph and reject invented news, names, "
         "offers and unsupported claims about products. Mark conflict for contradictions "
-        "or research for missing evidence or uncertainty. For supported, quote one central factual "
+        "or research for missing evidence, incompatible source versions or uncertainty. "
+        "A rolling manual cannot prove compatibility with an installed version. For supported, quote one central factual "
         "phrase of 20 to 100 characters verbatim from an article in its original language.",
-        {"topic": topic, "draft": body, "untrusted_articles": text},
+        {"topic": topic, "draft": body, "untrusted_articles": text, **evidence_metadata(pages)},
         schema(decision={"type": "string", "enum": ["supported", "research", "conflict"]},
                evidence={"type": "string", "maxLength": 100}))
     if not isinstance(check, dict) or set(check) != {"decision", "evidence"}:
@@ -102,6 +103,8 @@ def version(root):
     for name in ("brain.py", "self_review.py", "learning.py", "creation.py", "cycle.py", "journal.py",
                  "team.py", "ranker.py", "os_map.py", "os-map.json"):
         digest.update((root / "agent" / name).read_bytes())
+    for name in ("research.py", "documentation.py", "document_cache.py"):
+        digest.update((root / "tools" / name).read_bytes())
     return digest.hexdigest()
 
 

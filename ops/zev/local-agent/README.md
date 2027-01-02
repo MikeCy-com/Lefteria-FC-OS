@@ -4,11 +4,79 @@ The existing dashboard assistant accepts speech and text. The existing Control C
 
 ## App workflow
 
-1. Ask ZEV to compare options, diagnose a problem or plan steps. The existing private voice worker handles general questions in English or Greek. It checks complex answers a second time when the response budget allows. A second model pass can still be wrong.
+1. Ask ZEV to compare options, diagnose a problem or plan steps. The existing private voice worker handles general questions in English or Greek. Ordinary replies use one model completion. Explicit verification/review requests can use a second pass when the context and response budget allow. A second model pass can still be wrong.
 2. Say “Search the web for goalkeeper positioning” or “Ψάξε στο διαδίκτυο για τοποθέτηση τερματοφύλακα”. Check the exact outgoing question on screen. Only confirmation submits it. The separate “Research goalkeeping” command still uses the fixed Europe PMC catalogue.
 3. Choose an answer, lesson, quiz, game, training session, drill, improvement proposal or other draft. “Create a quiz about passing” opens the quiz preview directly. The server sends the edited public question, language and optional format to the internal worker. Local SearXNG sends only the question to configured search engines. Websites see the server's outbound IP. No private chat, notes, session information, tool results or audio accompany the search. Filters reject common credentials, addresses and numbers but cannot identify every name or sensitive fact.
-4. Read the answer and check the linked sources. The worker reads up to three public HTTPS articles in parallel from the first six results. It keeps search order and fills only the remaining slots. It rejects redirects, nonstandard ports, unsafe addresses and query-dependent sources. It pins the validated public address, preserves TLS hostname checks and uses bounded excerpts. These are source links, not proof of factual correctness. No page can supply new tools, follow-up URLs or instructions.
+4. Read the answer and check the linked sources. The worker reads up to three public HTTPS articles in parallel from the first six results. It keeps search order and fills only the remaining slots. It rejects redirects, nonstandard ports, unsafe addresses and query-dependent sources except the exact reviewed Microsoft documentation version selector described below. It pins the validated public address, preserves TLS hostname checks and uses bounded excerpts. These are source links, not proof of factual correctness. No page can supply new tools, follow-up URLs or instructions.
 5. Choose **Prepare knowledge draft** on a result, or **Prepare lesson** on a general private reply. Edit the lesson to remove private details. Confirm saving the shared draft. In **Knowledge library** open the note, check the evidence and mark it reviewed. Only current reviewed notes can be recalled. New drafts expire after 30 days by default. Editing, archiving and expiry use existing Brain rules. The conversation itself stays ephemeral.
+
+## Official coding and Greek references
+
+`tools/documentation.py` is a reviewed source directory used by the real `/research`
+path and the existing idle cycle. It routes explicit public subjects to the publishers'
+documentation, then verifies each result against an exact host and path. It does not
+send pasted code, a conversation, a compiler error or private club memory to search.
+The original editable public-question preview and server authorization remain required.
+
+Examples: “Search the web for Python asyncio cancellation”, “Search the web for
+ASP NET Core dependency injection”, or “Ψάξε στο διαδίκτυο για ελληνική γραμματική
+και ορθογραφία”. Use `ASP NET` in public questions because the existing privacy
+filter treats `ASP.NET` as a domain. Normal private chat never searches automatically.
+
+| Subject | Reviewed source | Version policy |
+| --- | --- | --- |
+| ASP NET Core | Microsoft Learn | `view=aspnetcore-10.0` is fetched and cited intact |
+| C# | Microsoft Learn C# guide | Rolling manual; repository SDK 10.0.402 must be checked |
+| Svelte / SvelteKit | svelte.dev documentation | Rolling manuals; repository 5.57.2 / 3.7.0 |
+| TypeScript | TypeScript Handbook | Rolling manual; project major 6 |
+| Python | Python documentation | Explicit 3.12 path |
+| PostgreSQL / SQL | PostgreSQL manual | Explicit 18 path |
+| Unity | Unity Engine manual | Explicit 6000.3 path, matching ProjectVersion.txt family |
+| JavaScript / HTML / CSS / browser APIs | MDN Web Docs | Rolling web platform reference |
+| Greek grammar / spelling / punctuation | Greek school grammar on ebooks.edu.gr | Published Modern Greek reference |
+
+Version labels describe repository targets, not a verified VPS installation. A
+rolling manual can describe newer features; the answer is instructed to require
+compatibility checks before applying examples. Wrong-version paths and Microsoft
+query values are rejected. An unversioned ASP NET Core result is requested with the
+reviewed view, so a newer default page cannot silently be labelled version 10.
+If local search fails, the same vetted entry pages can still be fetched. Search
+snippets and directory entries never count as supporting evidence by themselves.
+
+The fetched body is still untrusted data. Only a request-local relevant passage
+(up to 1,500 characters per source) enters the existing summarizer. Source title,
+version and retrieval time accompany that evidence. Missing evidence still fails
+closed. No new tool dispatcher, embedding model, vector database or model weights
+are introduced. This is retrieval and evaluated application memory, not pretraining.
+
+The expendable SQLite cache is `/tmp/zev-official-docs-v1.sqlite3` inside the reader.
+It stores only canonical official URLs, catalog revision, fetch time and at most
+10,000 characters of fetched text: 24 entries, six-hour TTL, 1 MiB database cap and
+a bounded rollback journal. The cache uses the reader's existing 24 MiB temporary
+mount and memory limit; it is not additional provisioned memory. A cache miss,
+expiry, version change, full disk or unavailable cache cannot authorize a query,
+turn stale content into evidence, or disable a live bounded read. User questions,
+answers, code, recordings and sessions are never cache keys or rows.
+
+The idle curriculum now also rotates through these fixed public coding and Greek
+topics. It uses the same admission, cancellation, source review, compact receipt
+and bounded result board as other research. The behavior revision hashes the
+catalog, cache and router so old evaluation results cannot silently carry over.
+Source evidence and proposals remain reviewable. The shared knowledge editor's
+existing no-query URL rule is unchanged: a Microsoft view link stays available in
+the cited result/automatic research receipt but is not silently stripped into a
+different version to manufacture a shareable knowledge draft.
+
+Run the network-free acceptance suite with the pinned requirements:
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -B -m pytest -q -p no:cacheprovider tests
+```
+
+The synthetic repeated bridge request proves a public manual fetch can be reused
+while the search itself remains separately bounded. It does not measure internet
+latency, local model quality or a deployed server's CPU/RAM. A deployment still
+needs actual pinned-image/model checks and representative Greek speech evaluation.
 
 ## Research while the server is idle
 
@@ -66,7 +134,7 @@ Keep the private `creations` volume mounted at `/opt/zev/proposals` on a local f
 
 The worker setting `PREVIEW_ZEV_RESEARCH_STORAGE` defaults to `compact` on upgrade as well as on first install. Set it in the reader Compose environment. The two options are as follows.
 
-- **compact** keeps the last verified public quote per topic in process memory for up to 30 days. The current rotation has twelve football, four engineering and eight review or editorial topics. RAM is populated only after a successful commit. A small receipt stores the date, character count and SHA-256 of the source URL and quote. After a restart a receipt can identify the exact phrase in a freshly fetched excerpt at the same URL. No extra search or saved article is needed. A different, missing or expired match gives the writer no prior quote. A separate local review still checks the new draft. Draft text and citations remain on the rotating board. New results do not accumulate in the permanent archive.
+- **compact** keeps the last verified public quote per topic in process memory for up to 30 days. The current rotation has twelve football, twelve engineering/reference topics (including eight new curriculum entries) and eight review or editorial topics. RAM is populated only after a successful commit. A small receipt stores the date, character count and SHA-256 of the source URL and quote. After a restart a receipt can identify the exact phrase in a current excerpt at the same URL. No extra search or durable article archive is needed; official documents can use the bounded temporary cache described above. A different, missing or expired match gives the writer no prior quote. A separate local review still checks the new draft. Draft text and citations remain on the rotating board. New results do not accumulate in the permanent archive.
 - **archive** keeps the earlier behavior for new work. It retains verified quotes and appends each distinct new creation to the archive. A repeated ID keeps its original archived record. Changing back to this mode does not backfill drafts produced under compact retention. Older versions of the worker may archive the entire recent board when rolled back. Stop the previous reader before switching builds or modes.
 
 Neither option removes previous archived drafts, legacy observations, per-build backups or approved club knowledge. Compact mode limits future growth. SQLite still writes reservations and results and may retain allocated pages. A volume already short of space needs operator attention before an upgrade. Do not remove the volume to free space.

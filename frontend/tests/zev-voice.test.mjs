@@ -146,3 +146,22 @@ test('short session still stops after five minutes',t=>{
   assert.equal(states.at(-1).active,false);
   assert.equal(capture[0].cancelled,1);
 });
+
+test('speech tells the user when a long screen answer continues beyond the spoken excerpt',()=>{
+  for(const [text,lang,ending] of [
+    [('A sentence with useful details. ').repeat(40),'en-US','The rest is on the screen.'],
+    [('Μία πρόταση με χρήσιμες λεπτομέρειες. ').repeat(40),'el-GR','Η συνέχεια βρίσκεται στην οθόνη.']
+  ]){
+    const reply=spokenResponse(text,'result',lang,true,{hasVoice:()=>true});
+    assert.ok(reply.text.length<=800);assert.ok(reply.text.endsWith(ending));
+  }
+});
+
+test('complete long voice transcript reaches only the caller and over 2000 UTF-16 is rejected',()=>{
+  for(const size of [501,2000,2001]){
+    const f=fixture();f.session.start('en-US');
+    f.capture[0].callbacks.result('x'.repeat(size));f.capture[0].callbacks.end();
+    assert.deepEqual(f.commands,size<=2000?['x'.repeat(size)]:[]);
+    f.session.stop();
+  }
+});

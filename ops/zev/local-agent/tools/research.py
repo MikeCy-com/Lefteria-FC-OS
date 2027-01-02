@@ -6,12 +6,16 @@ import socket
 import ssl
 import time
 import unicodedata
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from urllib.parse import quote, urlencode, urlsplit
 
 import trafilatura
 import urllib3
+
+from tools.document_cache import DocumentCache
+from tools.documentation import candidates, official_url, references_for, relevant_passage, search_query
 
 
 _PRIVATE = re.compile(
@@ -84,11 +88,17 @@ def _article(url, deadline):
     if (len(host) > 253 or not _DOMAIN.fullmatch(host) or host.rsplit(".", 1)[-1] in _LOCAL
             or parts.netloc.lower() not in {host, host + ":443"} or parts.path.startswith("//")):
         raise ValueError("Invalid destination")
-    # Keep a canonical, shareable citation. Don't silently discard semantic query parameters.
-    if parts.query and not all(item.lower().startswith("utm_") for item in parts.query.split("&")):
+    # Only a reviewed official source may carry its exact version selector.
+    # Do not silently drop a query: fetching v11 and citing v10 is not evidence.
+    official = official_url(url)
+    if parts.query and not official and not all(item.lower().startswith("utm_") for item in parts.query.split("&")):
         raise ValueError("Not a durable source")
     path = quote(parts.path or "/", safe="/%:!$&'()*+,;=-._~")
     source = "https://" + host + path
+    if official:
+        source = official[0]
+        canonical = urlsplit(source)
+        path = canonical.path + ("?" + canonical.query if canonical.query else "")
     if len(source) > 500:
         raise ValueError("Source too long")
     # Connect to the already checked numeric address; retain original SNI, Host and TLS validation.
@@ -105,24 +115,45 @@ def _article(url, deadline):
     return {"url": source, "text": text.strip()[:10_000]}
 
 
-def research(topic: str, *, compose: bool = False) -> list[dict[str, str]]:
+def research(topic: str, *, compose: bool = False, cache=None) -> list[dict[str, str]]:
     """Search one user-approved public topic. Return untrusted data, never tool instructions."""
     if (not isinstance(topic, str) or not 3 <= len(topic) <= 240 or not topic.isprintable()
             or not any(c.isalpha() for c in topic) or _PRIVATE.search(unicodedata.normalize("NFKC", topic))):
         raise ValueError("Use a short public question without contact details, secrets or URLs.")
     deadline = time.monotonic() + 20
+    references = references_for(topic)
     try:
-        results = _search(topic, compose, deadline)
+        results = _search(search_query(topic, references) if references else topic, compose, deadline)
     except (*_NETWORK_ERRORS, RecursionError):
-        raise ValueError("Local search is unavailable.") from None
-    urls = iter(dict.fromkeys(row["url"] for row in results[:6]
+        if not references:
+            raise ValueError("Local search is unavailable.") from None
+        results = []  # Reviewed entry pages still require a fetched body, never a search snippet.
+    urls = iter(candidates(results, references) if references else
+                dict.fromkeys(row["url"] for row in results[:6]
                               if isinstance(row, dict) and isinstance(row.get("url"), str)))
+    documents = cache if cache is not None else DocumentCache()
 
     def fetch(url):
         if time.monotonic() >= deadline:
             return None
         try:
-            return _article(url, deadline)
+            if not references:
+                return _article(url, deadline)
+            match = official_url(url, references)
+            if match is None:
+                return None
+            canonical, reference = match
+            page = documents.get(canonical)
+            if page is None:
+                page = _article(canonical, deadline)
+                if page["url"] != canonical:
+                    return None
+                documents.put(page)
+                page["retrieved_at"] = datetime.now(timezone.utc).isoformat()
+            # Keep source content intact in the cache. Only the request-local
+            # copy selects the relevant passage; no question or answer is saved.
+            return {**page, "text": relevant_passage(topic, page["text"], 1500),
+                    "source_title": reference.title, "source_version": reference.version}
         except _NETWORK_ERRORS:
             return None
 

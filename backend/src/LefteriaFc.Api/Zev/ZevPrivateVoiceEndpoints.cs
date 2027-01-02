@@ -103,7 +103,9 @@ public sealed class ZevPrivateVoice(IConfiguration configuration,IHttpClientFact
             using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
             if(response.StatusCode!=System.Net.HttpStatusCode.OK||
                 response.Content.Headers.ContentType?.MediaType!="application/json")throw Unavailable();
-            await response.Content.LoadIntoBufferAsync(operation=="speak"?5_400_000:8192,timeout.Token);
+            // A 2,000-unit transcript can occupy 12,000 bytes when its valid
+            // Unicode characters are JSON-escaped. Keep a finite wire bound.
+            await response.Content.LoadIntoBufferAsync(operation=="speak"?5_400_000:operation=="transcribe"?16_384:8192,timeout.Token);
             var reply=await response.Content.ReadFromJsonAsync<ZevPrivateVoiceReply>(Wire,timeout.Token);
             if(reply is null||!ZevPrivateVoicePolicy.ValidReply(operation,reply))throw Unavailable();
             return reply;

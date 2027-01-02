@@ -24,6 +24,7 @@
   import {formats,formatKeys,type Format} from './zev-creations.ts';
   import {researchTopics} from './zev-research.ts';
   import {privateTurn,VoiceBusy} from './zev-private-api.ts';
+  import {inputMode,privateInputLimit,privatePrompt} from './zev-chat-input.ts';
   import {AccessChanged,localIntent,answerAssistant,type AssistantContext} from './assistant-knowledge.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
   import ContextHint from '../ui/ContextHint.svelte';
@@ -68,7 +69,7 @@
   let context=$state.raw<AssistantContext>({});
   let active:AbortController|undefined;
   let transcript=$state<HTMLDivElement>();
-  let field=$state<HTMLInputElement>();
+  let field=$state<HTMLInputElement|HTMLTextAreaElement>();
   onDestroy(()=>{active?.abort();active=undefined;});
 
   function prepareDraft(web:WebResult){
@@ -166,11 +167,17 @@
     }
   }
   async function ask(value:string){
-    const question=value.trim();
-    if(!question||waiting||review||pending||zevPending||zevBatch||saving||document.hidden||compact&&!dock?.open)return;
+    const question=zevMode?value:value.trim();
+    if(!question.trim()||waiting||review||pending||zevPending||zevBatch||saving||document.hidden||compact&&!dock?.open)return;
     const session=zevAuth?.captureSessionGeneration()??null;
     const current=()=>!!zevAuth?.isSessionCurrent(session)&&!document.hidden;
     if(zevMode&&!current())return;
+    if(zevMode&&inputMode(question)==='too-long'){
+      const text='Το κείμενο ξεπερνά το όριο των 2.000 χαρακτήρων. Χώρισέ το σε μικρότερα πλήρη τμήματα. Δεν στάλθηκε τίποτα.';
+      entries=[...entries.slice(-5),{question:'',answer:{text}}];
+      voicePanel?.reply(text,'error');return;
+    }
+    const readOnly=zevMode&&inputMode(question)==='read-only';
     let displayQuestion=question;
     voicePanel?.beginTurn();
     const controller=new AbortController();
@@ -179,7 +186,7 @@
     const timer=setTimeout(()=>controller.abort(),zevMode?85000:15000);
     try{
       if(zevMode){
-        const request=connectedRequest(question,entries.at(-1)?.connection);
+        const request=readOnly?null:connectedRequest(question,entries.at(-1)?.connection);
         if(request){
           work=['check','improve','report','assign','engineering','health','creations','internet','memory',
             'player','platform','evolution','sites'].includes(request.kind)?'task':'thinking';
@@ -194,7 +201,7 @@
           voicePanel?.reply(answer.text,review?'review':'result');
           return;
         }
-        const routed=routeConversation(question,finance);
+        const routed=readOnly?{kind:'fallback' as const}:routeConversation(question,finance);
         // A new task has no inherited authority. Only its verified result can
         // establish the next finance context; unrelated turns clear it.
         finance=null;
@@ -222,10 +229,10 @@
         }
         // Keep private club results, links and tool instructions out of model context.
         // Generated replies are only displayed and spoken, never routed as commands.
-        const intent=localIntent(question);
+        const intent=readOnly?'unknown':localIntent(question);
         if(intent==='unknown'||intent==='help'){
           context={};
-          const remembered=await recall(question,/\p{Script=Greek}/u.test(question),controller.signal).catch(error=>{
+          const remembered=readOnly?null:await recall(question,/\p{Script=Greek}/u.test(question),controller.signal).catch(error=>{
             if(error instanceof AccessChanged||controller.signal.aborted)throw error;
             return null;
           });
@@ -236,13 +243,11 @@
             voicePanel?.reply(remembered.text);
             return;
           }
-          const last=entries.at(-1);
-          const prior=last?.chat && question.length<=180 ?
-            'Previous: '+last.question.slice(0,100)+' / '+last.answer.text.slice(0,160)+'\nNow: ':'';
+          const prompt=privatePrompt(question,entries.at(-1));
           const language=/\p{Script=Greek}/u.test(question)?'el-GR':'en-US';
           let response:string;
           try{
-            const reply=await privateTurn('answer',{language,text:prior+question},controller.signal);
+            const reply=await privateTurn('answer',{language,text:prompt},controller.signal);
             if(controller.signal.aborted||!current())return;
             if(!reply.text)throw Error('Empty answer');
             response=reply.text;
@@ -438,14 +443,25 @@
   {:else}
     {#if !zevMode}<label for={id+'-prompt'}>Μήνυμα στον βοηθό</label>{/if}
     <form onsubmit={event=>{event.preventDefault();void ask(input);}}>
-      <input id={id+'-prompt'} type="text" aria-label={zevMode?'Γράψε στον ZEV':'Μήνυμα στον βοηθό'} bind:this={field} bind:value={input}
-        placeholder={zevMode?'Γράψε στον Zev…':calendar?'Ρώτησε ή δώσε μια εντολή…':'Τι θέλεις να βρεις;'}
-        maxlength="500" autocomplete="off" disabled={waiting} data-testid="assistant-input"/>
+      {#if zevMode}
+        <textarea id={id+'-prompt'} aria-label="Γράψε στον ZEV" bind:this={field} bind:value={input} rows="2"
+          placeholder="Γράψε στον Zev…" autocomplete="off" disabled={waiting} data-testid="assistant-input"
+          aria-describedby={id+'-input-help'} aria-invalid={inputMode(input)==='too-long'}
+          onkeydown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();void ask(input);}}}></textarea>
+      {:else}
+        <input id={id+'-prompt'} type="text" aria-label="Μήνυμα στον βοηθό" bind:this={field} bind:value={input}
+          placeholder={calendar?'Ρώτησε ή δώσε μια εντολή…':'Τι θέλεις να βρεις;'} maxlength="500" autocomplete="off" disabled={waiting} data-testid="assistant-input"/>
+      {/if}
       <button type="submit" class="send" disabled={waiting||!input.trim()} aria-label="Αποστολή" data-testid="assistant-send">
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
       </button>
     </form>
     {#if zevMode}
+      <p id={id+'-input-help'} class="input-help" data-testid="zev-input-help" role={inputMode(input)==='too-long'?'alert':undefined}>
+        {#if inputMode(input)==='too-long'}Το κείμενο ξεπερνά τους 2.000 χαρακτήρες. Χώρισέ το σε μικρότερα πλήρη τμήματα.
+        {:else if inputMode(input)==='read-only'}Μεγάλο κείμενο: ιδιωτική ανάλυση, χωρίς ενέργειες ή δημόσια αναζήτηση. {input.length}/{privateInputLimit}
+        {:else}Έως 2.000 χαρακτήρες · Shift+Enter για νέα γραμμή.{/if}
+      </p>
       <div class="web-tools" role="group" aria-label="Εργαλεία ZEV">
         <button type="button" disabled={waiting||saving} data-testid="zev-web-search" onclick={()=>void ask('Ψάξε στο διαδίκτυο')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
@@ -482,7 +498,10 @@
   .assistant button:hover:not(:disabled) { color:var(--admin-gold); }
   form { background:var(--admin-ink); border:1px solid var(--admin-border); border-radius:var(--admin-radius); gap:0; padding:2px; margin-block-start:5px; }
   form:focus-within { border-color:var(--admin-gold); }
-  .assistant form input { flex:1; min-width:0; font-size:1rem; border:0; background:none; outline:0; padding:8px; }
+  .assistant form :is(input,textarea) { flex:1; min-width:0; font-size:1rem; border:0; background:none; outline:0; padding:8px; }
+  .assistant form textarea { resize:vertical;min-height:44px;max-height:160px;line-height:1.35; }
+  .input-help { margin:5px 8px 0;font-size:.75rem;color:var(--admin-muted); }
+  .input-help[role=alert] { color:var(--admin-danger,#ffb4a9); }
   .assistant .send { background:var(--admin-gold); color:var(--admin-ink); width:44px; flex:none; border-radius:6px; }
   .assistant .send:hover:not(:disabled) { background:var(--admin-text); color:var(--admin-ink); }
   .examples { flex-wrap:wrap; gap:0 5px; margin:4px 0 -6px; }
@@ -518,8 +537,8 @@
   .conversation { margin-inline:auto; width:min(690px,calc(100% - 32px)); min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px; }
   .zaevrox form { border-radius:30px;background:#171612;border-color:#65512f;padding:5px;margin:0;box-shadow:0 12px 32px #0002; }
   .zaevrox form:focus-within { border-color:var(--admin-gold); }
-  .zaevrox form input { padding:8px 14px;min-height:44px;color:#fff; }
-  .zaevrox form input::placeholder { color:var(--admin-muted);opacity:1; }
+  .zaevrox form :is(input,textarea) { padding:8px 14px;min-height:44px;color:#fff; }
+  .zaevrox form :is(input,textarea)::placeholder { color:var(--admin-muted);opacity:1; }
   .zaevrox .send { border-radius:50%;height:44px; }
   .zaevrox .send:disabled { background:#393328;color:#d5c6a9;opacity:1; }
   .zaevrox .transcript { margin:0;max-height:min(28dvh,18rem);padding:0 6px 6px 0; }

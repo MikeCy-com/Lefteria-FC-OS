@@ -31,14 +31,14 @@ public static class ZevPrivateVoicePolicy
         input.Language is "el-GR" or "en-US" && operation switch
         {
             "transcribe"=>input.Text is null&&Encoded(input.Audio,16_000*2*20),
-            "answer"=>input.Audio is null&&Text(input.Text,500),
+            "answer"=>input.Audio is null&&Text(input.Text,2_000),
             "speak"=>input.Audio is null&&Text(input.Text,800),
             _=>false
         };
 
     public static bool ValidReply(string operation,ZevPrivateVoiceReply reply)
     {
-        if(operation=="transcribe")return reply.Audio is null&&(reply.Text==""||Text(reply.Text,500));
+        if(operation=="transcribe")return reply.Audio is null&&(reply.Text==""||Text(reply.Text,2_000));
         if(operation=="answer")return reply.Audio is null&&Text(reply.Text,800);
         if(operation!="speak"||reply.Text is not null||!Encoded(reply.Audio,4_000_000))return false;
         Span<byte> header=stackalloc byte[12];

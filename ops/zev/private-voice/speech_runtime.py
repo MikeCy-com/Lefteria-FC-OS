@@ -15,13 +15,27 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import wave
 
 MAX_REQUEST = 855_000
 MAX_RESPONSE = 5_400_000
 MAX_AUDIO = 4_000_000
+MAX_TEXT_UNITS = 2_000
 OPERATION_SECONDS = {"/transcribe": 42, "/speak": 22}
 POLL_SECONDS = 0.1
+
+# Fixed public vocabulary only. Never copy a conversation or private record
+# into decoder hints. These are spelling hints, not required transcript words.
+ASR_HINTS = {
+    "el": "Ζεβ, Λευτεριά, PlayerX, FootVers, SvelteKit, TypeScript, PostgreSQL, C#.",
+    "en": "Zev, Lefteria, PlayerX, FootVers, SvelteKit, TypeScript, PostgreSQL, C#.",
+}
+
+
+def text_units(text):
+    """Use the same UTF-16 bound as the .NET API and JavaScript callers."""
+    return len(text.encode("utf-16-le")) // 2
 
 
 class SpeechUnavailable(Exception):
@@ -56,6 +70,8 @@ class SpeechModels:
             audio = base64.b64decode(data["audio"], validate=True)
             if not 0 < len(audio) <= 640_000 or len(audio) % 2:
                 raise ValueError("audio limit")
+            if not audio.strip(b"\0"):
+                return {"text": ""}
             import numpy as np
             if self.recognizer is None:
                 from faster_whisper import WhisperModel
@@ -65,24 +81,27 @@ class SpeechModels:
             samples = np.frombuffer(audio, dtype="<i2").astype(np.float32) / 32768
             segments, _ = self.recognizer.transcribe(
                 samples, language=lang, beam_size=1, temperature=0,
-                condition_on_previous_text=False)
+                condition_on_previous_text=False, hotwords=ASR_HINTS[lang],
+                vad_filter=True, vad_parameters={"min_silence_duration_ms": 2000,
+                                                  "speech_pad_ms": 400,
+                                                  "min_speech_duration_ms": 0})
             # Consume the lazy transcription inside this bounded child job.
             parts = []
             length = 0
             for segment in segments:
                 if segment.no_speech_prob < 0.75:
-                    part = segment.text.strip()
+                    part = unicodedata.normalize("NFC", segment.text.strip())
                     if not part:
                         continue
-                    length += len(part) + bool(parts)
-                    if length > 500:
+                    length += text_units(part) + bool(parts)
+                    if length > MAX_TEXT_UNITS:
                         raise ValueError("text limit")
                     parts.append(part)
             return {"text": " ".join(parts)}
         if path != "/speak":
             raise ValueError("operation")
         text = data["text"].strip()
-        if not text or len(text) > 800:
+        if not text or text_units(text) > 800:
             raise ValueError("text limit")
         if lang not in self.voices:
             from piper_tts import PiperVoice
@@ -262,7 +281,7 @@ class SpeechRuntime:
         if not isinstance(languages, list) or len(languages) > 2 or any(x not in ("el", "en") for x in languages) or len(set(languages)) != len(languages):
             raise SpeechUnavailable("model_error")
         if path == "/transcribe":
-            if set(result) != {"text"} or not isinstance(result["text"], str) or len(result["text"]) > 500:
+            if set(result) != {"text"} or not isinstance(result["text"], str) or text_units(result["text"]) > MAX_TEXT_UNITS:
                 raise SpeechUnavailable("model_error")
         else:
             if set(result) != {"audio"} or not isinstance(result["audio"], str) or len(result["audio"]) > 5_333_336:

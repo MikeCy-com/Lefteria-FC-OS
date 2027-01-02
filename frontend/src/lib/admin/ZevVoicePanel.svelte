@@ -136,7 +136,7 @@
         }
         throw error;
       }
-    },auto,detector,()=>live()&&!blocked);
+    },auto,detector,()=>live()&&!blocked,live);
     if(!device){
       wakeHint='';
       automatic=!!rememberedLanguage(window,userId);

@@ -58,7 +58,12 @@ def test_public_topics_cover_all_products_and_surfaces_without_exposing_the_map(
             return dict(result, draft="Watch one play twice. What changed on the second viewing?",
                         check="Confirm the example suits the intended age.")
         plan = payload["architecture"]
-        if "installed_function" not in payload:
+        if "reference_topic" in payload:
+            assert payload["reference_topic"] in cycle.CURRICULUM
+            assert payload["reference_topic"] == payload["topic"]
+            assert "Study this official reference topic" in instruction
+            assert "target_surface" not in plan and "installed_function" not in payload
+        elif "installed_function" not in payload:
             target = plan["target_surface"]
             assert target["target"] and target["linked_operations"] > 0
             assert team.SURFACES[target["surface"]][1] in instruction
