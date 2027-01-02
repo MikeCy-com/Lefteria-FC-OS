@@ -19,14 +19,16 @@
       if(hubs.length)paintSignals(overlay,hubs,scene,motion.matches?0:now/1000);
     };
     const animate=(now:number)=>{
-      if(now-last>=(scene==='idle'?80:40)){render(now);last=now;}
+      if(now-last>=40){render(now);last=now;}
       frame=requestAnimationFrame(animate);
     };
     const update=()=>{
       cancelAnimationFrame(frame);
       if(!visible||document.hidden)return;
       render(performance.now());
-      if(!motion.matches)frame=requestAnimationFrame(animate);
+      // The idle illustration is static. Motion only accompanies a real local
+      // request/voice lifecycle; background facts have their own DOM controls.
+      if(!motion.matches&&scene!=='idle'&&scene!=='review'&&scene!=='error')frame=requestAnimationFrame(animate);
     };
     refresh=update;
     const resize=()=>{

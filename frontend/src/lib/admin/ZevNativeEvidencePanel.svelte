@@ -72,11 +72,10 @@
     const hide=()=>stop();
     document.addEventListener('visibilitychange',visibility);
     window.addEventListener('pagehide',hide);window.addEventListener('pageshow',resume);
-    const polling=setInterval(()=>{if(!document.hidden)void refresh();},30000);
     const timer=setInterval(updateTime,1000);
     void refresh();
     return()=>{
-      mounted=false;unsubscribe();clearInterval(polling);clearInterval(timer);
+      mounted=false;unsubscribe();clearInterval(timer);
       document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',resume);stop();
     };
@@ -91,6 +90,7 @@
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση αποδεικτικών</button>
   </header>
   {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
+  <p>Στιγμιότυπο τελευταίας ανάγνωσης. Ανανέωσε για νεότερα αποδεικτικά· οι χρόνοι ισχύος εξακολουθούν να ελέγχονται.</p>
   {#if !board}
     <p role="status">{busy?'Έλεγχος αποδεικτικών…':'Δεν υπάρχουν επιβεβαιωμένα αποδεικτικά στην τρέχουσα ανάγνωση.'}</p>
   {:else if !board.configured}

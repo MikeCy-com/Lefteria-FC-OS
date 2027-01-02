@@ -212,6 +212,7 @@ builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.P
 var app = builder.Build();
 app.UseExceptionHandler();
 app.UseForwardedHeaders();
+app.UseRouting();
 app.UseZevBackgroundActivity();
 if (AcademyMvpBoundary.Disabled(academyMvpMode))
 {
@@ -292,6 +293,7 @@ app.MapZevReleaseRequests();
 app.MapZevCycleHistory();
 app.MapZevNativeEvidence();
 app.MapZevBrain();
+app.MapZevActivity();
 app.MapZevPrivateVoice();
 app.MapZevSelfCheck();
 app.MapZevActions();

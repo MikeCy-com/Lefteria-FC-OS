@@ -39,7 +39,8 @@
   }
   onMount(()=>{
     void refresh();
-    const timer=setInterval(()=>{now=Date.now();if(!document.hidden&&!busy)void refresh();},30000);
+    // Keep approval/freshness deadlines moving without repeated API activity.
+    const timer=setInterval(()=>{now=Date.now();},30000);
     return()=>{clearInterval(timer);active?.abort();active=undefined;};
   });
 </script>
@@ -51,6 +52,7 @@
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση</button>
   </header>
   {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
+  <p>Στιγμιότυπο τελευταίας ανάγνωσης. Πάτησε «Ανανέωση» για νέα στοιχεία· η λήξη των αναφορών ελέγχεται τοπικά.</p>
   {#if !board}
     <p role="status">{busy?'Έλεγχος αναφορών…':'Δεν υπάρχει επιβεβαιωμένη αναφορά.'}</p>
   {:else if !board.configured}

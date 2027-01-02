@@ -160,6 +160,8 @@ def test_private_activity_and_eligibility_endpoints_require_existing_auth():
         server.authorization = b"Bearer " + b"z" * 32
         server.activity = registry(clock)
         server.admission = lambda: Eligibility(False, "user_requests")
+        from agent.activity import Activity
+        server.cycle = SimpleNamespace(activity=Activity(True))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -180,7 +182,11 @@ def test_private_activity_and_eligibility_endpoints_require_existing_auth():
             status, body = send("GET", "/eligibility")
             assert status == 200 and json.loads(body) == {
                 "allowed": False, "reason": "user_requests", "retry_after_seconds": 30}
-            assert send("POST", "/activity", json.dumps(activity(clock)))[0] == 200
+            status, body = send("POST", "/activity", json.dumps(activity(clock)))
+            receipt = json.loads(body)
+            assert status == 200 and receipt["accepted"] is True
+            assert receipt["snapshot"]["admission"] == {"start_allowed": False, "reason": "user_requests"}
+            assert len(body) < 2048 and "items" not in receipt["snapshot"]
             duplicate = json.dumps(activity(clock))[:-1] + ', "active_requests": 1}'
             assert send("POST", "/activity", duplicate)[0] == 400
             assert send("POST", "/activity", "x" * 1025)[0] == 400

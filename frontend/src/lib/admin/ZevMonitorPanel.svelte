@@ -94,8 +94,7 @@
 
   onMount(()=>{
     void sync();
-    const timer=setInterval(()=>{if(!document.hidden&&!dirty&&!busy)void sync();},30000);
-    return()=>{clearInterval(timer);active?.abort();active=undefined;};
+    return()=>{active?.abort();active=undefined;};
   });
 </script>
 
@@ -108,6 +107,7 @@
     </div>
     <button class="admin-secondary" type="button" disabled={busy||dirty} onclick={()=>void sync()}>Ανανέωση</button>
   </header>
+  <p>Στιγμιότυπο τελευταίας ανάγνωσης. Πάτησε «Ανανέωση» για την τρέχουσα ουρά.</p>
   {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if !board}

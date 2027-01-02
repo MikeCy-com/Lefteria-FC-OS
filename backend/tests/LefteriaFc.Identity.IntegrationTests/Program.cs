@@ -103,12 +103,12 @@ internal static class TestRunner
         }
         if (args.SequenceEqual(["--web-admin-configuration-policy"], StringComparer.Ordinal))
         {
-            try { WebAdminConfigurationChecks.Run(); await ZevPrivateVoiceAdapterChecks.RunAsync(); await ZevSelfCheckTests.RunAsync(); await ZevWebChecks.RunAsync(); await ZevBackgroundActivityChecks.RunAsync(); return 0; }
+            try { WebAdminConfigurationChecks.Run(); await ZevPrivateVoiceAdapterChecks.RunAsync(); await ZevSelfCheckTests.RunAsync(); await ZevWebChecks.RunAsync(); await ZevBackgroundActivityChecks.RunAsync(); await ZevActivityChecks.RunAsync(); return 0; }
             catch (Exception error) { Console.Error.WriteLine("FAIL web admin configuration policy: " + error.GetType().Name); return 1; }
         }
         if (args.SequenceEqual(["--zev-background-policy"], StringComparer.Ordinal))
         {
-            try { await ZevBackgroundActivityChecks.RunAsync(); return 0; }
+            try { await ZevBackgroundActivityChecks.RunAsync(); await ZevActivityChecks.RunAsync(); return 0; }
             catch (Exception error) { Console.Error.WriteLine("FAIL ZEV background policy: " + error.GetType().Name + ": " + error.Message); return 1; }
         }
         if (args.Length == 2 && args[0] == "--web-admin-fixture")

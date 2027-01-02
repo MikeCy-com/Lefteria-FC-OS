@@ -88,11 +88,17 @@ def test_small_host_runs_real_checks_and_all_projects_then_resumes_without_retes
     patch, = board["items"]
     assert patch["kind"] == "code" and patch["patch"].startswith("--- a/ops/zev/")
     assert all(f"{name} 3/3" in patch["body"] for name in team.PROJECTS)
+    code = worker.activity.snapshot(worker.eligibility())["code"]
+    assert code["check_state"] == "passed"
+    assert code["checked_targets"] == ["reader_excerpt", "answer_verification", "retrieval_controls"]
+    assert code["approval"] == "external_review_required" and code["proposal_id"] == patch["id"]
 
     for project in team.PROJECTS:
         advance(host, worker)
         worker = host.start().cycle
         assert worker.tick()
+        # A restarted observer has no first-hand evidence of earlier checks.
+        assert worker.activity.snapshot(worker.eligibility())["code"]["check_state"] == "not_run"
         state = worker._load()
         assert state["status"] == "ready" and not state["failed"]
         assert project in state["items"][1]["title"]
@@ -113,6 +119,51 @@ def test_small_host_runs_real_checks_and_all_projects_then_resumes_without_retes
     upgraded = worker._load()
     assert upgraded["stage"] == "improvement" and upgraded["patch_version"] == "b" * 64
     assert [row[:2] for row in upgraded["observed"]] == [["code", None]]
+
+
+def test_last_checkpoint_preempts_a_completed_check_before_publication(host, monkeypatch):
+    worker = host.start().cycle
+    produce = worker._produce
+
+    def interrupt(kind, state):
+        result = produce(kind, state)
+        host.active = 1
+        return result
+
+    monkeypatch.setattr("agent.cycle.propose_excerpt", lambda *_: None)
+    monkeypatch.setattr("agent.cycle.propose_answer", lambda *_: None)
+    monkeypatch.setattr(worker, "_produce", interrupt)
+    assert not worker.tick()
+    snapshot = worker.activity.snapshot(worker.eligibility())
+    assert snapshot["cycle"]["pause_reason"] == "user_requests"
+    assert snapshot["code"]["check_state"] == "interrupted"
+    assert snapshot["code"]["proposal_id"] is None
+    assert not worker._load().get("tested")
+    host.active = 0
+    monkeypatch.setattr(worker, "_produce", produce)
+    advance(host, worker)
+    assert worker.tick()
+    assert worker.activity.snapshot(worker.eligibility())["code"]["check_state"] == "passed"
+
+
+def test_uncommitted_check_cannot_report_success(host, monkeypatch):
+    worker = host.start().cycle
+    save = worker.journal.save
+
+    def reject_result(state, item=None):
+        if state.get("tested"):
+            assert worker.activity.snapshot(worker.eligibility())["code"]["check_state"] == "running"
+            raise OSError("Fixture journal unavailable")
+        save(state, item)
+
+    monkeypatch.setattr("agent.cycle.propose_excerpt", lambda *_: None)
+    monkeypatch.setattr("agent.cycle.propose_answer", lambda *_: None)
+    monkeypatch.setattr(worker.journal, "save", reject_result)
+    with pytest.raises(OSError, match="Fixture journal unavailable"):
+        worker.tick()
+    result = worker.activity.snapshot(worker.eligibility())["code"]
+    assert result["check_state"] == "unconfirmed" and result["proposal_id"] is None
+    assert not worker._load().get("tested")
 
 
 @pytest.mark.parametrize(("field", "value", "reason"), [
@@ -267,6 +318,14 @@ def test_bridge_serves_local_excerpts_without_opening_other_job_gates(tmp_path, 
         try:
             question = {"question": "Python asyncio timeout", "language": "en-US"}
             assert request("/research", question, auth=False)[0] == 403
+            now = datetime.now(timezone.utc)
+            sample = LoadSnapshot(now, now - timedelta(minutes=6), 0, 645 * MIB, 3915 * MIB, 8)
+            monkeypatch.setattr(bridge, "combined_snapshot", lambda *_: sample)
+            status, receipt = request("/activity", {"observed_at": now.isoformat(), "quiet_since": now.isoformat(),
+                                                    "active_requests": 0, "instance_id": "api", "process_id": "a" * 32})
+            assert status == 200 and receipt["accepted"]
+            assert receipt["snapshot"]["admission"] == {"start_allowed": True, "reason": "ready"}
+            # Only the small reader is eligible, never other automatic jobs.
             assert request("/eligibility")[1]["allowed"] is False
             assert not request("/creations")[1]["items"]
             status, result = request("/research", question)

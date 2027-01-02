@@ -6,7 +6,7 @@ namespace LefteriaFc.Api.Zev;
 
 public sealed class ZevBackgroundActivityPublisher(
     ZevBackgroundActivitySettings settings, ZevBackgroundActivity activity,
-    IHttpClientFactory clients, ILogger<ZevBackgroundActivityPublisher> logger) : BackgroundService
+    IHttpClientFactory clients, ILogger<ZevBackgroundActivityPublisher> logger,ZevActivityCache cache) : BackgroundService
 {
     private static readonly Uri Target = new("http://zev-web:8090/activity");
     private static readonly JsonSerializerOptions Wire = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
@@ -30,7 +30,21 @@ public sealed class ZevBackgroundActivityPublisher(
         request.Content.Headers.ContentType = new("application/json");
         using var client = clients.CreateClient("zev-background");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, budget.Token);
-        return response.StatusCode is HttpStatusCode.OK or HttpStatusCode.NoContent;
+        if(response.StatusCode==HttpStatusCode.NoContent) { cache.Clear();return true; }
+        if(response.StatusCode!=HttpStatusCode.OK) { cache.Clear();return false; }
+        if(response.Content.Headers.ContentType?.MediaType!="application/json") { cache.Clear();return true; }
+        try
+        {
+            await response.Content.LoadIntoBufferAsync(8192,budget.Token);
+            // An older worker can still acknowledge aggregate activity. Missing
+            // metadata closes observation without changing admission authority.
+            cache.Observe(await response.Content.ReadAsByteArrayAsync(budget.Token));
+        }
+        catch(Exception)
+        {
+            cache.Clear();ct.ThrowIfCancellationRequested();
+        }
+        return true;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

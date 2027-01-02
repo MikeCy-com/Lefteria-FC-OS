@@ -6,14 +6,14 @@ import {createWakeDetector,forgetWake} from '../src/lib/admin/zev-wake.ts';
 import {LocalVoiceSession} from '../src/lib/admin/zev-voice.ts';
 import {canResumeVoice,rememberVoice,rememberedLanguage,validVoiceSession} from '../src/lib/admin/zev-auto-voice.ts';
 
-function fixture(){
+function fixture(hz=48000){
   const track={stopped:false,stop(){this.stopped=true;}};
   const device={getTracks:()=>[track],getAudioTracks:()=>[track]};
   const calls=[],events=[],commands=[],states=[];
   const processor={connect(){},disconnect(){}};
   const player={connect(){},disconnect(){},start(){events.push('play');},stop(){events.push('stop');}};
   class AudioContext {
-    sampleRate=48000;
+    sampleRate=hz;
     async resume(){}
     async close(){events.push('close');}
     createMediaStreamSource(){return {connect(){},disconnect(){}};}
@@ -66,6 +66,26 @@ test('mono PCM16 LE speech followed by silence closes mic before a single reques
   assert.deepEqual(f.events,['permission','play']);assert.equal(f.processor.onaudioprocess,null);
   f.player.onended();await new Promise(resolve=>setTimeout(resolve,350));
   assert.deepEqual(f.events,['permission','play','stop','permission']);
+});
+
+test('discarding old waiting silence preserves the complete submitted utterance at every supported microphone rate',async t=>{
+  for(const hz of [16000,44100,48000,192000]){
+    const f=fixture(hz);t.after(()=>f.session.stop());
+    const quiet=Math.ceil(hz*5.7/2048),voice=Math.ceil(hz*.65/2048),tail=Math.ceil(hz*.85/2048);
+    f.session.start('el-GR',true);await flush();
+    f.feed(0,quiet);f.feed(.25,voice);f.feed(0,tail);await flush();
+    assert.equal(f.calls.length,1);assert.equal(f.calls[0].op,'transcribe');
+    const first=Math.floor((quiet*2048-Math.round(hz*.3))*16000/hz);
+    const last=Math.floor((quiet+voice+tail)*2048*16000/hz);
+    const expected=Buffer.alloc((last-first)*2);
+    for(let sample=first;sample<last;sample++){
+      const start=Math.floor(sample*hz/16000),end=Math.floor((sample+1)*hz/16000);
+      const voiced=Math.max(0,Math.min(end,(quiet+voice)*2048)-Math.max(start,quiet*2048));
+      expected.writeInt16LE(Math.round(voiced*.25*32768/(end-start)),(sample-first)*2);
+    }
+    assert.deepEqual(Buffer.from(f.calls[0].payload.audio,'base64'),expected);
+    assert.deepEqual(f.commands,['Γεια σου']);f.session.stop();
+  }
 });
 
 test('only standalone Zev prompts by name, then one command before rearming',async t=>{

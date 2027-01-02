@@ -1,5 +1,19 @@
 import assert from 'node:assert/strict';
 
+// Signals are newest first. An earlier request can still be visible
+// when a review ends and the confirmed request starts.
+async function waitForLocal(page,title,after=0){
+  const selector='[data-testid="zev-voice-panel"] [data-testid="zev-activity-signal"][data-source="local"]';
+  const observation=await page.waitForFunction(({selector,title,after})=>{
+    const latest=document.querySelector(selector);
+    const id=Number(latest?.dataset.observation?.match(/^local:(\d+)$/)?.[1]);
+    return id>after&&latest.querySelector('strong')?.textContent===title?id:false;
+  },{selector,title,after});
+  const id=await observation.jsonValue();
+  await page.locator(selector+'[data-observation="local:'+id+'"]').waitFor({state:'visible'});
+  return id;
+}
+
 // Runs in the existing isolated Playwright/Vite audit. Only synthetic sessions,
 // HTTP responses and build envelopes are used; no real API or signer is called.
 export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null) {
@@ -24,18 +38,20 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
 
   for(const viewport of [{name:'desktop',width:1440,height:1000},{name:'phone',width:390,height:844}]) {
     for(const scenario of ['batch-renewal','batch-identical-poll','import-renewal','import-unmount','import-hide-show','import-disabled',
-      'import-overlap','import-valid','import-wrong-binding','local-repair','long-input','late-401','late-403','role-revoked']) {
+      'import-overlap','import-valid','import-wrong-binding','local-repair','long-input','live-activity','late-401','late-403','role-revoked']) {
       if(onlyScenario!==null&&scenario!==onlyScenario)continue;
       const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',
         ...(scenario==='local-repair'?{reducedMotion:'reduce'}:{})});
       try {
         const page=await context.newPage();page.setDefaultTimeout(15000);
-        if(scenario==='import-valid')await page.clock.install();
+        if(scenario==='import-valid'||scenario==='live-activity')await page.clock.install();
         const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
         const voiceCalls=[],webCalls=[],lessons=[],repairs=[],rosters=[],news=[],privateTexts=[];
         const resourceFailures=[];
         const queued={...cycle,state:'queued',revision:0,attempts:0,bundle_sha256:null};
         let creationReads=0,phase='waiting',webMode='enabled';
+        let activityReads=0,activityRevision=1,activityMode='fresh',activityChanged=new Date().toISOString(),activitySource=activityChanged;
+        const statusReads={};
         page.on('pageerror',error=>errors.push(error.message));
         if(scenario==='local-repair')page.on('response',response=>{
           if(response.status()>=400)resourceFailures.push({path:new URL(response.url()).pathname,status:response.status()});
@@ -50,6 +66,14 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           // Exercise the product's unsupported-voice path; this suite tests sessions.
           Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:undefined});
           Object.defineProperty(window,'webkitSpeechRecognition',{configurable:true,value:undefined});
+          if(scenario==='live-activity'){
+            window.__brainPaints=0;
+            const clear=CanvasRenderingContext2D.prototype.clearRect;
+            CanvasRenderingContext2D.prototype.clearRect=function(...args){
+              if(this.canvas.closest('[data-testid="zev-brain"]'))window.__brainPaints++;
+              return clear.apply(this,args);
+            };
+          }
           if(scenario.startsWith('batch-')){
             window.__micGrant='granted';
             Object.defineProperty(navigator,'permissions',{configurable:true,value:{query:async()=>({state:window.__micGrant})}});
@@ -100,6 +124,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             }
             const shouldHold=!held&&(scenario.startsWith('batch-')&&pathname==='/api/admin/zev/actions'&&request.method==='POST'||
               scenario==='import-valid'&&window.__holdCreation&&pathname==='/api/admin/zev/brain/creations'||
+              scenario==='live-activity'&&window.__holdActivity&&pathname==='/api/admin/zev/activity'||
               scenario.startsWith('late-')&&pathname==='/api/admin/health');
             if(!shouldHold)return response;
             held=true;
@@ -121,6 +146,24 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         await page.route(base+'/api/**',async route=>{
           const request=route.request(),pathname=new URL(request.url()).pathname;
           const send=(status,json)=>route.fulfill({status,json});
+          if(request.method()==='GET')statusReads[pathname]=(statusReads[pathname]??0)+1;
+          if(pathname==='/api/admin/zev/activity'){
+            assert.equal(request.method(),'GET');activityReads++;
+            if(scenario!=='live-activity')return send(200,{observed_at:new Date().toISOString(),freshness:'off',
+              source_id:null,source_observed_at:null,revision:null,changed_at:null,cycle:null,admission:null,code:null});
+            if(activityMode==='denied')return send(403,{code:'zev_denied'});
+            if(activityMode!=='stale')activitySource=new Date().toISOString();
+            const readAt=activityMode==='stale'?new Date(Date.parse(activitySource)+20000).toISOString():activitySource;
+            const done=activityRevision>1;
+            return send(200,{observed_at:readAt,freshness:activityMode==='stale'?'stale':'fresh',
+              source_id:'a'.repeat(32),source_observed_at:activitySource,revision:activityRevision,changed_at:activityChanged,
+              cycle:{enabled:true,operation_id:'b'.repeat(32),stage:'code',phase:done?'waiting':'testing',pause_reason:null,next_run:null},
+              admission:{start_allowed:true,reason:'ready'},
+              code:{source_sha256:digest,checked_at:done?activityChanged:null,check_state:done?'passed':'running',
+                checked_targets:done?['reader_excerpt','retrieval_controls']:[],proposal_id:done?cycleId:null,
+                proposal_source_sha256:done?digest:null,approval:done?'external_review_required':'none'},
+              ...(activityMode==='malformed'?{private_reasoning:'MUST_NOT_RENDER'}:{})});
+          }
           if(pathname==='/api/admin/football/players/search'&&scenario==='batch-renewal'){
             const body=request.postDataJSON();
             assert.equal(body.search,'Carlos');
@@ -251,6 +294,99 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           if(request.method()!=='GET')unexpectedWrites.push(request.method()+' '+pathname);
           return send(503,{code:'isolated_fixture_unavailable'});
         });
+        if(scenario==='live-activity'){
+          await page.goto(base+'/admin');
+          const activity=page.getByTestId('zev-activity');await activity.waitFor();
+          await activity.getByTestId('zev-activity-status').filter({hasText:'Πρόσφατη παρατήρηση worker'}).waitFor();
+          assert.equal(await activity.evaluate(node=>!!node.closest('.conversation,[role="log"]')),false);
+          const chips=activity.getByTestId('zev-activity-signal');
+          assert.equal(await chips.count(),2);
+          await page.evaluate(()=>document.fonts.ready);await page.clock.runFor(250);
+          const idlePaints=await page.evaluate(()=>window.__brainPaints);
+          await page.clock.runFor(1000);
+          assert.equal(await page.evaluate(()=>window.__brainPaints),idlePaints,'Idle decorative brain kept drawing');
+          const initial=await activity.getByTestId('zev-activity-history').innerText();
+          const first=chips.first(),id=await first.getAttribute('data-observation');
+          await first.focus();await first.press('Enter');
+          await activity.getByTestId('zev-activity-detail').waitFor();
+          await page.clock.fastForward(11000);
+          assert.ok(await activity.locator('[data-testid="zev-activity-signal"][data-observation="'+id+'"]').count(),'Focused signal faded away');
+          await activity.getByTestId('zev-activity-refresh').click();
+          await activity.getByTestId('zev-activity-refresh').filter({hasText:'Ανανέωση'}).waitFor();
+          assert.equal(await activity.getByTestId('zev-activity-history').innerText(),initial,'Identical snapshot created duplicate observations');
+          activityRevision=2;activityChanged=new Date().toISOString();
+          await activity.getByTestId('zev-activity-refresh').click();
+          const proposal=chips.filter({hasText:'Πρόταση κώδικα για εξωτερικό έλεγχο'});await proposal.waitFor();
+          assert.ok(await chips.count()<=4);
+          await proposal.click();
+          const detail=activity.getByTestId('zev-activity-detail');
+          await detail.getByText(cycleId,{exact:true}).waitFor();
+          assert.equal(await detail.getByRole('link',{name:'Άνοιγμα στοιχείων για έλεγχο'}).getAttribute('href'),'/admin/zev#zev-creations-title');
+          await page.emulateMedia({reducedMotion:'reduce'});
+          assert.ok(await chips.evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).animationName==='none')));
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+          if(process.env.LEFTERIA_UI_ARTIFACTS){
+            await page.evaluate(()=>window.scrollTo(0,0));
+            await page.screenshot({path:process.env.LEFTERIA_UI_ARTIFACTS+'/zev-live-activity-'+viewport.name+'.png',fullPage:true,animations:'disabled'});
+          }
+          await page.emulateMedia({reducedMotion:'no-preference'});
+          activityMode='stale';await activity.getByTestId('zev-activity-refresh').click();
+          await activity.getByTestId('zev-activity-status').filter({hasText:'δεν επιβεβαιώνεται τώρα'}).waitFor();
+          assert.ok(await chips.evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).animationName==='none')));
+          const beforeBad=await activity.getByTestId('zev-activity-history').innerText();
+          activityMode='malformed';await activity.getByTestId('zev-activity-refresh').click();
+          await activity.getByTestId('zev-activity-status').filter({hasText:'Δεν επιβεβαιώθηκε νέα ενημέρωση'}).waitFor();
+          assert.equal(await activity.getByTestId('zev-activity-history').innerText(),beforeBad);
+          assert.equal(await page.getByText('MUST_NOT_RENDER').count(),0);
+          activityMode='fresh';await activity.getByTestId('zev-activity-refresh').click();
+          await activity.getByTestId('zev-activity-status').filter({hasText:'Πρόσφατη παρατήρηση worker'}).waitFor();
+          await detail.getByRole('button',{name:'Κλείσιμο λεπτομερειών δραστηριότητας'}).click();
+          await activity.getByTestId('zev-activity-history').click();
+          const historyRows=activity.getByTestId('zev-activity-recent').locator('li button');
+          const oldest=historyRows.last(),historyId=await oldest.getAttribute('data-observation');
+          await oldest.focus();
+          for(let index=0;index<24;index++){
+            activityRevision++;activityChanged=new Date().toISOString();
+            const reply=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/admin/zev/activity');
+            await page.clock.fastForward(31000);await reply;
+            await activity.getByTestId('zev-activity-refresh').filter({hasText:'Ανανέωση'}).waitFor();
+          }
+          assert.equal(await historyRows.count(),20);
+          assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-observation')),historyId,'Focused history row was evicted');
+          assert.ok(await activity.getByTestId('zev-activity-recent').locator('[data-observation="'+historyId+'"]').count());
+          // A delayed response must not restore observations after a visibility reset.
+          activityMode='fresh';await page.evaluate(()=>{window.__holdActivity=true;});
+          await activity.getByTestId('zev-activity-refresh').click();
+          await page.waitForFunction(()=>window.__zevResponses.length===1);
+          await page.evaluate(()=>window.__zevVisibility(true));
+          const hiddenReads=activityReads;
+          await page.evaluate(()=>window.__zevResponses.splice(0).forEach(resolve=>resolve()));
+          await page.clock.fastForward(65000);
+          assert.equal(activityReads,hiddenReads,'Hidden activity observer polled');
+          assert.equal(await chips.count(),0);
+          assert.equal(await activity.getByTestId('zev-activity-history').innerText(),'Πρόσφατα (0/20)');
+          await page.evaluate(()=>window.__zevVisibility(false));
+          await activity.getByTestId('zev-activity-status').filter({hasText:'Πρόσφατη παρατήρηση worker'}).waitFor();
+          // Review navigation is outside the transcript and never posts an approval.
+          await activity.getByTestId('zev-activity-reviews').getByRole('link',{name:'Προτάσεις για έλεγχο',exact:true}).click();
+          await page.getByTestId('zev-creations').getByText('Review passage selection').waitFor();
+          const canonical=['/api/admin/zev/brain/creations','/api/admin/zev/release-status','/api/admin/zev/release-requests',
+            '/api/admin/zev/cycle-history','/api/admin/zev/monitor','/api/admin/zev/native-evidence'];
+          await page.waitForFunction(()=>![...document.querySelectorAll('[aria-busy="true"]')].some(node=>node.closest('[data-testid="zev-control-center"]')));
+          const before=canonical.map(path=>statusReads[path]??0),beforeUnmount=activityReads;
+          await page.clock.fastForward(65000);
+          assert.deepEqual(canonical.map(path=>statusReads[path]??0),before,'Canonical status boards refetched automatically');
+          assert.equal(activityReads,beforeUnmount,'Unmounted activity observer polled');
+          await page.goto(base+'/admin');await activity.getByTestId('zev-activity-status').filter({hasText:'Πρόσφατη παρατήρηση worker'}).waitFor();
+          role='coach';activityMode='denied';await activity.getByTestId('zev-activity-refresh').click();
+          await activity.waitFor({state:'detached'});
+          const deniedReads=activityReads;await page.clock.fastForward(65000);assert.equal(activityReads,deniedReads);
+          assert.deepEqual(writes,[]);assert.deepEqual(unexpectedWrites,[]);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);
+          results.push({viewport:viewport.name,scenario,activityReads,realObservedTransitions:true,duplicateSuppressed:true,focusPinned:true,
+            reducedMotion:true,idleCanvasStopped:true,boundedHistoryFocus:true,staleAndMalformedSafe:true,
+            visibilityAndRevocationCancel:true,canonicalReadsOnDemand:true,approvalWrites:0,status:'passed'});
+          continue;
+        }
         if(scenario==='long-input'){
           await page.goto(base+'/admin');
           await page.getByTestId('admin-zev-home').waitFor();
@@ -307,6 +443,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await voice.getByTestId('zev-enroll').click();
             await page.waitForFunction(()=>window.__played===1);
             assert.equal(await brain.getAttribute('data-scene'),'speaking');
+            await waitForLocal(page,'Η απάντηση εκφωνείται');
             await voice.getByTestId('zev-voice-settings').click();
             assert.equal(await auto.isChecked(),true);
             const follow=voice.getByTestId('zev-follow-ups');
@@ -509,12 +646,14 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           }
           await page.getByTestId('assistant-input').fill('Financial report 2026-12 and FootVers safety report');
           await page.getByTestId('assistant-send').click();
+          const reviewId=await waitForLocal(page,'Αναμονή δικού σου ελέγχου');
           await page.evaluate(()=>{
             window.__zevBatchIds=[];const random=crypto.randomUUID.bind(crypto);
             crypto.randomUUID=()=>{const id=random();window.__zevBatchIds.push(id);return id;};
           });
           await page.getByRole('button',{name:'Εκτέλεση δύο αναφορών',exact:true}).click();
           await page.waitForFunction(()=>window.__zevResponses.length===1);
+          await waitForLocal(page,'Το αίτημά σου επεξεργάζεται',reviewId);
           assert.equal(writes.length,1);
           const ids=await page.evaluate(()=>window.__zevBatchIds);assert.equal(ids.length,2);
           const firstId=writes[0].request_id,originalHealthReads=healthReads;assert.equal(firstId,ids[0]);
@@ -649,10 +788,13 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await panel.locator('article').filter({hasText:'Scan before receiving'}).getByRole('button',{name:'Αποθήκευση κοινού προσχεδίου'}).click();
             await panel.getByText('Έλεγχος στη βιβλιοθήκη').waitFor();
             assert.equal(lessons.length,1);assert.equal(lessons[0].source_url,'https://example.org/scanning');
-            // Hold a scheduled poll after the save. Rows and the confirmed result stay visible.
+            // Canonical boards do not poll. A manual read preserves rows and the confirmed result.
             phase='backoff';
-            await page.evaluate(()=>{window.__holdCreation=true;});
+            const beforeManual=creationReads;
             await page.clock.fastForward(31000);
+            assert.equal(creationReads,beforeManual,'Creation board refetched without a user request');
+            await page.evaluate(()=>{window.__holdCreation=true;});
+            await panel.getByRole('button',{name:'Ανανέωση',exact:true}).click();
             await page.waitForFunction(()=>window.__zevResponses.length===1);
             assert.equal(await panel.locator('article').count(),3);
             assert.equal(await panel.getByText('Έλεγχος στη βιβλιοθήκη').count(),1);
@@ -661,7 +803,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             assert.equal(await panel.locator('article details[open]').count(),1);
             assert.equal(await lab.getAttribute('open'),'');
             phase='researching';
-            await page.clock.fastForward(31000);
+            await panel.getByRole('button',{name:'Ανανέωση',exact:true}).click();
             await panel.getByRole('heading',{name:'Αναζήτηση δημόσιων πηγών · Παιχνίδι'}).waitFor();
             assert.equal(await panel.getByText(/Αποθηκεύτηκε προσχέδιο/).count(),1);
             const beforeHide=creationReads;
@@ -739,6 +881,6 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
       }finally{await context.close();}
     }
   }
-  assert.equal(results.length,onlyScenario===null?28:2,'Incomplete ZEV lifecycle coverage');
+  assert.equal(results.length,onlyScenario===null?30:2,'Incomplete ZEV lifecycle coverage');
   return results;
 }
