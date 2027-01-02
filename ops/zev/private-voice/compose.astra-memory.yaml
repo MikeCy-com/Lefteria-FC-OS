@@ -1,0 +1,32 @@
+# Manual overlay only. Voice keeps its two private networks. The relay has no TCP listener.
+services:
+  zev-private:
+    environment:
+      ZEV_PUBLIC_ANSWERS: socket
+    volumes:
+      - ./public_questions.py:/opt/public_questions.py:ro
+      - astra_socket:/run/zev-astra:ro
+  zev-astra:
+    image: lf-private-voice:v1
+    pull_policy: never
+    command: ["python", "-B", "/opt/astra_relay.py"]
+    read_only: true
+    restart: unless-stopped
+    user: "65533:65534"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 8
+    mem_limit: 64m
+    cpus: 0.15
+    cpu_shares: 128
+    network_mode: none
+    logging: {driver: none}
+    volumes:
+      - ./public_questions.py:/opt/public_questions.py:ro
+      - ./astra_relay.py:/opt/astra_relay.py:ro
+      - ./astra_ledger.py:/opt/astra_ledger.py:ro
+      - astra_socket:/run/zev-astra
+      - astra_state:/state
+volumes:
+  astra_socket: {external: true, name: lf-zev-private_astra_socket}
+  astra_state: {external: true, name: lf-zev-private_astra_state}

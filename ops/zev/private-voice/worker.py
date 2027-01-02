@@ -1,6 +1,7 @@
 """Private, stateless speech and chat. Only the authenticated API is exposed at the edge."""
 import base64
 import json
+import os
 import select
 import signal
 import socket
@@ -72,15 +73,29 @@ def model_json(path, body, deadline):
     return value
 
 
-def answer(text, lang):
+def answer(text, lang, *, started=None, cancelled=None):
     number = calculate(text)
     if number == "undefined":
         return {"text": "Δεν ορίζεται διαίρεση με το μηδέν." if lang == "el" else "Division by zero is undefined."}
     if number is not None:
         return {"text": ("Το αποτέλεσμα είναι " + number.replace(".", ",") if lang == "el"
                          else "The result is " + number) + "."}
+    budget = 72
+    if os.getenv("ZEV_PUBLIC_ANSWERS") == "socket":
+        deadline = (started if started is not None else time.monotonic()) + budget
+        stopped = cancelled or (lambda: False)
+        try:
+            from public_questions import lookup
+            public = lookup(text, lang, deadline, stopped)
+        except (ImportError, OSError, ValueError):
+            public = None
+        budget = deadline - time.monotonic()
+        if budget <= 0 or stopped():
+            raise TimeoutError()
+        if public:
+            return {"text": public}
     try:
-        return {"text": respond(text, lang, complete)}
+        return {"text": respond(text, lang, complete, budget=budget)}
     except ContextLimit:
         return {"text": (
             "Το πλήρες μήνυμα δεν χωρά μαζί με την απάντηση στο όριο του τοπικού μοντέλου. "
@@ -161,7 +176,7 @@ def handle(path, data, *, speech=None, cancelled=None, started=None):
             unicodedata.category(c) == "Cc" and c not in "\r\n\t" for c in text):
         raise ValueError()
     if path == "/answer":
-        return answer(text, lang)
+        return answer(text, lang, started=started, cancelled=cancelled)
     if path != "/speak":
         raise ValueError()
     if speech is None:

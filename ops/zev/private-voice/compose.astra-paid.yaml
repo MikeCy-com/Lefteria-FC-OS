@@ -1,0 +1,12 @@
+# Add only after the offline overlay, with an isolated, pre-provisioned outbound bridge.
+services:
+  zev-astra:
+    network_mode: lf-zev-private_astra_outbound
+    environment:
+      ZEV_ASTRA_CAPPED_KEY: "${ZEV_ASTRA_CAPPED_KEY:?Confirm the dedicated 2500-credit monthly cap}"
+    volumes:
+      - type: bind
+        source: ${ZEV_ASTRA_KEY_FILE:?Set the protected Hostinger key file path}
+        target: /run/secrets/zev_astra_token
+        read_only: true
+        bind: {create_host_path: false}
