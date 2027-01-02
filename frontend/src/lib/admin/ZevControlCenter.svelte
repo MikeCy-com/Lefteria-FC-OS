@@ -31,9 +31,6 @@
 
   let {user,auth}:{user:WebAdminSession['user'];auth:AdminAuthController}=$props();
   const dock=useZevDock();
-  let showTextFallback=$state(false);
-  function toggleTextFallback(){if(!dock)return;dock.open=!dock.open;}
-  $effect(()=>{showTextFallback=!!dock?.open;});
   type Project=typeof zevProjects[number]['id'];
   type Reading={status:ZevProbe;detail:string};
   const empty=():Record<Project,Reading>=>({
