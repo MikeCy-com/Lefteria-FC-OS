@@ -11,7 +11,8 @@ import pytest
 
 import bridge
 from agent import brain, learning, self_review, team
-from agent.kvm1 import KvmCycle, STUDIES
+from agent.kvm1 import KvmCycle, STUDIES, reviewed_exercises
+from tools import astra_catalog
 from agent.scheduling import LoadSnapshot
 from tools import research
 from tools.document_cache import DocumentCache, TTL_SECONDS
@@ -351,3 +352,32 @@ def test_private_reader_build_and_standalone_configuration():
     assert "lefteria-os-preview_zev_reader" in compose and "creations:/opt/zev/proposals" in compose
     assert not any(token in compose for token in ("ports:", "docker.sock", "zev-inference:", "zev-search:",
                                                  "ZEV_LLAMA_", "ZEV_SEARXNG_", "zev-code:"))
+    assert "ZEV_ASTRA_ENABLED" not in compose and "zev_astra_token" not in compose
+
+
+def test_approved_offline_choice_used_only_after_real_reader_checks(host):
+    config = {**CONFIG, "ZEV_REVIEW_CHOICES": astra_catalog.VERSION + ":os.python=b"}
+    worker = host.start(config).cycle
+    assert worker.tick()
+    advance(host, worker)
+    host.active = 1
+    assert not worker.tick()
+    assert not worker._load().get("references")
+    host.active = 0
+    advance(host, worker)
+    worker = host.start(config).cycle
+    assert worker.tick()
+    item = worker._load()["items"][1]
+    assert item["sources"] and "Earlier verified exercise" in item["body"]
+    assert astra_catalog.exercise("python", "b") in item["body"]
+    assert "This test has not run" in item["body"]
+
+
+def test_corrupt_or_untrusted_review_receipts_leave_studies_local():
+    for suffix in ("os.python=run a script", "os.python=b,os.python=a", "os.python=a,os.greek=b", "unknown.python=a", "os.python=a,"):
+        assert reviewed_exercises(astra_catalog.VERSION + ":" + suffix) == {}
+    for receipt in ("", None, "old:os.python=a", "a" * 513):
+        assert reviewed_exercises(receipt) == {}
+    all_topics = ",".join(project + "." + key + "=c" for project in astra_catalog.PROJECTS for key in sorted(astra_catalog.KEYS))
+    assert set(reviewed_exercises(astra_catalog.VERSION + ":" + all_topics)) == {
+        (project, key) for project in team.PROJECTS for key in set(STUDIES) - {"greek"}}

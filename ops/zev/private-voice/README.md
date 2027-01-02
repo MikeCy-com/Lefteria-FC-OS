@@ -38,6 +38,169 @@ Wait for both services to start before the explicit smoke test. It sends fixed s
 
 The model is Qwen3.5 2B Q4_K_M served by llama.cpp. Speech uses faster-whisper small and Piper with Greek Rapunzelina and English LJSpeech. The configuration targets one conversational user. Longer inputs, model cold starts and concurrent load may cause timeouts. Avoid treating the generated answer as an authoritative source.
 
+## Test model residency and an optional owned GPU
+
+The shared KVM 1 reader works without a GPU. Leave these trials off for
+ordinary background work. Model sleep frees memory only. It cannot stop
+hourly billing for a rented machine. This tool never creates, rents, renews
+or destroys infrastructure. Use an existing owner-controlled machine for a
+trial and check the provider's billing separately.
+
+The [model trial](model_trial.py) runs on demand in a fresh Docker project. It
+starts a single native model and a text probe for the duration of the trial.
+The first model load occurs at server startup. After 30 idle seconds the server
+can release memory and reload on the next request. The probe uses the same
+private `http://model:8080` token count and completion protocol as `worker.py`.
+The [isolated network](compose.candidate.yaml) has no host ports, external
+connections, browser, API, speech models or access to a club database.
+The runner does not switch the active model or modify the KVM 1 reader.
+
+Use an authorized, isolated Linux machine with Python 3.11+, Docker Compose v2,
+readable cgroup v2 memory counters and swap accounting. Run from a protected
+copy of this directory. Keep the approved GGUF in `models/chat.gguf` outside
+Git. Preload both reviewed images and record the private worker image ID
+independently. The trial refuses missing images, digest mismatches, missing
+headroom and unreadable counters. No download or build runs during the trial.
+
+The CPU trial defaults to the current Qwen3.5 2B GGUF and server digests.
+The model cgroup permits **1,499,987,968 bytes**, rounded down from 1.5 GB
+for page alignment. The text probe has its own 64 MiB limit. Neither can
+add swap. The runner requires another 512 MiB available before startup and
+rechecks headroom before each wake. The 1.5 GB ceiling applies to the model
+only. Speech and other workloads use additional memory. Keep the trial off
+a busy/shared VPS.
+
+```sh
+python3 -B model_trial.py --worker-image-id "$REVIEWED_WORKER_IMAGE_ID"
+```
+
+For a separate owner-controlled NVIDIA host, use a dedicated GPU UUID, a
+reviewed CUDA server digest and a compatible quantized GGUF staged **on that
+machine**. The [GPU overlay](compose.candidate-gpu.yaml) keeps the model and
+probe together on its internal network. Choose the server RAM budget in MiB
+from the GPU host's available memory, leaving room for the probe, other
+workloads and headroom. It is independent of the card's VRAM. A Qwen4
+candidate needs verified weights, template compatibility, license and server
+support before it can be evaluated. An alias alone cannot change weights.
+
+```sh
+python3 -B model_trial.py --worker-image-id "$REVIEWED_WORKER_IMAGE_ID" \
+  --server-image "$REVIEWED_CUDA_SERVER_DIGEST_REFERENCE" \
+  --model-sha256 "$REVIEWED_GGUF_SHA256" --gpu "$DEDICATED_GPU_UUID" \
+  --gpu-host-mib "$SERVER_RAM_MIB"
+```
+
+The server reference must use `ghcr.io/ggml-org/llama.cpp@sha256:` followed
+by its 64 lowercase digest characters. Both paths require an image supporting
+offline mode, exact chat token counts, a 1,536-token context, disabled prompt
+cache, one slot and observable idle sleep. CPU trials of a different reviewed
+small candidate can supply the two digest options without any GPU options.
+
+Review the resulting JSON for successful synthetic Greek and English answers,
+oversized prompt refusal, two measured idle releases, wake and warm timing,
+model size and actual cgroup memory peaks. GPU acceptance additionally requires
+full layer offload on startup and both wakes, and process-specific VRAM
+readings from `nvidia-smi` on the selected UUID. The largest VRAM sample can
+miss a transient peak. A visible card or an unverified CPU fallback fails the
+trial. Only the isolated GPU trial retains bounded server logs until cleanup.
+
+The runner tears down its randomly named `lf-zev-trial-*` project when it
+exits. After a host or process interruption, verify the specific trial
+project's identity and stop any remaining trial containers before retrying.
+Never reuse the active private voice project or replace its model file during
+a trial. A passing result covers the synthetic sample only. It does not
+authorize deployment or establish real conversation quality, server capacity
+under application load or a connection between two machines.
+
+Run `python -B -m unittest test_model_trial` for offline fixtures.
+
+### Keep the tested GPU available on its own host
+
+On the dedicated owner-controlled Linux host, such as a 48 GB L40S, use the
+GPU trial command above with `--serve` added. Only try a quantization that
+fits the available VRAM together with KV cache, runtime buffers and other
+overhead. Check the installed driver, NVIDIA Container Toolkit, image digest,
+weight digest and the selected UUID independently. The operator must control
+all local accounts. Any trusted local process can use the loopback interface.
+Use synthetic requests only.
+
+A fresh successful trial opens **127.0.0.1:18080** in the foreground for
+15 minutes. It finishes the current request before cleanup. Status polls
+and incoming requests cannot extend the window. An
+unsuccessful trial leaves no listener. The runner keeps the same model
+container, rechecks identities on each request and forwards only the two
+private chat operations via the existing probe. It accepts a single user
+message or a system and user pair, at most 180 output tokens and no streaming,
+model selection, tools or prompt cache. It never publishes a Docker port,
+creates a tunnel, changes the VPS or routes an application to this machine.
+
+In another terminal on that machine, wait about 35 seconds after the last
+response. Check for `is_sleeping` and compare the process VRAM and host
+anonymous memory to an active reading. The status check does not wake the
+model. Test the same request body against token counting and completion.
+
+```sh
+origin=http://127.0.0.1:18080
+curl --noproxy '*' -fsS "$origin/props"
+payload='{"messages":[{"role":"user","content":"What is the capital of Italy?"}],"max_tokens":32}'
+for route in input_tokens completion; do
+  endpoint="$origin/v1/chat/completions"
+  if [ "$route" = input_tokens ]; then endpoint="$endpoint/input_tokens"; fi
+  curl --noproxy '*' -fsS -H 'Content-Type: application/json' --data "$payload" "$endpoint"
+done
+curl --noproxy '*' -fsS "$origin/props"
+```
+
+Confirm the prompt token counts match and the answer finishes without
+truncation. Wait again and verify memory release. Stop with Ctrl+C in the
+owner terminal, or send SIGTERM to the verified operator process identified
+by the printed `operator_pid`. Confirm the listener is closed and the trial
+containers have exited. After a hard interruption, use `docker compose ls`
+and inspect project labels and image IDs to identify only that trial.
+Remove that project's containers and internal network with its exact
+project name and matching Compose inputs. No volume removal is needed.
+
+### Optional CPU overlay for the existing private service
+
+Only after a successful CPU trial with the original digests and an authorized
+maintenance window, verify a backup of the current private configuration,
+image and model. Measure host headroom with speech and the application active.
+The [overlay](compose.demand.yaml) applies the tested 30-second idle timer,
+model-only cap, single slot and disabled extra cache to the existing CPU model
+on its existing private network. It keeps the pinned image and GGUF path.
+Check the Compose project and image identity against the previous record.
+Run these commands from the protected private deployment directory only.
+
+```sh
+set -eu
+printf '%s  %s\n' aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223 models/chat.gguf | sha256sum --strict -c -
+docker compose -f compose.yaml -f compose.demand.yaml config -q
+docker compose -f compose.yaml -f compose.demand.yaml up -d --no-deps --no-build --pull never model
+docker inspect --format '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.State.OOMKilled}}' "$(docker compose ps -q model)"
+docker compose exec -T zev-private python - --lifecycle < smoke.py
+```
+
+Require both limits to be `1499987968` and OOM status false. Run the
+following private check after a synthetic question and again after 35 quiet
+seconds. Compare the sleep flag and model memory use.
+
+```sh
+docker compose exec -T zev-private python - <<'PY'
+import json
+from urllib.request import build_opener, ProxyHandler
+from worker import NoRedirects
+with build_opener(ProxyHandler({}), NoRedirects()).open("http://model:8080/props", timeout=3) as r:
+    print({"is_sleeping": json.loads(r.read(65537))["is_sleeping"]})
+PY
+docker stats --no-stream "$(docker compose ps -q model)"
+```
+
+If a model check, latency budget, memory release or application health check
+fails, restore the original model service with
+`docker compose -f compose.yaml up -d --no-deps --no-build --pull never model`.
+Recheck the original image, private voice smoke and application health.
+Retain the explicit overlay on subsequent model updates only if it passed.
+
 ## Speech memory lifecycle
 
 The HTTP controller uses the Python standard library. Text answers and health

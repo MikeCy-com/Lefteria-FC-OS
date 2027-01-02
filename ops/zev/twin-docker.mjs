@@ -72,7 +72,7 @@ export function assertOwnedContainer(row,{container,nonce,image,network,db,volum
   return row;
 }
 
-export async function withTwin(pair,exercise,docker=run){
+export async function withTwin(pair,exercise,docker=run,{prepareCiSchema=false}={}){
   const {previous,candidate}=checkedPair(structuredClone(pair));
   for(const build of [previous,candidate]){
     Object.freeze(build.images);
@@ -319,10 +319,17 @@ export async function withTwin(pair,exercise,docker=run){
       POSTGRES_INITDB_ARGS:'--auth-host=scram-sha-256',DATABASE_APP_PASSWORD:appPassword});
     await waitFor(()=>docker(['exec',pg,'pg_isready','-h','127.0.0.1','-U',owner,'-d',database]).includes('accepting connections'),
       'twin_postgres_not_ready');
-    const migration=launch('migrate',previous.images.api,{LEFTERIA_MIGRATION_HOST:'postgres',
-      LEFTERIA_MIGRATION_DATABASE:database,LEFTERIA_MIGRATION_USERNAME:owner,LEFTERIA_MIGRATION_PASSWORD:password},['--migrate']);
-    if(docker(['wait',migration],{timeout:180000})!=='0')fail('twin_previous_schema_failed');
-    remove(migration);
+    // Only the disposable PR job can prepare a newer schema. Both binaries must
+    // pass normal readiness against it before and after the app-only rollback.
+    // A report for a host release still requires the previous schema unchanged.
+    const builds=prepareCiSchema===true?[previous,candidate]:[previous];
+    for(const build of builds){
+      const migration=launch('migrate',build.images.api,{LEFTERIA_MIGRATION_HOST:'postgres',
+        LEFTERIA_MIGRATION_DATABASE:database,LEFTERIA_MIGRATION_USERNAME:owner,LEFTERIA_MIGRATION_PASSWORD:password},['--migrate']);
+      if(docker(['wait',migration],{timeout:180000})!=='0')
+        fail(build===previous?'twin_previous_schema_failed':'twin_candidate_schema_failed');
+      remove(migration);
+    }
     sql(appGrants());
     observer=launch('observer',previous.images.web,{},['node','-e','setInterval(()=>{},60000)']);
     return await exercise({previous,candidate,adapter});

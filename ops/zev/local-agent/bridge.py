@@ -217,6 +217,7 @@ def configure_worker(server, folder, environment=os.environ):
     if small:
         # Never consume a pending model assignment, migrate its history or replace its checkpoint.
         server.cycle = KvmCycle(Path(folder) / "kvm1", enabled=web and auto, web=web,
+                                review=environment.get("ZEV_REVIEW_CHOICES", ""),
                                 interval=300, admission=server.admission)
     else:
         server.cycle = Cycle(folder, enabled=web and auto,

@@ -1,0 +1,40 @@
+# Optional CPU model overlay for compose.yaml after an isolated successful
+# trial of the existing pinned server and weights. Keep the existing networks.
+services:
+  model:
+    pull_policy: never
+    mem_limit: 1499987968
+    memswap_limit: 1499987968
+    command:
+      - -m
+      - /chat.gguf
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "1536"
+      - --parallel
+      - "1"
+      - -b
+      - "128"
+      - -ub
+      - "64"
+      - -t
+      - "1"
+      - --threads-batch
+      - "1"
+      - --poll
+      - "0"
+      - --cache-ram
+      - "0"
+      - --sleep-idle-seconds
+      - "30"
+      - --no-warmup
+      - --no-mmap
+      - --offline
+      - --n-gpu-layers
+      - "0"
+      - --chat-template-kwargs
+      - '{"enable_thinking":false}'
+      - --log-disable

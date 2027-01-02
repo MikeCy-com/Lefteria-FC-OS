@@ -1,0 +1,18 @@
+# Optional overlay for a dedicated owner-controlled Linux GPU machine.
+# The trial checks actual per-process VRAM and full layer placement separately.
+services:
+  model:
+    mem_limit: ${TRIAL_GPU_HOST_BYTES:?Set the separate GPU host RAM budget}
+    memswap_limit: ${TRIAL_GPU_HOST_BYTES:?Set the separate GPU host RAM budget}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${TRIAL_GPU_UUID:?Select exactly one local GPU}"]
+              capabilities: [gpu]
+    # Synthetic trial only. Read the layer count locally, then discard logs
+    # with the ephemeral container. No private requests enter this network.
+    logging:
+      driver: local
+      options: {max-size: 1m, max-file: "1"}
