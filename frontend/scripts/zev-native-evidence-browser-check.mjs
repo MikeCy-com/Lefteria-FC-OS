@@ -468,7 +468,7 @@ export async function verifyZevNativeEvidence(browser,base,options){
           if(other.id)assert.equal(current.id,other.id,'The actual server session must switch to B.');
           await page.waitForFunction(id=>!document.querySelector('[data-report-id="'+id+'"]'),reportId);
           await release();await settled(page,'session switch late-continuation render settlement');
-          assert.equal(new URL(page.url()).pathname,'/admin/zev','A late A denial must not log B out.');
+          assert.equal(new URL(page.url()).pathname,'/admin/zev/settings','A late A denial must not log B out.');
           assert.equal(await row().count(),0,'A late A success must not render in B session.');
           await panel.waitFor();
         }else if(scenario==='current-401'){
