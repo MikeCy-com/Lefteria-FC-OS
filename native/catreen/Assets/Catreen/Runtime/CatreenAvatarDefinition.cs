@@ -13,6 +13,11 @@ namespace Catreen.Presentation
         [Tooltip("Path relative to the avatar root. Empty means the root renderer.")]
         public string JawRendererPath = "";
         public string JawBlendShape = "jawOpen";
+        public string VisemeA = "viseme_A";
+        public string VisemeE = "viseme_E";
+        public string VisemeI = "viseme_I";
+        public string VisemeO = "viseme_O";
+        public string VisemeU = "viseme_U";
         public string BlinkRendererPath = "";
         public string LeftBlinkBlendShape = "eyeBlinkLeft";
         public string RightBlinkBlendShape = "eyeBlinkRight";
