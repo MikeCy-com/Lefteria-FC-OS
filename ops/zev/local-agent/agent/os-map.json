@@ -77,7 +77,7 @@
     ]
   ],
   "gaps": {
-    "handlers_without_table_links": 40,
+    "handlers_without_table_links": 41,
     "operations_without_literal_handler": 3,
     "pages_without_literal_operations": 19
   },
@@ -471,6 +471,7 @@
     "ReadPlayerXReading": "backend/src/LefteriaFc.Api/Hub/PlayerXReadingEndpoints.cs",
     "ReadStaffMatchday": "backend/src/LefteriaFc.Api/ClubCalendar/MobileMatchdayEndpoints.cs",
     "ReadZevActions": "backend/src/LefteriaFc.Api/Zev/ZevActionEndpoints.cs",
+    "ReadZevActivity": "backend/src/LefteriaFc.Api/Zev/ZevActivityEndpoints.cs",
     "ReadZevBrain": "backend/src/LefteriaFc.Api/Zev/ZevBrainEndpoints.cs",
     "ReadZevCreations": "backend/src/LefteriaFc.Api/Zev/ZevBrainEndpoints.cs",
     "ReadZevCycleHistory": "backend/src/LefteriaFc.Api/Zev/ZevCycleHistoryEndpoints.cs",
@@ -2542,6 +2543,10 @@
       "GET",
       "/api/admin/zev/actions"
     ],
+    "ReadZevActivity": [
+      "GET",
+      "/api/admin/zev/activity"
+    ],
     "ReadZevBrain": [
       "GET",
       "/api/admin/zev/brain"
@@ -3311,6 +3316,7 @@
       "ReadAdminAcademyLeads",
       "ReadAdminPlayerXAgents",
       "ReadFootVersControls",
+      "ReadZevActivity",
       "ReadZevBrain",
       "ReadZevCreations",
       "ReadZevDebtors",
@@ -4733,6 +4739,7 @@
     "MapWebsiteContact": "backend/src/LefteriaFc.Api/Marketing/WebsiteContactEndpoints.cs",
     "MapWebsitePages": "backend/src/LefteriaFc.Api/PublicContent/WebsitePageEndpoints.cs",
     "MapZevActions": "backend/src/LefteriaFc.Api/Zev/ZevActionEndpoints.cs",
+    "MapZevActivity": "backend/src/LefteriaFc.Api/Zev/ZevActivityEndpoints.cs",
     "MapZevBrain": "backend/src/LefteriaFc.Api/Zev/ZevBrainEndpoints.cs",
     "MapZevCycleHistory": "backend/src/LefteriaFc.Api/Zev/ZevCycleHistoryEndpoints.cs",
     "MapZevEngineering": "backend/src/LefteriaFc.Api/Zev/ZevEngineeringEndpoints.cs",

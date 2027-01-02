@@ -100,7 +100,7 @@ def recall(state, topic, now, pages=(), cache=None):
 def version(root):
     digest = hashlib.sha256()
     digest.update(os.getenv("ZEV_LOCAL_MODEL", "qwen2.5-coder:7b").encode())
-    for name in ("brain.py", "self_review.py", "learning.py", "creation.py", "cycle.py", "journal.py",
+    for name in ("brain.py", "self_review.py", "learning.py", "creation.py", "cycle.py", "journal.py", "activity.py",
                  "team.py", "ranker.py", "os_map.py", "os-map.json"):
         digest.update((root / "agent" / name).read_bytes())
     for name in ("research.py", "documentation.py", "document_cache.py"):

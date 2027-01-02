@@ -158,6 +158,10 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
               void transcribe().catch(fail);
             }
           }
+          // Only the last 300 ms precedes the existing speech gate in the
+          // submitted clip. Keep 500 ms plus the oldest partial page while
+          // waiting; once speech starts, retain the complete utterance.
+          if(start<0)data.retainFrom(Math.max(0,length-hz*.5));
         };
         source.connect(processor);processor.connect(ctx.destination);
         if(!detector||auto?.restoring)auto?.ready();

@@ -139,7 +139,7 @@ internal static class ZevBackgroundActivityChecks
         var config=new ConfigurationBuilder().AddInMemoryCollection().Build();
         using var transport=new Transport();
         ZevBackgroundActivityPublisher Publisher()=>new(new(config),activity,transport,
-            NullLogger<ZevBackgroundActivityPublisher>.Instance);
+            NullLogger<ZevBackgroundActivityPublisher>.Instance,new ZevActivityCache(TimeProvider.System));
         Check.True(!await Publisher().PublishAsync(CancellationToken.None)&&transport.Calls==0,
             "Disabled activity must not contact a worker.");
         config["Zev:Web:Enabled"]="true";

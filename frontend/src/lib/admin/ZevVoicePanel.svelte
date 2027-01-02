@@ -3,6 +3,8 @@
   import {lockPageScroll} from '../public/dialog-scroll.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
   import ZevBrain from './ZevBrain.svelte';
+  import ZevActivity from './ZevActivity.svelte';
+  import type {AdminAuthController} from './controller.ts';
   import {useZevDock} from './ZevMini.svelte';
   import {brainScene,type Activity} from './zev-neural.ts';
   import {androidVoiceHost} from './zev-android.ts';
@@ -16,8 +18,9 @@
   import {privateTurn,VoiceBusy} from './zev-private-api.ts';
   import {AccessChanged} from './assistant-knowledge.ts';
 
-  let {blocked,onCommand,onDenied,userId,expiresAt,greetingName='',activity='idle',compact=false}:{
+  let {blocked,onCommand,onDenied,userId,expiresAt,greetingName='',activity='idle',compact=false,auth}:{
     userId:string;expiresAt?:string;greetingName?:string;activity?:Activity;compact?:boolean;
+    auth?:AdminAuthController;
     blocked:boolean;onDenied:()=>void;onCommand:(text:string)=>void
   }=$props();
   let lang=$state<VoiceLanguage>('el-GR'),pack=$state<VoicePack>('unavailable'),supported=$state(false),
@@ -302,7 +305,9 @@
 </script>
 
 <section class="voice" aria-label="Φωνητική συνομιλία ZEV" data-testid="zev-voice-panel">
-  {#if !compact}<ZevBrain phase={voiceState.phase} {activity}/>{/if}
+  {#if !compact}
+    {#if auth}<ZevActivity {auth} phase={voiceState.phase} {activity}/>{:else}<ZevBrain phase={voiceState.phase} {activity}/>{/if}
+  {/if}
   <div class="controls">
     {#if nativeBlocked}
       <a href="/admin">Άνοιξε το Zaevrox για φωνητική συνομιλία</a>

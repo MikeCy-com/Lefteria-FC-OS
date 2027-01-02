@@ -341,7 +341,7 @@
   </header>
   {#if zevMode&&(!compact||dock?.open)}
     {#key compact}
-      <ZevVoicePanel {compact} {activity} {greetingName} userId={user.id} expiresAt={zevAuth?.getState().session?.expires_at}
+      <ZevVoicePanel {compact} {activity} {greetingName} auth={zevAuth} userId={user.id} expiresAt={zevAuth?.getState().session?.expires_at}
         bind:this={voicePanel} onDenied={onDenied} blocked={!!review||waiting||saving||!!pending||!!zevPending||!!zevBatch}
         onCommand={value=>void ask(value)}/>
     {/key}

@@ -1,6 +1,7 @@
 """Single-flight public research admitted only while the host and application are idle."""
 from copy import deepcopy
 import inspect
+import subprocess
 import threading
 import time
 import uuid
@@ -9,6 +10,7 @@ from functools import partial
 from pathlib import Path
 
 from agent import learning, team
+from agent.activity import Activity
 from agent.brain import NoEvidence, acquire, ask, summarize
 from agent.creation import DraftDefect, EvidenceMiss, create
 from agent.journal import Journal, recent_items
@@ -91,6 +93,7 @@ class Cycle:
         self.thread = None
         self.verifying = False
         self.stopping = threading.Event()
+        self.activity = Activity(enabled, clock)
 
     def eligibility(self):
         if self.stopping.is_set():
@@ -110,6 +113,7 @@ class Cycle:
         state.update(phase="waiting", pause_reason=decision.reason,
                      next_run=due.isoformat())
         self.journal.save(state)
+        self.activity.transition(state)
 
     @staticmethod
     def _ask(*args, **kwargs):
@@ -184,15 +188,22 @@ class Cycle:
     def _code(self, state):
         checkpoint()
         revision = learning.version(self.root)
+        self.activity.begin_check(revision)
         now = self.clock().isoformat()
         proposal = (self.inspect or propose_excerpt)(self.root, now)
+        if self.inspect is None:
+            self.activity.checked("reader_excerpt")
         if self.inspect is None and state["index"] % 2:
             checkpoint()
             proposal = propose_answer(self.root, now) or proposal
+            self.activity.checked("answer_verification")
         checkpoint()
         if not learning.passes_controls():
+            self.activity.finish_check("failed")
             raise ValueError("Retrieval controls failed.")
+        self.activity.checked("retrieval_controls")
         checkpoint()
+        self.activity.finish_check("passed" if self.inspect is None else "unconfirmed")
         state["tested"] = True
         state["patch_version"] = revision
         if state.get("blocked") != revision:
@@ -243,6 +254,7 @@ class Cycle:
             body = draft(correction)
         checkpoint()
         self.verifying = True
+        self.activity.transition(state, verifying=True)
         verified = self.tester.check(topic, body, material, self._ask)
         checkpoint()
         # A map update alone does not make an identical draft a new creation.
@@ -324,6 +336,8 @@ class Cycle:
                 due = max(due, datetime.fromisoformat(resume["next_run"]))
         state["next_run"] = due.isoformat()
         self.journal.save(state, item)
+        self.activity.committed(state)
+        self.activity.transition(state)
 
     def tick(self):
         if not self.enabled or not self.lock.acquire(blocking=False):
@@ -386,6 +400,7 @@ class Cycle:
                          next_run=(now + timedelta(minutes=5)).isoformat())
             state.pop("pause_reason", None)
             self.journal.save(state)
+            self.activity.transition(state, starting=True)
             reserved = deepcopy(state)
             started = time.monotonic()
             item, observation, failure = None, None, None
@@ -397,13 +412,16 @@ class Cycle:
             except BackgroundDeferred as pause:
                 # Discard partial learning/activation and drafts. Resume the same
                 # bounded assignment later; never mark an unreviewed item successful.
+                self.activity.finish_check("interrupted")
                 self._defer(reserved, pause.decision, release=True)
                 return False
             except (EvidenceMiss, NoEvidence) as gap:
                 failure = getattr(gap, "reason", "research")
-            except Exception:
+            except Exception as error:
                 # Exceptions may contain page text or private configuration. Persist only the outcome.
                 failure = "unavailable"
+                self.activity.finish_check("failed" if isinstance(error, subprocess.CalledProcessError)
+                                           and error.returncode == 1 else "unconfirmed")
             team.record(state, kind, failure, (time.monotonic() - started) * 1000)
             self._finish(state, kind, item, failure)
             if observation:
@@ -431,6 +449,7 @@ class Cycle:
                 except Exception:
                     # An unreadable or full journal cannot authorize new searches or deployments.
                     delay = 300
+                    self.activity.unavailable()
                 self.stopping.wait(delay)
         self.thread = threading.Thread(target=run, daemon=True, name="zev-public-research")
         self.thread.start()

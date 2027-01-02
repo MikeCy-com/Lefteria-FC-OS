@@ -112,7 +112,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_error(409)
             except (ValueError, KeyError, TypeError):
                 return self.send_error(400)
-            return self.reply({"accepted": True})
+            # Piggyback on the existing aggregate heartbeat. This reads only a
+            # bounded in-memory projection and already sampled admission data.
+            cycle = getattr(self.server, "cycle", None)
+            snapshot = cycle.activity.snapshot(evaluate_admission(getattr(self.server, "admission", None))) if cycle else None
+            return self.reply({"accepted": True, "snapshot": snapshot})
         if not self.authorized("/research"):
             return
         if not self.interactive.acquire(blocking=False):
