@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,278);
+  assert.equal(guarded.length,281);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,261);
+  assert.equal(reviewed.size,264);
   for (const [method,suffix] of [['GET','subscription-history'],['GET','subscription-plans'],['PUT','subscription-plans']]) {
     const path='/api/admin/footvers/finance/'+suffix;
     assert.ok(reviewed.has(method.toLowerCase()+'|'+path));
@@ -52,7 +52,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,278);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,281);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -921,4 +921,18 @@ test('FootVers staff routes require the admin cookie and exact moderation identi
   const changed=structuredClone(contract);
   changed.paths['/api/admin/footvers/finance'].put.security=[{Mobile:[]}];
   assert.throws(()=>entryRouteGroups(changed),/entry security/);
+});
+
+// Presentation profiles do not create an arbitrary execution endpoint.
+test('Catreen team exposes only exact authenticated roster and meeting operations',()=>{
+  const base='/api/admin/zev/team';
+  for(const [method,path] of [['GET',base],['PUT',base],['POST',base+'/meetings']]){
+    assert.ok(permitted(method,path));
+    assert.equal(permitted(method,path+'/extra'),false);
+    assert.equal(permitted(method,path.replace('/admin/','/mobile/')),false);
+    const changed=structuredClone(contract);changed.paths[path][method.toLowerCase()].security=[];
+    assert.throws(()=>entryRouteGroups(changed),/entry security changed/);
+  }
+  for(const path of [base+'/execute',base+'/deploy',base+'/meetings/run'])assert.equal(permitted('POST',path),false);
+  assert.equal(permitted('DELETE',base),false);assert.equal(permitted('GET',base+'/meetings'),false);
 });

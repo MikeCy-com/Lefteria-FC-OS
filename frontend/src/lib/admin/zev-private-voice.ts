@@ -1,5 +1,7 @@
+import {hasNativeVoiceBridge,nativeVoiceRoute} from './zev-native-route.ts';
 import type {VoiceHost,VoiceLanguage} from './zev-voice.ts';
 import {PcmCapture,speechChunks,speechRate as rate} from './zev-audio.ts';
+import {playbackJaw,type CatreenPlayback} from './catreen-speech.ts';
 
 type VoiceCall=(operation:'transcribe'|'speak',payload:{language:VoiceLanguage;text?:string;audio?:string},
   signal:AbortSignal)=>Promise<{text?:string|null;audio?:string|null}>;
@@ -13,13 +15,15 @@ export function forgetNativeVoice(w:Window,userId:string){
  * club API receives a spoken turn. No audio is stored between turns. */
 export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
     detector?:((samples:Float32Array,hz:number)=>boolean)|null,canListen:()=>boolean=()=>true,
-    canPlay:()=>boolean=()=>true):VoiceHost|null{
+    canPlay:()=>boolean=()=>true,onPlayback?:(value:CatreenPlayback)=>void):VoiceHost|null{
   const Audio=(w as Window & typeof globalThis).AudioContext;
   const media=w.navigator.mediaDevices;
   if(!w.isSecureContext||!media?.getUserMedia||!Audio||w.top!==w)return null;
   const native=w as NativeWindow;
   const bridge=auto?native.LefteriaZevAuto:native.LefteriaZevPrivate;
-  if(native.LefteriaZev&&!bridge)return null; // Earlier preview APK cannot grant WebView capture.
+  // An injected native surface must never fall back to unmediated web capture.
+  const nativeAllowed=()=>!hasNativeVoiceBridge(w)||nativeVoiceRoute(w)&&typeof bridge?.postMessage==='function';
+  if(!nativeAllowed())return null;
   let permission:Promise<void>|null=null;
   let deny:(()=>void)|undefined;
   function authorize(channel:PrivateBridge){
@@ -51,7 +55,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
   function interrupt(){if(host.interrupted)host.interrupted();else stop();}
   function hide(){if(w.document.hidden)interrupt();}
   function open(){
-    if(w.document.hidden||cancelCurrent)throw Error('Voice unavailable');
+    if(w.document.hidden||!nativeAllowed()||cancelCurrent)throw Error('Voice unavailable');
     if(!context){
       context=new Audio();
       w.document.addEventListener('visibilitychange',hide);
@@ -63,7 +67,7 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
     privateServer:true,localWake:!!detector,stop,
     available:async()=>'available',hasVoice:()=>true,install:async()=>false,
     listen(language,callbacks,_continuous,wakeOnly=false){
-      const allowed=()=>!w.document.hidden&&canListen();
+      const allowed=()=>!w.document.hidden&&nativeAllowed()&&canListen();
       if(!allowed())throw Error('Voice unavailable');
       const ctx=open(),controller=new AbortController(),signal=controller.signal;
       let stream:MediaStream|null=null,source:MediaStreamAudioSourceNode|null=null;
@@ -177,10 +181,16 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
       const ctx=open(),controller=new AbortController(),signal=controller.signal;
       const chunks=speechChunks(text);
       let source:AudioBufferSourceNode|null=null,releasePlayback:(()=>void)|undefined;
-      const allowed=()=>!w.document.hidden&&canPlay();
+      let envelope:ReturnType<typeof setInterval>|undefined;
+      const allowed=()=>!w.document.hidden&&nativeAllowed()&&canPlay();
+      function stopEnvelope(){
+        clearInterval(envelope);envelope=undefined;
+        onPlayback?.({speaking:false,jaw:0});
+      }
       function cancel(){
         if(signal.aborted)return;
         controller.abort();cancelCurrent=undefined;
+        stopEnvelope();
         if(source){
           source.onended=null;
           try{source.stop();}catch{/* Playback did not start. */}
@@ -215,11 +225,20 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
           const ended=new Promise<void>(resolve=>{releasePlayback=resolve;});
           source=ctx.createBufferSource();source.buffer=result.buffer;
           source.onended=()=>{
+            stopEnvelope();
             if(index===chunks.length-1&&!signal.aborted){cancel();callbacks.end();return;}
             source?.disconnect();source=null;
             releasePlayback?.();releasePlayback=undefined;
           };
           source.connect(ctx.destination);source.start();
+          if(onPlayback){
+            const started=ctx.currentTime;
+            onPlayback({speaking:true,jaw:0});
+            envelope=setInterval(()=>{
+              if(signal.aborted||!allowed()){stopEnvelope();return;}
+              onPlayback({speaking:true,jaw:playbackJaw(result.buffer,ctx.currentTime-started)});
+            },80);
+          }
           // Exactly one next request/buffer, only after playback has started.
           if(index+1<chunks.length)prepared=prepare(chunks[index+1]);
           await ended;

@@ -5,19 +5,25 @@
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../lib/admin/controller.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
-  import ZevControlCenter from '../../../lib/admin/ZevControlCenter.svelte';
+  import {page} from '$app/state';
   import {canOpenZev} from '../../../lib/admin/zev-access.ts';
 
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const user=$derived($auth.status==='authenticated'?$auth.session?.user:null);
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
+  // Preserve existing team/task deep links while the plain route is the stage.
+  $effect(()=>{
+    const hash=page.url.hash;
+    if(browser&&user&&canOpenZev(user)&&/^#(?:zev-|catreen-team)/.test(hash))
+      void goto('/admin/zev/settings'+hash,{replace:true});
+  });
 </script>
 
-<svelte:head><title>ZÆVROX | ΛΕΥΤΕΡΙΑ FC</title><meta name="robots" content="noindex, nofollow"/></svelte:head>
+<svelte:head><title>Catreen | ΛΕΥΤΕΡΙΑ FC</title><meta name="robots" content="noindex, nofollow"/></svelte:head>
 {#if user&&canOpenZev(user)}
   {#key $auth.sessionGeneration}
     <AdminFrame {user} active="zev" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-      <ZevControlCenter {user} {auth}/>
+      <span data-testid="catreen-immersive-page" hidden></span>
     </AdminFrame>
   {/key}
 {:else if user}

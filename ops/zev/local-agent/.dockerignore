@@ -15,6 +15,7 @@ agent/*
 !agent/journal.py
 !agent/storage.py
 !agent/team.py
+!agent/meeting.py
 !agent/ranker.py
 !agent/os_map.py
 !agent/os-map.json

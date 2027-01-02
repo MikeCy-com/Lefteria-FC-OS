@@ -12,7 +12,7 @@ const moduleUrl=source=>({url:'data:text/javascript,'+encodeURIComponent(source)
 
 // Render the actual layout and its nested workspace with a synthetic signed-in
 // session. No access to cookies, a DOM, a microphone, or a running server.
-test('only an authorized admin has one shared Zev owner and an off-home header toggle',async()=>{
+test('only an authorized admin has one shared assistant and persistent sidebar Catreen outside the header',async()=>{
   const hooks=registerHooks({
     resolve(specifier,context,next){
       if(specifier===fixture)return {url:fixture,shortCircuit:true};
@@ -57,22 +57,25 @@ test('only an authorized admin has one shared Zev owner and an off-home header t
     const home=view('/admin');
     assert.match(home,/data-testid="admin-zev-home"/);
     assert.doesNotMatch(home,/data-testid="zev-mini-toggle"/);
+    assert.equal(home.match(/data-testid="catreen-host"/g)?.length,1);
+    assert.equal(home.match(/data-testid="catreen-sidebar-slot"/g)?.length,1);
     assert.equal(home.match(/data-testid="admin-assistant"/g)?.length,1);
     for(const url of ['/admin?view=overview','/admin/settings','/admin/playerx','/admin/playerx/quizzes']){
       const html=view(url);
       assert.equal(html.match(/data-testid="admin-assistant"/g)?.length,1);
-      assert.equal(html.match(/data-testid="zev-mini-toggle"/g)?.length,1);
-      assert.match(html,/<header[^>]*>(?:(?!<\/header>)[\s\S])*data-testid="zev-mini-toggle"/);
-      assert.match(html,/data-testid="zev-mini-brain"/);
+      assert.equal(html.match(/data-testid="catreen-host"/g)?.length,1);
+      assert.equal(html.match(/data-testid="catreen-sidebar-slot"/g)?.length,1);
+      assert.doesNotMatch(html,/<header[^>]*>(?:(?!<\/header>)[\s\S])*data-testid="catreen-toggle"/);
+      assert.doesNotMatch(html,/data-testid="zev-mini-brain"/);
       assert.match(html,/<aside[^>]*id="zev-mini-panel"[^>]*hidden/);
       assert.doesNotMatch(html,/data-testid="(?:zev-voice-panel|admin-zev-home)"/);
     }
     for(const user of [null,{...owner,role:'manager'},{...owner,permissions:['news:*']},
       {...owner,organizations:owner.organizations.slice(0,1)}]){
-      assert.doesNotMatch(view('/admin',user),/data-testid="(?:zev-mini-|admin-zev-home|zev-voice-panel)/);
+      assert.doesNotMatch(view('/admin',user),/data-testid="(?:catreen-|zev-mini-|admin-zev-home|zev-voice-panel)/);
     }
     for(const url of ['/admin/login','/admin/pos/terminal','/admin/social']){
-      assert.doesNotMatch(view(url),/data-testid="(?:zev-mini-|admin-assistant|zev-voice-panel)/);
+      assert.doesNotMatch(view(url),/data-testid="(?:catreen-|zev-mini-|admin-assistant|zev-voice-panel)/);
     }
   }finally{hooks.deregister();}
 });

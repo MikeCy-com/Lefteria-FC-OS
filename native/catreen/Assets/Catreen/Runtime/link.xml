@@ -1,0 +1,6 @@
+<linker>
+  <assembly fullname="Catreen.Presentation">
+    <type fullname="Catreen.Presentation.CatreenBridge" preserve="all" />
+    <type fullname="Catreen.Presentation.FrameMessage" preserve="all" />
+  </assembly>
+</linker>

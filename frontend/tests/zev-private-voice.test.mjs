@@ -23,7 +23,7 @@ function fixture(hz=48000){
   }
   const media={async getUserMedia(){events.push('permission');return device;}};
   const w=Object.assign(new EventTarget(),{isSecureContext:true,document:new EventTarget(),
-    navigator:{mediaDevices:media},AudioContext});
+    navigator:{mediaDevices:media},AudioContext,location:{origin:'https://srv1649602.hstgr.cloud:8443',pathname:'/admin'}});
   w.top=w;
   const api={async respond(op){
     return op==='transcribe'?{text:' Γεια σου ' }:{audio:btoa('RIFF0000WAVE')};
@@ -49,6 +49,21 @@ test('private voice requires secure foreground and explicit start, with no recog
   assert.throws(()=>host.listen('el-GR',{}));
   assert.equal(await host.available('el-GR'),'available');
   assert.deepEqual(events,[]);
+});
+test('avatar envelope starts only with decoded playback and clears on cancel or ended',async t=>{
+  t.mock.timers.enable({apis:['setInterval']});
+  const f=fixture(),envelopes=[];let complete;
+  f.api.respond=()=>new Promise(resolve=>{complete=resolve;});
+  const host=privateVoiceHost(f.w,f.call,undefined,undefined,()=>true,()=>true,value=>envelopes.push(value));
+  const handle=host.speak('en-US','A real speech segment',{end(){},error(){}});
+  await flush();assert.deepEqual(envelopes,[]);
+  complete({audio:btoa('RIFF0000WAVE')});await flush();
+  assert.deepEqual(envelopes,[{speaking:true,jaw:0}]);assert.ok(f.events.includes('play'));
+  handle.cancel();assert.deepEqual(envelopes.at(-1),{speaking:false,jaw:0});
+  const count=envelopes.length;t.mock.timers.tick(1000);assert.equal(envelopes.length,count);
+  f.api.respond=async()=>({audio:btoa('RIFF0000WAVE')});
+  host.speak('en-US','Next actual speech',{end(){},error(){}});await flush();
+  f.player.onended();assert.deepEqual(envelopes.at(-1),{speaking:false,jaw:0});host.stop();
 });
 
 test('mono PCM16 LE speech followed by silence closes mic before a single request and WAV reply',async t=>{
@@ -472,4 +487,34 @@ test('review speech is allowed while capture is blocked, but expired session pre
   eligible=false;f.player.onended();await flush();
   assert.deepEqual(done,['error']);assert.equal(f.events.filter(x=>x==='play').length,1);
   assert.ok(f.calls.every(c=>c.signal.aborted));turn.cancel();host.stop();
+});
+
+test('every injected native bridge keeps private and automatic voice on exact approved routes',async()=>{
+  for(const pathname of ['/admin','/admin/','/admin/zev','/admin/zev/','/admin/zev/settings','/admin/zev-extra','/admin/%7Aev','/app']){
+    for(const injected of ['LefteriaZev','LefteriaZevPrivate','LefteriaZevAuto']){
+      const f=fixture();f.w.location.pathname=pathname;
+      f.w[injected]={postMessage(){}};
+      const allowed=['/admin','/admin/','/admin/zev','/admin/zev/'].includes(pathname);
+      const auto={userId:'owner',restoring:true,ready(){}};
+      const manual=privateVoiceHost(f.w,f.call);
+      const automatic=privateVoiceHost(f.w,f.call,auto);
+      assert.equal(!!manual,allowed&&injected==='LefteriaZevPrivate',pathname+' '+injected+' manual');
+      assert.equal(!!automatic,allowed&&injected==='LefteriaZevAuto',pathname+' '+injected+' automatic');
+      assert.equal(await canResumeVoice(f.w),allowed&&injected==='LefteriaZevAuto',pathname+' '+injected+' restore');
+      manual?.stop();automatic?.stop();
+    }
+  }
+});
+
+test('native private voice rechecks the route on late permission and before playback',async()=>{
+  const f=fixture(),messages=[];f.w.crypto=crypto;
+  f.w.LefteriaZevPrivate={postMessage:value=>messages.push(value)};
+  const host=privateVoiceHost(f.w,f.call);let failed=0;
+  host.listen('en-US',{result(){},end(){},error(){failed++;}});
+  const requestId=messages[0];
+  f.w.location.pathname='/admin/zev/settings';
+  f.w.LefteriaZevPrivate.onmessage({data:requestId});await flush();
+  assert.equal(failed,1);assert.equal(f.events.includes('permission'),false);
+  assert.throws(()=>host.speak('en-US','Private answer',{end(){},error(){}}));
+  host.stop();
 });

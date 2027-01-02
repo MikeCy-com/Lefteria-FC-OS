@@ -20,6 +20,9 @@ const topicOf=(q:string):ResearchTopic|undefined=>{
 // Routes describe intent only. No generated answer or stored note ever enters this function.
 export function connectedRequest(input:string,last?:Connection):Request|null{
   const el=/\p{Script=Greek}/u.test(input);
+  // Catreen is the conversational identity of the same tools. Strip only a
+  // leading address, never a name embedded in a task, note or search query.
+  input=input.trim().replace(/^(?:(?:hey|ok)\s+)?(?:catreen|κατρ[ιίηή]ν)[\s,:]+/iu,'');
   const q=clean(input).replace(/^(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ) /,'');
   const lookup=playerLookupRequest(input);
   if(lookup)return {kind:'player',el,lookup};
@@ -34,7 +37,7 @@ export function connectedRequest(input:string,last?:Connection):Request|null{
   if(/^(?:what (?:have you|did you) (?:create|build|make|produce|created|built|made|produced)(?: today)?|show (?:me )?(?:your )?creations|τι (?:εφτιαξεσ|δημιουργησεσ)(?: σημερα)?|δειξε (?:μου )?τισ δημιουργιεσ σου)$/.test(q))return {kind:'creations',el};
   const creation=creationIntent(input);
   if(creation)return {kind:'web',el,...creation};
-  if(/^(?:hey|hi|hello|hello zev|γεια|γεια σου|καλημερα|καλησπερα)$/.test(q))return {kind:'hello',el};
+  if(/^(?:hey|hi|hello|hello zev|hello catreen|γεια|γεια σου|γεια σου κατριν|γεια σου κατρην|καλημερα|καλησπερα)$/.test(q))return {kind:'hello',el};
   const assignment=input.trim().match(/^(?:(?:hey |ok )?(?:zev|ζεβ|ζευ|ζεφ)[ ,:]+)?(?:assign (?:you )?(?:a )?task|new task|your task|remind me|add (?:a )?task|νέα εργασία|νέα ανάθεση|σου αναθέτω|θύμισέ μου|υπενθύμισέ μου)[: ,]+(.+)$/iu);
   if(assignment)return {kind:'assign',el,note:assignment[1].trim()};
   if(/task report|(?:my|your|pending|assigned|open) tasks|report (?:on |my )?tasks|αναφορα εργασιων|αναθεσεισ|εργασιεσ (?:μου|σου)|τι σου ανεθεσα/.test(q))return {kind:'report',el};

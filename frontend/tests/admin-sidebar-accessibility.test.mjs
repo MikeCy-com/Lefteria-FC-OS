@@ -35,7 +35,10 @@ test('narrow admin navigation uses a labelled modal drawer and the shared role-s
   assert.match(frame,/<dialog id="admin-navigation"[^>]*aria-labelledby="admin-drawer-title"/);
   assert.match(frame,/drawer\.showModal\(\)/);
   assert.match(frame,/lockPageScroll\(document\)/);
-  assert.equal((frame.match(/\{@render workspaceNavigation\(\)\}/g)||[]).length,2);
+  // The drawer and the two mutually exclusive desktop role branches use the
+  // same menu. Only authorized desktop users receive the Catreen dock rail.
+  assert.equal((frame.match(/\{@render workspaceNavigation\(\)\}/g)||[]).length,3);
+  assert.match(frame,/\{#if zevAllowed\}\s*<div class="admin-navigation-rail">\{@render workspaceNavigation\(\)\}<ZevMini\/><\/div>\s*\{:else\}\{@render workspaceNavigation\(\)\}\{\/if\}/);
   assert.match(css,/@media \(max-width: 1023px\)/);
   assert.match(css,/\.admin-drawer::backdrop/);
   assert.match(css,/width:\s*min\(18rem, 85vw\)/);

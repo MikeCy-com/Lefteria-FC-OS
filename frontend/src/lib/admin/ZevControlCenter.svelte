@@ -2,6 +2,9 @@
   import {onMount} from 'svelte';
   import {page} from '$app/state';
   import ZevTaskPanel from './ZevTaskPanel.svelte';
+  import ZevActivity from './ZevActivity.svelte';
+  import {useZevDock} from './ZevMini.svelte';
+  import CatreenTeamPanel from './CatreenTeamPanel.svelte';
   import ZevCreationsPanel from './ZevCreationsPanel.svelte';
   import {createApiClient} from '../api/client.ts';
   import type {AdminAuthController,WebAdminSession} from './controller.ts';
@@ -15,6 +18,11 @@
   import ZevNativeEvidencePanel from "./ZevNativeEvidencePanel.svelte";
   let brainPanel=$state<{refreshKnowledge:()=>void}>();
   let showCreations=$state(false);
+  let showLiveActivity=$state(false);
+  const dock=useZevDock();
+  let showTeam=$state(false);
+  let teamMounted=$state(false);
+  $effect(()=>{if(showTeam)teamMounted=true;});
   import ZevActionPanel from './ZevActionPanel.svelte';
   import ZevSchedulePanel from './ZevSchedulePanel.svelte';
   import ZevDebtorsPanel from './ZevDebtorsPanel.svelte';
@@ -110,6 +118,13 @@
   // Keep the panels mounted so collapsing a group never drops an in-flight
   // review. Some anchors (e.g. the cycle panel) appear only after a board read.
   function reveal(id:string){
+    if(id==='zev-live-activity'){
+      showLiveActivity=true;document.getElementById(id)?.scrollIntoView({block:'start'});return;
+    }
+    if(id.startsWith('zev-')||id.startsWith('catreen-team'))showLiveActivity=false;
+    if(id==='catreen-team'||id==='catreen-team-title'){
+      showTeam=true;document.getElementById('catreen-team')?.scrollIntoView({block:'start'});return;
+    }
     if(!id.startsWith('zev-'))return;
     const target=document.getElementById(id) ??
       (id==='zev-cycle-panel'?document.getElementById('zev-engineering-title'):null);
@@ -152,13 +167,24 @@
         <p>Εργασίες και ρυθμίσεις</p>
       </div>
     </div>
-    <a class="admin-secondary" id="zev-conversation" href="/admin#overview-assistant">
-      Επιστροφή στο Zaevrox <PublicIcon name="arrow" size={18}/>
+    <a class="admin-secondary" id="zev-conversation" href="/admin/zev">
+      Επιστροφή στην Catreen <PublicIcon name="arrow" size={18}/>
     </a>
   </header>
 
+  <details class="zev-group" id="zev-live-activity" bind:open={showLiveActivity}>
+    <summary><span class="icon"><PublicIcon name="zap" size={22}/></span><span><strong>Δραστηριότητα συστήματος</strong>
+      <small>Παρατηρήσεις worker, τοπικά σήματα και ιστορικό ελέγχων.</small></span><span class="chevron"><PublicIcon name="chevron" size={18}/></span></summary>
+    {#if showLiveActivity}<div class="panels"><ZevActivity {auth} phase={dock?.phase??'idle'} activity={dock?.activity??'idle'}/></div>{/if}
+  </details>
+
   <ZevTaskPanel {auth}/>
 
+  <details class="zev-group" id="catreen-team" bind:open={showTeam}>
+    <summary><span class="icon"><PublicIcon name="users" size={22}/></span><span><strong>Η ομάδα της Catreen</strong>
+      <small>Τμήματα, υπεύθυνοι, πραγματικές συναντήσεις και προτάσεις για έλεγχο.</small></span><span class="chevron"><PublicIcon name="chevron" size={18}/></span></summary>
+    {#if teamMounted}<div class="panels"><CatreenTeamPanel {auth}/></div>{/if}
+  </details>
   <details class="zev-group" id="zev-creations" bind:open={showCreations}>
     <summary id="zev-creations-title">
       <span class="icon"><PublicIcon name="academy" size={22}/></span>

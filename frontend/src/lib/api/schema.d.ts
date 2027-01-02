@@ -3682,6 +3682,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zev/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadZevTeam"];
+        put: operations["ConfigureZevTeam"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/zev/team/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateZevMeeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changelog": {
         parameters: {
             query?: never;
@@ -13388,6 +13420,11 @@ export interface components {
             player_name: string;
             status: string;
         };
+        ZevDepartment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         ZevDraftResult: {
             /** Format: int16 */
             age_max: number | string;
@@ -13701,6 +13738,54 @@ export interface components {
             verified: number;
             /** Format: int32 */
             withdrawals: number;
+        };
+        ZevMeeting: {
+            /** Format: uuid */
+            department_id: string;
+            department_name: string;
+            /** Format: date-time */
+            finished_at: null | string;
+            /** Format: uuid */
+            id: string;
+            language: string;
+            participants: components["schemas"]["ZevTeamMember"][];
+            /** Format: date-time */
+            requested_at: string;
+            result: null | components["schemas"]["ZevMeetingResult"];
+            status: string;
+            /** Format: int64 */
+            team_revision: number | string;
+            topic: string;
+        };
+        ZevMeetingCommand: {
+            /** Format: uuid */
+            department_id: string;
+            /** Format: int64 */
+            expected_revision: number;
+            language: string;
+            /** Format: uuid */
+            request_id: string;
+            topic: string;
+        };
+        ZevMeetingResult: {
+            draft: null | string;
+            evidence: null | string;
+            next_step: string;
+            outcome: string;
+            sources: components["schemas"]["ZevMeetingSource"][];
+            stages: components["schemas"]["ZevMeetingStage"][];
+        };
+        ZevMeetingSource: {
+            /** Format: date-time */
+            retrieved_at: string;
+            title: string;
+            url: string;
+            version: string;
+        };
+        ZevMeetingStage: {
+            role: string;
+            state: string;
+            summary: string;
         };
         ZevMonitorBoard: {
             monitor: components["schemas"]["ZevMonitorSnapshot"];
@@ -14111,6 +14196,33 @@ export interface components {
             /** Format: int32 */
             line: number | string;
             suggestion: string;
+        };
+        ZevTeamBoard: {
+            meetings: components["schemas"]["ZevMeeting"][];
+            provider_enabled: boolean;
+            team: components["schemas"]["ZevTeamConfiguration"];
+        };
+        ZevTeamCommand: {
+            departments: components["schemas"]["ZevDepartment"][];
+            /** Format: int64 */
+            expected_revision: number;
+            members: components["schemas"]["ZevTeamMember"][];
+        };
+        ZevTeamConfiguration: {
+            departments: components["schemas"]["ZevDepartment"][];
+            members: components["schemas"]["ZevTeamMember"][];
+            /** Format: int64 */
+            revision: number | string;
+        };
+        ZevTeamMember: {
+            appearance: string;
+            /** Format: uuid */
+            department_id: string;
+            enabled: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            role: string;
         };
         ZevTrainingSummary: {
             /** Format: int64 */
@@ -29900,6 +30012,236 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadZevTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevTeamBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ConfigureZevTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZevTeamCommand"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevTeamConfiguration"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    CreateZevMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZevMeetingCommand"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZevMeeting"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

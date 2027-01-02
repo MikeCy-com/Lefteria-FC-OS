@@ -103,8 +103,20 @@ internal static class TestRunner
         }
         if (args.SequenceEqual(["--web-admin-configuration-policy"], StringComparer.Ordinal))
         {
-            try { WebAdminConfigurationChecks.Run(); await ZevPrivateVoiceAdapterChecks.RunAsync(); await ZevSelfCheckTests.RunAsync(); await ZevWebChecks.RunAsync(); await ZevBackgroundActivityChecks.RunAsync(); await ZevActivityChecks.RunAsync(); return 0; }
+            try { WebAdminConfigurationChecks.Run(); await ZevPrivateVoiceAdapterChecks.RunAsync(); await ZevSelfCheckTests.RunAsync(); await ZevWebChecks.RunAsync(); await ZevBackgroundActivityChecks.RunAsync(); await ZevTeamChecks.RunProviderChecksAsync(); await ZevActivityChecks.RunAsync(); return 0; }
             catch (Exception error) { Console.Error.WriteLine("FAIL web admin configuration policy: " + error.GetType().Name); return 1; }
+        }
+        if (args.SequenceEqual(["--zev-team-policy"], StringComparer.Ordinal))
+        {
+            try { await ZevTeamChecks.RunProviderChecksAsync(); return 0; }
+            catch (Exception error) { Console.Error.WriteLine("FAIL Catreen team: " + error); return 1; }
+        }
+        if (args is ["--zev-team-fixture", var teamFixturePath])
+        {
+            var teamFixture=await FixtureConfiguration.LoadAsync(teamFixturePath);
+            await teamFixture.VerifyServerAsync();
+            await ZevTeamChecks.RunAsync(teamFixture);
+            return 0;
         }
         if (args.SequenceEqual(["--zev-background-policy"], StringComparer.Ordinal))
         {
@@ -225,6 +237,7 @@ internal static class TestRunner
                 await ZevBrainChecks.RunAsync(fixture);
                 await ZevActionChecks.RunAsync(fixture);
                 await ZevResearchChecks.RunAsync(fixture);
+                await ZevTeamChecks.RunAsync(fixture);
                 await ZevEngineeringChecks.RunAsync(fixture);
                 Console.WriteLine("PASS ZEV durable monitor, curated knowledge, model budgets, typed execution receipts, bounded research, engineering inspection and live scope.");
             }

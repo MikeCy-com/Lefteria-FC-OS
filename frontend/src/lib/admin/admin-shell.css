@@ -178,6 +178,14 @@
   border-inline-end: 1px solid var(--admin-line);
 }
 .admin-app .admin-sidebar :is(a,details)[hidden] { display: none; }
+.admin-app .admin-navigation-rail {
+  position:sticky;inset-block-start:var(--admin-header-height);height:calc(100dvh - var(--admin-header-height));
+  display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;background:var(--admin-rail);
+  border-inline-end:1px solid var(--admin-line);min-width:0;
+}
+.admin-app .admin-navigation-rail>.admin-sidebar {position:static;min-height:0;max-height:none;height:100%;border-inline-end:0;}
+.admin-app .catreen-mobile-anchor {position:fixed;inset-inline-start:12px;inset-block-end:max(12px,env(safe-area-inset-bottom));width:min(300px,calc(100vw - 24px));z-index:42;}
+.admin-app .admin-workspace:has(.catreen-mobile-anchor) .admin-content {padding-block-end:140px;}
 .admin-app .admin-nav-search {
   display: grid;
   gap: 4px;
@@ -334,6 +342,7 @@
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
   }
+  .admin-app .admin-drawer[open]:has([data-testid="catreen-sidebar-slot"]){grid-template-rows:auto minmax(0,1fr) auto;}
   .admin-app .admin-drawer::backdrop {
     background: rgb(0 0 0 / 60%);
     backdrop-filter: blur(3px);

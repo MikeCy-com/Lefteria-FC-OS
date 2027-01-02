@@ -8,7 +8,7 @@
   import {activitySnapshot,acceptsSnapshot,freshFor,observedChanges,localSignal,retainObservations,visibleSignals,
     signalLifetime,type ActivitySnapshot,type ActivityObservation} from './zev-activity.ts';
 
-  let {auth,phase,activity}:{auth:AdminAuthController;phase:VoicePhase;activity:Activity}=$props();
+  let {auth,phase,activity,showBrain=true}:{auth:AdminAuthController;phase:VoicePhase;activity:Activity;showBrain?:boolean}=$props();
   const id=$props.id();
   let board=$state.raw<ActivitySnapshot|null>(null),history=$state.raw<ActivityObservation[]>([]);
   let busy=$state(false),failed=$state(false),ready=$state(false),now=$state(0),received=$state(0);
@@ -116,9 +116,9 @@
   });
 </script>
 
-<section class="activity" bind:this={root} aria-label="Δραστηριότητα ZEV" data-testid="zev-activity">
+<section class="activity" class:without-brain={!showBrain} bind:this={root} aria-label="Δραστηριότητα ZEV" data-testid="zev-activity">
   <div class="visual">
-    <ZevBrain {phase} {activity}/>
+    {#if showBrain}<ZevBrain {phase} {activity}/>{/if}
     <div class="signals" aria-label="Πρόσφατα σήματα δραστηριότητας">
       {#each signals as row,index (row.id)}
         <button type="button" class="signal" class:pinned={pinned.includes(row.id)} class:still={row.source==='worker'&&!fresh}
@@ -194,6 +194,8 @@
   .signal[data-tone=review] .dot{background:var(--admin-gold)}.signal[data-tone=error] .dot{background:#ffb2a1}
   .signal[data-tone=done] .dot{background:#94e6b7}.signal[data-tone=waiting] .dot{background:#b4becb;box-shadow:none}
   .signal.pinned,.signal.still{animation:none;opacity:1;transform:none}.signal:focus-visible{outline:2px solid var(--admin-gold);outline-offset:3px}
+  .without-brain .signals{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .without-brain .signal{position:static;width:auto;min-width:0}
   .bar,.bar>.actions,.detail header,.reviews{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
   .bar p,.notice,.detail p,.history p{margin:0;color:var(--admin-muted);font-size:.78rem;line-height:1.5}
   .bar small,.detail small{font-size:.68rem;color:var(--admin-muted)}

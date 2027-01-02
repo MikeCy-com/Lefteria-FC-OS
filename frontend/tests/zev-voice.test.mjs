@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {browserVoiceHost,LocalVoiceSession,spokenResponse,stopVoicePhrase} from '../src/lib/admin/zev-voice.ts';
+import {browserVoiceHost,isWakeWord,LocalVoiceSession,spokenResponse,stopVoicePhrase} from '../src/lib/admin/zev-voice.ts';
 
 function fixture(){
   const capture=[],speech=[],commands=[],states=[];
@@ -10,6 +10,15 @@ function fixture(){
   const session=new LocalVoiceSession(host,s=>states.push(s),text=>commands.push(text));
   return {host,session,capture,speech,commands,states};
 }
+test('Catreen uses the selected Greek voice and live profile greeting while retaining Zev wake alias',()=>{
+  for(const name of ['Catreen','Κατρίν','Κατρήν','Zev','Ζεβ'])assert.equal(isWakeWord(name),true);
+  assert.equal(isWakeWord('Catreen do something'),false);
+  const f=fixture();f.host.hasVoice=lang=>lang==='el-GR';
+  f.session.start('el-GR',true,{greetingName:'Μαλίν',assistantName:'Catreen'});
+  f.capture[0].callbacks.result('Κατρίν');f.capture[0].callbacks.end();
+  assert.equal(f.speech[0].lang,'el-GR');assert.match(f.speech[0].text,/Γεια σου Μαλίν.*Catreen/u);
+  assert.deepEqual(f.commands,[]);f.session.stop();
+});
 test('local recognition and synthesis are required; never fall back to a remote voice',async()=>{
   let recognized,options,utterance;
   class LocalRecognition {
@@ -164,4 +173,31 @@ test('complete long voice transcript reaches only the caller and over 2000 UTF-1
     assert.deepEqual(f.commands,size<=2000?['x'.repeat(size)]:[]);
     f.session.stop();
   }
+});
+
+test('speech presentation waits for observed playback and rejects cancelled callbacks',()=>{
+  const f=fixture(),playback=[];
+  const session=new LocalVoiceSession(f.host,()=>{},()=>{},undefined,value=>playback.push(value));
+  session.start('en-US');
+  session.beginTurn();session.reply('Verified answer','result',true);
+  f.capture[0].callbacks.end();
+  assert.equal(playback.includes(true),false,'Scheduling synthesis must not claim audible playback');
+  const speech=f.speech[0];speech.callbacks.start();
+  assert.equal(playback.at(-1),true);
+  speech.callbacks.end();assert.equal(playback.at(-1),false);
+  session.stop();
+  const count=playback.length;
+  speech.callbacks.start();speech.callbacks.end();
+  assert.equal(playback.length,count,'Retired speech events must not animate the current character');
+});
+
+test('local synthesis forwards the browser start event without inventing jaw movement',()=>{
+  let utterance,started=0,ended=0;
+  class Recognition{processLocally=false;static available=async()=> 'available';static install=async()=>true;}
+  class Utterance{constructor(text){this.text=text;}}
+  const host=browserVoiceHost({isSecureContext:true,SpeechRecognition:Recognition,SpeechSynthesisUtterance:Utterance,
+    speechSynthesis:{getVoices:()=>[{lang:'en-US',localService:true}],speak:value=>utterance=value,cancel(){}}});
+  host.speak('en-US','Hello',{start:()=>started++,end:()=>ended++,error(){}});
+  assert.equal(started,0);utterance.onstart();assert.equal(started,1);
+  utterance.onend();assert.equal(ended,1);
 });

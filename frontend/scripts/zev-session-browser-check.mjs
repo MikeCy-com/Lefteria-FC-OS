@@ -3,12 +3,20 @@ import assert from 'node:assert/strict';
 // Signals are newest first. An earlier request can still be visible
 // when a review ends and the confirmed request starts.
 async function waitForLocal(page,title,after=0){
+  // The immersive stage represents this same lifecycle through Catreen; it
+  // deliberately has no activity observer or technical signal controls.
+  if(await page.locator('body.catreen-immersive').count()){
+    const scene={'Η απάντηση εκφωνείται':'speaking','Αναμονή δικού σου ελέγχου':'review','Το αίτημά σου επεξεργάζεται':'task'}[title];
+    assert.ok(scene,'Unknown local lifecycle assertion');
+    await page.locator('[data-testid="catreen-host"][data-scene="'+scene+'"]').waitFor();
+    return null;
+  }
   const selector='[data-testid="zev-voice-panel"] [data-testid="zev-activity-signal"][data-source="local"]';
   const observation=await page.waitForFunction(({selector,title,after})=>{
     const latest=document.querySelector(selector);
     const id=Number(latest?.dataset.observation?.match(/^local:(\d+)$/)?.[1]);
     return id>after&&latest.querySelector('strong')?.textContent===title?id:false;
-  },{selector,title,after});
+  },{selector,title,after:after??0});
   const id=await observation.jsonValue();
   await page.locator(selector+'[data-observation="local:'+id+'"]').waitFor({state:'visible'});
   return id;
@@ -44,6 +52,10 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         ...(scenario==='local-repair'?{reducedMotion:'reduce'}:{})});
       try {
         const page=await context.newPage();page.setDefaultTimeout(15000);
+        // This session suite has no reviewed Unity artifact. Keep its known
+        // missing-build response inside the disposable fixture, including
+        // requests issued while the last authenticated owner is closing.
+        await page.route(base+'/catreen/manifest.json',route=>route.fulfill({status:404,body:'Model not installed'}));
         if(scenario==='import-valid'||scenario==='live-activity')await page.clock.install();
         const errors=[],consoleErrors=[],unexpectedWrites=[],writes=[],buildWrites=[];let expectedResourceErrors=0,version=0,role='super_admin',importsEnabled=true,authReads=0,healthReads=0;
         const voiceCalls=[],webCalls=[],lessons=[],repairs=[],rosters=[],news=[],privateTexts=[];
@@ -202,7 +214,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
               return send(200,{text:'Το φως διαχωρίζεται σε χρώματα.'});
             if(pathname.endsWith('/speak')&&body.text==='Το φως διαχωρίζεται σε χρώματα.')
               return send(200,{audio:btoa('RIFF0000WAVE')});
-            if(pathname.endsWith('/speak')&&body.language==='en-US'&&body.text==='Hey Δοκιμαστική, tell me what you need?')
+            if(pathname.endsWith('/speak')&&body.language==='el-GR'&&body.text==='Γεια σου Δοκιμαστική. Είμαι η Catreen. Πώς μπορώ να σε βοηθήσω;')
               return send(200,{audio:btoa('RIFF0000WAVE')});
             if(pathname.endsWith('/answer')&&body.text==='Πώς λειτουργεί το ουράνιο τόξο;')return send(200,{text:'Το φως διαθλάται στις σταγόνες.'});
             if(pathname.endsWith('/speak')&&body.text==='Το φως διαθλάται στις σταγόνες.')return send(200,{audio:btoa('RIFF0000WAVE')});
@@ -295,7 +307,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           return send(503,{code:'isolated_fixture_unavailable'});
         });
         if(scenario==='live-activity'){
-          await page.goto(base+'/admin');
+          await page.goto(base+'/admin/zev/settings#zev-live-activity');
           const activity=page.getByTestId('zev-activity');await activity.waitFor();
           await activity.getByTestId('zev-activity-status').filter({hasText:'Πρόσφατη παρατήρηση worker'}).waitFor();
           assert.equal(await activity.evaluate(node=>!!node.closest('.conversation,[role="log"]')),false);
@@ -377,7 +389,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           await page.clock.fastForward(65000);
           assert.deepEqual(canonical.map(path=>statusReads[path]??0),before,'Canonical status boards refetched automatically');
           assert.equal(activityReads,beforeUnmount,'Unmounted activity observer polled');
-          await page.goto(base+'/admin');await activity.getByTestId('zev-activity-status').filter({hasText:'Πρόσφατη παρατήρηση worker'}).waitFor();
+          await page.goto(base+'/admin/zev/settings#zev-live-activity');await activity.getByTestId('zev-activity-status').filter({hasText:'Πρόσφατη παρατήρηση worker'}).waitFor();
           role='coach';activityMode='denied';await activity.getByTestId('zev-activity-refresh').click();
           await activity.waitFor({state:'detached'});
           const deniedReads=activityReads;await page.clock.fastForward(65000);assert.equal(activityReads,deniedReads);
@@ -418,15 +430,15 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
         if(scenario.startsWith('batch-')){
           await page.goto(base+'/admin');
           await page.getByTestId('admin-zev-home').waitFor();
-          const brain=page.getByTestId('zev-brain');
-          await page.locator('[data-testid="zev-brain"][data-phase="idle"]').waitFor();
+          const brain=page.getByTestId('catreen-host');
+          await page.locator('[data-testid="catreen-host"][data-phase="idle"]').waitFor();
           const voice=page.getByTestId('zev-voice-panel');
           await page.getByTestId('assistant-input').waitFor();
           assert.equal(await page.getByTestId('admin-dashboard-heading').count(),0);
           assert.equal(await page.locator('#overview-calendar').count(),0);
-          assert.equal(await page.getByTestId('admin-zev-entry').getAttribute('aria-current'),'page');
+          assert.equal(await page.getByTestId('admin-zev-entry').getAttribute('href'),'/admin/zev');
           assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-          assert.ok((await brain.boundingBox()).height>=viewport.height*.28);
+          assert.ok((await brain.boundingBox()).height>=60,'Catreen remains reachable beside the page');
           assert.equal(await voice.getByTestId('zev-voice-dialog').isVisible(),false);
           const navigate=async id=>{
             const link=page.getByTestId(id);
@@ -458,7 +470,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             const enrolled=()=>page.evaluate(()=>!!localStorage.getItem('zev.wake.v1.99999999-2222-4333-8444-555555555555'));
             assert.equal(await enrolled(),true);
             await page.evaluate(()=>window.__zevVisibility(true));
-            await voice.locator('[data-phase="idle"]').waitFor();
+            await page.locator('[data-testid="zev-voice-panel"][data-phase="idle"]').waitFor();
             await page.evaluate(()=>{window.__micGrant='prompt';window.__zevVisibility(false);});
             await voice.getByText(/Δεν επιβεβαιώθηκε η άδεια μικροφώνου/).waitFor();
             assert.equal(await page.evaluate(()=>window.__testMic),4);
@@ -503,13 +515,15 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await page.waitForFunction(()=>window.__testMic===1);
             await navigate('admin-overview-entry');
             await page.getByTestId('admin-dashboard-heading').waitFor();
-            assert.equal(await voice.count(),0);
-            assert.equal(await page.evaluate(()=>window.__testStops),1,'Overview kept the microphone open');
+            assert.equal(await voice.count(),1);
+            assert.equal(await page.evaluate(()=>window.__testStops),0,'Internal navigation interrupted the opted-in session');
             await skipToMain('/admin?view=overview#admin-main');
             await page.getByTestId('admin-dashboard-heading').waitFor();
-            assert.equal(await voice.count(),0);
+            assert.equal(await voice.count(),1);
             assert.equal(new URL(page.url()).search,'?view=overview');
-            const toggle=page.getByTestId('zev-mini-toggle'),mini=page.getByTestId('zev-mini-panel');
+            const toggle=page.getByTestId('catreen-toggle'),mini=page.getByTestId('zev-mini-panel');
+            await mini.getByTestId('zev-mini-close').click();
+            assert.equal(await page.evaluate(()=>window.__testStops),1,'Explicit close must stop the microphone');
             await toggle.click();
             await mini.getByTestId('assistant-input').fill('Can you find me Carlos?');
             await mini.getByTestId('assistant-send').click();
@@ -530,6 +544,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await page.keyboard.press('Escape');
             await mini.waitFor({state:'hidden'});
             await navigate('admin-zev-entry');
+            await page.getByTestId('catreen-text-fallback').click();
             await voice.waitFor();
             await page.evaluate(()=>window.__finishInspection());
             await page.getByText(/I checked 3 backend files/).waitFor();
@@ -587,7 +602,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             assert.equal(await page.evaluate(()=>window.__zevScenes.includes('web')),false,'Private connection checks are not web searches');
             await page.getByTestId('assistant-clear').click();
             await ask('Tell me what you can do here!');
-            await page.getByTestId('assistant-log').getByText(/I’m ZEV/).waitFor();
+            await page.getByTestId('assistant-log').getByText(/I’m Catreen/).waitFor();
             await ask('Can you check your own backend code?');
             await page.getByTestId('assistant-log').getByText(/I checked 3 ZEV backend/).waitFor();
             await ask('Improve it');
@@ -611,7 +626,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             await source.waitFor();
             const scenes=await page.evaluate(()=>window.__zevScenes);
             for(const state of ['listening','speaking','thinking','review','task','web'])
-              assert.ok(scenes.includes(state),'Missing brain state '+state);
+              assert.ok(scenes.includes(state),'Missing observed Catreen state '+state);
             assert.equal(await source.getAttribute('href'),'https://example.org/report');
             assert.deepEqual(webCalls,[{question:'Trains Cyprus',language:'en-US',confirm_public:true,request_id:webCalls[0].request_id}]);
             assert.equal(lessons.length,1);
@@ -669,6 +684,11 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
             assert.equal(writes.length,1,'Renewed session dispatched the second old batch action');
             assert.equal(await page.getByTestId('zev-conversation-batch').count(),0);
             assert.equal(await page.getByTestId('assistant-log').count(),0,'Old receipt entered the new conversation');
+            // Renewal creates a fresh immersive owner with its text fallback
+            // closed. Reopen explicitly before checking the cleared context.
+            await page.getByTestId('zev-mini-panel').waitFor({state:'hidden'});
+            assert.equal(await page.getByTestId('catreen-text-fallback').getAttribute('aria-expanded'),'false');
+            await page.getByTestId('catreen-text-fallback').click();
             await page.getByTestId('assistant-input').waitFor();
             await page.getByTestId('assistant-input').fill('and previous month');await page.getByTestId('assistant-send').click();
             assert.equal(writes.length,1,'Old finance context survived renewal');
@@ -860,7 +880,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           await page.evaluate(()=>window.__zevResponses.splice(0).forEach(resolve=>resolve()));
           await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,150)));
           assert.equal(authReads,readsAfterRenewal,'Old denial rechecked the newer session');
-          assert.equal(new URL(page.url()).pathname,'/admin/zev','Old denial invalidated the newer session');
+          assert.equal(new URL(page.url()).pathname,'/admin/zev/settings','Old denial invalidated the newer session');
           assert.equal(await page.getByTestId('zev-control-center').count(),1);
         }else{
           role='editor';await refreshSession();
@@ -870,7 +890,7 @@ export async function verifyZevSessionLifecycle(browser, base, onlyScenario=null
           await page.getByTestId('admin-assistant').waitFor();
           assert.equal(await page.getByTestId('zev-voice-panel').count(),0);
           assert.equal(await page.getByTestId('admin-zev-entry').count(),0);
-          assert.equal(await page.getByTestId('zev-mini-toggle').count(),0);
+          assert.equal(await page.getByTestId('catreen-host').count(),0);
         }
         assert.deepEqual(errors,[],'Unexpected browser exception');
         assert.deepEqual(consoleErrors,[],'Unexpected console error');

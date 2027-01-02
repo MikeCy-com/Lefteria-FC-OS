@@ -161,6 +161,10 @@ jobs:
       - run: dotnet restore backend/tests/LefteriaFc.PolicyChecks/LefteriaFc.PolicyChecks.csproj --locked-mode
       - run: dotnet build backend/src/LefteriaFc.Api/LefteriaFc.Api.csproj --no-restore --configuration Release
       - run: dotnet run --project backend/tests/LefteriaFc.PolicyChecks --configuration Release --no-restore
+      - name: Verify Catreen presentation protocol without claiming a Unity build
+        run: dotnet run --project native/catreen/Checks/Catreen.Checks.csproj --configuration Release
+      - name: Verify Catreen immutable export and missing-asset recovery
+        run: python3 -B -m unittest discover -s native/catreen/Checks -p 'test_*.py'
 
   identity:
     name: Mobile identity with PostgreSQL

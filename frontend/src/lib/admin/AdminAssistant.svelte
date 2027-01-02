@@ -36,6 +36,7 @@
   const id=$props.id();
   const dock=useZevDock();
   const compact=$derived(!!dock&&!dock.home);
+  const immersive=$derived(dock?.immersive===true);
   const inbox=useAdminInbox();
   const tools=$derived(assistantScheduleIntents(user));
   const calendar=$derived(dashboardCalendarOwners(user).length>0);
@@ -168,7 +169,7 @@
   }
   async function ask(value:string){
     const question=zevMode?value:value.trim();
-    if(!question.trim()||waiting||review||pending||zevPending||zevBatch||saving||document.hidden||compact&&!dock?.open)return;
+    if(!question.trim()||waiting||review||pending||zevPending||zevBatch||saving||document.hidden||compact&&!dock?.open&&!immersive)return;
     const session=zevAuth?.captureSessionGeneration()??null;
     const current=()=>!!zevAuth?.isSessionCurrent(session)&&!document.hidden;
     if(zevMode&&!current())return;
@@ -303,7 +304,7 @@
 <section class="assistant" class:zaevrox={zevMode} class:compact aria-labelledby={id+'-title'} data-testid="admin-assistant">
   <header>
     {#if compact}
-      <h2 id={id+'-title'}><a href="/admin" title="Άνοιγμα Zaevrox">Zaevrox</a></h2>
+      <h2 id={id+'-title'}><a href="/admin/zev" title="Άνοιγμα Catreen">Catreen</a></h2>
     {:else if zevMode}
       <h1 id={id+'-title'}>
         <svg width="30" height="32" viewBox="0 0 32 34" fill="none" stroke="currentColor" aria-hidden="true">
@@ -311,7 +312,7 @@
           <path d="M9 11H22L10 23H23" stroke-width="2.6" stroke-linejoin="round"/>
           <circle cx="23" cy="23" r="2" fill="currentColor"/>
         </svg>
-        Zaevrox
+        Catreen
       </h1>
     {:else}
     <h2 id={id+'-title'}>
@@ -327,9 +328,9 @@
     {/if}
     {#if compact}
       <button id="zev-mini-close" type="button" class="control" data-testid="zev-mini-close"
-        aria-label="Κλείσιμο Zev και διακοπή ακρόασης" onclick={onClose}><PublicIcon name="close" size={20}/></button>
+        aria-label={immersive?'Κλείσιμο πεδίου κειμένου':'Κλείσιμο Catreen και διακοπή ακρόασης'} onclick={onClose}><PublicIcon name="close" size={20}/></button>
     {:else if zevMode}
-      <a href="/admin/zev" class="control" aria-label="Ρυθμίσεις ZEV" title="Ρυθμίσεις ZEV" data-testid="zev-control-link">
+      <a href="/admin/zev/settings" class="control" aria-label="Ρυθμίσεις ZEV" title="Ρυθμίσεις ZEV" data-testid="zev-control-link">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
           <path stroke-linejoin="round" d="m9.5 2-.7 2.4-2.1 1.2-2.5-.5L2 9l1.8 1.7v2.6L2 15l2.2 3.9 2.5-.5 2.1 1.2.7 2.4h5l.7-2.4 2.1-1.2 2.5.5L22 15l-1.8-1.7v-2.6L22 9l-2.2-3.9-2.5.5-2.1-1.2-.7-2.4z"/><circle cx="12" cy="12" r="3.5"/>
         </svg>
@@ -339,12 +340,24 @@
       text={"Χρησιμοποιώ τα στοιχεία που επιτρέπει ο ρόλος σου. Η συνομιλία μένει σε αυτή τη σελίδα. Για δυσνόητα αιτήματα, η προαιρετική υπηρεσία AI λαμβάνει μόνο λέξεις από προκαθορισμένο λεξιλόγιο. Μη γράφεις προσωπικά στοιχεία. Οι αλλαγές απαιτούν επιβεβαίωση."}/>
     {/if}
   </header>
-  {#if zevMode&&(!compact||dock?.open)}
-    {#key compact}
-      <ZevVoicePanel {compact} {activity} {greetingName} auth={zevAuth} userId={user.id} expiresAt={zevAuth?.getState().session?.expires_at}
+  {#if zevMode&&(!compact||dock?.open||immersive)}
+      <ZevVoicePanel {compact} {immersive} {activity} {greetingName} auth={zevAuth} userId={user.id} expiresAt={zevAuth?.getState().session?.expires_at}
         bind:this={voicePanel} onDenied={onDenied} blocked={!!review||waiting||saving||!!pending||!!zevPending||!!zevBatch}
         onCommand={value=>void ask(value)}/>
-    {/key}
+  {/if}
+  {#if immersive&&dock}
+    <div class="immersive-help" data-testid="catreen-fallback-status">
+      <p role="status">{dock.rendererMessage}</p>
+      {#if ['unavailable','unloaded','reload-required'].includes(dock.rendererStatus)}
+        <button type="button" data-testid="catreen-renderer-retry" onclick={()=>dock.retryRenderer?.()}>
+          {dock.rendererStatus==='reload-required'?'Επαναφόρτωση σελίδας':'Φόρτωση 3D'}
+        </button>
+      {/if}
+      <nav aria-label="Πλοήγηση Catreen">
+        <a href="/admin/zev/settings" data-testid="catreen-settings-link">Ρυθμίσεις και εργασίες</a>
+        <a href="/admin?view=overview">Επιστροφή στη διαχείριση</a>
+      </nav>
+    </div>
   {/if}
   <div class:conversation={zevMode}>
   {#if entries.length}
@@ -445,7 +458,7 @@
     <form onsubmit={event=>{event.preventDefault();void ask(input);}}>
       {#if zevMode}
         <textarea id={id+'-prompt'} aria-label="Γράψε στον ZEV" bind:this={field} bind:value={input} rows="2"
-          placeholder="Γράψε στον Zev…" autocomplete="off" disabled={waiting} data-testid="assistant-input"
+          placeholder="Γράψε στην Catreen…" autocomplete="off" disabled={waiting} data-testid="assistant-input"
           aria-describedby={id+'-input-help'} aria-invalid={inputMode(input)==='too-long'}
           onkeydown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();void ask(input);}}}></textarea>
       {:else}
@@ -565,6 +578,10 @@
   .compact .web-tools{gap:5px}
   .compact .web-tools button{padding-inline:9px;font-size:.75rem}
   .compact .web-tools span{display:none}
+  .immersive-help{margin:0 12px;padding:10px;border:1px solid var(--admin-line);border-radius:8px;color:var(--admin-muted)}
+  .immersive-help nav{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px}
+  .immersive-help a,.immersive-help button{min-height:44px;font-size:.8125rem;color:var(--admin-gold)}
+  .immersive-help p{font-size:.8125rem}
   .evidence { font-size:.875rem;overflow-wrap:anywhere; }
   .transcript { overflow:auto; max-height:min(38dvh,18rem); min-width:0; margin-bottom:10px; scrollbar-width:thin; overscroll-behavior:contain; }
   .assistant p { margin:0; font:450 .9rem/1.5 var(--admin-type); overflow-wrap:anywhere; white-space:pre-line; }

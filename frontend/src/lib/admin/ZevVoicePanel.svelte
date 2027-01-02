@@ -1,13 +1,14 @@
 <script lang="ts">
   import {flushSync,onMount,untrack} from 'svelte';
+  import {page} from '$app/state';
   import {lockPageScroll} from '../public/dialog-scroll.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
-  import ZevBrain from './ZevBrain.svelte';
   import ZevActivity from './ZevActivity.svelte';
   import type {AdminAuthController} from './controller.ts';
   import {useZevDock} from './ZevMini.svelte';
   import {brainScene,type Activity} from './zev-neural.ts';
   import {androidVoiceHost} from './zev-android.ts';
+  import {hasNativeVoiceBridge,nativeVoiceRoute} from './zev-native-route.ts';
   import {browserVoiceHost,LocalVoiceSession,type VoiceHost,type VoiceLanguage,type VoicePack,
     type VoiceReplyKind,type VoiceState} from './zev-voice.ts';
 
@@ -18,8 +19,8 @@
   import {privateTurn,VoiceBusy} from './zev-private-api.ts';
   import {AccessChanged} from './assistant-knowledge.ts';
 
-  let {blocked,onCommand,onDenied,userId,expiresAt,greetingName='',activity='idle',compact=false,auth}:{
-    userId:string;expiresAt?:string;greetingName?:string;activity?:Activity;compact?:boolean;
+  let {blocked,onCommand,onDenied,userId,expiresAt,greetingName='',activity='idle',compact=false,immersive=false,auth}:{
+    userId:string;expiresAt?:string;greetingName?:string;activity?:Activity;compact?:boolean;immersive?:boolean;
     auth?:AdminAuthController;
     blocked:boolean;onDenied:()=>void;onCommand:(text:string)=>void
   }=$props();
@@ -28,7 +29,7 @@
   let voiceState=$state<VoiceState>({active:false,phase:'idle',detail:''});
   const dock=useZevDock();
   let nativeBlocked=$state(false);
-  $effect(()=>{if(dock)dock.phase=voiceState.phase;});
+  $effect(()=>{if(dock){dock.phase=voiceState.phase;dock.voiceActive=voiceState.active;}});
   let host:(VoiceHost & {dispose?:()=>void})|null=null,session:LocalVoiceSession|null=null;
   let serverSession:LocalVoiceSession|null=null;
   let usingServer=$state(false);
@@ -49,7 +50,7 @@
   }
   let restore:AbortController|undefined,pendingResume=false;
   function live(){
-    return alive&&!nativeBlocked&&!document.hidden&&(!compact||dock?.open===true)&&!!userId&&Date.parse(expiresAt??'')>Date.now();
+    return alive&&!nativeBlocked&&!document.hidden&&(!compact||immersive||dock?.open===true)&&!!userId&&Date.parse(expiresAt??'')>Date.now();
   }
   function cancelRestore(){restore?.abort();restore=undefined;restoring=false;pendingResume=false;}
   function forget(){
@@ -64,12 +65,12 @@
   function toggleVoice(){
     if(voiceState.active)stopAndForget();
     else if(automatic)startPrivate();
-    else showVoice(!compact);
+    else showVoice(!compact||immersive);
   }
   function toggleAuto(enabled:boolean){
     dialog.close();
     if(!enabled){stopAndForget();return;}
-    if(compact||!live()||blocked||voiceState.active)return;
+    if(compact&&!immersive||!live()||blocked||voiceState.active)return;
     automatic=true;
     startPrivate(false,true);
   }
@@ -110,7 +111,7 @@
     cancelRestore();
     privateError='';wakeHint='';
     const detector=automatic?createWakeDetector(window,userId,returning||!enroll||!!rememberedLanguage(window,userId),
-      message=>{wakeHint=message;}):undefined;
+      message=>{wakeHint=message.replaceAll('«Zev»','το όνομα ενεργοποίησης');}):undefined;
     if(detector===null){
       wakeHint='';
       privateError='Χρειάζεται νέο δείγμα. Απενεργοποίησε την ακρόαση στις ρυθμίσεις και ξεκίνα ξανά.';
@@ -139,7 +140,7 @@
         }
         throw error;
       }
-    },auto,detector,()=>live()&&!blocked,live);
+    },auto,detector,()=>live()&&!blocked,live,value=>{if(dock)dock.playback=value;});
     if(!device){
       wakeHint='';
       automatic=!!rememberedLanguage(window,userId);
@@ -162,9 +163,10 @@
       }
     },text=>onCommand(text),forget);
     serverSession=next;
-    next.start(lang,true,{greetingName});
+    next.start(lang,true,{greetingName,assistantName:'Catreen'});
   }
   let generation=0,alive=false;
+  let nativeAllowed:boolean|undefined;
   let initialized=$state(false);
   let synthesis:SpeechSynthesis|undefined;
   function voices(){if(host)hasLocalVoice=host.hasVoice(lang)&&host.hasVoice('en-US');}
@@ -173,14 +175,15 @@
     host=device;
     supported=!!host;
     if(!host)return;
-    session=new LocalVoiceSession(host,value=>voiceState=value,text=>onCommand(text),forget);
+    session=new LocalVoiceSession(host,value=>voiceState=value,text=>onCommand(text),forget,
+      speaking=>{if(dock)dock.playback={speaking,jaw:0};});
     session.setBlocked(blocked);
     void check();
   }
   function enableBrowser(){
     // Some browsers expose speech APIs without a working OS speech service.
     // Never initialize browser recognition on an ordinary dashboard visit.
-    if(!alive||initialized||document.hidden)return;
+    if(!alive||initialized||document.hidden||hasNativeVoiceBridge(window))return;
     const browser=browserVoiceHost(window);
     if(browser){
       synthesis=window.speechSynthesis;
@@ -188,6 +191,30 @@
     }
     connect(browser);
   }
+  function syncNativeRoute(){
+    if(!alive||!hasNativeVoiceBridge(window))return;
+    const allowed=nativeVoiceRoute(window),previous=nativeAllowed;
+    nativeBlocked=!allowed;
+    // Both approved routes share this owner. An allowed route change must
+    // not reprobe, restart a microphone or replay a greeting.
+    if(previous===allowed)return;
+    nativeAllowed=allowed;
+    if(!allowed){
+      dialog.close();stop();++generation;
+      serverSession=null;session=null;host?.dispose?.();host=null;
+      usingServer=false;initialized=true;supported=false;checking=false;installing=false;
+      pack='unavailable';hasLocalVoice=false;
+      voiceState={active:false,phase:'idle',detail:''};
+      if(dock)dock.playback={speaking:false,jaw:0};
+      return;
+    }
+    connect(androidVoiceHost(window));
+    if(previous===false)void resume();
+  }
+  $effect(()=>{
+    page.url.pathname;
+    untrack(syncNativeRoute);
+  });
   const listening=$derived(voiceState.active&&voiceState.phase==='listening');
   const status=$derived.by(()=>{
     switch(brainScene(voiceState.phase,activity)){
@@ -202,7 +229,7 @@
     if(privateError)return privateError;
     if(voiceState.detail)return voiceState.detail;
     if(listening)return 'Ακούω…';
-    return automatic?'Ακρόαση σε παύση':'Ενεργοποίησε το «Zev»';
+    return automatic?'Ακρόαση σε παύση':'Μίλησε στην Catreen';
   });
   const packs:Record<VoicePack,string>={
     available:'Τοπική αναγνώριση διαθέσιμη',downloadable:'Απαιτείται πακέτο γλώσσας',
@@ -248,7 +275,7 @@
     current()?.stop();usingServer=false;privateError='';
     session?.setBlocked(blocked);
     readAnswer=handsFree;
-    session?.start(lang,handsFree,{greetingName});
+    session?.start(lang,handsFree,{greetingName,assistantName:'Catreen'});
   }
   export function beginTurn(){current()?.beginTurn();}
   export function reply(text:string,kind:VoiceReplyKind='result'){current()?.reply(text,kind,readAnswer);}
@@ -276,11 +303,9 @@
   });
   onMount(()=>{
     alive=true;
-    const native=androidVoiceHost(window);
-    nativeBlocked=compact&&!native&&('LefteriaZev' in window||'LefteriaZevAuto' in window||'LefteriaZevPrivate' in window);
-    if(native)connect(native);
-    const hide=()=>{if(document.hidden){dialog.close();stop();}else if(!compact)void resume();};
-    const show=(event:PageTransitionEvent)=>{if(event.persisted&&!compact)void resume();};
+    syncNativeRoute();
+    const hide=()=>{if(document.hidden){dialog.close();stop();}else if(!compact||immersive)void resume();};
+    const show=(event:PageTransitionEvent)=>{if(event.persisted&&(!compact||immersive))void resume();};
     const changed=(event:StorageEvent)=>{
       if(event.key===null||event.key===preferenceKey(userId)||event.key==='zev.wake.v1.'+userId){
         stop();
@@ -294,7 +319,7 @@
     void resume();
     return()=>{
       alive=false;++generation;releaseDialog();stop();serverSession=null;session=null;host?.dispose?.();host=null;
-      if(dock)dock.phase='idle';
+      if(dock){dock.phase='idle';dock.voiceActive=false;dock.playback={speaking:false,jaw:0};}
       document.removeEventListener('visibilitychange',hide);
       window.removeEventListener('pagehide',stop);
       window.removeEventListener('pageshow',show);
@@ -304,13 +329,13 @@
   });
 </script>
 
-<section class="voice" aria-label="Φωνητική συνομιλία ZEV" data-testid="zev-voice-panel">
-  {#if !compact}
-    {#if auth}<ZevActivity {auth} phase={voiceState.phase} {activity}/>{:else}<ZevBrain phase={voiceState.phase} {activity}/>{/if}
+<section class="voice" aria-label="Φωνητική συνομιλία Catreen" data-testid="zev-voice-panel" data-phase={voiceState.phase}>
+  {#if !compact&&!immersive&&auth}
+    <ZevActivity {auth} phase={voiceState.phase} {activity} showBrain={false}/>
   {/if}
   <div class="controls">
     {#if nativeBlocked}
-      <a href="/admin">Άνοιξε το Zaevrox για φωνητική συνομιλία</a>
+      <a href="/admin/zev">Άνοιξε την Catreen για φωνητική συνομιλία</a>
     {:else}
     <button type="button" class="icon" class:mic={!voiceState.active} class:stop={voiceState.active}
       data-testid={voiceState.active?'zev-voice-stop':'zev-voice-start'} disabled={!voiceState.active&&(blocked||restoring||installing)}
@@ -326,7 +351,7 @@
     </button>
     <div role="status" data-testid="zev-voice-status" class:live={listening} class="status">
       {#if wakeHint}<span data-testid="zev-wake-hint">{wakeHint}</span>
-      {:else if voiceState.following}<span data-testid="zev-follow-up-active">Μίλησε χωρίς «Zev» · 10″</span>
+      {:else if voiceState.following}<span data-testid="zev-follow-up-active">Μίλησε χωρίς όνομα · 10″</span>
       {:else}<span>{status}</span>{/if}
     </div>
     <button type="button" class="icon" data-testid="zev-voice-settings" aria-label="Ρυθμίσεις φωνής"
@@ -348,7 +373,7 @@
     </header>
     <div class="options">
       {#if setup}
-        <p>Δώσε άδεια στο μικρόφωνο και πες «Zev» μία φορά. Μετά τον χαιρετισμό, κάνε την ερώτησή σου.</p>
+        <p>Δώσε άδεια στο μικρόφωνο και πες «Catreen» μία φορά. Μετά τον χαιρετισμό, κάνε την ερώτησή σου.</p>
       {:else}
         {#if voiceState.active}
           <div class="session">
@@ -356,19 +381,19 @@
             <button type="button" onclick={()=>{dialog.close();stopAndForget();}}>Διακοπή</button>
           </div>
         {/if}
-        {#if compact&&!automatic}
-          <a href="/admin">Ενεργοποίησε την αυτόματη ακρόαση στο Zaevrox</a>
+        {#if compact&&!immersive&&!automatic}
+          <a href="/admin/zev">Ενεργοποίησε την αυτόματη ακρόαση στην Catreen</a>
         {:else}
           <label><input type="checkbox" data-testid="zev-auto-voice" checked={automatic} aria-describedby="zev-wake-privacy"
             disabled={!automatic&&(blocked||voiceState.active||installing)} onchange={event=>toggleAuto(event.currentTarget.checked)}/>
-            Αυτόματη ακρόαση με «Zev»</label>
+            Αυτόματη ακρόαση με το αποθηκευμένο όνομα</label>
         {/if}
       {/if}
-      <p id="zev-wake-privacy">Η συσκευή αποθηκεύει το μοτίβο του «Zev» και το αναγνωρίζει τοπικά όταν ανοίγεις το Zaevrox ή το μικρό παράθυρο Zev. Το κλείσιμο του παραθύρου σταματά την ακρόαση. Η «Διακοπή» διαγράφει το μοτίβο.</p>
+      <p id="zev-wake-privacy">Η συσκευή αποθηκεύει το μοτίβο του ονόματος που θα πεις και το αναγνωρίζει τοπικά. Αν είχες ήδη εκπαιδεύσει το «Zev», συνέχισε με αυτό ή πάτησε «Διακοπή» και εκπαίδευσε το «Catreen». {immersive?'Το κλείσιμο του πεδίου κειμένου διατηρεί την ενεργή ακρόαση.':'Το κλείσιμο της συνομιλίας σταματά την ακρόαση.'} Η «Διακοπή» διαγράφει το μοτίβο.</p>
       <p id="zev-server-privacy">Ακρόαση μόνο στην ορατή καρτέλα. Ο ιδιωτικός διακομιστής λαμβάνει την ερώτηση και εκφωνεί ακόμη και ιδιωτικές απαντήσεις.</p>
       {#if setup}
         <button class="admin-primary" type="button" data-testid="zev-enroll" disabled={blocked||restoring||voiceState.active}
-          aria-describedby="zev-wake-privacy zev-server-privacy" onclick={()=>toggleAuto(true)}>Ενεργοποίηση με «Zev»</button>
+          aria-describedby="zev-wake-privacy zev-server-privacy" onclick={()=>toggleAuto(true)}>Ενεργοποίηση Catreen</button>
       {:else}
         {#if automatic&&usingServer&&voiceState.active}
           <label><input type="checkbox" data-testid="zev-follow-ups" checked={!!voiceState.followUps}

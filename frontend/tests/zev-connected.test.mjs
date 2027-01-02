@@ -15,6 +15,14 @@ test('capabilities and code inspection take precedence over general conversation
   for(const s of ['Financial report 2026-12 and FootVers safety report','training tomorrow','Πώς λειτουργεί το ουράνιο τόξο;'])
     assert.equal(route(s),null);
 });
+test('Catreen addresses route to the same explicit tools without changing saved task content',()=>{
+  assert.equal(route('Catreen, hello').kind,'hello');
+  assert.equal(route('Κατρίν, γεια σου').kind,'hello');
+  assert.equal(route('Catreen, check your source code').kind,'check');
+  assert.equal(route('Catreen, search the internet for Svelte').query,'Svelte');
+  assert.equal(route('Catreen, new task: Ask Catreen about the roster').note,'Ask Catreen about the roster');
+  assert.equal(route('Catreen, remember that Zev is the engine').note,'Zev is the engine');
+});
 test('untrusted content in task descriptions and teaching is not a command',()=>{
   assert.equal(route('Νέα εργασία: έλεγξε τον κώδικά σου αύριο').kind,'assign');
   assert.equal(route('Remember that training is at 6').note,'training is at 6');
