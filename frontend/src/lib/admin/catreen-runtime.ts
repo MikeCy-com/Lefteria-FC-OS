@@ -4,7 +4,7 @@ export const catreenManifestPath='/catreen/manifest.json';
 export const catreenManifestLimit=8192;
 export const catreenBuildLimit=100*1024*1024;
 export type CatreenPhase='idle'|'listening'|'processing'|'speaking'|'review'|'error';
-export type CatreenState={phase:CatreenPhase;visible:boolean;reducedMotion:boolean;speaking:boolean;jaw:number};
+export type CatreenState={phase:CatreenPhase;visible:boolean;reducedMotion:boolean;speaking:boolean;jaw:number;visemeA?:number;visemeE?:number;visemeI?:number;visemeO?:number;visemeU?:number};
 export type CatreenManifest={version:1;buildId:string;loaderUrl:string;dataUrl:string;frameworkUrl:string;
   codeUrl:string;loaderIntegrity:string;totalBytes:number};
 export type CatreenStatus='waiting'|'loading'|'ready'|'unavailable'|'unloaded'|'reload-required';
@@ -63,12 +63,12 @@ export async function readCatreenManifest(fetcher:typeof fetch,signal:AbortSigna
   return manifest;
 }
 
-export function catreenStateMessage(state:CatreenState,sequence:number):string{
+function boundedViseme(value:number|undefined,speaking:boolean){return speaking&&Number.isFinite(value)?Math.max(0,Math.min(1,value!)):0;}\n\nexport function catreenStateMessage(state:CatreenState,sequence:number):string{
   const phase=phases.has(state.phase)?state.phase:'idle';
   const visible=state.visible===true,speaking=visible&&phase==='speaking'&&state.speaking===true;
   return JSON.stringify({version:1,sequence:Number.isSafeInteger(sequence)&&sequence>=0?sequence:0,
     phase,visible,reducedMotion:state.reducedMotion===true,speaking,
-    jaw:speaking&&Number.isFinite(state.jaw)?Math.max(0,Math.min(1,state.jaw)):0});
+    jaw:speaking&&Number.isFinite(state.jaw)?Math.max(0,Math.min(1,state.jaw)):0,\n    visemeA:boundedViseme(state.visemeA,speaking),visemeE:boundedViseme(state.visemeE,speaking),\n    visemeI:boundedViseme(state.visemeI,speaking),visemeO:boundedViseme(state.visemeO,speaking),\n    visemeU:boundedViseme(state.visemeU,speaking)});
 }
 
 /** One owner per authenticated workspace. Disposal handles a late Unity
