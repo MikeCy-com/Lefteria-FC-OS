@@ -236,7 +236,8 @@ export function privateVoiceHost(w:Window,call:VoiceCall,auto?:AutoVoice,
             onPlayback({speaking:true,jaw:0});
             envelope=setInterval(()=>{
               if(signal.aborted||!allowed()){stopEnvelope();return;}
-              onPlayback({speaking:true,jaw:playbackJaw(result.buffer,ctx.currentTime-started),\n                ...sampleVisemeTimeline(result.visemes,ctx.currentTime-started)});
+              onPlayback({speaking:true,jaw:playbackJaw(result.buffer,ctx.currentTime-started),
+                ...sampleVisemeTimeline(result.visemes,ctx.currentTime-started)});
             },80);
           }
           // Exactly one next request/buffer, only after playback has started.
