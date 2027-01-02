@@ -36,8 +36,10 @@ def _body(key):
     payload = {
         "model": MODEL, "store": False, "max_output_tokens": 128, "reasoning": {"effort": "low"},
         "input": ("Select one synthetic regression exercise for a resource-constrained test environment. "
-                  "Prioritize data integrity and reproducible failures, then low cost. Return its choice only.\n"
-                  + options),
+                  "Prioritize data integrity and reproducible failures, then low cost.\n"
+                  + options + "\nRespond with exactly one of these three JSON objects and nothing else: "
+                  '{"choice":"a"} or {"choice":"b"} or {"choice":"c"}. '
+                  "No explanation, exercise text or Markdown."),
         "text": {"format": {"type": "json_schema", "name": "regression_choice", "strict": True,
                             "schema": {"type": "object", "additionalProperties": False, "required": ["choice"],
                                        "properties": {"choice": {"type": "string", "enum": CHOICES}}}}},

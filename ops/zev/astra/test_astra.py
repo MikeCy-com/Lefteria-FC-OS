@@ -44,13 +44,15 @@ class AstraTests(unittest.TestCase):
 
     def test_only_approved_topics_and_three_local_choices(self):
         self.assertEqual(astra.KEYS, {"python", "aspnet", "postgresql", "svelte", "sveltekit", "typescript", "unity"})
-        self.assertEqual(astra.VERSION, "astra-engineering-v1")
+        self.assertEqual(astra.VERSION, "astra-engineering-v2")
         for key in astra.KEYS:
             data = astra._body(key)
             self.assertLessEqual(len(data), 1536)
             self.assertNotIn(TOKEN.encode(), data)
             self.assertNotIn(b"never-send-fixture", data)
             body = json.loads(data)
+            for choice in astra.CHOICES:
+                self.assertIn('{"choice":"' + choice + '"}', body["input"])
             self.assertEqual(set(body), {"model", "max_output_tokens", "input", "reasoning", "store", "text"})
             self.assertEqual(body["model"], "gpt-6.3-astra")
             self.assertIs(body["store"], False)
@@ -139,7 +141,8 @@ class AstraTests(unittest.TestCase):
     def test_invalid_envelopes_never_surface_provider_text(self):
         msg = answer()["output"][0]
         for data in [
-                answer("a"), answer('{"choice":"a","commands":[]}'), answer('{"choice":"A"}'),
+                answer("a"), answer(astra.exercise("postgresql", "b")),
+                answer('{"choice":"a","commands":[]}'), answer('{"choice":"A"}'),
                 answer('{"choice":"a","choice":"b"}'), answer('{"choice":"a"}' + " " * 64),
                 {**answer(), "store": True}, {**answer(), "model": "other"},
                 {**answer(), "status": "incomplete"}, {**answer(), "error": {"message": TOKEN}},

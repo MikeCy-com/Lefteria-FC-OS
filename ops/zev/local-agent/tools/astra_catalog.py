@@ -1,6 +1,6 @@
 """Local synthetic exercises. Change VERSION whenever a prompt, model or choice changes."""
 
-VERSION = "astra-engineering-v1"
+VERSION = "astra-engineering-v2"
 MODEL = "gpt-6.3-astra"
 PROJECTS = {"os": "Lefteria FC OS", "playerx": "PlayerX", "footvers": "FootVers"}
 _EXERCISES = {
