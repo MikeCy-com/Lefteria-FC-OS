@@ -37,3 +37,18 @@ Offline checks use synthetic requests and simulated runtime counters. The
 Linux integration suite checks the migration in disposable PostgreSQL.
 Successful CI alone cannot establish that real weights fit a memory budget,
 that a GPU has offloaded all layers or that the production site is unaffected.
+
+## CI schema preparation
+
+The first PR rehearsal stopped at application readiness. The host rehearsal
+prepares only the previous 549 migrations. The candidate API requires 550.
+Both managers agreed to run the candidate migrator after the previous one
+only in the disposable pull request job. The coordinator owns that change.
+This happens before runtime grants, the baseline and the synthetic writes.
+Both APIs must pass unchanged readiness on that schema. The switch and
+rollback still replace application containers only. A failed migration
+stops the trial before the switch.
+
+This tests backward compatibility on the prepared schema. It does not roll
+back the migration or produce release evidence. The host's `--once` path
+still prepares only the previous schema and refuses an incompatible release.

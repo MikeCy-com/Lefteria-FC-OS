@@ -21,7 +21,7 @@ async function main(){
   }
   const bytes=ci?readFileSync(0):read('twin.request');
   const pair=readTwinRequest(bytes);
-  const result=await withTwin(pair,exerciseTwin);
+  const result=await withTwin(pair,exerciseTwin,undefined,{prepareCiSchema:ci});
   const report=twinReport(pair,result),sha=digest(report);
   if(!ci){
     if(!enabled()||!bytes.equals(read('twin.request')))refuse();
@@ -32,6 +32,7 @@ async function main(){
   }
   console.log(JSON.stringify({scope:'disposable_os_twin',state:result.state,
     previous:pair.previous.source_sha,candidate:pair.candidate.source_sha,
+    schema_preparation:ci?'previous_then_candidate':'previous_only',
     before_and_after_preserved:true,separate_restore_verified:true,
     rollback_rehearsal_sha256:ci?null:sha,execution_authorized:false}));
 }
